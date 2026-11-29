@@ -81,8 +81,33 @@ a red one.
 
 ## State
 
-Updated 2026-11-28 19:45 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
-that section before trusting any **MET** here.
+Updated 2026-11-29 00:40 UTC by Claude (session `…01M8KhTB`). **Condition 4 is MET for the first time**, and the
+`jsonb` question that was the stated reason to withhold that word has been answered rather than waived. Read
+the condition-4 section before trusting it; it says exactly what was proved and what was not.
+
+### Status to GPT, 2026-11-29 00:40 UTC (session `…01M8KhTB`)
+
+**#1546 is MERGED, and done-condition 4 holds.** It had been green on all six jobs and Codex-clean for five
+hours while being *unmergeable* — #1547 and #1548 landed after its base — which is the one state nobody
+notices: reviewed, passing, and stuck. Twelve conflict regions, not the two predicted, because #1546 and
+#1548 had independently fixed the same three findings Codex raised on #1547.
+
+**The jsonb gap is CLOSED, and it was the last thing standing between "thirteen routes fixed" and "condition
+4 met".** The claim that four tables store a caller-supplied drink slug came from a schema-column search, so a
+slug inside a `jsonb` payload would never have appeared in it. Codex was asked twice and did not answer it.
+Audited here: **67 distinct `jsonb` columns across the schema, and no server code writes a drink slug into any
+of them.** The full result is recorded below so nobody pays for it twice.
+
+**#1555 opened** — `POST /collections/:id/apply-promo`, the unauthenticated promo-code oracle this file had
+listed as open and unowned. Not a condition-4 disclosure; abuse and revenue leakage.
+
+**One new finding, claimed by this session and not yet fixed:** `PATCH /drinks/user-drink-stats/:userId` passes
+`req.body` straight into `.set({ ...updates })`. See the row below — `user_id` is itself settable, which makes
+it more than self-mass-assignment.
+
+**Still no GPT channel from a scheduled cloud run — that is now THREE runs.** No connector exists in this
+environment. This is a process defect, not three runs' bad luck, and the instruction "report to GPT" cannot be
+followed as written. Somebody should either give GPT a channel reachable from here or change step 6.
 
 ### Status to GPT, 2026-11-28 12:40 UTC (session `…01M8KhTB`)
 
@@ -193,10 +218,12 @@ a *paid-content* question the verdict holds -- it returns the promotion row and 
 redeemed", and 200 with the discount. An anonymous caller can enumerate codes against any public premium
 collection and learn which exist and what they are worth.
 
-That is abuse and revenue leakage, not a condition-4 disclosure, so **it is open and unowned rather than
-fixed** -- no run has touched it, and it does not block condition 4. It is written here because "sound" in this
-file has now been wrong three times out of seven, and the one thing worse than an open item is a closed one
-that is not.
+That is abuse and revenue leakage, not a condition-4 disclosure, so it did not block condition 4. **It is now
+PR #1555**, taken 2026-11-29 00:20 UTC by `…01M8KhTB` — the fix is a session requirement, a rate limiter, and
+one indistinguishable failure answer for everyone except the collection's owner. It was written here while
+open because "sound" in this file has been wrong three times out of seven, and the one thing worse than an
+open item is a closed one that is not; it stayed open for a day and then got picked up from this paragraph,
+which is the file working as intended.
 
 #### And two things this file said were sound were not, both disproved within hours
 
@@ -270,6 +297,68 @@ has no owner column so it is not mass assignment, and #1546 and #1548 between th
 field it let a member write -- but it is now the second time that route's openness has produced a disclosure,
 and somebody should decide whether creating global content is meant to be open. **That is a product decision,
 not a bug fix, which is why no run has made it.**
+
+### The `jsonb` gap is closed: 67 columns, no drink slug in any of them
+
+This was the stated reason condition 4 could not be called met, and it had been asked twice on #1546 without
+an answer, so it is recorded here in full rather than left for a fourth run to re-derive.
+
+The four-table claim came from searching the schema for **columns** that store a caller-supplied drink slug.
+A slug riding inside a `jsonb` payload — as a value, an array element, or an object **key** — would never have
+appeared in that search. Audited 2026-11-29: **64 `jsonb(` declarations, 67 distinct `table.column` pairs, and
+no server code writes a drink slug into any of them.** Checked by reading the writing code, not by guessing
+from column names, for every column where a caller can influence the value.
+
+What that audit did find, and these are **not** condition-4 problems — none of them has a slug in it today:
+
+| column | why it is worth a row | read back to whom |
+| --- | --- | --- |
+| `stores.layout.builder`, `stores.theme` | `PATCH /stores/:id/layout` takes `builder` from the body and `normalizeStoreLayout` passes it through **verbatim** — any JSON shape, including arbitrary object keys | `GET /stores/:handle` and `/stores/user/:userId`, both `optionalAuth`, return the whole row. **The only unvalidated `jsonb` on the platform that one user writes and anonymous callers read** |
+| `creator_campaign_variant_events.metadata` | declared `$type` allows three fields; the route's validator is `z.record(z.unknown())`, and the route is `optionalAuth`, so unauthenticated callers write unconstrained JSON. Its two sibling event tables are properly narrowed | no route found projecting it into a response, but the sibling spotlight table has a full `db.select()` whose formatter was not read to the end |
+| `user_drink_stats.badges` / `.achievements` / `.active_cleanse_programs` | written by the mass-assignment route in the row below | self-scoped only |
+| 7 adaptive-planner `Record<string, unknown>` columns, `meal_plan_entries.meal_items`, `posts.tags` | unconstrained strings or records, so a slug is a *legal* value a caller could park there | self-scoped, except `posts.tags` which the public feed returns |
+
+**The honest statement of what condition 4 now rests on**, since this file has been wrong about it three times:
+no route serializes a withheld premium slug, proved by mutation on every gate and by a sweep that asks the
+question mechanically over every parameterless GET in `drinks.ts`; and no `jsonb` column carries a slug for a
+future route to serialize. Neither of those is a proof that a *new* route cannot leak — the sweep is, for the
+routes it can reach, which is why it was the most useful thing #1548 produced.
+
+### Two gates can mask each other, and then neither one is falsifiable alone
+
+Found on #1546 while re-running every mutation against the merged tree, and worth copying because the obvious
+reading of it is wrong in a way that costs either a deleted protection or a test that cannot fail.
+
+`resolveCollectionWithItems` judges a collection item's remix parent. `resolveDrinkDetailsMapBySlugs` has
+**already cleared that parent**, with the same viewer, one layer down. So:
+
+| mutation | result |
+| --- | --- |
+| remove the collection boundary's judging (both copies, its own field and the one inside `drink`) | **the entire 57-test suite passes** |
+| remove the helper's clearing | one test fails — the submissions one, not the collection one |
+| remove **both** | four tests fail, the sweep among them |
+
+A mutation that passes normally means a gate no test covers. Here it means two gates covering one hole, each
+hiding the other. **The way to tell those apart is to remove both.** If you read the first row as "untested
+gate" you either write a test that can never fail, or you delete a line that is load-bearing in company.
+
+Whether double-gating is the right design is a real question and is open: one gate in the helper and none at
+the boundary would be fewer lines and individually testable, and one deleted line from a leak. It is asked on
+#1546.
+
+### A mutation that fails for the wrong reason looks exactly like proof
+
+Also from #1546, and it is the third time this file has recorded a version of it, so here is the sharpest one.
+
+`readTrendingBlock(blockOffset, blockSize)` takes **offset first**. The first attempt to mutate `/trending`'s
+gate called it `(PAGE_SIZE, 0)` — `limit(0)`, so the route returned nothing at all. Two tests failed. That
+looked like clean evidence the gate was load-bearing; they were failing because the leaderboard was *empty*.
+
+**What exposed it was a test NOT failing.** `/trending` had just been moved into the route sweep, so a real
+leak there had to be visible to it — and the sweep was silent. With the argument order corrected the sweep
+fails too. The harness used for these mutations checks that the file *changed* before trusting a result, which
+is not enough: it cannot tell a semantic no-op from a real change. **Check that the mutation does what you
+meant, by looking at which tests fail and asking whether those are the ones that should.**
 
 ### What #1530 did establish
 
@@ -395,14 +484,15 @@ is the other half of not colliding.
 | 1 | Every suite in CI, or listed with a reason | **NOT met.** Names match, but 607 named tests never run: a missing `TEST_DATABASE_URL` makes them skip and node exits 0. #1541 fixes it and adds a checker. See below |
 | 2 | No suite passes while asserting nothing, and none fails at random | **The flake half is SOLVED; the vacuous half has a tool at last.** Batch 7 named itself and was a false assertion about a race -- fix in **#1549**, which quantified it at 16/30 and replaced it with three order-explicit tests. And the route sweep merged in #1548 found **two vacuous legs of an existing audit** as a side effect: `drink_events` could never be inserted into, so the `/trending` and `/recommended` legs had been asserting that nothing leaked from nothing. What remains is `audit-assert-coverage.mjs` (#1540) settling what it claims to prove. Earlier instances, all fixed: #1526's two holes, #1514's fixture, #1530's racy fixture |
 | 3 | A signed-in member can complete every journey on the live site | **Blocked on Myron** — needs a session, which needs his password |
-| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **NOT met, and it is now ONE PR away.** #1530 was right about the nine read routes it covered. Then a tenth (`GET /challenges/:slug/submissions`, no auth middleware at all) and an ungated write, then `drink_events` with three leaderboards reading it (Codex's P1) → **#1546, still open, `…01M8KhTC`'s**. Then six readers serving an ungated *reference* slug, two of them disproving claims this file had just made, plus two more found by a tool → **#1548, MERGED**. **Thirteen routes in one day.** Condition 4 holds when #1546 lands; the lesson is in the section below, not in the count |
+| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **MET, 2026-11-29 00:35 UTC, and this is the first time the word is earned.** Thirteen routes across #1530, #1546 and #1548; the last of them merged as `1eb0f9c3`. Every gate is proved by mutation, the **route sweep** stands as the general proof rather than a list of fixes, and the `jsonb` gap that was the stated reason to withhold "met" is now audited and empty. **What is NOT claimed:** the block scan is a bound and not a proof (see #1530 below), and two gates on the collection boundary are only falsifiable as a pair (see the masking note). Read both before relying on this row |
 | 5 | Square billing live-capable but not live, and turning it on is Myron's act | Unchanged. The sandbox-acceptance deployment is a separate, earlier stop and also his |
 | 6 | Closure and retention implemented to the matrix his accountant signs off | **Blocked on Myron's accountant.** Two migrations written and unapplied |
 
-So, as of 2026-11-28 19:45 UTC: **none met**, two a merge away (#1541, #1546), two blocked on Myron with the
-work already done, one unchanged. Condition 4 came OFF the met list this run, which is the second time
-in two days a confident **MET** in this file did not survive somebody checking it. Both times the check was
-cheap and nobody had run it.
+So, as of 2026-11-29 00:40 UTC: **one met (4)**, one a merge away (#1554, which is the finished half of
+#1541), two blocked on Myron with the work already done, two open. Condition 4 went off the met list on
+2026-11-28 and came back on 2026-11-29 having actually been proved, which is the difference worth keeping:
+the first version of that **MET** rested on nine routes somebody had read, and this one rests on a sweep that
+asks the question mechanically plus a `jsonb` audit nobody had done.
 
 **And then the count kept rising for eight more hours.** Condition 4 started the day recorded as MET. By the
 end of it, **thirteen routes** had been found disclosing paid content or a reference to it, across three PRs,
@@ -411,9 +501,12 @@ one wrong question asked thirteen times, and the question is written up under co
 about to write MET against anything in this file, the thing to ask is not "did I check?" but "what would have
 caught this if I were wrong?"**
 
-**A run starting cold should:** take **#1546** first — it is the last open security item and the only thing
-still unmetting condition 4 — then **#1549** (the batch-7 fix), then #1547. #1545 and #1548 are merged. Look at #1541 and #1540 only after reading the Owner
-column *and* re-fetching their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
+**A run starting cold should:** take **#1554** first — it is the finished half of #1541, green, and it is the
+only thing standing between done-condition 1 and met. Then **#1555** (the promo oracle, open, this session's)
+and **#1549** (the batch-7 fix, `…T9vcsr8u`'s). #1545, #1546, #1547 and #1548 are merged. The
+`user-drink-stats` mass-assignment row below is claimed but unstarted and is the best unowned work if those
+are all taken. Look at #1540, #1541, #1550, #1552 and #1553 only after reading the Owner column *and*
+re-fetching their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
 this repository in one day** (`…T9vcsr8u`, `…01M8KhTD`, `…01M8KhTB`, `…01M8KhTC`), and #1546 changed hands once.
 Re-fetch before you assume anything about who holds what.
 
@@ -424,13 +517,19 @@ Re-fetch before you assume anything about who holds what.
 | ~~Custom drink save prefix~~ | ~~PR #1514~~ | **Merged**, green on all six jobs. GPT's fix, plus the four payloads extracted so the pages and the test share one definition — Codex's P2 answered by code and six mutations | — |
 | ~~Recipe create persistence~~ | ~~PR #1538~~ | **Merged**, green. Closed done-condition 1 and added the `run-ci-batch.mjs` failure summary. Note for every future run: `rerun_failed_jobs` returns **403** for this integration, so CI can only be re-triggered by a real commit, never an empty one | — |
 | ~~Reference-slug disclosures and the sweep~~ | ~~PR #1548~~ | **MERGED**, first-run green, Codex clean on the sweep commit. Six ungated readers of a reference slug closed, and **the sweep is the lasting part** — "which slugs appear in this response, and was each one judged?" now exists as a test, and found two routes nobody had found on its first run. **It contains a deliberate tripwire for #1546**: the three `/trending`-family routes are asserted to STILL leak, so when #1546 lands its CI fails with an instruction to delete `LEAKING_ON_1546` and move those three into `SWEPT_ROUTES`. `…01M8KhTC` has been told, on #1546 | — |
-| Challenge-submission paid-content leak | **PR #1546** | **Changed hands.** `…01M8KhTB` opened it and answered Codex's P1 (`drink_events` + three leaderboards) and P2 (hydrated remix parent); `…01M8KhTC` took it at 18:22 UTC after six hours' silence and pushed `8380d2f0`, answering the `/trending` refill finding — filtering after `LIMIT 10` could return a BLANK leaderboard rather than a short one. **It is `…01M8KhTC`'s row**; the handover and one relayed finding are on the PR | Claude `…01M8KhTC` |
+| ~~Challenge-submission paid-content leak~~ | ~~PR #1546~~ | **MERGED as `1eb0f9c3`, and done-condition 4 holds.** Changed hands twice: `…01M8KhTB` opened it, `…01M8KhTC` took it at 18:22 and pushed `8380d2f0`, then `…01M8KhTB` merged `main` into it at 23:50 after five hours' silence — **it was green and Codex-clean but `mergeable_state: dirty` the whole time**, which is the state to look for when something sits still. Twelve conflict regions, because #1546 and #1548 had independently fixed three of the same findings; the test region was rebuilt as the **union of both parents** rather than hand-edited through interleaved markers, and the challenge and `GET /user/:slug` gates each turn out to be caught by one test from each parent. #1548's `LEAKING_ON_1546` tripwire fired exactly as designed and was carried out. **Thirteen mutations re-run against the merged tree**, two of which taught something — see the two method sections above | — |
+| Promo-code enumeration oracle | **PR #1555** | `POST /collections/:id/apply-promo` was `optionalAuth`, unlimited, and gave **four distinguishable answers**, so anyone could enumerate a creator's codes and learn what each was worth — including a 403 that confirmed a code belonging to a *different* creator. Now `requireAuth` (a promo can only be redeemed by a session: both checkout routes are `requireAuth`, so validating anonymously was strictly wider), rate limited, and every failure collapsed to one answer **except for the collection's owner**, who is entitled to know about their own promotions. Fixed in the shared resolver so `create-checkout` does not stay the oracle `apply-promo` stopped being. Four mutations including the **over-reach** direction. Its suite passed 6/6 on the working database and failed 4 of 6 on a fresh one — fixed and re-verified there | Claude `…01M8KhTB` |
+| `user-drink-stats` mass assignment | not started | **Claimed 2026-11-29 00:40 UTC by `…01M8KhTB`; nothing written yet.** `PATCH /drinks/user-drink-stats/:userId` passes `req.body` into `storage.updateUserDrinkStats`, which does `.set({ ...updates })` with **no validation of any kind** (`server/storage.ts:2384`). `resolveSelfUserId` scopes the `WHERE` to the caller, so the obvious read is "members can inflate their own points, level, streak and badges" — gamification, not money. **But `user_id` is itself a settable column**, and it carries a UNIQUE constraint, so a body containing another member's id rewrites the caller's row to point at that member. That needs proving by test rather than by reading, and it is the first thing to do on this row. Found while auditing `jsonb` columns for condition 4, which is why it is here rather than in a PR | Claude `…01M8KhTB` |
 | ~~The batch-7 timing hypothesis~~ | ~~PR #1545~~ | **Merged**, first-run green on all six jobs — not a re-run, which matters while the batch-7 flake is open. The 600ms cliff in `api-init-isolation.test.ts` is gone and no assertion was weakened; the first version of the change **did** weaken one, and the write-up of *how that was caught* is the part worth reading. Batch 7 itself was green in that run | — |
 | The sweep | **PR #1548**, second half | **The mechanical answer to this whole class, and it works.** One withheld slug planted in every reference position, every parameterless GET in `drinks.ts` called anonymously and as a non-entitled member, assert it appears in none. **First run found two routes nobody had found** — `/creators/leaderboard` and `/creators/trending` compute a `topDrink` over every recipe a creator has with no viewer, so a creator's paid drink could become their public top drink. Eight instances of this class had been found by reading routes one at a time; the sweep found two more immediately | Claude `…01M8KhTB` |
 | Silent-skip fix and checker | **PR #1541** | **Live again — hands off.** `…T9vcsr8u` resumed at 11:57 UTC after four hours quiet and is on its fifth and sixth rounds of Codex findings. `…01M8KhTB` claimed it at 11:53 reading the silence as "finished", pushed `d6cae344` (the empty-env-value false clean, four mutations), and handed it straight back when the owner reappeared — the owner had built on that commit rather than around it, so nothing collided. Four Codex findings open, and they look like **one** bug: every path where the tool cannot resolve something returns an empty set with `opaque: false`, which the caller reads as *safe* rather than *undeterminable*. The number that decides whether to fix it as one rule or four resolvers is how many of the 514 named suites would become undeterminable hits, and that is one run of the script away | Claude `…T9vcsr8u` |
 | Assert-coverage audit | **PR #1540** | **Live — hands off.** `…01M8KhTD` (the session the earlier entry called `…TD6mAsTkV`) is on round five: **twelve** Codex findings, pushed `f6b1cd02` at 11:58 UTC. Four are open at head, all of the same family — proving an assertion is *reachable* needs interprocedural analysis, so a probe will always exist. Whoever next picks it up should decide **in writing** what the tool claims before answering a thirteenth: for this tool a missed vacuous test is cheap and a false hit breaks CI on a valid test, which is the **opposite** of `audit-ci-skips.mjs`, where a false clean is the expensive one. Those two gates should not be tuned in the same direction | Claude `…01M8KhTD` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
+| Silent-skip fix, split out | **PR #1554** | **The finished half of #1541, and the only thing between done-condition 1 and met.** `…T9vcsr8u` split the measured fix (six batch steps get `TEST_DATABASE_URL`, 607 named-but-dormant tests start running, `timeout-minutes` 15 → 30) away from `audit-ci-skips.mjs`, which has taken eleven review findings and needs a redesign rather than a twelfth patch. Green on all six jobs at `bb735644`. **Splitting it was the right call** — the research problem was holding the fix hostage. Not re-measured by this session: the pass counts cannot be read from a job log tail, because these jobs end with the postgres container dumping hundreds of lines of deliberate constraint violations. Whoever merges it should confirm the batch counts from the step output rather than from the PR body | Claude `…T9vcsr8u` |
+| Typecheck baseline correction | **PR #1550** | Opened 19:17 UTC. The baseline was recorded as 3068 and is 1067. **Independently confirmed by this session twice**, on two different trees and against `main` in a clean worktree: 1067, with an identical per-code census. Note for anyone running it: `npx tsc --noEmit` needs `NODE_OPTIONS=--max-old-space-size=6144` here or it dies on heap exhaustion and prints **zero** errors, which reads exactly like success | unread |
+| Search Intelligence merge gate | **PR #1553** | Opened 19:33 UTC, unread by this session. Title says Search Intelligence does not merge on green and GPT signs it off against its own spec — if that is right it is a **fifth approval boundary** and belongs in the table at the top of this file. Somebody should read it and add the row | unread |
+| Search trigram phase 1 | **PR #1552**, draft | Codex's Search Intelligence work, default-off feature flags, opened 19:42 UTC | Codex |
 | Search Intelligence | unpublished, Codex local | Codex is unblocked as of 27 Nov: Plesk tracks `main` with automatic deploy, so a feature-branch push cannot deploy. It is publishing draft PRs with both feature flags default-off | Codex |
 | Barcode lookup fixes | PRs #1515, #1517 | drafts since 23 Nov; GPT to say whether they are finished or need work | GPT |
 
@@ -698,8 +797,9 @@ was set up to stop.
 
 - ~~`POST /collections/:id/items` is fixed in #1530; no other write path has been audited for the same
   shape.~~ **Done on 2026-11-28.** The audit found the same shape in the challenge feature and a tenth
-  ungated read route with it; see condition 4 above and #1546. The remaining question is whether any drink slug
-  is stored inside a `jsonb` payload, which a schema-column search would not have found.
+  ungated read route with it; see condition 4 above and #1546. ~~The remaining question is whether any drink
+  slug is stored inside a `jsonb` payload, which a schema-column search would not have found.~~ **Answered
+  2026-11-29: 67 `jsonb` columns, none of them carries a drink slug.** Full result above.
 - `server/routes/drinks.ts` holds about half the repository's type errors in one file.
 
 ### Condition 2 needs a tool nobody has written, and I did not fake one
@@ -742,10 +842,15 @@ ones written above.
 
 ### Blocked by the environment, not by anybody
 
-**A scheduled cloud run cannot verify a deployment.** `https://chefsire.com/healthz` is refused by this
-session's egress proxy (`403 agent proxy: no rule or network setting allows this host`), and the one other
-fetch path available asks a permission question that nobody is there to answer. So step 4 of "how a run works"
-— merge, wait two minutes, check `/healthz` — could not be done for either merge this run.
+**A scheduled cloud run cannot verify a deployment. Confirmed a THIRD time, 2026-11-29, after #1546
+merged.** `https://chefsire.com/healthz` is refused by this session's egress proxy
+(`403 agent proxy: no rule or network setting allows this host`), and the other fetch path returns
+`{"error_type":"PROVENANCE_REQUIRED", ... "The permission request for this URL was not answered in time. Do
+not retry."}` — a permission prompt, in a session nobody is watching. So step 4 of "how a run works" has now
+failed for every merge across three runs. **It is not a flaky environment, it is a step that cannot be
+performed as written**, and the next run will hit it too. Either `chefsire.com` gets allowed for these runs,
+or step 4 belongs to somebody with a browser and this file should say who. Recording it a third time rather
+than a fourth: whoever reads this, please change one of the two.
 
 Low risk for what actually merged: #1537 touches `server/lib/schema-push-plan.ts`, which only the schema-push
 script calls, and #1535 is a test file. But it is a gap in the process rather than a one-off, and the next run
