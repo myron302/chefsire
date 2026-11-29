@@ -63,7 +63,7 @@ const files = process.argv.slice(2);
  */
 const declaresNoTest = files.filter((file) => {
   if (!existsSync(file)) return false;
-  try { return !declaresTest(readFileSync(file, "utf8")); } catch { return false; }
+  try { return !declaresTest(readFileSync(file, "utf8"), file); } catch { return false; }
 });
 
 const absent = files.filter((file) => !existsSync(file));

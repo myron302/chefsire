@@ -50,3 +50,33 @@ test("a file that declares nothing is still rejected, and a test named after its
   assert.equal(declaresTest(`import test from "node:test";\ntest("server/x.test.ts", () => {});\n`), true,
     "a test NAMED after a path is a real test; the first version of this predicate rejected it");
 });
+
+/*
+ * NON-CODE TEXT MUST NOT SATISFY THE PREDICATE. Codex's fourth finding against this file, and the first that
+ * was a MISS rather than a false positive: a suite whose registrations are commented out instead of deleted
+ * was accepted, so a file registering nothing passed the check meant to catch exactly that. The corpus
+ * assertion could not help -- it only looks for rejections, and this is an acceptance.
+ *
+ * That is what moved this predicate from text matching to the parse tree. Comments, string literals and names
+ * that merely contain "test" are all free once a parser is doing the reading, which is the same conclusion
+ * `audit-ci-skips.mjs` reached about its own regexes.
+ */
+test("registrations that are commented out do not count", () => {
+  assert.equal(declaresTest(`// test('temporarily disabled', () => {});\n`), false,
+    "a commented-out registration registers nothing");
+  assert.equal(declaresTest(`/* test("disabled", () => {}); */\n`), false, "block comments too");
+  assert.equal(declaresTest(`import test from "node:test";\n// test("old", () => {});\ntest("live", () => {});\n`), true,
+    "but a real registration beside a commented-out one still counts");
+});
+
+test("a registration inside a string literal does not count", () => {
+  assert.equal(declaresTest(`const sample = "test(\\"x\\", () => {})";\n`), false,
+    "text that looks like a call but is data");
+  assert.equal(declaresTest(`const name = "describe";\n`), false, "a runner NAME as a string is not a call");
+});
+
+test("a function whose name merely contains a runner word is not a registration", () => {
+  assert.equal(declaresTest(`function testHelper() {}\ntestHelper();\n`), false,
+    "`testHelper()` is not `test()`; the regex version depended on a lookbehind for this");
+  assert.equal(declaresTest(`latest();\n`), false, "nor is `latest()`");
+});
