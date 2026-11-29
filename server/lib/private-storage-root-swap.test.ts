@@ -98,8 +98,35 @@ test("B. the root replaced with a symlink to UPLOADS_DIR is refused on every ope
 
 test("C. the root replaced with a symlink to the client static tree is refused on every operation", skipWithoutSymlinks, async () => {
   // A real candidate from the same list `server/app.ts` serves the client bundle from -- not a path invented here.
-  const clientTree = CLIENT_STATIC_DIR_CANDIDATES.find((dir) => fs.existsSync(dir));
-  if (!clientTree) return; // no client build in this working tree
+  //
+  // THIS TEST USED TO RETURN EARLY WHEN NO CANDIDATE EXISTED, AND THAT IS HOW CI ALWAYS RAN IT.
+  // `if (!clientTree) return;` looked like a reasonable guard for a working tree with no build in it. But the
+  // job that runs this suite -- `restored-unit-suites-1` -- has no build step at all: it installs from the
+  // lockfile and runs tests, and "Build client and server" lives in a different job, which does not share a
+  // filesystem. So no candidate could ever exist, the guard fired every time, and the block below never ran.
+  //
+  // Measured: with the candidate absent the suite reports 12 pass / 0 fail / 0 SKIPPED, and dropping the client
+  // static tree from `publicStaticRoots()` in private-storage.ts -- deleting the very protection this test
+  // exists to prove -- still reports 12 pass / 0 fail. With a candidate present, that same mutation fails THIS
+  // test and only this test. So this was the sole detector of that protection and it was switched off in CI.
+  //
+  // NEITHER CAMPAIGN GATE COULD SEE IT, which is why it survived: `run-ci-batch.mjs` rejects a SKIPPED test and
+  // this was a PASSING one, and `audit-assert-coverage.mjs` reports the block in neither `hits` nor
+  // `viaCallback`, because an assertion is lexically present -- just unreachable. An early return is the one
+  // shape that is invisible to both.
+  //
+  // So the candidate is CREATED when it is missing rather than skipped. That is faithful to the protection
+  // rather than a workaround: `publicStaticRoots()` checks every candidate path whether or not it exists today,
+  // precisely because which candidate wins depends on the working directory. An empty directory at the first
+  // candidate is a real instance of the thing being guarded.
+  const existing = CLIENT_STATIC_DIR_CANDIDATES.find((dir) => fs.existsSync(dir));
+  const clientTree = existing ?? CLIENT_STATIC_DIR_CANDIDATES[0];
+  const createdForThisTest = existing ? null : clientTree;
+  if (createdForThisTest) fs.mkdirSync(createdForThisTest, { recursive: true });
+  assert.ok(
+    fs.existsSync(clientTree),
+    "the client-tree candidate must exist for this test to exercise anything -- an early return here is how this test spent its life asserting nothing",
+  );
   const before = fs.readdirSync(clientTree).sort();
   swapRootTo(clientTree);
   try {
@@ -108,6 +135,8 @@ test("C. the root replaced with a symlink to the client static tree is refused o
     assert.deepEqual(fs.readdirSync(clientTree).sort(), before);
   } finally {
     restoreRoot();
+    // Only what this test created, and only if it created it. A real build tree is never touched.
+    if (createdForThisTest) fs.rmSync(createdForThisTest, { recursive: true, force: true });
   }
 });
 
