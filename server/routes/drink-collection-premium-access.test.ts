@@ -156,7 +156,7 @@ if (!PG_URL) {
   const leaked = (text: string, key: string) => slugsOf(key).slice(PREVIEW).filter((s) => text.includes(s));
 
   test.before(async () => {
-    for (const k of ["creator", "anon_placeholder", "nonent", "buyer", "refunded", "revoked", "pending_refund", "bundler", "member", "expired_member"]) await user(k);
+    for (const k of ["creator", "anon_placeholder", "nonent", "buyer", "refunded", "revoked", "pending_refund", "bundler", "member", "expired_member", "follower"]) await user(k);
     // Warm the lazily-created collections schema (needs users) before seeding.
     await get("/collections/explore");
     await collection("free", "public");
@@ -172,6 +172,10 @@ if (!PG_URL) {
     const plan = (await local.query(`INSERT INTO creator_membership_plans (creator_user_id, slug, name, price_cents) VALUES ($1, 'p24-plan', 'plan', 300) RETURNING id`, [ids.creator])).rows[0].id;
     await local.query(`INSERT INTO creator_memberships (user_id, creator_user_id, plan_id, status, ends_at) VALUES ($1, $2, $3, 'active', now() + interval '30 days')`, [ids.member, ids.creator, plan]);
     await local.query(`INSERT INTO creator_memberships (user_id, creator_user_id, plan_id, status, ends_at) VALUES ($1, $2, $3, 'active', now() - interval '1 day')`, [ids.expired_member, ids.creator, plan]);
+    // `follower` FOLLOWS the creator and has bought nothing. That is the entitlement `/following-feed` keys
+    // on, and following costs nothing -- which is what made Codex's P1 on #1557 the widest instance of this
+    // class. The buyer follows too, so the entitled direction can be asserted on the same route.
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2), ($3, $2)`, [ids.follower, ids.creator, ids.buyer]);
   });
 
   const listEndpoints = (limitQuery = "") => [
@@ -1459,7 +1463,135 @@ if (!PG_URL) {
     "/trending",
     "/trending/by-category?sourceCategoryRoute=/drinks/cocktails",
     "/recommended",
+    // Codex's P1 on #1557. `requireAuth`, so it has no anonymous leg and is swept as a signed-in
+    // non-entitled FOLLOWER instead -- see SWEPT_ROUTE_VIEWERS below. It selected recipes by followed creator
+    // id and serialized slug, name, image, remix parent and the recipe route, so following a creator was
+    // enough to read what they sell. The fourteenth route of this class and the cheapest entitlement yet.
+    "/following-feed",
   ];
+
+  /**
+   * Which viewers each swept route is called as. The default is anonymous plus a signed-in non-entitled
+   * member, which is right for a public route and WRONG for an authenticated one: `/following-feed` answers
+   * 401 to an anonymous caller, and the sweep reports a non-200 as unreachable rather than skipping it, so
+   * without this the route could not be swept at all.
+   *
+   * `follower` is a non-entitled member who follows the creator -- the entitlement this route actually keys
+   * on, and the one nobody had tested.
+   */
+  const SWEPT_ROUTE_VIEWERS: Record<string, Array<string | undefined>> = {
+    "/following-feed": ["follower"],
+  };
+
+  /**
+   * THE COMPLETENESS CHECK, and it exists because the list above was hand-written while its own comment
+   * claimed it covered "every parameterless GET route in drinks.ts". It did not: when Codex found
+   * `/following-feed` leaking, the sweep covered 15 of 30 such routes and passed, which is a coverage claim
+   * that cannot fail -- the same vacuous shape this campaign keeps finding, one level up from the tests.
+   *
+   * So the list is now CHECKED against the router source rather than trusted. Every parameterless
+   * `r.get("/...")` in `drinks.ts` must be either swept above or named below with a reason. A route added
+   * tomorrow fails this test until somebody classifies it, which is the only way a coverage claim stays true
+   * without being re-audited by hand.
+   *
+   * The justifications are deliberately specific. "Self-scoped" means the route returns only rows the viewer
+   * already owns, so a withheld drink appearing there is a drink they are entitled to.
+   */
+  const SWEEP_EXEMPT: Record<string, string> = {
+    "/bundles/mine": "self-scoped: the viewer's own bundles",
+    "/collections/mine": "self-scoped: the viewer's own collections",
+    "/collections/purchased": "self-scoped: what the viewer bought, so entitlement is the query",
+    "/collections/wishlist": "self-scoped: the viewer's own wishlist, and it stores collections rather than drink slugs",
+    "/collaborations/mine": "self-scoped: the viewer's own collaborations",
+    "/memberships/mine": "self-scoped: the viewer's own memberships",
+    "/gifts": "self-scoped: gifts to or from the viewer",
+    "/orders": "self-scoped: the viewer's own orders",
+    "/notifications": "self-scoped: the viewer's own notifications",
+    "/alerts": "self-scoped: the viewer's own alerts",
+    "/admin/checkout-attribution-summary": "admin-gated, and returns aggregate counts rather than slugs",
+    "/creator-posts/feed": "reads creator_posts, which stores no drink slug (checked, not assumed)",
+    "/drops/feed": "reads creator_drops, which stores no drink slug (checked, not assumed)",
+    "/roadmap/feed": "reads creator_roadmap_items, which stores no drink slug (checked, not assumed)",
+  };
+
+  test("F1 Codex on #1557: following a creator does not hand over the drinks they sell", async () => {
+    // The route is `requireAuth` and had no entitlement check at all: it selected recipes by followed creator
+    // id and serialized slug, name, image, the remix parent and `route: /drinks/recipe/<slug>`. So FOLLOWING
+    // was enough -- not buying, not a membership. It is the fourteenth route of this class and the first one
+    // found as a counterexample to a "condition 4 is met" claim this file had already made.
+    const withheld = slugsOf("prem")[2];
+
+    const follower = await get("/following-feed", "follower");
+    assert.equal(follower.status, 200, `the feed must still answer for a follower: ${follower.text}`);
+    assert.ok(
+      !follower.text.includes(withheld),
+      "a follower who has bought nothing must not be given the creator's withheld premium drink",
+    );
+    // The feed must not be emptied either -- the creator's public drinks are the point of following them.
+    assert.ok(
+      slugsOf("free").some((slug) => follower.text.includes(slug)),
+      "the creator's PUBLIC drinks must still appear, or the gate has emptied the feed instead of filtering it",
+    );
+
+    // The entitled direction, on the same route: the buyer follows the creator too, and bought this
+    // collection. A gate that hides the drink from everybody passes the assertion above and fails here.
+    const buyer = await get("/following-feed", "buyer");
+    assert.equal(buyer.status, 200, `the feed must answer for the buyer: ${buyer.text}`);
+    assert.ok(
+      buyer.text.includes(withheld),
+      "a buyer who follows the creator is entitled to the drink and must still see it in their feed",
+    );
+  });
+
+  test("F2 and a public remix of a withheld drink keeps the child while losing the parent", async () => {
+    const parent = slugsOf("prem")[2];
+    const child = "p24-feed-child-of-withheld";
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+      [child, ids.creator, parent],
+    );
+    try {
+      const r = await get("/following-feed", "follower");
+      assert.equal(r.status, 200, r.text);
+      assert.ok(r.text.includes(child), "the child is a public drink by a followed creator and must appear");
+      assert.ok(!r.text.includes(parent), "but its withheld premium parent must not be named");
+    } finally {
+      await local.query(`DELETE FROM drink_recipes WHERE slug = $1`, [child]);
+    }
+  });
+
+  test("S0 every parameterless GET in drinks.ts is either swept or exempt with a reason", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+
+    // Parameterless only: a route with a `:param` needs a value to call it, which is a different kind of
+    // test. Those are covered by the named route tests above rather than by the sweep.
+    const declared = [...source.matchAll(/\br\.get\(\s*"(\/[^":?]+)"/g)]
+      .map((m) => m[1])
+      .filter((route) => !route.includes(":"));
+    const declaredUnique = [...new Set(declared)].sort();
+    assert.ok(
+      declaredUnique.length >= 25,
+      `the route scan found only ${declaredUnique.length} routes, which means the pattern stopped matching ` +
+      `and this check has become vacuous -- fix the pattern rather than lowering this floor`,
+    );
+
+    const sweptPaths = new Set(SWEPT_ROUTES.map((p) => p.split("?")[0]));
+    const unclassified = declaredUnique.filter((route) => !sweptPaths.has(route) && !(route in SWEEP_EXEMPT));
+    assert.deepEqual(
+      unclassified, [],
+      `these parameterless GET routes are neither swept nor exempt. Add each to SWEPT_ROUTES (and to ` +
+      `SWEPT_ROUTE_VIEWERS if it needs a signed-in viewer), or to SWEEP_EXEMPT with the reason it cannot ` +
+      `serve a withheld premium slug. Do not add it to SWEEP_EXEMPT without checking what it serializes: ` +
+      `/following-feed sat unswept and leaking while this sweep reported full coverage`,
+    );
+
+    // And the other direction, which is the cheaper lie: an exemption or a swept entry naming a route that
+    // no longer exists makes the lists look more thorough than they are.
+    const stale = [...sweptPaths, ...Object.keys(SWEEP_EXEMPT)].filter((route) => !declaredUnique.includes(route));
+    assert.deepEqual(stale, [], "these entries name routes that drinks.ts no longer declares");
+  });
 
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
     const withheld = slugsOf("prem")[2];
@@ -1496,7 +1628,7 @@ if (!PG_URL) {
       const unreachable: string[] = [];
       const leaked: string[] = [];
       for (const path of SWEPT_ROUTES) {
-        for (const as of [undefined, "nonent"]) {
+        for (const as of SWEPT_ROUTE_VIEWERS[path.split("?")[0]] ?? [undefined, "nonent"]) {
           const r = await get(path, as);
           if (r.status !== 200) { unreachable.push(`${path} (${as ?? "anon"}) -> ${r.status}`); continue; }
           if (r.text.includes(withheld)) leaked.push(`${path} (${as ?? "anon"})`);
