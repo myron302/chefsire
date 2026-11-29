@@ -22938,7 +22938,46 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    // CODEX'S P1 ON #1557, and it was a live counterexample to a "condition 4 is met" claim in the record.
+    //
+    // This route selects recipes by followed creator id and nothing else, then serializes `slug`, `name`,
+    // `image`, `remixedFromSlug` and `route: /drinks/recipe/<slug>`. So FOLLOWING a creator was enough to
+    // read the drinks they sell. That is not a reference leak like the six on #1548 -- it is the withheld
+    // drink itself, through the fourteenth route of this class, and the widest entitlement yet: following
+    // costs nothing.
+    //
+    // The row is DROPPED rather than blanked, which is the treatment #1530 and #1546 settled on: the drink is
+    // the thing being withheld, so a row reading "this creator published <premium slug>" discloses exactly
+    // what withholding the payload was meant to prevent.
+    //
+    // The parent is CLEARED and the child kept, because a public remix of a paid drink is public on purpose.
+    //
+    // Bounded, not scanned, and deliberately: the query reads 120 rows for a page of 60, so a viewer entitled
+    // to nothing sees a shorter feed rather than an empty one unless more than half of everything their
+    // creators have published is withheld. That is the same documented bound as the nine list routes of
+    // #1530, and unlike `/trending` this route's client is not reading a fixed-size leaderboard.
+    const feedViewerWithheld = await withheldPremiumSlugsForViewer(
+      [
+        ...recipeRows.map((row) => row.slug),
+        ...recipeRows.map((row) => row.remixedFromSlug),
+      ].filter((slug): slug is string => typeof slug === "string" && slug.length > 0),
+      viewerId,
+    );
+    const visibleRecipeRows = recipeRows
+      .filter((row) => !(typeof row.slug === "string" && feedViewerWithheld.has(row.slug)))
+      .map((row) => ({
+        ...row,
+        remixedFromSlug:
+          typeof row.remixedFromSlug === "string" && feedViewerWithheld.has(row.remixedFromSlug)
+            ? null
+            : row.remixedFromSlug,
+      }));
+
+    if (visibleRecipeRows.length === 0) {
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    }
+
+    const recipeSlugs = visibleRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -22970,7 +23009,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = visibleRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;
