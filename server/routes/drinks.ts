@@ -106,7 +106,7 @@ import {
 import { z } from "zod";
 import { customDrinkOwnerPatchSchema, toCustomDrinkOwnerPatch } from "../../shared/custom-drink-mutations";
 import { parseTrackedEventBody, resolveEngagementUserId } from "./engagement-events";
-import { optionalAuth, requireAuth } from "../middleware";
+import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
@@ -15894,31 +15894,59 @@ async function loadCollectionPromotionForCode(collectionId: string, code: string
   return rows[0] ?? null;
 }
 
-async function resolveValidPromotionPricing(collection: typeof drinkCollections.$inferSelect, code: string) {
+/**
+ * The four answers this used to give were distinguishable, and that made every caller of it an oracle:
+ *
+ *   404  no such code for this collection
+ *   403  the code exists, but belongs to a DIFFERENT creator   <- discloses another creator's data
+ *   400  the code exists here, but is inactive / expired / fully redeemed
+ *   200  the code exists here, is live, and is worth this much
+ *
+ * So trying codes told you which ones existed, platform-wide, and what they were worth. `apply-promo` served
+ * that to anonymous callers for free and with no side effects; `create-checkout` served it to any signed-in
+ * member. Fixing one route would have left the other.
+ *
+ * `viewerOwnsCollection` is the entitlement, and it is the whole of the rule. **The creator is entitled to
+ * know about their own promotions** -- "this code expired" is the answer that makes support possible, and
+ * withholding it from the person who created the code protects nothing. **Everybody else gets ONE answer**
+ * for every failure, so no attempt is distinguishable from any other.
+ *
+ * The default is `false`. A caller that forgets to pass it gets the strict answer, which under-informs rather
+ * than discloses -- and the suite asserts the owner's half precisely because a strict default is otherwise
+ * invisible to a test that only checks for leakage.
+ */
+const PROMO_OPAQUE_FAILURE = "Promotion code not found for this collection.";
+
+function promoFailure(status: number, ownerMessage: string, viewerOwnsCollection: boolean) {
+  const error = new Error(viewerOwnsCollection ? ownerMessage : PROMO_OPAQUE_FAILURE);
+  (error as any).status = viewerOwnsCollection ? status : 404;
+  return error;
+}
+
+async function resolveValidPromotionPricing(
+  collection: typeof drinkCollections.$inferSelect,
+  code: string,
+  viewerOwnsCollection = false,
+) {
   const promotion = await loadCollectionPromotionForCode(collection.id, code);
   if (!promotion) {
-    const error = new Error("Promotion code not found for this collection.");
-    (error as any).status = 404;
-    throw error;
+    throw promoFailure(404, PROMO_OPAQUE_FAILURE, viewerOwnsCollection);
   }
 
   if (promotion.creatorUserId !== collection.userId) {
-    const error = new Error("Promotion is not valid for this collection.");
-    (error as any).status = 403;
-    throw error;
+    // Cross-tenant, and the worst of the four: the code resolved, so it exists -- just not here. Even the
+    // OWNER is told only that it is not theirs, because the alternative is confirming another creator's code
+    // to someone who is not that creator.
+    throw promoFailure(404, "Promotion is not valid for this collection.", viewerOwnsCollection);
   }
 
   if (!isPromotionCurrentlyValid(promotion)) {
-    const error = new Error("Promotion code is inactive, expired, or fully redeemed.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion code is inactive, expired, or fully redeemed.", viewerOwnsCollection);
   }
 
   const pricing = serializePromotionPricing(promotion, Number(collection.priceCents ?? 0), squareConfig.currency ?? "USD");
   if (pricing.finalAmountCents <= 0 || pricing.discountAmountCents <= 0) {
-    const error = new Error("Promotion does not produce a valid discounted checkout amount.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion does not produce a valid discounted checkout amount.", viewerOwnsCollection);
   }
 
   return {
@@ -15964,7 +15992,10 @@ async function resolveCollectionPurchaseContextWithPromo(
   }
 
   const ownedCollectionIds = await loadOwnedCollectionIdsForUser(viewerUserId);
-  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode)).pricing : null;
+  // Same entitlement as the apply-promo route: this function already knows whether the viewer owns the
+  // collection, so a creator checking out their own gets the specific reason and a buyer gets the opaque one.
+  // Passing it here is what stops `create-checkout` from remaining the oracle that `apply-promo` stopped being.
+  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode, isOwner)).pricing : null;
 
   return {
     collection,
@@ -28137,7 +28168,20 @@ r.get("/collections/:id/ownership", optionalAuth, async (req, res) => {
   }
 });
 
-r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
+// `requireAuth`, not `optionalAuth`, and the limiter -- see collectionPromoValidationLimiter.
+//
+// This route answers "does code X exist for this collection, and what is it worth?" for free and with no side
+// effects. Under `optionalAuth` that was an UNAUTHENTICATED enumeration oracle against any public premium
+// collection, with four distinguishable answers: 404 not found, 403 belongs to another creator, 400 inactive
+// or expired or fully redeemed, and 200 with the discount.
+//
+// A session is the right gate because a promo can only ever be REDEEMED by one: both
+// `/collections/:id/create-checkout` and `/collections/:id/purchase` are `requireAuth`. Validating a price
+// for a purchase you cannot make was strictly wider than the thing it serves.
+//
+// It is abuse and revenue leakage rather than a done-condition 4 disclosure -- the pricing it returns is
+// derived from a price that is already public, and it returns no items and no slugs.
+r.post("/collections/:id/apply-promo", collectionPromoValidationLimiter, requireAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
     await ensureDrinkCollectionsSchema();
@@ -28160,7 +28204,7 @@ r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid promotion code", details: parsed.error.flatten() });
     }
 
-    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code);
+    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code, Boolean(isOwner));
     return res.json({
       ok: true,
       collectionId: collection.id,
