@@ -829,3 +829,16 @@ for (const shape of ESCAPE_SHAPES) {
     assert.equal(r.exit, 1);
   });
 }
+
+test("a clean report states its own known gaps, so nobody reads it as a proof", () => {
+  // This gate took eleven review findings and one is still OPEN. A reader who sees "none of them skips
+  // silently" and takes it for a proof repeats the mistake that put 607 tests in CI without running them:
+  // trusting a check whose question was narrower than the claim it appeared to make. So the limits are
+  // printed WITH the clean answer, and this test is what stops a later tidy-up from quietly removing them.
+  const r = run({ "a.test.ts": suite({ gate: "TEST_DATABASE_URL" }) }, { TEST_DATABASE_URL: URL_LITERAL });
+  assert.equal(r.hits.length, 0, "the fixture must be clean, or this tests the wrong branch");
+  const text = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8" });
+  assert.match(text, /What this does NOT prove/, "a clean report must say what it does not prove");
+  assert.match(text, /ASSIGNMENT rather than return/, "the OPEN gap must be named, not just gestured at");
+  assert.match(text, /READS, not from what its skip/, "and the gap every finding has lived in");
+});

@@ -1009,6 +1009,31 @@ for (const wf of WORKFLOWS) {
   }
 }
 
+/**
+ * WHAT A CLEAN REPORT FROM THIS TOOL DOES NOT MEAN.
+ *
+ * Printed with the clean result on purpose, and not as modesty. This gate took ELEVEN review findings, every
+ * one of them a place where it answered "safe" without having resolved the gate, and one of them is still
+ * open. A reader who sees "none of them skips silently" and takes it for a proof is making exactly the
+ * mistake that put 607 tests in CI without running them: trusting a check whose question was narrower than
+ * the claim it appeared to make.
+ *
+ * So the limits are stated where the answer is given, rather than in a document beside it.
+ */
+function printKnownLimits() {
+  console.log("");
+  console.log("What this does NOT prove -- known gaps, and the reason they are listed here:");
+  console.log("  * The gate is inferred from the environment names a suite READS, not from what its skip");
+  console.log("    condition DEPENDS ON. Every finding against this tool has lived in that gap.");
+  console.log("  * OPEN: a package that hands a database value to callers by ASSIGNMENT rather than return");
+  console.log("    (`let v; export function read(n) { v = process.env[n]; return v; }`, or a property set on");
+  console.log("    an exported object) is not detected. Reproduced; see #1541.");
+  console.log("  * A read reaching a caller through an awaited promise, or a closure over a mutated binding,");
+  console.log("    needs dataflow analysis this tool does not do.");
+  console.log("  * Scope: database-gated skips only. A suite skipping for another reason (ffmpeg, a missing");
+  console.log("    binary) is outside what this examines and is listed in the campaign record instead.");
+}
+
 const hits = findings.filter((f) => !ALLOWED.has(f.file));
 
 if (asJson) {
@@ -1017,6 +1042,7 @@ if (asJson) {
   console.log(`audit-ci-skips: ${checked.steps} test steps, ${checked.files} named suites examined.`);
   if (hits.length === 0) {
     console.log("Every suite CI names has a connection string it can use, so none of them skips silently.");
+    printKnownLimits();
   } else {
     console.log("");
     console.log(`${hits.length} suite(s) are NAMED BY CI AND WILL NOT RUN -- they skip, and node exits 0:`);
