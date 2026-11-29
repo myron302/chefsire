@@ -313,10 +313,19 @@ What that audit did find, and these are **not** condition-4 problems — none of
 
 | column | why it is worth a row | read back to whom |
 | --- | --- | --- |
-| `stores.layout.builder`, `stores.theme` | `PATCH /stores/:id/layout` takes `builder` from the body and `normalizeStoreLayout` passes it through **verbatim** — any JSON shape, including arbitrary object keys | `GET /stores/:handle` and `/stores/user/:userId`, both `optionalAuth`, return the whole row. **The only unvalidated `jsonb` on the platform that one user writes and anonymous callers read** |
+| `stores.layout.builder`, `stores.theme` | `PATCH /stores/:id/layout` takes `builder` from the body and `normalizeStoreLayout` passes it through **verbatim** — any JSON shape, any size, including arbitrary object keys. **Ownership IS enforced** (`existing.userId !== req.user.id` → 403), so this is a store owner writing their own store's layout, which is the feature; the first version of this row omitted that and read like an authorization hole, which it is not | `GET /stores/:handle` and `/stores/user/:userId`, both `optionalAuth`, return the whole row. So the realistic concern is **size, not disclosure** — nothing bounds the payload a store owner can store and every anonymous page load then carries it — plus whatever the client does with `builder` when it renders. Worth a row, not worth a security PR on the evidence so far |
 | `creator_campaign_variant_events.metadata` | declared `$type` allows three fields; the route's validator is `z.record(z.unknown())`, and the route is `optionalAuth`, so unauthenticated callers write unconstrained JSON. Its two sibling event tables are properly narrowed | no route found projecting it into a response, but the sibling spotlight table has a full `db.select()` whose formatter was not read to the end |
 | `user_drink_stats.badges` / `.achievements` / `.active_cleanse_programs` | written by the mass-assignment route in the row below | self-scoped only |
 | 7 adaptive-planner `Record<string, unknown>` columns, `meal_plan_entries.meal_items`, `posts.tags` | unconstrained strings or records, so a slug is a *legal* value a caller could park there | self-scoped, except `posts.tags` which the public feed returns |
+
+**And the `.set({ ...body })` pattern was swept, because #1559 raised it as unknown.** Two spreads of that
+shape exist in `server/storage.ts`: `updateOwnedCustomDrink` (line 2097), which already builds a positive
+allow-list from `CUSTOM_DRINK_OWNER_EDITABLE_FIELDS` before it reaches `.set()` and is the model #1559's fix
+follows, and `updateUserDrinkStats` (line 2391), which is the one #1559 fixes. Across `server/routes/`, every
+remaining place that passes `req.body` as a whole argument passes it into a parser or coercer
+(`parseBodyMetricInput`, `coerceItems`, `squareWebhookInputOf`, `rejectUnavailablePayout`), never into a
+writer. **So that was one instance, not a pattern** — which is worth having measured rather than assumed, in
+both directions.
 
 **The honest statement of what condition 4 now rests on**, since this file has been wrong about it three times:
 no route serializes a withheld premium slug, proved by mutation on every gate and by a sweep that asks the
