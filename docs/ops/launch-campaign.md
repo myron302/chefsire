@@ -472,9 +472,17 @@ each push.
 
 ### Four traps this environment sets, all paid for once
 
-**MAIN IS NEVER VALIDATED BY THIS WORKFLOW.** `pr-validation.yml` triggers on `pull_request` and
-`workflow_dispatch` only — there is no `push` trigger — so merging to `main` starts no run at all. Checked
-after #1554 merged: zero runs on the `main` branch. Two consequences worth having in writing:
+**NOTHING VALIDATES MAIN. MERGING STARTS NO CI RUN AT ALL.** Checked across **both** workflows in
+`.github/workflows/`, not just the obvious one:
+
+| workflow | triggers | runs on a push to main? |
+| --- | --- | --- |
+| `pr-validation.yml` | `pull_request`, `workflow_dispatch` | **no** — no `push` trigger |
+| `vendor-data-preview.yml` | `workflow_dispatch`, `push` | **no** — its `push` is scoped to `branches: [claude/vendor-data-preview]` |
+
+And the direct check, after #1554 merged: `actions/runs?branch=main` returns **zero runs**. The second
+workflow is why this is worth writing down rather than assuming — it does have a `push` trigger, and a glance
+at the filename list would suggest main is covered. Two consequences worth having in writing:
 
 - A merged workflow change is first exercised by **the next PR's run**, not by anything on main. So "it was
   green on the PR" is the only evidence a CI change works, and there is no later confirmation to wait for.
