@@ -383,6 +383,35 @@ test("splitSqlStatements honours parentheses, quotes, dollar quoting and refuses
   assert.throws(() => splitSqlStatements("SELECT /* x */ 1;"), SchemaPlanParseError);
 });
 
+test("drizzle-kit's own `--> statement-breakpoint` separator is a statement boundary, and nothing else about a `--` is excused", () => {
+  // drizzle-kit emits this between two statements it must apply in order (every drop-and-re-add of a constraint or index contains one).
+  assert.deepEqual(
+    splitSqlStatements(`ALTER TABLE "t" DROP CONSTRAINT "c";\n--> statement-breakpoint\nALTER TABLE "t" ADD CONSTRAINT "c" PRIMARY KEY("a");`),
+    ['ALTER TABLE "t" DROP CONSTRAINT "c";', 'ALTER TABLE "t" ADD CONSTRAINT "c" PRIMARY KEY("a");'],
+    "the separator is not carried into either statement",
+  );
+  assert.deepEqual(splitSqlStatements(`SELECT 1;\r\n--> statement-breakpoint\r\nSELECT 2;`), ["SELECT 1;", "SELECT 2;"], "CRLF output");
+  assert.deepEqual(splitSqlStatements(`SELECT 1;\n  --> statement-breakpoint  \nSELECT 2;`), ["SELECT 1;", "SELECT 2;"], "indented");
+  assert.deepEqual(splitSqlStatements(`SELECT 1;\n--> statement-breakpoint`), ["SELECT 1;"], "a trailing separator is not an unterminated statement");
+  // Everything that is not exactly that whole line is still an SQL comment, and still refused.
+  for (const refused of [
+    `SELECT 1; --> statement-breakpoint\nSELECT 2;`,
+    `SELECT 1;\n--> statement-breakpoint DROP TABLE "victim";\n`,
+    `SELECT 1;\n--> statement-breakpoints\nSELECT 2;`,
+    `SELECT 1;\n-->statement-breakpoint; DROP TABLE "victim";\n`,
+    `SELECT 1;\n-- statement-breakpoint\nSELECT 2;`,
+  ]) assert.throws(() => splitSqlStatements(refused), SchemaPlanParseError, refused);
+  // It can never rewrite the inside of a quoted identifier or a string literal: those are consumed whole.
+  assert.deepEqual(splitSqlStatements(`ALTER TABLE "a\n--> statement-breakpoint\nb" ADD COLUMN "c" text;`), [
+    `ALTER TABLE "a\n--> statement-breakpoint\nb" ADD COLUMN "c" text;`,
+  ]);
+  // A separator in the MIDDLE of a statement joins what it separates rather than hiding it: the result is still classified.
+  assert.deepEqual(classifyPushPlan(splitSqlStatements(`ALTER TABLE "t"\n--> statement-breakpoint\nDROP COLUMN "y";`)).map((item) => item.kind), ["drop_column"]);
+  // End to end: a routine drop-and-re-add of an unchanged constraint reads as the pair it is, so the plan needs no acknowledgement.
+  const paired = wrap(`ALTER TABLE "t" DROP CONSTRAINT "c";\n--> statement-breakpoint\nALTER TABLE "t" ADD CONSTRAINT "c" PRIMARY KEY("a");`);
+  assert.deepEqual(classifyPushPlan(parsePushPlan(paired), { constraints: { [constraintFactKey("public", "t", "c")]: "PRIMARY KEY (a)" }, indexes: {} }), []);
+});
+
 test("parsePushPlan reads drizzle-kit's verbose strict output and never mistakes an unreadable plan for an empty one", () => {
   const output = `No config path provided\n[\u001b[32m✓\u001b[39m] Pulling schema from database...\n${wrap('ALTER TABLE "t" ADD COLUMN "c" text;\nDROP TABLE "u" CASCADE;')}`;
   assert.deepEqual(parsePushPlan(output), ['ALTER TABLE "t" ADD COLUMN "c" text;', 'DROP TABLE "u" CASCADE;']);
@@ -413,6 +442,34 @@ test("only loopback databases named with a whole-word 'test' are disposable", ()
   assert.equal(isDisposableTestDatabase("postgres://u@localhost/contest_prod"), false);
   assert.equal(isDisposableTestDatabase("postgres://u@localhost/app_test?host=db.prod.example.com"), false, "libpq lets ?host override the URL host");
   assert.equal(isDisposableTestDatabase("postgres://u@localhost/app_test?hostaddr=10.0.0.5"), false);
+  // Codex on #1536, verified against the installed pg driver: with two host parameters the driver takes the
+  // LAST and this function used to read the FIRST, so a URL could show a loopback socket here and connect to a
+  // remote server. Any URL that is ambiguous about its target is refused, whichever value a driver would pick.
+  assert.equal(
+    isDisposableTestDatabase("postgres://u:p@localhost/app_test?host=/tmp&host=db.prod.example.com"),
+    false,
+    "two host parameters: the driver takes the last one",
+  );
+  assert.equal(
+    isDisposableTestDatabase("postgres://u:p@localhost/app_test?host=db.prod.example.com&host=/tmp"),
+    false,
+    "and the other order is no better",
+  );
+  assert.equal(
+    isDisposableTestDatabase("postgres://u:p@localhost/app_test?host=/tmp,db.prod.example.com"),
+    false,
+    "libpq accepts a comma-separated host list",
+  );
+  assert.equal(
+    isDisposableTestDatabase("postgres://u@localhost/app_test?hostaddr=10.0.0.5&hostaddr=127.0.0.1"),
+    false,
+    "more than one hostaddr is still a hostaddr",
+  );
+  assert.equal(
+    isDisposableTestDatabase("postgres:///chefsire_test?host=/var/run/postgresql&host=/tmp"),
+    false,
+    "two sockets are still two targets",
+  );
   assert.equal(isDisposableTestDatabase("postgres://u@localhost,db.prod.example.com/app_test"), false);
   assert.equal(isDisposableTestDatabase("not a url"), false);
 });

@@ -114,6 +114,11 @@ export async function importOpenVendors(payload: OpenVendorPayload): Promise<{ i
       source VARCHAR(32) NOT NULL,
       release VARCHAR(32) NOT NULL,
       row_count INTEGER,
+      -- started_at stays now() DELIBERATELY, and the reason is a correction from the review of #1561 that is
+      -- worth keeping: this is CREATE TABLE IF NOT EXISTS, so on any database where the table already exists
+      -- -- which is every real one -- a changed default here is SKIPPED and never applies. Changing it would
+      -- have altered only freshly created tables, i.e. the test's, leaving the column meaning one thing in the
+      -- suite and another in production. One line is the whole defect; see finished_at below.
       started_at TIMESTAMP NOT NULL DEFAULT NOW(),
       finished_at TIMESTAMP,
       PRIMARY KEY (source, release)
@@ -208,7 +213,15 @@ export async function importOpenVendors(payload: OpenVendorPayload): Promise<{ i
     }
 
     await tx.execute(sql`
-      UPDATE wedding_vendor_imports SET row_count = ${rows.length}, finished_at = NOW()
+      -- clock_timestamp(), NOT now(). In PostgreSQL now() is transaction_timestamp(): frozen for the whole
+      -- transaction, and this import runs entirely inside one. So with now() this column was written with the
+      -- SAME value as started_at above, to the microsecond (measured: 06:05:50.913288 for both, delta exactly
+      -- zero) -- finished_at recorded when the import STARTED. Two imports racing therefore carried stamps in
+      -- TRANSACTION-START order, the reverse of commit order whenever the later-starting transaction wins the
+      -- advisory lock above, which is what made the wedding-vendor-claims suite fail about one run in thirty.
+      -- clock_timestamp() reads the wall clock when this statement runs, so the column means what its name
+      -- says, and ordering by it gives completion order.
+      UPDATE wedding_vendor_imports SET row_count = ${rows.length}, finished_at = clock_timestamp()
       WHERE source = ${source} AND release = ${release}
     `);
     return { imported: true, rows: rows.length, retired: retiredCount };
