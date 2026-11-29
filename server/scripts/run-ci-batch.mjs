@@ -60,10 +60,39 @@ const files = process.argv.slice(2);
  * a passing file, which this cannot see. Closing that needs the runner's own registration metadata rather
  * than either its output or the source text.
  */
-const TEST_REGISTRATION = /(^|[^\w.])(test|it|describe)\s*(\.\s*\w+\s*)?\(/m;
+const DIRECT_REGISTRATION = /(^|[^\w.])(test|it|describe)\s*(\.\s*\w+\s*)?\(/m;
+/*
+ * ALIASED REGISTRATION, which is the dominant postgres pattern in this repository and which the first version
+ * of this check could not see:
+ *
+ *     const postgresTest = adminUrl ? test : test.skip;
+ *     postgresTest("...", async () => { ... });
+ *
+ * `postgresTest(` does not match a `test(` pattern -- the `t` is preceded by a word character -- so
+ * `schema-push-safety.postgres.test.ts` was reported as declaring no test and turned this PR's CI red. That
+ * suite passes 2 of 2 and has been in CI the whole time.
+ *
+ * That was the THIRD false-positive shape in one PR, after a test named for its own path and a `./` prefix,
+ * and the pattern in my own reasoning is the thing to note: each time I called the previous version "immune"
+ * to a class of input and each time there was another spelling of the same idea. So this version is verified
+ * against every one of the 514 files the workflow names, not against fixtures.
+ */
+const aliasNames = (src) => {
+  const names = new Set();
+  for (const m of src.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*([^;\n]*)/g)) {
+    if (/\b(test|it|describe)\b/.test(m[2])) names.add(m[1]);
+  }
+  return names;
+};
 const declaresNoTest = files.filter((file) => {
   if (!existsSync(file)) return false;
-  try { return !TEST_REGISTRATION.test(readFileSync(file, "utf8")); } catch { return false; }
+  let src;
+  try { src = readFileSync(file, "utf8"); } catch { return false; }
+  if (DIRECT_REGISTRATION.test(src)) return false;
+  for (const name of aliasNames(src)) {
+    if (new RegExp(`(^|[^\\w.])${name}\\s*\\(`, "m").test(src)) return false;
+  }
+  return true;
 });
 
 const absent = files.filter((file) => !existsSync(file));
