@@ -180,10 +180,28 @@ if (!PG_URL) {
         "SELECT source_id, business_name, source_release FROM wedding_vendor_listings WHERE user_id IS NULL AND source_id IN ('d','e') ORDER BY source_id",
       )).rows;
       assert.deepEqual(unclaimedNames.map((r: any) => [r.business_name, r.source_release]), [["V5 d", "r5"], ["V5 e", "r5"]]);
-      const latestMarker = (await local.query(
+      // TWO assertions here, and the first one is the invariant production actually depends on.
+      //
+      // The "never go backwards" guard in wedding-vendor-import.ts orders by `release DESC` and treats
+      // `finished_at` only as a completion flag. So THIS is the query whose answer decides whether a later
+      // import is accepted, and it is order-independent: whichever of the two ran second inside the advisory
+      // lock saw the other's finished row and compared release NAMES.
+      const latestByRelease = (await local.query(
+        "SELECT release FROM wedding_vendor_imports WHERE finished_at IS NOT NULL ORDER BY release DESC LIMIT 1",
+      )).rows[0].release;
+      assert.equal(latestByRelease, "r5", `the guard must see r5 as the newest completed release (older result: ${JSON.stringify(olderResult)})`);
+
+      // And this one, which USED TO FAIL ABOUT ONE RUN IN A HUNDRED, and was a real finding rather than a
+      // flaky test: `finished_at` was written with `NOW()`, which in PostgreSQL is TRANSACTION START time.
+      // This UPDATE runs at the end of a section serialized by an advisory lock, so a transaction that
+      // started earlier and took the lock later stamped an EARLIER `finished_at` than the import that ran
+      // before it -- and the older release came back as the most recent one. Reproduced deterministically
+      // before changing anything. Fixed with `clock_timestamp()`, so the column now orders with the critical
+      // section and this assertion is guaranteed rather than probable.
+      const latestByFinishedAt = (await local.query(
         "SELECT release FROM wedding_vendor_imports WHERE finished_at IS NOT NULL ORDER BY finished_at DESC, release DESC LIMIT 1",
       )).rows[0].release;
-      assert.equal(latestMarker, "r5", `older release must not finish after the newer one (older result: ${JSON.stringify(olderResult)})`);
+      assert.equal(latestByFinishedAt, "r5", `older release must not finish after the newer one (older result: ${JSON.stringify(olderResult)})`);
       // Claimed listing untouched throughout.
       assert.equal((await local.query("SELECT business_name FROM wedding_vendor_listings WHERE source_id = 'a'")).rows[0].business_name, "Blooms Co");
     } finally {

@@ -207,8 +207,24 @@ export async function importOpenVendors(payload: OpenVendorPayload): Promise<{ i
       console.warn(`[Wedding Vendor Import] ${source} ${release}: ${rows.length} rows vs ${previousCount} last release; retiring none`);
     }
 
+    // `clock_timestamp()`, NOT `NOW()`.
+    //
+    // `NOW()` is TRANSACTION START time in PostgreSQL, and this UPDATE runs at the end of a critical section
+    // serialized by the advisory lock above. Those two facts together make a column named `finished_at` hold
+    // a value that can order the wrong way round: a transaction that STARTED earlier but acquired the lock
+    // LATER stamps an earlier `finished_at` than the import that ran before it.
+    //
+    // That is not hypothetical -- it is what made `wedding-vendor-claims.postgres.test.ts` fail at random,
+    // and it reproduces deterministically: start the newer release's transaction first, let the older one
+    // take the lock first, and the OLDER release comes back as the most recent `finished_at` while the
+    // directory data correctly ends on the newer one.
+    //
+    // Nothing reads this column for ordering today -- the "never go backwards" guard above deliberately
+    // orders by `release DESC` and uses `finished_at` only as an IS NOT NULL completion flag, which is why
+    // the bug was invisible in production behaviour. `clock_timestamp()` is the actual wall clock at
+    // statement execution, so the column now means what its name says and orders with the critical section.
     await tx.execute(sql`
-      UPDATE wedding_vendor_imports SET row_count = ${rows.length}, finished_at = NOW()
+      UPDATE wedding_vendor_imports SET row_count = ${rows.length}, finished_at = clock_timestamp()
       WHERE source = ${source} AND release = ${release}
     `);
     return { imported: true, rows: rows.length, retired: retiredCount };
