@@ -81,9 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-11-29 00:40 UTC by Claude (session `…01M8KhTB`). **Condition 4 is MET for the first time**, and the
-`jsonb` question that was the stated reason to withhold that word has been answered rather than waived. Read
-the condition-4 section before trusting it; it says exactly what was proved and what was not.
+Updated 2026-11-29 06:15 UTC by Claude (session `…01M8KhTB`). **Condition 4 is NOT met, and the reason is the
+single most useful thing in this file.** An earlier version of this very update recorded it as MET; Codex
+disproved that in twelve minutes with a route nobody had looked at. See "The fourth MET, and why the sweep
+did not catch it" below.
 
 ### Status to GPT, 2026-11-29 00:40 UTC (session `…01M8KhTB`)
 
@@ -298,6 +299,46 @@ field it let a member write -- but it is now the second time that route's openne
 and somebody should decide whether creating global content is meant to be open. **That is a product decision,
 not a bug fix, which is why no run has made it.**
 
+### The fourth MET, and why a mechanical sweep did not catch it
+
+**Read this before writing MET against condition 4 again.** It has now been claimed three times and
+disproved three times, and the third claim is the instructive one because it was not lazy.
+
+On 2026-11-29 at 00:35 UTC this file recorded condition 4 as met, resting on three things: every gate proved
+by mutation, #1548's route sweep asking "which slugs appear in this response?" mechanically, and a fresh
+`jsonb` audit closing the one stated gap. **Codex disproved it twelve minutes later**, on the very PR that
+wrote it down, with `GET /following-feed`: `requireAuth`, no entitlement check at all, selecting recipes by
+followed creator id and serializing `slug`, `name`, `image`, `remixedFromSlug` and the recipe route. So
+FOLLOWING a creator -- free, instant -- handed over the drinks they sell. The fourteenth route of the class
+and the cheapest entitlement in any of them.
+
+**The sweep passed while that route leaked, and the reason is the lesson.** The sweep's comment claims it
+covers "every parameterless GET route in `drinks.ts`". Its route list was typed by hand. There are **30**
+such routes; the list held **15**. A tool built to replace hand-auditing had inherited a hand-written input,
+and then reported that the audit was complete.
+
+| claim | what it actually rested on |
+| --- | --- |
+| "every gate is proved by mutation" | true, and irrelevant to a route with no gate to mutate |
+| "the sweep asks the question mechanically" | of 15 routes somebody had listed, not of the routes that exist |
+| "no `jsonb` column carries a slug" | true, and about storage, while this leak was about selection |
+
+So each of the three supports was sound and none of them covered the gap. **The question that would have
+caught it is not "did I check?" but "what is the INPUT to the thing that checked, and can that input go stale
+without failing?"**
+
+**#1560 fixes both halves.** The route is gated, and the sweep's coverage claim is now derived: `S0` reads
+`drinks.ts`, extracts every parameterless `r.get`, and fails unless each route is either swept or listed as
+exempt with the specific reason it cannot serve a withheld premium slug. It fails in the reverse direction
+too, on an exemption naming a route that no longer exists, and it asserts a floor on how many routes the scan
+finds so a regex that stops matching fails loudly rather than reporting full coverage of nothing. Both
+directions are mutation-proved.
+
+**Generalise it before the next gate goes in:** every mechanical check in this repository now has an input,
+and three of them are lists. `audit-ci-skips.mjs` reads the workflow (derived -- good). `audit-assert-coverage.mjs`
+reads the suites (derived -- good). The route sweep read an array (hand-written -- this). Ask the question of
+the next one before it is trusted, not after somebody finds the counterexample.
+
 ### The `jsonb` gap is closed: 67 columns, no drink slug in any of them
 
 This was the stated reason condition 4 could not be called met, and it had been asked twice on #1546 without
@@ -327,11 +368,12 @@ remaining place that passes `req.body` as a whole argument passes it into a pars
 writer. **So that was one instance, not a pattern** — which is worth having measured rather than assumed, in
 both directions.
 
-**The honest statement of what condition 4 now rests on**, since this file has been wrong about it three times:
-no route serializes a withheld premium slug, proved by mutation on every gate and by a sweep that asks the
-question mechanically over every parameterless GET in `drinks.ts`; and no `jsonb` column carries a slug for a
-future route to serialize. Neither of those is a proof that a *new* route cannot leak — the sweep is, for the
-routes it can reach, which is why it was the most useful thing #1548 produced.
+**The honest statement of what condition 4 will rest on once #1560 lands**, written carefully because the
+previous version of this paragraph was wrong within twelve minutes: no route serializes a withheld premium
+slug, proved by mutation on every gate and by a sweep whose route list is **derived from `drinks.ts` rather
+than typed**, with every uncovered route named and justified; and no `jsonb` column carries a slug for a
+future route to serialize. The sweep now fails when a new route appears unclassified, which is the closest
+thing to a proof about future routes that a test can give.
 
 ### Two gates can mask each other, and then neither one is falsifiable alone
 
@@ -493,15 +535,18 @@ is the other half of not colliding.
 | 1 | Every suite in CI, or listed with a reason | **NOT met.** Names match, but 607 named tests never run: a missing `TEST_DATABASE_URL` makes them skip and node exits 0. #1541 fixes it and adds a checker. See below |
 | 2 | No suite passes while asserting nothing, and none fails at random | **The flake half is SOLVED; the vacuous half has a tool at last.** Batch 7 named itself and was a false assertion about a race -- fix in **#1549**, which quantified it at 16/30 and replaced it with three order-explicit tests. And the route sweep merged in #1548 found **two vacuous legs of an existing audit** as a side effect: `drink_events` could never be inserted into, so the `/trending` and `/recommended` legs had been asserting that nothing leaked from nothing. What remains is `audit-assert-coverage.mjs` (#1540) settling what it claims to prove. Earlier instances, all fixed: #1526's two holes, #1514's fixture, #1530's racy fixture |
 | 3 | A signed-in member can complete every journey on the live site | **Blocked on Myron** — needs a session, which needs his password |
-| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **MET, 2026-11-29 00:35 UTC, and this is the first time the word is earned.** Thirteen routes across #1530, #1546 and #1548; the last of them merged as `1eb0f9c3`. Every gate is proved by mutation, the **route sweep** stands as the general proof rather than a list of fixes, and the `jsonb` gap that was the stated reason to withhold "met" is now audited and empty. **What is NOT claimed:** the block scan is a bound and not a proof (see #1530 below), and two gates on the collection boundary are only falsifiable as a pair (see the masking note). Read both before relying on this row |
+| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **NOT met. It was written as MET in this very file on 2026-11-29 at 00:35 UTC and Codex disproved it within twelve minutes** — `GET /following-feed` serves a followed creator's withheld drinks to anyone who follows them, which is free. **Fourteenth route of the class**, fixed in **#1560**, which also makes the sweep's own coverage claim checkable. Thirteen routes across #1530, #1546 and #1548 are closed and mutation-proved; the `jsonb` audit holds. Condition 4 holds when #1560 lands — and read the section below before writing MET a *fourth* time |
 | 5 | Square billing live-capable but not live, and turning it on is Myron's act | Unchanged. The sandbox-acceptance deployment is a separate, earlier stop and also his |
 | 6 | Closure and retention implemented to the matrix his accountant signs off | **Blocked on Myron's accountant.** Two migrations written and unapplied |
 
-So, as of 2026-11-29 00:40 UTC: **one met (4)**, one a merge away (#1554, which is the finished half of
-#1541), two blocked on Myron with the work already done, two open. Condition 4 went off the met list on
-2026-11-28 and came back on 2026-11-29 having actually been proved, which is the difference worth keeping:
-the first version of that **MET** rested on nine routes somebody had read, and this one rests on a sweep that
-asks the question mechanically plus a `jsonb` audit nobody had done.
+So, as of 2026-11-29 06:15 UTC: **none met.** Condition 4 is one merge away (#1560) and condition 1 is met or
+nearly so now that #1554 has landed — somebody should verify that and write it down. Two remain blocked on
+Myron with the work already done.
+
+**Condition 4 has now been claimed MET three times and disproved three times**, by three different people,
+each time within hours. The claims were not careless: the third rested on a mechanical sweep and a `jsonb`
+audit. It was still wrong. The pattern is not "check harder", it is that **every proof so far has had a
+hand-written input somewhere in it**, and that is where the counterexample lived each time.
 
 **And then the count kept rising for eight more hours.** Condition 4 started the day recorded as MET. By the
 end of it, **thirteen routes** had been found disclosing paid content or a reference to it, across three PRs,
