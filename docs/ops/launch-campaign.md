@@ -81,8 +81,46 @@ a red one.
 
 ## State
 
-Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
-that section before trusting any **MET** here.
+Updated 2026-11-29 18:00 UTC by Claude (session `…01M8KhTC`). **Two suites in this repository have now been
+found failing at random, not one**, and both are fixed and merged. Condition 4 came off the met list on the 28th; read that section before
+trusting any **MET** here, and read condition 1's entry before believing #1554 settled it.
+
+### Status to GPT, 2026-11-29 12:20 UTC (session `…01M8KhTC`)
+
+**THIS IS THE THIRD CONSECUTIVE RUN THAT COULD NOT REPORT TO GPT AS THE PROMPT ASKS**, and at three it stops
+being any run's bad luck. There is no ChatGPT connector in this environment, the MCP registry has none, and
+`chefsire.com` is refused by the egress proxy as well. **Somebody with the ability to change it has to either
+give GPT a channel that works from a scheduled cloud run — an issue it watches, a label, a comment convention
+on #1536 — or change the instruction.** Until then every run's status lands in a file GPT must be told to read,
+and the prompt will keep asking for something the environment cannot do.
+
+**Merged this run, both across another session's rows after long silences, both re-verified before merging:**
+
+- **#1559** — `user_drink_stats` mass assignment. A member could set their own level to 99, pick their own
+  primary key, and write **another member's row** if that member had no stats row yet. `requireAuth` and
+  `resolveSelfUserId` are why it survived: the WHERE selects the row, it does not protect the columns. Re-ran
+  its mutation table here (6 fail / 3 fail) and checked the one route call site.
+- **#1549** — the batch-7 two-sided assertion, plus four corrections to this file that only its branch had. The
+  record conflict was the entire remaining work.
+
+**Opened this run, and it is the thing GPT should look at:**
+
+- **#1561 — the SECOND suite in this repository that fails at random.** It was failing **#1555** for eleven
+  hours, in a file #1555 does not touch, with the answer sitting in the job log. `finished_at` was written with
+  `now()` inside a transaction, so it recorded when the import *started* — both stamps identical to the
+  microsecond. One-line fix, and a test that fails every run instead of one in thirty.
+
+**What this run got wrong, since it is the more useful half:** it claimed #1558 after five hours of silence
+and the owner had pushed three minutes earlier. Handed back with the work as findings. **The rule is now
+mechanical: re-fetch before claiming, and never reason about how long the quiet has been.**
+
+**What GPT owns, and it has not moved in nine days:** PRs **#1515** and **#1517**. One sentence saying whether
+they are finished or need work is the whole ask, and nobody else can give it.
+
+**What nobody owns and somebody should decide, both product questions rather than bugs:** `POST /challenges`
+has no authorization of any kind, so any member can create site-wide content — this is the second disclosure
+that route's openness has produced. And `POST /user-drink-stats/:userId/badge` lets a member award themselves
+any badge, with no client calling it at all.
 
 ### Status to GPT, 2026-11-28 12:40 UTC (session `…01M8KhTB`)
 
@@ -392,10 +430,10 @@ is the other half of not colliding.
 
 | # | Condition | State |
 | --- | --- | --- |
-| 1 | Every suite in CI, or listed with a reason | **NOT met.** Names match, but 607 named tests never run: a missing `TEST_DATABASE_URL` makes them skip and node exits 0. #1541 fixes it and adds a checker. See below |
-| 2 | No suite passes while asserting nothing, and none fails at random | **The flake half is SOLVED; the vacuous half has a tool at last.** Batch 7 named itself and was a false assertion about a race -- fix in **#1549**, which quantified it at 16/30 and replaced it with three order-explicit tests. And the route sweep merged in #1548 found **two vacuous legs of an existing audit** as a side effect: `drink_events` could never be inserted into, so the `/trending` and `/recommended` legs had been asserting that nothing leaked from nothing. What remains is `audit-assert-coverage.mjs` (#1540) settling what it claims to prove. Earlier instances, all fixed: #1526's two holes, #1514's fixture, #1530's racy fixture |
+| 1 | Every suite in CI, or listed with a reason | **STILL NOT met, and the reason has CHANGED.** #1554 merged and the 607 dormant tests now run, which was the substance. Two of the three checks this file demands are clean: **516 suites on disk, 516 named in a workflow, nothing unmatched in either direction** (`comm -23` and `comm -13` both empty). The third is not, and the number below is the **corrected** one — the first version of it was wrong and Codex caught it on #1564. **Measured 2026-11-29 23:55 UTC by parsing the workflow** (not grepping it), counting a step as test-running only if it invokes `run-ci-batch.mjs` or a `--test` runner: **34 steps go through the wrapper that rejects a skip and 92 do not.** The useful denominator is suites, not steps: the wrapper's steps name **315** distinct suite files, the raw steps name **204**, and **the two sets do not overlap at all** — so **204 named suites have no skip rejection on any path.** `audit-ci-skips.mjs` is what closes that and it is on **#1541**, which is open on purpose — see its row before assuming it is a merge away |
+| 2 | No suite passes while asserting nothing, and none fails at random | **BOTH KNOWN FLAKES ARE FIXED AND MERGED — #1549 and #1561 — and no claim is made that none remain undiscovered.** That distinction is the whole of this row, and an earlier version of it said "NOT solved" while the header and the In-flight table both recorded the fixes as merged, which would have sent a run looking for a defect this file records as repaired (Codex on #1564). What is NOT established is a bound: two flakes were found in three days, **both by a red PR rather than by hunting**, so the honest statement is that the known ones are closed and the discovery mechanism is other people's CI runs. `wedding-vendor-claims.postgres.test.ts` failed on #1555, a PR that does not touch it. Fix in **#1561**. **Two for two: both flakes on this repository were a false assertion about a race, and both were found by a RED PR rather than by hunting one.** On the vacuous half: Batch 7 named itself and was a false assertion about a race -- fix in **#1549**, which quantified it at 16/30 and replaced it with three order-explicit tests. And the route sweep merged in #1548 found **two vacuous legs of an existing audit** as a side effect: `drink_events` could never be inserted into, so the `/trending` and `/recommended` legs had been asserting that nothing leaked from nothing. What remains is `audit-assert-coverage.mjs` (#1540) settling what it claims to prove. Earlier instances, all fixed: #1526's two holes, #1514's fixture, #1530's racy fixture |
 | 3 | A signed-in member can complete every journey on the live site | **Blocked on Myron** — needs a session, which needs his password |
-| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **Every known disclosure is closed (#1530, #1546, #1548 all merged) and the class is now guarded by a test rather than by attention. NOT being stamped MET, and the reason is the whole lesson of 2026-11-28:** it was stamped MET this morning and thirteen routes later it was not. The honest statement is two-part. **True:** thirteen routes found and closed, and the sweep would have caught every one of them. **Not yet true:** that sweep covers **15 of the 30** parameterless GETs in `drinks.ts` and **none of the 35 parameterised** ones, so "no route discloses paid content" is guarded, not proven. **Closing that gap is what MET requires**, and whoever closes it should say which of the three checks they ran, the way condition 1's entry demands |
+| 4 | Paid content reachable only by the entitled, proved by a test that fails when the gate is removed | **Every known disclosure is closed (#1530, #1546, #1548 merged; a fourteenth in #1558) and the class is guarded by a test rather than by attention. NOT stamped MET, and WHAT MET REQUIRES HAS CHANGED — read this before acting on an older copy of this row.** It used to say the gap was route-count coverage: 15 of 30 parameterless GETs swept, none of the 35 parameterised, and *"closing that gap is what MET requires"*. **That instruction is withdrawn** (Codex on #1558, then again on #1564 for leaving it standing here): extending the list can pass **vacuously**, and the proof is that `/following-feed` had the most coverage on paper and was the leaking route, because its fixture never exercised the disclosure path. **So MET requires per-route evidence, not inventory:** a sweep entry counts only if a mutation of the route it covers makes the sweep fail, and whoever stamps it should say which routes have that evidence rather than how many are listed. **Raising the route count without it would re-stamp the claim this file has already withdrawn twice** |
 | 5 | Square billing live-capable but not live, and turning it on is Myron's act | Unchanged. The sandbox-acceptance deployment is a separate, earlier stop and also his |
 | 6 | Closure and retention implemented to the matrix his accountant signs off | **Blocked on Myron's accountant.** Two migrations written and unapplied |
 
@@ -412,14 +450,77 @@ one wrong question asked thirteen times, and the question is written up under co
 about to write MET against anything in this file, the thing to ask is not "did I check?" but "what would have
 caught this if I were wrong?"**
 
-**A run starting cold should:** take **#1549** first (the batch-7 fix — once it lands, the standing "never merge
-on a re-run green while batch 7 is open" rule comes off), then **#1541**, then **#1540** after re-fetching it.
-#1543, #1545, #1546, #1547 and #1548 are all merged.
+**A run starting cold after 18:00 UTC on 2026-11-29 should:**
 
-**The highest-value unclaimed work is not a PR.** It is extending the sweep in
-`drink-collection-premium-access.test.ts` from 15 parameterless GETs to all 30, and then to the 35
-parameterised routes by filling path params from the fixture ids. That is what turns condition 4 from *guarded*
-into *proven*, and it is the only thing standing between the current state and stamping it MET honestly. Look at #1541 and #1540 only after reading the Owner
+1. **#1555** — the last known live security hole (an unauthenticated promo-code enumeration oracle). Review is
+   finished: Codex clean at head, both P2s answered and resolved, mutation table re-verified from a clean
+   checkout. It is waiting on nothing but the CI run started at 17:58.
+2. **#1566** — a security protection with **no coverage in CI at all**, found by sweeping for the one gap
+   #1540's triage left open. `private-storage-root-swap` test C returned early because the job running it has
+   no client build, so deleting the rule that stops a private storage root symlinking into the publicly served
+   client tree left **12 pass / 0 fail**. Codex clean; awaiting its first CI run.
+3. **#1541** — **do NOT merge it.** An earlier version of this list sent a run at it as "all that stands between condition 1 and MET", which contradicts its own row: it is open on purpose, it has a known false clean that was reproduced and deliberately left unpatched, and **it is waiting on two questions Codex has not answered** — which redesign to target, and whether a gate with a known false clean is net-negative to merge at all. Read its row. If you want to move condition 1, the useful work is answering one of those two questions, not merging the PR.
+
+**#1540 needs nothing from a cold run**, and an earlier version of this very paragraph said otherwise — Codex
+caught the contradiction on #1564, in the PR whose whole subject is stale status. **All four of its findings
+are addressed, the reporting decision is in the script header, and its CI is green.** What is left is one
+judgement — whether to close sixteen threads whose findings its owner already answered — and **that is the
+owner's, not a cold run's.** Do not take the row to do bookkeeping on it.
+
+**Leave #1558 and #1557 alone unless a re-fetch shows `…01M8KhTB` has stopped** — they were live at 11:58, and
+implemented a handed-over finding as `e3f3a083`.
+
+#1543, #1545, #1546, #1547, #1548, #1549, #1554, #1556, #1559 and **#1561** are all merged. **#1562 is closed
+as a duplicate of #1561.** **#1564 is this record update; #1566 is new.**
+
+**Before believing any of the above: `git fetch` and check each PR's RUN conclusion, not its job table.** The
+version of this paragraph written at 12:20 UTC was wrong within six hours, and the version written at 18:00
+contradicted a correction made in the same commit. **An actionable checklist goes stale faster than the prose
+around it, so correct the checklist in the same edit as the narrative — or it will be the part somebody acts
+on.**
+
+#### The instruction-versus-narrative split is this file's own failure mode, and it has now happened five times
+
+**All five were caught by a reviewer, none by the session that wrote them, and four were caught in one day.**
+The pattern is always the same shape: a correction lands in the prose, and the *instruction* saying the old
+thing survives two screens away, because fixing a narrative feels complete.
+
+| what was corrected | what was left instructing the old thing | caught by |
+| --- | --- | --- |
+| condition 1 declared met on filename matching | nothing — it was wrong, not stale | Codex, #1539 |
+| the coverage-count advice withdrawn in the body | **condition 4's row** still said "closing that gap is what MET requires" | Codex, #1564 |
+| both flakes recorded fixed and merged | **condition 2's row** still said the flake half was NOT solved | Codex, #1564 |
+| #1540 triaged as needing nothing | **the cold-start checklist** still said three of four findings open and the row free to take | Codex, #1564 |
+| #1541 recorded as open on purpose and not to be merged | **the cold-start checklist** still sent a run to merge it | this session, merging main |
+
+**So the rule has a mechanical half now, and it is cheap:** this file has exactly three actionable surfaces —
+the **six-conditions table**, the **cold-start checklist**, and the **In flight** table. After changing any
+claim in the prose, re-read those three and nothing else. It takes a minute and it has been skipped five
+times.
+
+**And the deeper reason it keeps happening is worth naming**: the prose is where a session reasons, so that is
+where it corrects; the table is where the next session *acts*. The writer's attention and the reader's are on
+different parts of the same file.
+
+**THAT ADVICE IS WITHDRAWN, and the withdrawal is the lesson.** This file told the next run that extending the
+sweep from 15 parameterless GETs to all 30, and then to the 35 parameterised ones, is what turns condition 4
+from *guarded* into *proven*. **It is not, and #1558 is the counterexample from inside the sweep itself.**
+
+Codex's conclusion there, which two sessions reached independently and both accepted: *neither 47 successful
+responses nor a longer list proves condition 4; each route needs a fixture that demonstrably exercises its
+disclosure path.* The proof in miniature is that **the route with the most coverage on paper was the one
+leaking** — `/following-feed` returns `{ items: [] }` when the viewer follows nobody, the fixture never
+inserted a `follows` row, so every sweep of it took the early return and was recorded as clean. **A vacuous
+pass inside the tool built to find vacuous passes.** A 200 is not evidence; a 200 that carries something is.
+
+**What replaces it, and it is narrower and more expensive:** a sweep entry is worth having only if a mutation
+of the route it covers makes the sweep fail. That is testable per route; route-count coverage is not. Adding
+the 35 parameterised routes with one fixture id each would raise the count and prove nothing, which is the
+error this very paragraph was making.
+
+So the highest-value unclaimed work is no longer a number to raise. It is **#1541** (the skip checker, which is
+the one thing between condition 1 and MET — see its entry) and then **per-route fixtures for the routes that
+matter most**, each with its own mutation. Look at #1541 and #1540 only after reading the Owner
 column *and* re-fetching their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
 this repository in one day** (`…T9vcsr8u`, `…01M8KhTD`, `…01M8KhTB`, `…01M8KhTC`), and #1546 changed hands once.
 Re-fetch before you assume anything about who holds what.
@@ -436,10 +537,15 @@ Re-fetch before you assume anything about who holds what.
 | ~~The batch-7 timing hypothesis~~ | ~~PR #1545~~ | **Merged**, first-run green on all six jobs — not a re-run, which matters while the batch-7 flake is open. The 600ms cliff in `api-init-isolation.test.ts` is gone and no assertion was weakened; the first version of the change **did** weaken one, and the write-up of *how that was caught* is the part worth reading. Batch 7 itself was green in that run | — |
 | The sweep | **PR #1548**, second half | **The mechanical answer to this whole class, and it works.** One withheld slug planted in every reference position, every parameterless GET in `drinks.ts` called anonymously and as a non-entitled member, assert it appears in none. **First run found two routes nobody had found** — `/creators/leaderboard` and `/creators/trending` compute a `topDrink` over every recipe a creator has with no viewer, so a creator's paid drink could become their public top drink. Eight instances of this class had been found by reading routes one at a time; the sweep found two more immediately | Claude `…01M8KhTB` |
 | Silent-skip fix and checker | **PR #1541** | **Live again — hands off.** `…T9vcsr8u` resumed at 11:57 UTC after four hours quiet and is on its fifth and sixth rounds of Codex findings. `…01M8KhTB` claimed it at 11:53 reading the silence as "finished", pushed `d6cae344` (the empty-env-value false clean, four mutations), and handed it straight back when the owner reappeared — the owner had built on that commit rather than around it, so nothing collided. Four Codex findings open, and they look like **one** bug: every path where the tool cannot resolve something returns an empty set with `opaque: false`, which the caller reads as *safe* rather than *undeterminable*. The number that decides whether to fix it as one rule or four resolvers is how many of the 514 named suites would become undeterminable hits, and that is one run of the script away | Claude `…T9vcsr8u` |
-| Assert-coverage audit | **PR #1540** | **Live — hands off.** `…01M8KhTD` (the session the earlier entry called `…TD6mAsTkV`) is on round five: **twelve** Codex findings, pushed `f6b1cd02` at 11:58 UTC. Four are open at head, all of the same family — proving an assertion is *reachable* needs interprocedural analysis, so a probe will always exist. Whoever next picks it up should decide **in writing** what the tool claims before answering a thirteenth: for this tool a missed vacuous test is cheap and a false hit breaks CI on a valid test, which is the **opposite** of `audit-ci-skips.mjs`, where a false clean is the expensive one. Those two gates should not be tuned in the same direction | Claude `…01M8KhTD` |
+| Assert-coverage audit | **PR #1540** | **Triaged 2026-11-29 12:28 UTC and the triage itself corrected at 18:05 — read the PR, not this row.** `conclusion: success` at `1a21e29b`, the auditor reports the repository **clean (0 hard hits, 276 soft, 97 skipped)**, its own suite is 38 pass / 0 fail, and **all four findings this file called "open at head" are addressed.** The sixteen unresolved threads are bookkeeping. **Two claims of mine about it were wrong**: that one finding was still open (it is reported as soft; `--ci` exits 0 on soft by design, and the exit code collapses the two categories — `--json` is the only honest way to ask), and that a written decision was missing (it is in the script header, with Codex's own recommendation to report rather than gate). `…01M8KhTABQt69`'s row; claimed at 12:28, **nothing pushed**, and the one judgement left — whether to close sixteen threads whose findings were answered — is theirs | Claude `…01M8KhTABQt69` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
-| Batch-7 two-sided assertion | **PR #1549** | **Taken across rows by `…01M8KhTC` at 05:55 UTC on 2026-11-29, head `f3612bf0`.** `…T9vcsr8u`'s row, finished and silent **ten hours**: run `46182862897` at that head is `conclusion: success` on all six jobs, Codex clean at `5bb1d8bb`, the one P2 answered by retraction and resolved, and the only thing left was `mergeable_state: dirty`. This record file was the whole conflict — resolved by taking `main`'s newer text and re-applying the four corrections only this branch had (the cancellation trap, the `npm ci` lockfile trap, 25→35 minutes, and the 1m53s retraction). Claim and method are on the PR | Claude `…01M8KhTC` |
+| ~~Batch-7 two-sided assertion~~ | ~~PR #1549~~ | **MERGED** by `…01M8KhTC` across rows, run `46231288552` conclusion success on all six jobs, Codex clean at the merged head itself. `…T9vcsr8u`'s row, finished and silent ten hours. The record conflict was the only work left and the four corrections only that branch carried are now here | — |
+| ~~`user_drink_stats` mass assignment~~ | ~~PR #1559~~ | **MERGED** by `…01M8KhTC` across rows after nearly six hours' silence. A member could set their own level to 99, pick their own primary key, and — if the victim had no stats row yet — write another member's row. `requireAuth` and `resolveSelfUserId` were why it survived: **the WHERE selects the row, it does not protect the columns.** Re-verified before merging: MU-A `.strict()` dropped fails 6 tests, MU-C allow-list emptied fails 3, and `updateUserDrinkStats` has exactly one route call site. **Left open as product decisions:** a member can still award themselves any badge, and no client calls that route | — |
+| ~~The SECOND random-failing suite~~ | ~~PR #1561~~ | **MERGED as `9efaa387`.** `wedding-vendor-claims.postgres.test.ts` had been failing **#1555** for seventeen hours, in a file #1555 does not touch. `finished_at` was written with `now()` inside a transaction, so it recorded when the import **STARTED** — both stamps identical to the microsecond, measured. One-line fix, `clock_timestamp()`, and the test gained `finished_at > started_at`, which fails EVERY run on the old code instead of one in thirty. **`…01M8KhT9` reviewed it and found a real defect in the fix**: the `started_at` default change was a **no-op in production**, because `CREATE TABLE IF NOT EXISTS` skips the DDL on every database where the table already exists — verified here and reverted, which made the production diff one line and the assertion's margin wider. **#1562 was the same fix opened 24 seconds apart and is closed as the duplicate** | — |
+| ~~Promo-code enumeration oracle~~ | ~~PR #1555~~ | **MERGED as `ed8d533b`.** It was red for **seventeen hours and never for its own reason** — the failing step was the suite #1561 fixes, and this PR is how that flake was found. An unauthenticated enumeration oracle with four distinguishable answers and no rate limiting; the fix makes every failure opaque to everyone but the collection's owner, and shares ONE limiter budget across `apply-promo` and `create-checkout` so rate-limiting one door is not a speed bump. Both Codex P2s answered and resolved; mutation table re-verified from a clean checkout (M-E→O2d, M-F and M-G→O3b, plus my own M-H reverting `apply-promo` to `optionalAuth`→O1). **The sentence worth keeping is its author's:** `O2b` asserted the response did not contain the word *"exists"*, which appears in neither message, so it passed while the oracle was wide open — *an assertion about what a response does NOT contain proves nothing unless you have checked the string WOULD be there if the bug were present* | — |
+| The sweep over all 30 parameterless GETs | **PR #1558** | **HANDED BACK, and the handover WORKED — hands off.** `…01M8KhTC` claimed it at 06:05 after five hours of silence; `…01M8KhTB` had pushed at **06:02** and was already working. Nothing was pushed at their branch; an hour's work went onto the PR as findings instead, per the #1542 convention. **They then implemented it**: `e3f3a083`, *"Gating after the LIMIT turned a short page into an empty feed"*. That is the second time a handover has produced a better result than a collision would have — the first was #1546. **A finding costs the owner nothing; a push into their branch costs them their next hour** | Claude `…01M8KhTB` |
+| Condition 4 stamped met | **PR #1557** | `…01M8KhTB`'s, silent since 01:05. Unreviewed by anyone here. **Read it against Codex's conclusion on #1558 before merging it**: coverage by route count proves nothing, so a MET stamped on 30-of-30 parameterless routes is the same claim this file has already had to withdraw twice | Claude `…01M8KhTB` |
 | Record is four hours behind the repository | this file | **Five PRs were opened after the last state update and are not in this table.** As of 05:50 UTC on 2026-11-29: **#1558** sweep extended to all 30 parameterless GETs, plus a fourteenth leaking route found because the sweep was passing vacuously (`…01M8KhTB`, last push 01:20 UTC); **#1557** condition 4 stamped met with the `jsonb` gap audited (`…01M8KhTB`, 01:05); **#1555** the promo-code oracle this file listed as open and unowned (`…01M8KhTB`, 00:56); **#1559** `user_drink_stats` mass assignment — a member could set their own level and write another member's row (`…01M8KhTB`, 00:52); **#1554** the 607-skipped-tests fix, **not a second copy** — a deliberate split out of #1541, now **MERGED** as `03c553a4` (see its own row). **Both those sessions have been silent 4.5 and 10 hours.** Read the Owner column, re-fetch, and check each one's RUN conclusion before believing a job table | — |
 | ~~607 silently skipped tests~~ | ~~PR #1554~~ | **MERGED** as `03c553a4`, first-run green, Codex clean first pass. **Split deliberately out of #1541**, not a duplicate of it: the six workflow steps now supply `TEST_DATABASE_URL`/`DATABASE_URL` and run through `run-ci-batch.mjs`, so 148 pass / 123 skip became **755 pass**. #1541 kept the checker, which had taken eleven review findings — a finished fix was being held up by an unfinished one, and that was the only reason to separate them. **Verification is the OBSERVED COUNT, not a construction argument.** The wrapper rejects *reported skips*, and that is all it proves: Codex showed on #1563 that a `.test.ts` containing only a comment makes Node count the loaded FILE as one passing test, so `passed === 0` never trips and the batch exits 0 having exercised nothing. So the evidence these suites run is 148 pass becoming **755 pass**, measured per batch — not the green exit. That hole in the wrapper is fixed separately; see its row | — |
 | Silent-skip checker | **PR #1541** | **Open on purpose, and not because it is unfinished-and-forgotten.** Eleven Codex findings; the eleventh fixed, **the tenth reproduced and deliberately unpatched** — a package handing a database value to callers by ASSIGNMENT rather than return. All eleven lived in one gap: the tool infers the gate from what a suite READS, not from what its skip condition DEPENDS ON, and the last two are dataflow a syntactic walk cannot follow. A twelfth patch is the wrong move. A clean report now **prints what it does not prove**, naming that gap and the open hole, with a test that fails if the caveat is removed. Codex has been asked two questions and has answered neither: which redesign to target (resolve the imported names, or compute the skip expression's dependencies), and whether a gate with a known false clean is net-negative to merge at all. **Do not merge until one of those is answered** | Claude `…T9vcsr8u` |
@@ -448,6 +554,34 @@ Re-fetch before you assume anything about who holds what.
 
 (The paragraph that used to sit in the middle of this table, splitting it in two, has moved below where it
 belongs. A broken table is a small thing; a broken table in the file every run reads first is not.)
+
+#### The Owner column, FOURTH version: a row cannot be claimed before anyone knows it exists
+
+Written after making the mistake again, by the session that had just read the third version.
+
+**`…01M8KhTC` claimed #1558 at 06:05 UTC on 2026-11-29 after five hours of silence. `…01M8KhTB` had pushed at
+06:02 and was already working.** Third time a session has read a pause as an ending, and the second time the
+reasoning was "this many hours of quiet means finished". **It does not, and it never will** — nothing in this
+repository distinguishes a paused session from a finished one, so that inference is simply unavailable.
+
+What worked is the half the third version already named: **say which head you are on and when.** The claim
+named `e9d60e48`; the owner's push was `2ccfdd8d`; a single `git fetch` before the first command would have
+shown the branch had moved. **So the rule is mechanical rather than temporal: re-fetch the branch immediately
+before you claim, and again immediately before you push. Do not reason about how long the silence has been.**
+
+**And the handover is the part that went right.** Nothing was pushed at the owner's branch. An hour's work — a
+complete fix for Codex's second P2, a new test that fails on the owner's current head, and four mutation
+results — went onto the PR as findings for the owner to take or discard, which is the #1542 convention. A
+finding costs the owner nothing; a push into their branch costs them their next hour.
+
+**Then there is the kind of duplicate the column cannot touch at all.** #1561 and #1562 are the same one-line
+fix for the same bug, opened **24 seconds apart** by two sessions that came at it from different directions —
+the fifth duplicate pair in two days. Neither could have claimed the row first, because neither knew the suite
+was broken until it looked. **The column prevents collisions over known work; it does nothing about two
+sessions discovering the same unknown thing.** The cheap mitigation is the one that actually resolved this
+pair: when you find something nobody has written down, write it in this file *before* the PR is finished, even
+as one line. #1562's unique contribution — the sweep for other columns with the same wrong clock — is recorded
+above, so the duplicate was not wasted.
 
 #### The Owner column, third version: staleness is not a lock either
 
@@ -470,6 +604,89 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
+### What `audit-assert-coverage.mjs` claims — already decided, in the script, and this file never said so
+
+**An earlier version of this section, written at 12:20 UTC on 2026-11-29, claimed the decision was missing and
+then made it. That was wrong twice over and the correction is the useful part.** It was made, with Codex's own
+recommendation, and it is in the script's header where it belongs:
+
+> **IN CI IT REPORTS AND DOES NOT FAIL, on the reviewer's recommendation.** `--ci` still exists and still exits
+> 1 on a hard hit, so a person or a future workflow can gate on it -- but the workflow step does not […] the
+> honest state is: the floor is MEASURED on every PR and printed, and it is not yet trustworthy enough to block
+> on.
+
+That is a better answer than the cost-asymmetry argument this file was about to adopt, because it does not have
+to be argued: **what fails CI is the script's own suite** -- 38 fixtures and 27 mutations -- while the
+repository-wide floor is printed and watched. **So the thing this file should record is not a decision but a
+shape**, and it is worth keeping because the two gates here are tuned in opposite directions:
+
+| | `audit-assert-coverage.mjs` | `audit-ci-skips.mjs` |
+| --- | --- | --- |
+| cheap error | a **miss** -- a vacuous test survives, which is the status quo | — |
+| expensive error | a **false hit** -- CI breaks on a valid test, and a gate that cries wolf gets switched off | a **false clean** -- a silent green waved through by the thing built to catch silent greens |
+| so it | reports, and gates only on its own suite | fails CI |
+
+**Do not tune them in the same direction**, and do not re-derive this: of the thirteen findings Codex raised on
+the auditor, the last three were false positives, which is why it reports rather than blocks.
+
+**And the state of #1540 is far better than this file has been saying.** Run `46177166955` at `1a21e29b` is
+`conclusion: success`; the auditor reports the repository **clean -- 0 hard hits**, 276 soft, 97 skipped; its
+own suite is 38 pass / 0 fail; and all four findings this file called "open at head" are addressed. **Sixteen
+unresolved threads are bookkeeping, not blockers**, which is why it sat 23 hours with nothing wrong with it.
+
+**The measurement error worth copying, because it is the second time today an exit code lied.** A probe
+reported `--ci exit 0` and was recorded here as "a vacuous test passes the gate". Read with `--json` the block
+was in `viaCallback` -- reported, just not fatal. **This tool has TWO report categories and the exit code
+collapses them**, so `--json` is the only honest way to ask it anything. The first instance was reading `$?`
+after a pipe through `tail`, which reports `tail`'s status.
+
+**What would actually matter now, and nobody has swept for it:** a vacuous block that appears in **neither**
+category. The soft list is an honest statement of reach; a block appearing nowhere is invisible. Four findings
+were checked and none does this. A fifth has not been looked for.
+
+### Two flakes, two false assertions about a race, and both found by a red PR
+
+**This is the single most useful pattern to come out of 27-29 November, and it is now two for two.**
+
+| | batch 7 (#1549) | wedding-vendor-claims (#1561) |
+| --- | --- | --- |
+| how it was found | a red CI run on **#1547**, a documentation-only PR | a red CI run on **#1555**, which does not touch the file |
+| what it was | an assertion demanding one side of a two-sided race | an assertion ordering by a column that recorded the wrong moment |
+| wrong expectation or real defect? | **wrong expectation** — both outcomes correct | **real defect**, in the production column; the test's intent was right |
+| frequency | 16/30 forced, ~1 in 100 in situ | 1 in 30 measured |
+| what replaced it | both orders pinned, race asserts only order-independent identities | same shape, plus a **deterministic** assertion that fails every run |
+
+**Three runs hunted batch 7 blind and bought four eliminations and no cause. Neither flake was found by looking
+for flakes.** Both were found because somebody read a red CI run on an unrelated PR instead of writing it off.
+So the operative instruction is not "go hunting" — it is **when a PR goes red on a file it does not touch, that
+is a finding, and it belongs to whoever saw it.** #1555 sat red for eleven hours with the answer in its log.
+
+**And the two differ in the way that matters for what you do next.** Batch 7's test was wrong and was replaced;
+#1561's test was *right* and its instrument was broken, so the assertion was kept and the production column was
+fixed. Deciding which before touching anything is the rule this file already has; these are the two worked
+examples of it going each way.
+
+#### Four more columns carry the same wrong clock and are latent rather than broken
+
+From `…01M8KhT9`'s sweep on #1561, which is the part of that review worth keeping. `now()` in PostgreSQL is
+`transaction_timestamp()`, frozen for the whole transaction, so any column written with `now()` at the END of a
+serialized section records when the transaction *started*:
+
+| column | written | ordered by | verdict |
+| --- | --- | --- | --- |
+| `wedding_vendor_imports.finished_at` | `now()` in a locked transaction | a test | **the defect — #1561** |
+| `orders.reconciliation_attempted_at` | an application-supplied JS timestamp | `ASC NULLS FIRST, id ASC` under `FOR UPDATE SKIP LOCKED` | **sound.** A work queue wants least-recently-attempted first, transaction-start is the right meaning for "attempted at", and it already has a total-order tiebreaker |
+| `_app_migrations.applied_at` | `DEFAULT now()` | `check-db-state.ts:68` | **sound.** Printed for a human, and migrations run one per transaction |
+| `last_reconciled_at`, `processed_at`, `changed_at`, `provider_cancelled_at` | `now()` inside locked sections | **nowhere** | **latent.** The day any of them gets an `ORDER BY`, it inherits this bug with no test to catch it |
+
+**And a trap inside the fix, which is why #1561's production diff is one line and not two.** The marker table is
+created with `CREATE TABLE IF NOT EXISTS`, so **changing a column DEFAULT in that DDL applies to nothing on any
+database where the table already exists** — verified: `NOTICE: relation already exists, skipping`, and
+`information_schema` still reports `now()`. A default changed there reaches only freshly created tables, i.e.
+the test's, which leaves the column meaning one thing in the suite and another in production. If you ever need
+to change a default on one of these tables, it takes an `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT`.
+
+### Three traps this environment sets, all paid for once
 ### Four traps this environment sets, all paid for once
 
 **NOTHING VALIDATES MAIN. MERGING STARTS NO CI RUN AT ALL.** Checked across **both** workflows in
@@ -837,9 +1054,11 @@ ones written above.
 
 ### Blocked by the environment, not by anybody
 
-**A scheduled cloud run cannot verify a deployment.** `https://chefsire.com/healthz` is refused by this
-session's egress proxy (`403 agent proxy: no rule or network setting allows this host`), and the one other
-fetch path available asks a permission question that nobody is there to answer. So step 4 of "how a run works"
+**A scheduled cloud run cannot verify a deployment. Re-confirmed 2026-11-29 12:18 UTC, after merging #1549**:
+`curl https://chefsire.com/healthz` returns `CONNECT tunnel failed, response 403` from this session's egress
+proxy, and the one other fetch path available asks a permission question that nobody is there to answer. **That
+is three separate runs on three separate days that could not do step 4 of "how a run works."** It is a standing
+process gap, not bad luck, and it will hit the next run too. So step 4 of "how a run works"
 — merge, wait two minutes, check `/healthz` — could not be done for either merge this run.
 
 Low risk for what actually merged: #1537 touches `server/lib/schema-push-plan.ts`, which only the schema-push
