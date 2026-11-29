@@ -193,7 +193,7 @@ if (!PG_URL) {
     assert.ok(!answers[2].text.includes("not valid"), "must not hint that FOREIGN25 exists elsewhere");
   });
 
-  test("O2b but the CREATOR still gets the specific reason for their own collection", async () => {
+  test("O2b but the CREATOR still gets the specific reason for their OWN promotions", async () => {
     // The half that proves the collapse did not over-reach. A strict default is invisible to a test that only
     // checks for leakage -- #1548's sweep learned this the hard way -- so the entitled direction is asserted.
     const expired = await promoPost(col.prem, "EXPIRED25", "creator");
@@ -202,15 +202,38 @@ if (!PG_URL) {
       String(expired.json?.error ?? expired.text), /inactive, expired, or fully redeemed/,
       "the owner must be told WHY their own code failed, or support is impossible",
     );
+  });
 
-    // Even the owner is not told that a foreign code exists: that would disclose another creator's data to
-    // somebody who is not that creator.
+  test("O2d and the cross-tenant leg is opaque to the OWNER too, which is the one exception to the exception", async () => {
+    // CODEX P2 ON #1555, AND IT CAUGHT A VACUOUS ASSERTION IN THIS SUITE.
+    //
+    // The previous version of O2b asserted that the owner's answer for a foreign code "does not contain the
+    // word `exists`". That word appears in NEITHER message, so the assertion passed while the oracle was
+    // wide open: the owner saw "Promotion is not valid for this collection" for a code belonging to another
+    // creator, and "not found" for one that does not exist. Both 404, different bodies, perfectly
+    // distinguishable -- the cross-tenant existence oracle intact for owners, inside the suite written to
+    // prove it closed.
+    //
+    // The lesson is the one this repository keeps re-learning: an assertion about what a response does NOT
+    // contain proves nothing unless you have checked that the string would be there if the bug were. This
+    // test instead compares the two answers to each other, which cannot pass while they differ.
     const foreign = await promoPost(col.prem, "FOREIGN25", "creator");
-    assert.ok(!foreign.text.includes("exists"), "no existence claim about another creator's code");
-
-    // And an absent code stays absent for the owner too.
     const absent = await promoPost(col.prem, "NOSUCHCODE", "creator");
-    assert.equal(absent.status, 404, `absent is absent for the owner as well: ${absent.text}`);
+
+    assert.equal(
+      `${foreign.status} ${foreign.json?.error ?? foreign.text}`,
+      `${absent.status} ${absent.json?.error ?? absent.text}`,
+      "an owner must not be able to tell another creator's code from a code that does not exist",
+    );
+    assert.equal(absent.status, 404, `and absent is absent for the owner as well: ${absent.text}`);
+
+    // The owner exception is about the owner's OWN promotions, so it must still hold alongside this.
+    const expired = await promoPost(col.prem, "EXPIRED25", "creator");
+    assert.notEqual(
+      `${expired.status} ${expired.json?.error ?? expired.text}`,
+      `${absent.status} ${absent.json?.error ?? absent.text}`,
+      "while their own expired code must still be distinguishable to them",
+    );
   });
 
   test("O2c the other creator's own collection is unaffected, so this is per-collection and not global", async () => {
@@ -221,6 +244,37 @@ if (!PG_URL) {
   });
 
   // ---- 3. the rate limit -------------------------------------------------------------------------------
+
+  test("O3b the checkout door shares the same budget, so exhausting one does not open the other", async () => {
+    // CODEX P2 ON #1555. Rate limiting apply-promo alone bounded nothing: /collections/:id/create-checkout is
+    // requireAuth, calls the same resolver, and refuses an invalid promoCode before it inserts a session or
+    // calls Square -- so a caller who spent the apply-promo budget could carry on guessing there.
+    //
+    // Asserted as a PROPERTY of the two routes sharing one limiter instance rather than by counting: spend
+    // the window on apply-promo, then show that a promo-BEARING checkout is refused 429 while a checkout
+    // with no code is not. The second half is what stops the fix from being "rate limit checkout", which
+    // would refuse members trying to buy something because somebody on their IP was guessing codes.
+    for (let i = 0; i < 25; i += 1) {
+      await promoPost(col.prem, `BUDGET${i}`, "shopper");
+    }
+
+    const withCode = await fetch(`${base()}/collections/${col.prem}/create-checkout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...testAuthHeader(ids.shopper) },
+      body: JSON.stringify({ promoCode: "GUESS1" }),
+    });
+    assert.equal(withCode.status, 429, `a promo-bearing checkout must share the exhausted budget, got ${withCode.status}`);
+
+    const withoutCode = await fetch(`${base()}/collections/${col.prem}/create-checkout`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...testAuthHeader(ids.shopper) },
+      body: JSON.stringify({}),
+    });
+    assert.notEqual(
+      withoutCode.status, 429,
+      "but a checkout with NO code must not be refused -- the budget is for guessing, not for buying",
+    );
+  });
 
   test("O3 a signed-in caller is rate limited well before an enumeration run gets anywhere", async () => {
     // Sequential on purpose: express-rate-limit counts per request, and a burst of parallel requests can be

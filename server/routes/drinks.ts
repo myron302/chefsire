@@ -1,5 +1,5 @@
 // server/routes/drinks.ts
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response, type RequestHandler } from "express";
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
@@ -15934,10 +15934,23 @@ async function resolveValidPromotionPricing(
   }
 
   if (promotion.creatorUserId !== collection.userId) {
-    // Cross-tenant, and the worst of the four: the code resolved, so it exists -- just not here. Even the
-    // OWNER is told only that it is not theirs, because the alternative is confirming another creator's code
-    // to someone who is not that creator.
-    throw promoFailure(404, "Promotion is not valid for this collection.", viewerOwnsCollection);
+    // CROSS-TENANT, and it is opaque to EVERYONE -- the owner included, which is the one place the owner
+    // exception does not apply.
+    //
+    // Codex's P2 on #1555, and it was right. This leg used to pass `viewerOwnsCollection` like the others,
+    // which made both statuses 404 but left the MESSAGES different: an owner saw "Promotion is not valid for
+    // this collection" where an absent code said "not found". That is the cross-tenant existence oracle
+    // intact for owners -- the code resolved, so it exists, just not here -- and it is the worst of the four
+    // legs because it is the only one that discloses another creator's data. The owner exception exists so a
+    // creator can be told about THEIR OWN promotions; a row whose `creatorUserId` is somebody else is not
+    // theirs, so the exception has nothing to grant.
+    //
+    // The O2b test that was supposed to catch this asserted the response did not contain the word "exists",
+    // which appears in neither message. It passed while the oracle was open: a vacuous assertion in the
+    // suite written to prove the oracle closed. It now asserts indistinguishability directly.
+    const error = new Error(PROMO_OPAQUE_FAILURE);
+    (error as any).status = 404;
+    throw error;
   }
 
   if (!isPromotionCurrentlyValid(promotion)) {
@@ -28314,7 +28327,30 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
   }
 });
 
-r.post("/collections/:id/create-checkout", requireAuth, async (req, res) => {
+/**
+ * `collectionPromoValidationLimiter` is applied CONDITIONALLY here -- Codex's P2 on #1555, and it was the
+ * hole in the first version of that fix.
+ *
+ * Rate limiting `apply-promo` alone bounded nothing: this route is `requireAuth`, calls the same
+ * `resolveValidPromotionPricing`, and refuses an invalid `promoCode` before it inserts a session or calls
+ * Square -- so a signed-in caller who exhausted the `apply-promo` budget could simply carry on guessing here,
+ * and a live code produces a distinguishably different response. There is no enclosing limiter in
+ * `server/app.ts` or `server/routes/index.ts` either.
+ *
+ * It is conditional on a promo code being PRESENT because the budget is for promo guessing, not for buying:
+ * a member checking out a collection without a code must not be refused because somebody on their IP was
+ * guessing codes. The limiter instance is shared with `apply-promo` on purpose -- one budget across both
+ * doors, which is what makes it a bound rather than a speed bump.
+ */
+const promoBearingCheckoutLimiter: RequestHandler = (req, res, next) => {
+  const code = (req.body as { promoCode?: unknown } | undefined)?.promoCode;
+  if (typeof code === "string" && code.trim().length > 0) {
+    return collectionPromoValidationLimiter(req, res, next);
+  }
+  return next();
+};
+
+r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimiter, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
