@@ -14,4 +14,5 @@ export {
   emailSendLimiter,
   passwordChangeLimiter,
   verifyEmailLimiter,
+  collectionPromoValidationLimiter,
 } from "./rate-limit";
