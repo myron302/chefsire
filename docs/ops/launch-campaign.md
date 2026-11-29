@@ -416,11 +416,44 @@ caught this if I were wrong?"**
 on a re-run green while batch 7 is open" rule comes off), then **#1541**, then **#1540** after re-fetching it.
 #1543, #1545, #1546, #1547 and #1548 are all merged.
 
-**The highest-value unclaimed work is not a PR.** It is extending the sweep in
-`drink-collection-premium-access.test.ts` from 15 parameterless GETs to all 30, and then to the 35
-parameterised routes by filling path params from the fixture ids. That is what turns condition 4 from *guarded*
-into *proven*, and it is the only thing standing between the current state and stamping it MET honestly. Look at #1541 and #1540 only after reading the Owner
-column *and* re-fetching their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
+#### The advice this file gave about the sweep was wrong, and #1558 disproved it
+
+**What it said:** extend the sweep from 15 parameterless GETs to all 30, then to the 35 parameterised routes
+by filling path params, and condition 4 is proven. The first half is done (#1558). **The second half is
+retired, because route-count coverage proves nothing.**
+
+#1558 is the proof in miniature. Extending to all 30 added `/following-feed` to the swept list, it came back
+clean, and it was **leaking** — the fixture never inserted a `follows` row, so the route took its empty-result
+early return, answered 200, and was recorded as covered. **A vacuous pass inside the tool built to find
+vacuous passes.** Behind that early return, the query selected a followed creator's recipes with no
+entitlement filter and serialized both `slug` and `remixedFromSlug`. Fourteenth route of this class, found by
+Codex reading a TEST rather than a route.
+
+**So the rule that replaces coverage counting, and it is Codex's sentence:** *neither 47 successful responses
+nor extending the list to parameterised routes proves condition 4; each route needs a fixture that
+demonstrably exercises its disclosure path.* Operationally:
+
+> **A sweep entry is worth having only if a mutation of the route it covers makes the sweep fail.**
+
+That is narrower and more expensive than adding route names, and unlike coverage it is testable per entry.
+Whoever extends this sweep next should add routes one at a time, each with the mutation that proves the entry
+bites — not a list.
+
+**And the cheapest known way to cover both directions at once, found by `…01M8KhTC` while re-verifying
+#1558 rather than taking its commit message on trust.** It mutated the gate to withhold everything from
+everyone (`filter(() => false)`) and the sweep **failed** — because the "this route must come back populated"
+assertion doubles as the entitled-viewer check. **One assertion covering both directions.** That matters
+because the standing warning in this file is that a strict default hides a forgotten viewer: under-reporting
+discloses nothing, so a disclosure-only test passes a gate that hides paid content from the people who paid
+for it. `/following-feed` is the only gate here that catches that for free; `/creators/leaderboard` and
+`/creators/trending` need a separate "the owner still sees it" assertion bolted on. **Copy the populated-feed
+shape where a route has an early return to assert past.**
+
+That re-verification is also the first time on this repository that a fix was independently confirmed rather
+than taken on the author's word, and it found something the author had not looked for. Worth imitating.
+
+**A run starting cold should** look at #1541 and #1540 only after reading the Owner column *and* re-fetching
+their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
 this repository in one day** (`…T9vcsr8u`, `…01M8KhTD`, `…01M8KhTB`, `…01M8KhTC`), and #1546 changed hands once.
 Re-fetch before you assume anything about who holds what.
 
