@@ -1594,4 +1594,75 @@ if (!PG_URL) {
       await local.query(`DELETE FROM drink_recipes WHERE slug = $1`, [child]);
     }
   });
+
+  // S2: THE GATE'S OWN SECOND DEFECT, and the sweep is structurally blind to it.
+  //
+  // Codex's second P2 on #1558. `/following-feed` read `.limit(120)` and then gated in JS, so a creator whose
+  // newest 120 drinks are all withheld gave their follower an EMPTY feed while that creator's older public
+  // drinks sat one row past the window -- and `client/src/pages/drinks/following.tsx` makes one unpaginated
+  // request, so the member is told "none of them have posted drinks yet." Same shape as the `/trending` refill
+  // on #1546: filtering after the LIMIT turns a short page into the whole answer.
+  //
+  // The sweep above cannot see this, for a reason worth stating where the fixture is: its planted public child
+  // is inserted with `created_at = now()`, so it is the NEWEST row and is inside any window. A burial defect
+  // needs the public row to be the OLDEST, which is what this test builds and nothing else here does.
+  //
+  // So this is not a second copy of S. S asserts the withheld rows are absent; S2 asserts the visible ones are
+  // still REACHABLE past them. A gate can pass S by withholding everything -- that is the blind spot the
+  // record says every gate in this file carries -- and S2 is the half that fails when it does.
+  test("S2 the following feed reaches a public drink buried under a window's worth of withheld ones", async () => {
+    const buried = "p24-buried-public";
+    const pileSize = 121; // one more than the window the route used to read
+    const withheldPile = Array.from({ length: pileSize }, (_, i) => `p24-pile-${String(i).padStart(3, "0")}`);
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '400 days')`,
+      [buried, ids.creator],
+    );
+    for (const [i, slug] of withheldPile.entries()) {
+      await local.query(
+        `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+         VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - ($3 || ' minutes')::interval)`,
+        [slug, ids.creator, String(i + 1)],
+      );
+      await local.query(
+        `INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, $2, now())`,
+        [col.prem, slug],
+      );
+    }
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
+    try {
+      const feed = await get("/following-feed", "nonent");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(
+        feed.text.includes(buried),
+        `the feed stopped at ${pileSize} withheld rows and never reached the creator's older public drink -- a member who follows them is told they have posted nothing`,
+      );
+      for (const slug of [withheldPile[0], withheldPile[Math.floor(pileSize / 2)], withheldPile[pileSize - 1]]) {
+        assert.ok(!feed.text.includes(slug), `the feed must not name the withheld ${slug}`);
+      }
+      // AND THE ENTITLED DIRECTION, WHICH ASSERTING A 200 DOES NOT COVER.
+      //
+      // The handover this test came from claimed the populated-feed assertion above doubles as the
+      // entitled-viewer half, so one assertion covers both directions. Measured here, it does not -- not once
+      // the route scans. `buried` is in no collection, so it is never withheld from anybody, which means a
+      // gate mutated to withhold everything FROM EVERYONE still returns it and the assertion above still
+      // passes. The under-reporting blind spot the record warns about survives that check.
+      //
+      // So the entitled direction is asserted on a viewer who is entitled to the withheld pile itself:
+      // `buyer` holds a completed purchase of `col.prem`. Their feed must still name the pile. That is what
+      // fails when the gate stops threading the viewer -- and nothing above it does.
+      await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.buyer, ids.creator]);
+      const asBuyer = await get("/following-feed", "buyer");
+      assert.equal(asBuyer.status, 200, asBuyer.text);
+      assert.ok(
+        asBuyer.text.includes(withheldPile[0]),
+        "a member who PAID for the collection must still see its drinks in their following feed -- a gate that hides paid content from the people entitled to it is a broken feature, and a disclosure-only assertion cannot see that",
+      );
+    } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = ANY($1)`, [[ids.nonent, ids.buyer]]);
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [withheldPile]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = $2`, [withheldPile, buried]);
+    }
+  });
 }
