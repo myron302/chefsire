@@ -57,6 +57,12 @@ jobs:
         run: node --import tsx --test server/lib/wedding-square-sandbox-card-setup-transport.test.ts
       - name: Test real-provider smoke gate without making provider calls
         run: node --import tsx --test server/scripts/wedding-square-sandbox-provider-smoke.test.ts
+      # The batch runner's own guards, and the one that matters runs the predicate over EVERY test file this
+      # workflow names. Three versions of it were green against fixtures and wrong about real suites; the
+      # third rejected ten of them and turned two postgres jobs red. A suite added later with an unrecognised
+      # registration style fails HERE, in its own PR, naming itself -- not thirty minutes into a postgres job.
+      - name: The batch runner's registration predicate, against every suite CI names
+        run: node --import tsx --test server/scripts/lib/declares-test.test.ts
       - name: Test Square sandbox webhook signal drain
         run: node --import tsx --test server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
