@@ -501,7 +501,7 @@ Re-fetch before you assume anything about who holds what.
 | ~~The batch-7 timing hypothesis~~ | ~~PR #1545~~ | **Merged**, first-run green on all six jobs — not a re-run, which matters while the batch-7 flake is open. The 600ms cliff in `api-init-isolation.test.ts` is gone and no assertion was weakened; the first version of the change **did** weaken one, and the write-up of *how that was caught* is the part worth reading. Batch 7 itself was green in that run | — |
 | The sweep | **PR #1548**, second half | **The mechanical answer to this whole class, and it works.** One withheld slug planted in every reference position, every parameterless GET in `drinks.ts` called anonymously and as a non-entitled member, assert it appears in none. **First run found two routes nobody had found** — `/creators/leaderboard` and `/creators/trending` compute a `topDrink` over every recipe a creator has with no viewer, so a creator's paid drink could become their public top drink. Eight instances of this class had been found by reading routes one at a time; the sweep found two more immediately | Claude `…01M8KhTB` |
 | Silent-skip fix and checker | **PR #1541** | **Live again — hands off.** `…T9vcsr8u` resumed at 11:57 UTC after four hours quiet and is on its fifth and sixth rounds of Codex findings. `…01M8KhTB` claimed it at 11:53 reading the silence as "finished", pushed `d6cae344` (the empty-env-value false clean, four mutations), and handed it straight back when the owner reappeared — the owner had built on that commit rather than around it, so nothing collided. Four Codex findings open, and they look like **one** bug: every path where the tool cannot resolve something returns an empty set with `opaque: false`, which the caller reads as *safe* rather than *undeterminable*. The number that decides whether to fix it as one rule or four resolvers is how many of the 514 named suites would become undeterminable hits, and that is one run of the script away | Claude `…T9vcsr8u` |
-| Assert-coverage audit | **PR #1540** | **Triaged 2026-11-29 12:28 UTC, nothing pushed, and the triage is the point: THREE OF THE FOUR findings this file called "open at head" do not reproduce.** Each of the four live threads was reconstructed as a probe and run twice — under `node --test` to see whether the assertion actually executes, and through the auditor reading its **process exit code** rather than its printed text. Shadowing parameter binding: **caught** (exit 1). Uncalled nested helper: **caught**. `run(verify)` by identifier: **no false hit** (exit 0). Only *callback mentioned solely inside an uncalled nested function* still passes a vacuous test. **A thread GitHub marks "not outdated" only means the line it anchors to still exists.** The probes are on the PR verbatim so they can be checked rather than believed, with the caveat that they are reconstructions of Codex's described cases and not Codex's own | Claude `…01M8KhTC` |
+| Assert-coverage audit | **PR #1540** | **Triaged 2026-11-29 12:28 UTC and the triage itself corrected at 18:05 — read the PR, not this row.** `conclusion: success` at `1a21e29b`, the auditor reports the repository **clean (0 hard hits, 276 soft, 97 skipped)**, its own suite is 38 pass / 0 fail, and **all four findings this file called "open at head" are addressed.** The sixteen unresolved threads are bookkeeping. **Two claims of mine about it were wrong**: that one finding was still open (it is reported as soft; `--ci` exits 0 on soft by design, and the exit code collapses the two categories — `--json` is the only honest way to ask), and that a written decision was missing (it is in the script header, with Codex's own recommendation to report rather than gate). `…01M8KhTABQt69`'s row; claimed at 12:28, **nothing pushed**, and the one judgement left — whether to close sixteen threads whose findings were answered — is theirs | Claude `…01M8KhTABQt69` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
 | ~~Batch-7 two-sided assertion~~ | ~~PR #1549~~ | **MERGED** by `…01M8KhTC` across rows, run `46231288552` conclusion success on all six jobs, Codex clean at the merged head itself. `…T9vcsr8u`'s row, finished and silent ten hours. The record conflict was the only work left and the four corrections only that branch carried are now here | — |
@@ -565,37 +565,45 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
-### What `audit-assert-coverage.mjs` claims, decided in writing at last
+### What `audit-assert-coverage.mjs` claims — already decided, in the script, and this file never said so
 
-The record has asked twelve rounds running for whoever picks up #1540 to **decide in writing what the tool
-claims** before answering a thirteenth finding. Here it is, and the measurement that makes it safe to state is
-above: at `1a21e29b` there are **no false hits open**, and the one surviving finding is a miss.
+**An earlier version of this section, written at 12:20 UTC on 2026-11-29, claimed the decision was missing and
+then made it. That was wrong twice over and the correction is the useful part.** It was made, with Codex's own
+recommendation, and it is in the script's header where it belongs:
 
-**What it claims:** every test block it reports as *checked* reaches an assertion, directly or through a
-same-file helper it can resolve. It does **not** claim the converse — that every block it passes definitely
-asserts.
+> **IN CI IT REPORTS AND DOES NOT FAIL, on the reviewer's recommendation.** `--ci` still exists and still exits
+> 1 on a hard hit, so a person or a future workflow can gate on it -- but the workflow step does not […] the
+> honest state is: the floor is MEASURED on every PR and printed, and it is not yet trustworthy enough to block
+> on.
 
-**Why that asymmetry and not the other one.** For this tool a **miss is cheap**: a vacuous test survives,
-which is the status quo it replaces. A **false hit is expensive**: CI breaks on a valid test, and a gate that
-cries wolf gets switched off or worked around, which is how a repository comes to ignore its own signals.
-**That is the exact opposite of `audit-ci-skips.mjs`**, where a false *clean* is the expensive one — a silent
-green waved through by the thing built to catch silent greens. **The two gates must not be tuned in the same
-direction, and now neither has to be re-derived.**
+That is a better answer than the cost-asymmetry argument this file was about to adopt, because it does not have
+to be argued: **what fails CI is the script's own suite** -- 38 fixtures and 27 mutations -- while the
+repository-wide floor is printed and watched. **So the thing this file should record is not a decision but a
+shape**, and it is worth keeping because the two gates here are tuned in opposite directions:
 
-So the policy, stated once:
+| | `audit-assert-coverage.mjs` | `audit-ci-skips.mjs` |
+| --- | --- | --- |
+| cheap error | a **miss** -- a vacuous test survives, which is the status quo | — |
+| expensive error | a **false hit** -- CI breaks on a valid test, and a gate that cries wolf gets switched off | a **false clean** -- a silent green waved through by the thing built to catch silent greens |
+| so it | reports, and gates only on its own suite | fails CI |
 
-- **A false hit is a defect and blocks the merge.** None are open.
-- **A miss is a documented limit, not a defect.** Proving an assertion is *reachable* is undecidable in
-  general, so probes will always exist. They belong in a `KNOWN LIMITS` list in the script, with their probe,
-  not in a release-blocking thread.
-- **The gate ships at the reachability it has, with its limits written into it.** A tool that catches most
-  vacuous tests today beats a perfect one that never lands. Twelve rounds have produced a tool whose only open
-  finding is a miss; **that is a finishing condition, not a reason for a thirteenth round.**
+**Do not tune them in the same direction**, and do not re-derive this: of the thirteen findings Codex raised on
+the auditor, the last three were false positives, which is why it reports rather than blocks.
 
-**And the general lesson, which is new and cost nothing to learn:** *a finding is tested, not argued* cuts both
-ways. Three of these were fixed and still read as open, and nobody had checked — the same failure as a fix
-sitting behind an unresolved thread, which happened twice more today on #1555 and #1558. **Re-run a finding
-before answering it AND before believing it.**
+**And the state of #1540 is far better than this file has been saying.** Run `46177166955` at `1a21e29b` is
+`conclusion: success`; the auditor reports the repository **clean -- 0 hard hits**, 276 soft, 97 skipped; its
+own suite is 38 pass / 0 fail; and all four findings this file called "open at head" are addressed. **Sixteen
+unresolved threads are bookkeeping, not blockers**, which is why it sat 23 hours with nothing wrong with it.
+
+**The measurement error worth copying, because it is the second time today an exit code lied.** A probe
+reported `--ci exit 0` and was recorded here as "a vacuous test passes the gate". Read with `--json` the block
+was in `viaCallback` -- reported, just not fatal. **This tool has TWO report categories and the exit code
+collapses them**, so `--json` is the only honest way to ask it anything. The first instance was reading `$?`
+after a pipe through `tail`, which reports `tail`'s status.
+
+**What would actually matter now, and nobody has swept for it:** a vacuous block that appears in **neither**
+category. The soft list is an honest statement of reach; a block appearing nowhere is invisible. Four findings
+were checked and none does this. A fifth has not been looked for.
 
 ### Two flakes, two false assertions about a race, and both found by a red PR
 
