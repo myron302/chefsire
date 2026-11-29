@@ -13,8 +13,36 @@
  * Usage: node server/scripts/run-ci-batch.mjs <test file> [...]
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const files = process.argv.slice(2);
+
+/*
+ * A FILE THE BATCH NAMES BUT THAT DOES NOT EXIST IS A SILENT GREEN, and a third distinct mechanism for it.
+ *
+ * `node --test` prints "Could not find '<path>'" and, when at least one OTHER file in the batch does run,
+ * exits 0. Measured:
+ *
+ *   node --test <missing>                      -> exit 1
+ *   run-ci-batch <missing>                     -> exit 1
+ *   run-ci-batch <missing> <a real suite>      -> exit 0   <-- green, one suite silently not run
+ *
+ * So a batch loses a suite to a rename or a typo and says nothing, which is the same failure as the missing
+ * connection string (#1554) and the file that registers no tests (below), by a different route.
+ *
+ * Nothing in the workflow triggers it today: all 514 named files exist, checked. This is here because it
+ * costs one `existsSync` and the alternative is finding out from a suite that quietly stopped running.
+ */
+const absent = files.filter((file) => !existsSync(file));
+if (absent.length > 0) {
+  console.error("");
+  console.error(`run-ci-batch: ${absent.length} file(s) named in this batch DO NOT EXIST:`);
+  for (const file of absent) console.error(`  - ${file}`);
+  console.error("`node --test` reports these and still exits 0 when another file in the batch runs, so the");
+  console.error("batch would be green with a suite silently missing. Fix the path, or remove it from the step.");
+  process.exit(1);
+}
+
 if (files.length === 0) {
   console.error("run-ci-batch: no test files given");
   process.exit(1);
