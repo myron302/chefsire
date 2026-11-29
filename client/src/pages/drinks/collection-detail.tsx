@@ -665,6 +665,16 @@ export default function DrinkCollectionDetailPage() {
   async function applyPromoCode() {
     if (!collection?.id) return;
 
+    // The route is `requireAuth` now, because a promo can only be redeemed by a signed-in member and
+    // validating one anonymously was a free enumeration oracle. Say so here rather than letting the fetch
+    // come back 401 and surface as "Failed to validate promo (401)".
+    if (!user?.id) {
+      setPromoPricing(null);
+      setPromoMessage("");
+      setPromoError("Sign in to check a promo code. Checkout needs an account anyway.");
+      return;
+    }
+
     const normalizedCode = promoCode.trim().toUpperCase();
     if (!normalizedCode) {
       setPromoPricing(null);

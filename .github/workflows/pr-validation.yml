@@ -626,6 +626,13 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/drink-collection-premium-access.test.ts
+      - name: Collection promo code oracle
+        # Its own step rather than batched with the premium-access suite next door: this one DROPs and rebuilds
+        # users and the drink_* tables, and it deliberately exhausts a rate-limiter window. Both are the kind of
+        # shared state that turns a sibling suite red for reasons that have nothing to do with it.
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/collection-promo-oracle.postgres.test.ts
       - name: User drink stats mass assignment
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
