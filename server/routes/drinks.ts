@@ -22960,29 +22960,68 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: 0, items: [] });
     }
 
-    const recipeRows = await db
-      .select({
-        id: drinkRecipes.id,
-        slug: drinkRecipes.slug,
-        name: drinkRecipes.name,
-        image: drinkRecipes.image,
-        createdAt: drinkRecipes.createdAt,
-        userId: drinkRecipes.userId,
-        creatorUsername: users.username,
-        creatorAvatar: users.avatar,
-        remixedFromSlug: drinkRecipes.remixedFromSlug,
-      })
-      .from(drinkRecipes)
-      .innerJoin(users, eq(drinkRecipes.userId, users.id))
-      .where(inArray(drinkRecipes.userId, followedCreatorIds))
-      .orderBy(desc(drinkRecipes.createdAt))
-      .limit(120);
+    // AND THE SECOND DEFECT IN THE SAME ROUTE, Codex's second P2 on #1558: the gate above was applied AFTER
+    // a `.limit(120)`, so a creator whose newest 120 drinks were all withheld gave their follower an empty
+    // feed while that creator's older public drinks sat one row past the window -- and `following.tsx` makes
+    // one unpaginated request, so the member was told "none of them have posted drinks yet." Filtering after
+    // the LIMIT turns a short page into the whole answer; it is the same shape as the `/trending` refill on
+    // #1546. So this scans rather than widening, through the helper the other gated routes already use.
+    //
+    // `desc(drinkRecipes.id)` is a tiebreaker the old query did not need and this one does: the helper reads
+    // successive blocks at successive OFFSETs, which requires a TOTAL order, and `createdAt` alone ties. A
+    // tie lets a row come back in two blocks or in none. The fixture's timestamps are distinct, so no test
+    // here covers that -- it is the helper's documented contract, not a measured claim.
+    const feedViewerId = viewerId;
+    const { rows: visibleRecipeRows, withheld: feedWithheld, exhausted: feedExhausted } = await scanVisibleRecipeRows({
+      // `readBlock` FIRST, deliberately. TypeScript infers this helper's row type from the first property it
+      // sees; with the callbacks above it, `row` arrives as `unknown` and this file gains five TS18046 errors.
+      // Every other call site puts it first for the same reason.
+      readBlock: (blockOffset, blockSize) => db!
+        .select({
+          id: drinkRecipes.id,
+          slug: drinkRecipes.slug,
+          name: drinkRecipes.name,
+          image: drinkRecipes.image,
+          createdAt: drinkRecipes.createdAt,
+          userId: drinkRecipes.userId,
+          creatorUsername: users.username,
+          creatorAvatar: users.avatar,
+          remixedFromSlug: drinkRecipes.remixedFromSlug,
+        })
+        .from(drinkRecipes)
+        .innerJoin(users, eq(drinkRecipes.userId, users.id))
+        .where(inArray(drinkRecipes.userId, followedCreatorIds))
+        .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+        .limit(blockSize)
+        .offset(blockOffset),
+      pageSize: 120,
+      viewerUserId: feedViewerId,
+      slugOf: (row) => row.slug,
+      alsoGate: (row) => [row.remixedFromSlug],
+    });
 
-    if (recipeRows.length === 0) {
-      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    // THE FOURTEENTH ROUTE OF THIS CLASS, and the first one found by a reviewer reading a TEST rather than a
+    // route. Codex on #1558: this query selects a followed creator's recipes with no entitlement filter and
+    // serializes both `slug` and `remixedFromSlug`, so a member who follows a creator saw that creator's
+    // withheld premium drinks in their feed. It had survived every sweep because the fixture never inserted a
+    // `follows` row, so the route took its empty-result early return above and the sweep recorded a 200 that
+    // had executed nothing -- a vacuous pass inside the tool built to find vacuous passes.
+    //
+    // Both the row and the reference are judged, which is the shape every gate in this file now uses: a
+    // withheld recipe is dropped (the scan above does that), and a surviving row's withheld parent is cleared
+    // rather than dropping the row -- the child is not the thing being withheld.
+    const gatedRecipeRows = visibleRecipeRows.map((row) => (
+      typeof row.remixedFromSlug === "string" && feedWithheld.has(row.remixedFromSlug)
+        ? { ...row, remixedFromSlug: null }
+        : row));
+
+    if (gatedRecipeRows.length === 0) {
+      // `exhausted` tells an empty feed apart from the scan's bound running out, the way the other gated
+      // routes report it. Nothing reads it yet -- same as everywhere else here.
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [], exhausted: feedExhausted });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    const recipeSlugs = gatedRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -23014,7 +23053,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = gatedRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;

@@ -62,7 +62,7 @@ if (!PG_URL) {
   // `custom_drinks` matches neither prefix and had to be named: `DROP TABLE users CASCADE` removes its
   // foreign key but not the table, so it survived with a dangling reference and the CREATE below failed with
   // "already exists" the first time /custom-drinks/public was brought into the sweep.
-  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "custom_drinks", "users"].join(", ")} CASCADE`);
+  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "custom_drinks", "notifications", "users"].join(", ")} CASCADE`);
   await local.query(`
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.drinkRecipes, "drink_recipes")};
@@ -75,6 +75,10 @@ if (!PG_URL) {
     -- /custom-drinks/public reads this through storage. Without it that route answered 500, which the sweep
     -- below REPORTS rather than skips -- the whole point of reporting it is that it got built instead.
     ${ddl(schema.customDrinks, "custom_drinks")};
+    -- /alerts and /notifications read this. Without it those two answered 500 for every signed-in member,
+    -- which the sweep below REPORTS rather than skips -- and reporting it is why they got built instead of
+    -- excused.
+    ${ddl(schema.notifications, "notifications")};
     -- GET /challenges leftJoins this. Without it that route answered 500 for everyone, so the R3 test below
     -- would have "failed" on an error body rather than on the disclosure it exists to catch. #1546 also needs
     -- it directly: /challenges/:slug/submissions hydrates the full drink payload for every submitted slug,
@@ -1094,6 +1098,7 @@ if (!PG_URL) {
       const buyer = await get("/trending", "buyer");
       assert.ok(buyer.text.includes(withheld), "a buyer is entitled and must still see it ranked");
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
     }
   });
@@ -1116,6 +1121,7 @@ if (!PG_URL) {
       const buyer = await post("/events", "buyer", { slug: withheld, eventType: "view" });
       assert.equal(buyer.status, 201, `a buyer may log their own view: ${buyer.text}`);
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
     }
   });
@@ -1452,6 +1458,22 @@ if (!PG_URL) {
   // out: the tripwire is gone and its entries are swept like any other route. They are now checked in BOTH
   // viewer positions rather than the anonymous one the tripwire used, so the sweep over them got stricter in
   // the move, not weaker.
+  // EVERY parameterless GET in drinks.ts, not a curated subset. The previous list held 15 of 30, chosen by
+  // "routes that could plausibly carry a drink slug" -- the same judgement that missed `drink_events.slug`
+  // and had to be corrected by Codex. Curating which routes can leak is the error this sweep exists to stop
+  // making, so it no longer curates.
+  //
+  // THREE OUTCOMES, not two, which is what makes the full list usable:
+  //   answered (200)        -> assert the withheld slug does not appear
+  //   refused (401 / 403)   -> correct for a viewer-scoped or admin route, and no payload to leak. Counted.
+  //   anything else         -> REPORTED and fails. A sweep that passes over what it cannot reach is the
+  //                            vacuous test this campaign keeps finding.
+  //
+  // What the extension bought immediately: three public feeds nobody swept (`/creator-posts/feed`,
+  // `/drops/feed`, `/roadmap/feed`, all 200 anonymously), eleven viewer-scoped routes whose MEMBER view
+  // nobody swept, and two 500s -- `/alerts` and `/notifications` answered 500 to every signed-in member
+  // because the harness never built `notifications`. Built now. Reporting rather than skipping is exactly
+  // why those two got fixed instead of written off.
   const SWEPT_ROUTES = [
     "/challenges", "/remixes", "/most-remixed", "/whats-new",
     "/search?q=p24", "/community-search?q=p24", "/collections/explore", "/collections/featured",
@@ -1459,6 +1481,11 @@ if (!PG_URL) {
     "/trending",
     "/trending/by-category?sourceCategoryRoute=/drinks/cocktails",
     "/recommended",
+    // The other fifteen, added when the sweep stopped curating.
+    "/admin/checkout-attribution-summary", "/alerts", "/bundles/mine", "/collaborations/mine",
+    "/collections/mine", "/collections/purchased", "/collections/wishlist", "/creator-posts/feed",
+    "/drops/feed", "/following-feed", "/gifts", "/memberships/mine", "/notifications", "/orders",
+    "/roadmap/feed",
   ];
 
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
@@ -1492,24 +1519,60 @@ if (!PG_URL) {
         [withheld],
       );
     }
+    // Codex on #1558: without a follow row, /following-feed takes its empty-result early return and the
+    // sweep counted a 200 that executed nothing.
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
     try {
-      const unreachable: string[] = [];
+      const broken: string[] = [];
       const leaked: string[] = [];
+      const refused: string[] = [];
+      let answered = 0;
       for (const path of SWEPT_ROUTES) {
         for (const as of [undefined, "nonent"]) {
           const r = await get(path, as);
-          if (r.status !== 200) { unreachable.push(`${path} (${as ?? "anon"}) -> ${r.status}`); continue; }
-          if (r.text.includes(withheld)) leaked.push(`${path} (${as ?? "anon"})`);
+          if (r.status === 200) {
+            answered += 1;
+            if (r.text.includes(withheld)) leaked.push(`${path} (${as ?? "anon"})`);
+          } else if (r.status === 401 || r.status === 403) {
+            refused.push(`${path} (${as ?? "anon"}) -> ${r.status}`);
+          } else {
+            broken.push(`${path} (${as ?? "anon"}) -> ${r.status}`);
+          }
         }
       }
-      assert.deepEqual(unreachable, [], "every swept route must actually answer, or the sweep proves nothing about it");
+      assert.deepEqual(broken, [], "a swept route answered neither 200 nor a refusal -- the sweep proves nothing about it");
       assert.deepEqual(leaked, [], "these routes named the withheld premium drink");
+      // A floor on what was actually exercised, so the sweep cannot quietly degrade into all-refusals and
+      // still pass. 30 routes x 2 viewers = 60 calls. The admin route refuses both (2) and ELEVEN
+      // viewer-scoped routes refuse the anonymous half (11), so 13 refusals and 47 real 200s.
+      //
+      // 47 is MEASURED, not reasoned. The first version of this line said 49, because I counted ten
+      // viewer-scoped routes instead of eleven, and the floor failed on my own arithmetic -- which is the
+      // floor doing precisely its job. A guessed number in an assertion either fails spuriously or passes
+      // vacuously; this one is the observed count and may only grow.
+      assert.ok(answered >= 47, `only ${answered} of 60 calls answered 200 (refused: ${refused.length}) -- the sweep is exercising less than it used to`);
 
       // The sweep must be able to SEE a leak, or it is decoration. The child is public and is referenced from
       // the free collection, so it has to show up somewhere -- if it does not, the planting failed and a pass
       // above means nothing.
       const explore = await get("/collections/explore");
       assert.ok(explore.text.includes(child), "the planted public child must be visible, or nothing was planted");
+
+      // AND EVERY ROUTE WITH AN EARLY RETURN MUST BE SHOWN TO HAVE GONE PAST IT. This is Codex's finding on
+      // #1558 and it is the sweep's own vacuous-pass bug: /following-feed answers 200 and returns
+      // `{ items: [] }` the moment the viewer follows nobody, so with no `follows` row the sweep recorded a
+      // clean 200 for a route that had executed none of its disclosure path -- and the path it skipped was
+      // leaking. A 200 is not evidence; a 200 that carries something is.
+      //
+      // The follow is seeded above. This asserts the feed actually came back populated, so the day someone
+      // changes the fixture and the early return starts firing again, the sweep says so instead of passing.
+      const feed = await get("/following-feed", "nonent");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(
+        feed.text.includes(child),
+        "/following-feed returned nothing -- the follow fixture is not exercising it, so its clean sweep proves nothing",
+      );
+      assert.ok(!feed.text.includes(withheld), "and it must not name the withheld premium drink");
 
       // AND THE VIEWER MUST ACTUALLY BE THREADED. Without this, hard-coding the strictest viewer in the two
       // creator rankings passed every assertion above -- it under-reports, which discloses nothing, so the
@@ -1523,11 +1586,83 @@ if (!PG_URL) {
         );
       }
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenges WHERE slug = $1`, [challengeSlug]);
       await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = $1`, [child]);
       await local.query(`DELETE FROM drink_recipes WHERE slug = $1`, [child]);
+    }
+  });
+
+  // S2: THE GATE'S OWN SECOND DEFECT, and the sweep is structurally blind to it.
+  //
+  // Codex's second P2 on #1558. `/following-feed` read `.limit(120)` and then gated in JS, so a creator whose
+  // newest 120 drinks are all withheld gave their follower an EMPTY feed while that creator's older public
+  // drinks sat one row past the window -- and `client/src/pages/drinks/following.tsx` makes one unpaginated
+  // request, so the member is told "none of them have posted drinks yet." Same shape as the `/trending` refill
+  // on #1546: filtering after the LIMIT turns a short page into the whole answer.
+  //
+  // The sweep above cannot see this, for a reason worth stating where the fixture is: its planted public child
+  // is inserted with `created_at = now()`, so it is the NEWEST row and is inside any window. A burial defect
+  // needs the public row to be the OLDEST, which is what this test builds and nothing else here does.
+  //
+  // So this is not a second copy of S. S asserts the withheld rows are absent; S2 asserts the visible ones are
+  // still REACHABLE past them. A gate can pass S by withholding everything -- that is the blind spot the
+  // record says every gate in this file carries -- and S2 is the half that fails when it does.
+  test("S2 the following feed reaches a public drink buried under a window's worth of withheld ones", async () => {
+    const buried = "p24-buried-public";
+    const pileSize = 121; // one more than the window the route used to read
+    const withheldPile = Array.from({ length: pileSize }, (_, i) => `p24-pile-${String(i).padStart(3, "0")}`);
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '400 days')`,
+      [buried, ids.creator],
+    );
+    for (const [i, slug] of withheldPile.entries()) {
+      await local.query(
+        `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+         VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - ($3 || ' minutes')::interval)`,
+        [slug, ids.creator, String(i + 1)],
+      );
+      await local.query(
+        `INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, $2, now())`,
+        [col.prem, slug],
+      );
+    }
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
+    try {
+      const feed = await get("/following-feed", "nonent");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(
+        feed.text.includes(buried),
+        `the feed stopped at ${pileSize} withheld rows and never reached the creator's older public drink -- a member who follows them is told they have posted nothing`,
+      );
+      for (const slug of [withheldPile[0], withheldPile[Math.floor(pileSize / 2)], withheldPile[pileSize - 1]]) {
+        assert.ok(!feed.text.includes(slug), `the feed must not name the withheld ${slug}`);
+      }
+      // AND THE ENTITLED DIRECTION, WHICH ASSERTING A 200 DOES NOT COVER.
+      //
+      // The handover this test came from claimed the populated-feed assertion above doubles as the
+      // entitled-viewer half, so one assertion covers both directions. Measured here, it does not -- not once
+      // the route scans. `buried` is in no collection, so it is never withheld from anybody, which means a
+      // gate mutated to withhold everything FROM EVERYONE still returns it and the assertion above still
+      // passes. The under-reporting blind spot the record warns about survives that check.
+      //
+      // So the entitled direction is asserted on a viewer who is entitled to the withheld pile itself:
+      // `buyer` holds a completed purchase of `col.prem`. Their feed must still name the pile. That is what
+      // fails when the gate stops threading the viewer -- and nothing above it does.
+      await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.buyer, ids.creator]);
+      const asBuyer = await get("/following-feed", "buyer");
+      assert.equal(asBuyer.status, 200, asBuyer.text);
+      assert.ok(
+        asBuyer.text.includes(withheldPile[0]),
+        "a member who PAID for the collection must still see its drinks in their following feed -- a gate that hides paid content from the people entitled to it is a broken feature, and a disclosure-only assertion cannot see that",
+      );
+    } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = ANY($1)`, [[ids.nonent, ids.buyer]]);
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [withheldPile]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = $2`, [withheldPile, buried]);
     }
   });
 }
