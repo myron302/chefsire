@@ -62,7 +62,7 @@ if (!PG_URL) {
   // `custom_drinks` matches neither prefix and had to be named: `DROP TABLE users CASCADE` removes its
   // foreign key but not the table, so it survived with a dangling reference and the CREATE below failed with
   // "already exists" the first time /custom-drinks/public was brought into the sweep.
-  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "custom_drinks", "users"].join(", ")} CASCADE`);
+  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "custom_drinks", "notifications", "users"].join(", ")} CASCADE`);
   await local.query(`
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.drinkRecipes, "drink_recipes")};
@@ -75,6 +75,10 @@ if (!PG_URL) {
     -- /custom-drinks/public reads this through storage. Without it that route answered 500, which the sweep
     -- below REPORTS rather than skips -- the whole point of reporting it is that it got built instead.
     ${ddl(schema.customDrinks, "custom_drinks")};
+    -- /alerts and /notifications read this. Without it those two answered 500 for every signed-in member,
+    -- which the sweep below REPORTS rather than skips -- and reporting it is why they got built instead of
+    -- excused.
+    ${ddl(schema.notifications, "notifications")};
     -- GET /challenges leftJoins this. Without it that route answered 500 for everyone, so the R3 test below
     -- would have "failed" on an error body rather than on the disclosure it exists to catch. #1546 also needs
     -- it directly: /challenges/:slug/submissions hydrates the full drink payload for every submitted slug,
@@ -1452,6 +1456,22 @@ if (!PG_URL) {
   // out: the tripwire is gone and its entries are swept like any other route. They are now checked in BOTH
   // viewer positions rather than the anonymous one the tripwire used, so the sweep over them got stricter in
   // the move, not weaker.
+  // EVERY parameterless GET in drinks.ts, not a curated subset. The previous list held 15 of 30, chosen by
+  // "routes that could plausibly carry a drink slug" -- the same judgement that missed `drink_events.slug`
+  // and had to be corrected by Codex. Curating which routes can leak is the error this sweep exists to stop
+  // making, so it no longer curates.
+  //
+  // THREE OUTCOMES, not two, which is what makes the full list usable:
+  //   answered (200)        -> assert the withheld slug does not appear
+  //   refused (401 / 403)   -> correct for a viewer-scoped or admin route, and no payload to leak. Counted.
+  //   anything else         -> REPORTED and fails. A sweep that passes over what it cannot reach is the
+  //                            vacuous test this campaign keeps finding.
+  //
+  // What the extension bought immediately: three public feeds nobody swept (`/creator-posts/feed`,
+  // `/drops/feed`, `/roadmap/feed`, all 200 anonymously), eleven viewer-scoped routes whose MEMBER view
+  // nobody swept, and two 500s -- `/alerts` and `/notifications` answered 500 to every signed-in member
+  // because the harness never built `notifications`. Built now. Reporting rather than skipping is exactly
+  // why those two got fixed instead of written off.
   const SWEPT_ROUTES = [
     "/challenges", "/remixes", "/most-remixed", "/whats-new",
     "/search?q=p24", "/community-search?q=p24", "/collections/explore", "/collections/featured",
@@ -1459,6 +1479,11 @@ if (!PG_URL) {
     "/trending",
     "/trending/by-category?sourceCategoryRoute=/drinks/cocktails",
     "/recommended",
+    // The other fifteen, added when the sweep stopped curating.
+    "/admin/checkout-attribution-summary", "/alerts", "/bundles/mine", "/collaborations/mine",
+    "/collections/mine", "/collections/purchased", "/collections/wishlist", "/creator-posts/feed",
+    "/drops/feed", "/following-feed", "/gifts", "/memberships/mine", "/notifications", "/orders",
+    "/roadmap/feed",
   ];
 
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
@@ -1493,17 +1518,34 @@ if (!PG_URL) {
       );
     }
     try {
-      const unreachable: string[] = [];
+      const broken: string[] = [];
       const leaked: string[] = [];
+      const refused: string[] = [];
+      let answered = 0;
       for (const path of SWEPT_ROUTES) {
         for (const as of [undefined, "nonent"]) {
           const r = await get(path, as);
-          if (r.status !== 200) { unreachable.push(`${path} (${as ?? "anon"}) -> ${r.status}`); continue; }
-          if (r.text.includes(withheld)) leaked.push(`${path} (${as ?? "anon"})`);
+          if (r.status === 200) {
+            answered += 1;
+            if (r.text.includes(withheld)) leaked.push(`${path} (${as ?? "anon"})`);
+          } else if (r.status === 401 || r.status === 403) {
+            refused.push(`${path} (${as ?? "anon"}) -> ${r.status}`);
+          } else {
+            broken.push(`${path} (${as ?? "anon"}) -> ${r.status}`);
+          }
         }
       }
-      assert.deepEqual(unreachable, [], "every swept route must actually answer, or the sweep proves nothing about it");
+      assert.deepEqual(broken, [], "a swept route answered neither 200 nor a refusal -- the sweep proves nothing about it");
       assert.deepEqual(leaked, [], "these routes named the withheld premium drink");
+      // A floor on what was actually exercised, so the sweep cannot quietly degrade into all-refusals and
+      // still pass. 30 routes x 2 viewers = 60 calls. The admin route refuses both (2) and ELEVEN
+      // viewer-scoped routes refuse the anonymous half (11), so 13 refusals and 47 real 200s.
+      //
+      // 47 is MEASURED, not reasoned. The first version of this line said 49, because I counted ten
+      // viewer-scoped routes instead of eleven, and the floor failed on my own arithmetic -- which is the
+      // floor doing precisely its job. A guessed number in an assertion either fails spuriously or passes
+      // vacuously; this one is the observed count and may only grow.
+      assert.ok(answered >= 47, `only ${answered} of 60 calls answered 200 (refused: ${refused.length}) -- the sweep is exercising less than it used to`);
 
       // The sweep must be able to SEE a leak, or it is decoration. The child is public and is referenced from
       // the free collection, so it has to show up somewhere -- if it does not, the planting failed and a pass
