@@ -1098,6 +1098,7 @@ if (!PG_URL) {
       const buyer = await get("/trending", "buyer");
       assert.ok(buyer.text.includes(withheld), "a buyer is entitled and must still see it ranked");
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
     }
   });
@@ -1120,6 +1121,7 @@ if (!PG_URL) {
       const buyer = await post("/events", "buyer", { slug: withheld, eventType: "view" });
       assert.equal(buyer.status, 201, `a buyer may log their own view: ${buyer.text}`);
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
     }
   });
@@ -1517,6 +1519,9 @@ if (!PG_URL) {
         [withheld],
       );
     }
+    // Codex on #1558: without a follow row, /following-feed takes its empty-result early return and the
+    // sweep counted a 200 that executed nothing.
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
     try {
       const broken: string[] = [];
       const leaked: string[] = [];
@@ -1553,6 +1558,22 @@ if (!PG_URL) {
       const explore = await get("/collections/explore");
       assert.ok(explore.text.includes(child), "the planted public child must be visible, or nothing was planted");
 
+      // AND EVERY ROUTE WITH AN EARLY RETURN MUST BE SHOWN TO HAVE GONE PAST IT. This is Codex's finding on
+      // #1558 and it is the sweep's own vacuous-pass bug: /following-feed answers 200 and returns
+      // `{ items: [] }` the moment the viewer follows nobody, so with no `follows` row the sweep recorded a
+      // clean 200 for a route that had executed none of its disclosure path -- and the path it skipped was
+      // leaking. A 200 is not evidence; a 200 that carries something is.
+      //
+      // The follow is seeded above. This asserts the feed actually came back populated, so the day someone
+      // changes the fixture and the early return starts firing again, the sweep says so instead of passing.
+      const feed = await get("/following-feed", "nonent");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(
+        feed.text.includes(child),
+        "/following-feed returned nothing -- the follow fixture is not exercising it, so its clean sweep proves nothing",
+      );
+      assert.ok(!feed.text.includes(withheld), "and it must not name the withheld premium drink");
+
       // AND THE VIEWER MUST ACTUALLY BE THREADED. Without this, hard-coding the strictest viewer in the two
       // creator rankings passed every assertion above -- it under-reports, which discloses nothing, so the
       // sweep cannot see it. The creator owns the withheld drink, so their own ranking must still rank it.
@@ -1565,6 +1586,7 @@ if (!PG_URL) {
         );
       }
     } finally {
+      await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenges WHERE slug = $1`, [challengeSlug]);

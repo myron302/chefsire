@@ -22938,7 +22938,35 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    // THE FOURTEENTH ROUTE OF THIS CLASS, and the first one found by a reviewer reading a TEST rather than a
+    // route. Codex on #1558: this query selects a followed creator's recipes with no entitlement filter and
+    // serializes both `slug` and `remixedFromSlug`, so a member who follows a creator saw that creator's
+    // withheld premium drinks in their feed. It had survived every sweep because the fixture never inserted a
+    // `follows` row, so the route took its empty-result early return above and the sweep recorded a 200 that
+    // had executed nothing -- a vacuous pass inside the tool built to find vacuous passes.
+    //
+    // Both the row and the reference are judged, which is the shape every gate in this file now uses: a
+    // withheld recipe is dropped, and a surviving row's withheld parent is cleared rather than dropping the
+    // row -- the child is not the thing being withheld.
+    const feedViewerId = viewerId;
+    const feedWithheld = await withheldPremiumSlugsForViewer(
+      [
+        ...recipeRows.map((row) => row.slug),
+        ...recipeRows.map((row) => row.remixedFromSlug),
+      ].filter((slug): slug is string => typeof slug === "string" && slug.length > 0),
+      feedViewerId,
+    );
+    const visibleRecipeRows = recipeRows
+      .filter((row) => !(typeof row.slug === "string" && feedWithheld.has(row.slug)))
+      .map((row) => (typeof row.remixedFromSlug === "string" && feedWithheld.has(row.remixedFromSlug)
+        ? { ...row, remixedFromSlug: null }
+        : row));
+
+    if (visibleRecipeRows.length === 0) {
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    }
+
+    const recipeSlugs = visibleRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -22970,7 +22998,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = visibleRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;
