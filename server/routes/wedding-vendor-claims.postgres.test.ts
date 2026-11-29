@@ -167,23 +167,69 @@ if (!PG_URL) {
         ["s", "Stale Claim Venue", "hidden"],
       ]);
 
-      // Race: a newer and an older release imported at the same moment (two app instances, separate connections).
-      // Without per-source serialization the older one reads the same "latest release", waits on the newer one's row
-      // locks, then overwrites it. The directory must end on the newer release.
       const vendors = (tag: string) =>
         ["a", "c", "d", "e", "s"].map((id) => ({ source_id: id, business_name: `${tag} ${id}`, city: "Avon", state: "CT" }));
-      const newer = importOpenVendors({ source: "overture", release: "r5", listings: vendors("V5") });
-      const older = importOpenVendors({ source: "overture", release: "r4", listings: vendors("V4") });
+      const directoryRelease = async (sourceId = "d") => (await local.query(
+        "SELECT source_release FROM wedding_vendor_listings WHERE source_id = $1", [sourceId])).rows[0]?.source_release;
+      const latestFinishedRelease = async () => (await local.query(
+        "SELECT release FROM wedding_vendor_imports WHERE finished_at IS NOT NULL ORDER BY finished_at DESC, release DESC LIMIT 1",
+      )).rows[0]?.release;
+
+      // `finished_at` MUST RECORD WHEN THE IMPORT FINISHED, and for a long time it did not.
+      //
+      // This is the assertion that catches the defect, and it is deterministic -- which the race below is not.
+      // `now()` in PostgreSQL is `transaction_timestamp()`: frozen for the whole transaction. The import runs
+      // entirely inside one transaction, so `started_at DEFAULT now()` and `finished_at = now()` were written
+      // with the SAME value to the microsecond. Measured on main: both 06:05:50.913288, delta exactly zero.
+      // The column recorded when the import STARTED while being named for when it finished, so any query that
+      // ordered by it -- including the race assertion below, which used to fail about once in thirty runs --
+      // got transaction-start order rather than completion order.
+      //
+      // With `clock_timestamp()` on `finished_at` alone the gap is real and the margin is the WHOLE
+      // transaction: measured 3.275ms on this fixture, transaction start to the final UPDATE. Mutate the one
+      // line in `wedding-vendor-import.ts` back to `now()` -- which is exactly main's state -- and this line
+      // fails every run with a delta of exactly zero, not one run in thirty with a shuffled release marker.
+      // `started_at` stays `now()` on purpose: the table is created with IF NOT EXISTS, so a changed default
+      // there applies only to freshly created tables and would make the column mean one thing here and
+      // another in production. Verified: the second CREATE is skipped and the default stays now().
+      const stamps = (await local.query(
+        "SELECT (finished_at > started_at) AS after, (finished_at - started_at) AS delta FROM wedding_vendor_imports WHERE release = 'r3'",
+      )).rows[0];
+      assert.equal(stamps.after, true, `finished_at must be strictly after started_at, or it is not recording completion (delta: ${JSON.stringify(stamps.delta)})`);
+
+      // Deterministic, both orders forced. These are the two things that can happen and both are correct;
+      // pinning them separately is what makes the race test below able to assert only what holds either way.
+      // Older first, then newer: both import, and the newer one wins the directory.
+      assert.equal((await importOpenVendors({ source: "overture", release: "r4", listings: vendors("V4") })).imported, true);
+      assert.equal((await importOpenVendors({ source: "overture", release: "r5", listings: vendors("V5") })).imported, true);
+      assert.equal(await directoryRelease(), "r5");
+      assert.equal(await latestFinishedRelease(), "r5");
+      // Newer first, then older: the older one is REFUSED outright and changes nothing. This is the
+      // never-go-backwards guard, and it is the half that actually protects the directory.
+      assert.equal((await importOpenVendors({ source: "overture", release: "r7", listings: vendors("V7") })).imported, true);
+      assert.deepEqual(await importOpenVendors({ source: "overture", release: "r6", listings: vendors("V6") }), { imported: false, rows: 0, retired: 0 });
+      assert.equal(await directoryRelease(), "r7");
+      assert.equal(await latestFinishedRelease(), "r7");
+
+      // Race: a newer and an older release imported at the same moment (two app instances, separate
+      // connections). Without per-source serialization the older one reads the same "latest release", waits on
+      // the newer one's row locks, then overwrites it.
+      //
+      // WHICH SIDE WINS THE ADVISORY LOCK IS NOT ASSERTED, because it is genuinely two-sided: measured at
+      // 4 of 40 trials for the older release winning it, and both outcomes are correct. What IS asserted is
+      // what holds in either order -- the directory ends on the newest release, the completion marker agrees
+      // with the directory, and a claimed listing is never touched. The marker was measured at 40/40 with
+      // `clock_timestamp()` and 29/30 with `now()`: it was the clock that was wrong, not the serialization.
+      const newer = importOpenVendors({ source: "overture", release: "r9", listings: vendors("V9") });
+      const older = importOpenVendors({ source: "overture", release: "r8", listings: vendors("V8") });
       const [newerResult, olderResult] = await Promise.all([newer, older]);
       assert.equal(newerResult.imported, true);
       const unclaimedNames = (await local.query(
         "SELECT source_id, business_name, source_release FROM wedding_vendor_listings WHERE user_id IS NULL AND source_id IN ('d','e') ORDER BY source_id",
       )).rows;
-      assert.deepEqual(unclaimedNames.map((r: any) => [r.business_name, r.source_release]), [["V5 d", "r5"], ["V5 e", "r5"]]);
-      const latestMarker = (await local.query(
-        "SELECT release FROM wedding_vendor_imports WHERE finished_at IS NOT NULL ORDER BY finished_at DESC, release DESC LIMIT 1",
-      )).rows[0].release;
-      assert.equal(latestMarker, "r5", `older release must not finish after the newer one (older result: ${JSON.stringify(olderResult)})`);
+      assert.deepEqual(unclaimedNames.map((r: any) => [r.business_name, r.source_release]), [["V9 d", "r9"], ["V9 e", "r9"]]);
+      assert.equal(await latestFinishedRelease(), "r9",
+        `the completion marker must agree with the directory (older result: ${JSON.stringify(olderResult)})`);
       // Claimed listing untouched throughout.
       assert.equal((await local.query("SELECT business_name FROM wedding_vendor_listings WHERE source_id = 'a'")).rows[0].business_name, "Blooms Co");
     } finally {
