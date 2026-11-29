@@ -183,9 +183,15 @@ if (!PG_URL) {
       // with the SAME value to the microsecond. Measured on main: both 06:05:50.913288, delta exactly zero.
       // The column recorded when the import STARTED while being named for when it finished, so any query that
       // ordered by it -- including the race assertion below, which used to fail about once in thirty runs --
-      // got transaction-start order rather than completion order. With `clock_timestamp()` the gap is real
-      // (measured 1.884ms on the same fixture). Mutate `wedding-vendor-import.ts` back to `now()` and this
-      // line fails every run, not one in thirty.
+      // got transaction-start order rather than completion order.
+      //
+      // With `clock_timestamp()` on `finished_at` alone the gap is real and the margin is the WHOLE
+      // transaction: measured 3.275ms on this fixture, transaction start to the final UPDATE. Mutate the one
+      // line in `wedding-vendor-import.ts` back to `now()` -- which is exactly main's state -- and this line
+      // fails every run with a delta of exactly zero, not one run in thirty with a shuffled release marker.
+      // `started_at` stays `now()` on purpose: the table is created with IF NOT EXISTS, so a changed default
+      // there applies only to freshly created tables and would make the column mean one thing here and
+      // another in production. Verified: the second CREATE is skipped and the default stays now().
       const stamps = (await local.query(
         "SELECT (finished_at > started_at) AS after, (finished_at - started_at) AS delta FROM wedding_vendor_imports WHERE release = 'r3'",
       )).rows[0];
