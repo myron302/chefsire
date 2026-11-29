@@ -122,5 +122,37 @@ child.on("close", (code, signal) => {
     process.exit(1);
   }
 
+  /*
+   * A FILE THAT REGISTERS NO TESTS COUNTS AS A PASSING TEST, which made the `passed === 0` guard above
+   * unreachable in the case it was written for.
+   *
+   * Codex found this on #1563, against my claim that a green exit here proves nothing was skipped. A
+   * `.test.ts` containing only a comment makes Node count the successfully LOADED FILE as one passing test:
+   * `# pass 1`, `# skipped 0`, exit 0, nothing exercised. I had read this function, traced two edge paths and
+   * called the inference sound; this was the third.
+   *
+   * It is the same class of failure this wrapper exists to catch -- a batch green while proving nothing -- so
+   * it belongs here rather than in a caveat. The detection is exact rather than a heuristic: in an aggregated
+   * run Node reports each TEST by name, and a file appears as a top-level result named by its own path ONLY
+   * when it registered none. Verified both ways in a two-file batch: the empty file shows as
+   * `ok 1 - <path>` while the file with tests contributes only its test names.
+   *
+   * A file that throws on import is already a FAILURE (`not ok N - <path>`) and exits above, so this check is
+   * about silence, not breakage: a renamed suite, a file whose tests all sit behind a condition that is now
+   * never true, or a path in the workflow that no longer holds tests.
+   */
+  const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const registeredNothing = files.filter((file) => new RegExp(`^ok \\d+ - ${quoted(file)}$`, "m").test(output));
+  if (registeredNothing.length > 0) {
+    console.error("");
+    console.error(`run-ci-batch: ${registeredNothing.length} file(s) in this batch REGISTERED NO TESTS.`);
+    console.error("Node counts a file that loads without declaring any test as one passing test, so this");
+    console.error("batch would otherwise be green while proving nothing about these files:");
+    for (const file of registeredNothing) console.error(`  - ${file}`);
+    console.error("Either the file has no tests, or every test in it sits behind a condition that is never");
+    console.error("true. Both are the silent-green this wrapper exists to stop.");
+    process.exit(1);
+  }
+
   process.exit(0);
 });
