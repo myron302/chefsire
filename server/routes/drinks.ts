@@ -751,7 +751,24 @@ async function resolveDrinkDetailsBySlug(slug: string): Promise<DrinkDetails | n
   };
 }
 
-async function resolveDrinkDetailsMapBySlugs(slugs: string[]): Promise<Map<string, DrinkDetails>> {
+/**
+ * Hydrates slugs, and clears a withheld remix PARENT reference while keeping the row.
+ *
+ * Codex on #1547, and it is the third place the same hole has turned up: this helper carries
+ * `remixedFromSlug` on everything it hydrates, so a perfectly public recipe can name a withheld premium
+ * parent. #1546 cleared it in the challenge-submissions route, which fixed one of the FOUR callers. The rule
+ * belongs here instead -- a gate copied per route is the thing the single boundary exists to avoid, and the
+ * copy had already missed `/collections` hydration and `/recommended`.
+ *
+ * `viewerUserId` is optional and defaults to ANONYMOUS, which is deliberate: a caller that forgets to pass a
+ * viewer gets the strictest answer, so the failure mode is an entitled viewer missing a lineage link they
+ * could have seen -- never an anonymous caller learning a premium slug. The gate query only runs when some
+ * hydrated row actually names a parent.
+ */
+async function resolveDrinkDetailsMapBySlugs(
+  slugs: string[],
+  viewerUserId?: string | null,
+): Promise<Map<string, DrinkDetails>> {
   const uniqueSlugs = [...new Set(slugs.filter(Boolean))];
   if (uniqueSlugs.length === 0) return new Map();
 
@@ -802,6 +819,18 @@ async function resolveDrinkDetailsMapBySlugs(slugs: string[]): Promise<Map<strin
       category: recipe.category,
       subcategory: recipe.subcategory ?? null,
     });
+  }
+
+  const parentSlugs = [...detailsBySlug.values()]
+    .map((details) => details.remixedFromSlug)
+    .filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+  if (parentSlugs.length > 0) {
+    const withheldParents = await withheldPremiumSlugsForViewer(parentSlugs, viewerUserId ?? null);
+    for (const [slug, details] of detailsBySlug) {
+      if (details.remixedFromSlug && withheldParents.has(details.remixedFromSlug)) {
+        detailsBySlug.set(slug, { ...details, remixedFromSlug: null });
+      }
+    }
   }
 
   return detailsBySlug;
@@ -18263,18 +18292,41 @@ async function resolveCollectionWithItems(
   const isLocked = normalizedCollection.accessType !== "public" && !isOwned;
   const visibleItemRows = isLocked ? itemRows.slice(0, LOCKED_COLLECTION_PREVIEW_LIMIT) : itemRows;
 
-  const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleItemRows.map((row) => row.drinkSlug));
+  const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleItemRows.map((row) => row.drinkSlug), viewerUserId);
 
-  const items = visibleItemRows.map((row) => ({
-    id: `${normalizedCollection.id}:${row.drinkSlug}`,
-    drinkSlug: row.drinkSlug,
-    drinkName: detailsBySlug.get(row.drinkSlug)?.name ?? row.drinkSlug,
-    image: detailsBySlug.get(row.drinkSlug)?.image ?? null,
-    route: detailsBySlug.get(row.drinkSlug)?.route ?? `/drinks/recipe/${encodeURIComponent(row.drinkSlug)}`,
-    remixedFromSlug: detailsBySlug.get(row.drinkSlug)?.remixedFromSlug ?? null,
-    addedAt: row.addedAt,
-    drink: detailsBySlug.get(row.drinkSlug) ?? null,
-  }));
+  // A REFERENCE SLUG IS A SLUG. The item list above is bounded by entitlement; the parent each item was
+  // remixed from is a DIFFERENT drink, and this serialized it twice -- once as `remixedFromSlug` and again
+  // inside `drink`. A preview item is public on purpose, so a creator could put a public drink whose parent is
+  // their own paid drink into a public collection and the parent's slug went out to everyone, through every
+  // route that comes through this function: explore, featured, the creator storefront, the bundles and the
+  // detail route. That is the nine routes #1530 secured, leaking by reference instead of by item.
+  //
+  // The parent is CLEARED and the item kept, which is what /drink-remix-chain/:slug does to a surviving node:
+  // the item is not the thing being withheld. Only the parents actually present are judged, so a collection
+  // of drinks with no remix parent costs no extra query.
+  const itemParentSlugs = visibleItemRows
+    .map((row) => detailsBySlug.get(row.drinkSlug)?.remixedFromSlug)
+    .filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+  const withheldItemParents = itemParentSlugs.length > 0
+    ? await withheldPremiumSlugsForViewer(itemParentSlugs, viewerUserId ?? null)
+    : new Set<string>();
+  const visibleParentOf = (slug: string | null | undefined) =>
+    typeof slug === "string" && slug.length > 0 && !withheldItemParents.has(slug) ? slug : null;
+
+  const items = visibleItemRows.map((row) => {
+    const details = detailsBySlug.get(row.drinkSlug) ?? null;
+    const parent = visibleParentOf(details?.remixedFromSlug);
+    return {
+      id: `${normalizedCollection.id}:${row.drinkSlug}`,
+      drinkSlug: row.drinkSlug,
+      drinkName: details?.name ?? row.drinkSlug,
+      image: details?.image ?? null,
+      route: details?.route ?? `/drinks/recipe/${encodeURIComponent(row.drinkSlug)}`,
+      remixedFromSlug: parent,
+      addedAt: row.addedAt,
+      drink: details ? { ...details, remixedFromSlug: parent } : null,
+    };
+  });
 
   const coverImage = items[0]?.image ?? null;
   const accessGrants = new Set<CollectionAccessGrant>(collectionAccessMap?.get(normalizedCollection.id) ?? []);
@@ -19591,6 +19643,9 @@ async function buildCreatorBadges(userId: string) {
         .limit(1)
     : [];
 
+  // Deliberately left on the strict default (no viewer). This computes BADGES -- rank positions -- not drink
+  // payloads, so a ranking that excludes paid drinks is slightly conservative and discloses nothing. If a
+  // badge ever starts carrying a topDrink, thread the viewer here.
   const trendingRows = await getTrendingDrinkCreators(10);
   const leaderboardRows = await getDrinkCreatorLeaderboard(10);
 
@@ -19712,7 +19767,18 @@ function buildDrinkNotificationFeed(userId: string, items: CreatorActivityItem[]
   });
 }
 
-async function getDrinkCreatorLeaderboard(limit = 10): Promise<CreatorLeaderboardRow[]> {
+/**
+ * Both creator rankings compute a `topDrink` over EVERY recipe a creator has, with no viewer, so a creator's
+ * withheld premium drink could become their public "top drink" -- name, image and route, to anonymous callers.
+ *
+ * Found by the route sweep added in this PR rather than by review: it plants one withheld slug in every
+ * reference position and calls every parameterless GET, and these two came back carrying it after eight
+ * instances of this class had already been found by reading routes one at a time.
+ *
+ * `viewerUserId` DEFAULTS TO null, which is the strictest answer, so a caller that forgets to thread a viewer
+ * under-reports rather than discloses. That is the only direction a gate is safe to be wrong in.
+ */
+async function getDrinkCreatorLeaderboard(limit = 10, viewerUserId: string | null = null): Promise<CreatorLeaderboardRow[]> {
   if (!db) return [];
 
   const safeLimit = Math.max(1, Math.min(limit, 50));
@@ -19736,7 +19802,15 @@ async function getDrinkCreatorLeaderboard(limit = 10): Promise<CreatorLeaderboar
 
   if (creatorRecipes.length === 0) return [];
 
-  const recipeSlugs = creatorRecipes.map((recipe) => recipe.slug);
+  // The gate: a drink the viewer may not see is not a candidate for anything this function ranks.
+  const withheldCreatorRecipes = await withheldPremiumSlugsForViewer(
+    creatorRecipes.map((recipe) => recipe.slug),
+    viewerUserId,
+  );
+  const visibleCreatorRecipes = creatorRecipes.filter((recipe) => !withheldCreatorRecipes.has(recipe.slug));
+  if (visibleCreatorRecipes.length === 0) return [];
+
+  const recipeSlugs = visibleCreatorRecipes.map((recipe) => recipe.slug);
 
   const eventRows = await db
     .select({
@@ -19782,7 +19856,7 @@ async function getDrinkCreatorLeaderboard(limit = 10): Promise<CreatorLeaderboar
   }]));
 
   const recipesByCreator = new Map<string, Array<typeof creatorRecipes[number]>>();
-  for (const recipe of creatorRecipes) {
+  for (const recipe of visibleCreatorRecipes) {
     if (!recipe.userId) continue;
     const current = recipesByCreator.get(recipe.userId) ?? [];
     current.push(recipe);
@@ -19846,7 +19920,7 @@ async function getDrinkCreatorLeaderboard(limit = 10): Promise<CreatorLeaderboar
     .slice(0, safeLimit);
 }
 
-async function getTrendingDrinkCreators(limit = 25): Promise<TrendingCreatorRow[]> {
+async function getTrendingDrinkCreators(limit = 25, viewerUserId: string | null = null): Promise<TrendingCreatorRow[]> {
   if (!db) return [];
 
   const safeLimit = Math.max(1, Math.min(limit, 100));
@@ -19874,7 +19948,15 @@ async function getTrendingDrinkCreators(limit = 25): Promise<TrendingCreatorRow[
 
   if (creatorRecipes.length === 0) return [];
 
-  const recipeSlugs = creatorRecipes.map((recipe) => recipe.slug);
+  // The gate: a drink the viewer may not see is not a candidate for anything this function ranks.
+  const withheldCreatorRecipes = await withheldPremiumSlugsForViewer(
+    creatorRecipes.map((recipe) => recipe.slug),
+    viewerUserId,
+  );
+  const visibleCreatorRecipes = creatorRecipes.filter((recipe) => !withheldCreatorRecipes.has(recipe.slug));
+  if (visibleCreatorRecipes.length === 0) return [];
+
+  const recipeSlugs = visibleCreatorRecipes.map((recipe) => recipe.slug);
 
   const eventRows = await db
     .select({
@@ -19923,7 +20005,7 @@ async function getTrendingDrinkCreators(limit = 25): Promise<TrendingCreatorRow[
   }]));
 
   const recipesByCreator = new Map<string, Array<typeof creatorRecipes[number]>>();
-  for (const recipe of creatorRecipes) {
+  for (const recipe of visibleCreatorRecipes) {
     if (!recipe.userId) continue;
     const current = recipesByCreator.get(recipe.userId) ?? [];
     current.push(recipe);
@@ -19994,7 +20076,11 @@ async function getTrendingDrinkCreators(limit = 25): Promise<TrendingCreatorRow[
 }
 
 
-r.get("/challenges", async (_req, res) => {
+// `optionalAuth` so the ungated `originalDrinkSlug` each row carries can be judged against the viewer; see
+// the note on /challenges/:slug below. It is not decoration in the other direction either: without a viewer
+// every caller is anonymous, so a buyer would be refused the slug of the drink they bought. That is the
+// mistake #1546 made on POST /events, and its test caught it there.
+r.get("/challenges", optionalAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -20032,8 +20118,20 @@ r.get("/challenges", async (_req, res) => {
       )
       .orderBy(desc(drinkChallenges.startsAt));
 
+    // The same reference-slug gate as the detail route. The challenge itself is not withheld -- only the
+    // paid drink it points at, which a member with no authorization check at all was able to write.
+    const listedOriginals = rows
+      .map((row) => row.originalDrinkSlug)
+      .filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    const withheldOriginals = listedOriginals.length > 0
+      ? await withheldPremiumSlugsForViewer(listedOriginals, (req as any).user?.id ?? null)
+      : new Set<string>();
+
     const items = rows.map((row) => ({
       ...row,
+      originalDrinkSlug: row.originalDrinkSlug && withheldOriginals.has(row.originalDrinkSlug)
+        ? null
+        : row.originalDrinkSlug,
       isActive: challengeIsActiveNow(row),
       submissionsCount: Number(row.submissionsCount ?? 0),
     }));
@@ -20045,7 +20143,7 @@ r.get("/challenges", async (_req, res) => {
   }
 });
 
-r.get("/challenges/:slug", async (req, res) => {
+r.get("/challenges/:slug", optionalAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -20060,10 +20158,23 @@ r.get("/challenges/:slug", async (req, res) => {
 
     const canonicalDrink = challenge.originalDrinkSlug ? getCanonicalDrinkBySlug(challenge.originalDrinkSlug) : null;
 
+    // Codex on #1547, and it disproved a line in the record directly. `POST /challenges` has no authorization
+    // of any kind, so any member can write `originalDrinkSlug`; the record said that was not a disclosure
+    // because only getCanonicalDrinkBySlug reads it and a premium slug hydrates to null. Returning
+    // `canonicalDrink: null` does not unsay the slug sitting beside it in `...challenge`.
+    const challengeViewerId = (req as any).user?.id ?? null;
+    const originalSlug = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const originalWithheld = originalSlug
+      ? (await withheldPremiumSlugsForViewer([originalSlug], challengeViewerId)).has(originalSlug)
+      : false;
+
     return res.json({
       ok: true,
       challenge: {
         ...challenge,
+        originalDrinkSlug: originalWithheld ? null : challenge.originalDrinkSlug,
         isActive: challengeIsActiveNow(challenge),
       },
       canonicalDrink: canonicalDrink
@@ -20081,7 +20192,10 @@ r.get("/challenges/:slug", async (req, res) => {
   }
 });
 
-r.get("/challenges/:slug/submissions", async (req, res) => {
+// `optionalAuth` is not decoration here: this route hydrates the full payload of every submitted drink, so it
+// needs to know who is asking. It had no auth middleware at all, and no entitlement gate, which is why one
+// member submitting a withheld premium slug published that drink to every anonymous caller. See the gate below.
+r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -20113,18 +20227,40 @@ r.get("/challenges/:slug/submissions", async (req, res) => {
       .limit(limit)
       .offset(offset);
 
-    const detailsBySlug = await resolveDrinkDetailsMapBySlugs(rows.map((row) => row.drinkSlug));
+    // The same gate the nine read routes of #1530 use, applied to the slugs a submission names. A withheld
+    // submission is DROPPED rather than blanked: Greptile's P1 on #1530 established that the slug is itself
+    // the secret -- it is what the recipe route takes -- so a row saying "someone submitted <premium slug>"
+    // discloses exactly what withholding the hydrated drink was meant to prevent.
+    //
+    // THE SAME CAVEAT AS #1530 APPLIES AND IS NOT CLOSED HERE: this filters after `limit`/`offset`, so a
+    // viewer entitled to nothing sees a short page rather than a wrong one, and a page of entirely withheld
+    // submissions is indistinguishable from a challenge nobody entered. That is a bound, not a leak, and
+    // closing it means expressing the gate as a SQL predicate -- a second copy of the rule, which is the
+    // thing the single boundary exists to avoid.
+    const viewerId = (req as any).user?.id ?? null;
+    const withheldSubmissions = await withheldPremiumSlugsForViewer(rows.map((row) => row.drinkSlug), viewerId);
+    const visibleRows = rows.filter((row) => !withheldSubmissions.has(row.drinkSlug));
 
-    const submissions = rows.map((row) => ({
-      id: row.id,
-      challengeId: row.challengeId,
-      userId: row.userId,
-      drinkSlug: row.drinkSlug,
-      createdAt: row.createdAt,
-      creatorUsername: row.username ?? null,
-      creatorAvatar: row.avatar ?? null,
-      drink: detailsBySlug.get(row.drinkSlug) ?? null,
-    }));
+    // Codex's P2 on #1546 was that a perfectly public submission could still name a withheld premium PARENT,
+    // and it was fixed here, in this one route. Codex on #1547 then found the same leak through two other
+    // callers of the same helper, so the clearing moved INTO `resolveDrinkDetailsMapBySlugs` and this route
+    // only has to say who is asking. The parent is cleared and the submission kept: the submission is not the
+    // thing being withheld, which is what /drink-remix-chain/:slug already does to a surviving node.
+    const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleRows.map((row) => row.drinkSlug), viewerId);
+
+    const submissions = visibleRows.map((row) => {
+      const drink = detailsBySlug.get(row.drinkSlug) ?? null;
+      return {
+        id: row.id,
+        challengeId: row.challengeId,
+        userId: row.userId,
+        drinkSlug: row.drinkSlug,
+        createdAt: row.createdAt,
+        creatorUsername: row.username ?? null,
+        creatorAvatar: row.avatar ?? null,
+        drink,
+      };
+    });
 
     return res.json({
       ok: true,
@@ -20159,10 +20295,22 @@ r.post("/challenges/:slug/join", requireAuth, async (req, res) => {
     if (!userId) return res.status(401).json({ ok: false, error: "Authentication required" });
 
     if (!body.drinkSlug) {
+      // A FOURTH reader of the same field, found by answering this PR's own review question rather than
+      // waiting for it to be answered. The "what do I remix?" branch returns the whole challenge AND builds
+      // the slug into a submitRoute query string, so both copies had to be judged. requireAuth narrows this
+      // to members rather than anonymous callers, which makes it quieter than the list and detail routes and
+      // no less of a disclosure: any member can both write this field and read it back.
+      const joinOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+        ? challenge.originalDrinkSlug
+        : null;
+      const joinOriginalWithheld = joinOriginal
+        ? (await withheldPremiumSlugsForViewer([joinOriginal], userId)).has(joinOriginal)
+        : false;
+      const visibleOriginal = joinOriginalWithheld ? "" : (challenge.originalDrinkSlug || "");
       return res.json({
         ok: true,
-        challenge,
-        submitRoute: `/drinks/submit?remix=${encodeURIComponent(challenge.originalDrinkSlug || "")}&challenge=${encodeURIComponent(challenge.slug)}`,
+        challenge: { ...challenge, originalDrinkSlug: joinOriginalWithheld ? null : challenge.originalDrinkSlug },
+        submitRoute: `/drinks/submit?remix=${encodeURIComponent(visibleOriginal)}&challenge=${encodeURIComponent(challenge.slug)}`,
       });
     }
 
@@ -20171,6 +20319,17 @@ r.post("/challenges/:slug/join", requireAuth, async (req, res) => {
 
     const drink = await resolveDrinkDetailsBySlug(normalizedDrinkSlug);
     if (!drink) return res.status(404).json({ ok: false, error: "Drink not found" });
+
+    // The #1530 shape, found by auditing the write paths the record said nobody had audited: the challenge
+    // being active was checked and entitlement to the drink being filed under your name was not, so a member
+    // could enter another creator's paid drink into a public challenge. Here it was not merely untidy -- the
+    // submissions list hydrates what it names, so this write was the way to publish a withheld drink.
+    // `resolveDrinkDetailsBySlug` takes no viewer and judges nothing; the gate is the same one the read
+    // routes use, so a drink you may legitimately see -- canonical, your own, public, or one you bought --
+    // can still be submitted.
+    if ((await withheldPremiumSlugsForViewer([normalizedDrinkSlug], userId)).has(normalizedDrinkSlug)) {
+      return res.status(403).json({ ok: false, error: "Not authorized", code: "DRINK_NOT_AVAILABLE_TO_VIEWER" });
+    }
 
     const inserted = await db
       .insert(drinkChallengeSubmissions)
@@ -20710,10 +20869,23 @@ r.get("/user/:slug", optionalAuth, async (req, res) => {
       ? await db.select({ username: users.username }).from(users).where(eq(users.id, recipe.userId)).limit(1)
       : [];
 
+    // Codex on #1547. The gate above judges the slug that was ASKED for; this spreads `...recipe`, which
+    // carries `remixedFromSlug` -- a different drink, which may be withheld. The record had written this path
+    // down as sound on the reasoning that /drink-remix-chain/:slug cuts the lineage. It does. This is not that
+    // route, and a public child of a paid parent named the parent to anonymous callers.
+    const viewerForParent = (req as any).user?.id ?? null;
+    const parentSlug = typeof recipe.remixedFromSlug === "string" && recipe.remixedFromSlug.length > 0
+      ? recipe.remixedFromSlug
+      : null;
+    const parentWithheld = parentSlug
+      ? (await withheldPremiumSlugsForViewer([parentSlug], viewerForParent)).has(parentSlug)
+      : false;
+
     return res.json({
       ok: true,
       recipe: {
         ...recipe,
+        remixedFromSlug: parentWithheld ? null : recipe.remixedFromSlug,
         creatorId: recipe.userId ?? null,
         creatorUsername: creator[0]?.username ?? null,
       },
@@ -20724,8 +20896,16 @@ r.get("/user/:slug", optionalAuth, async (req, res) => {
   }
 });
 
-// Track canonical drink recipe events
-r.post("/events", async (req, res) => {
+// Track canonical drink recipe events.
+//
+// `optionalAuth` is new and is not only for the gate below. This route has always recorded
+// `userId: resolveEngagementUserId(req)`, and that helper reads `req.user.id` -- which nothing was ever
+// setting here, because the route had no auth middleware at all. So every row this route has ever written
+// carried a null user id, and the column has been silently useless. With the gate added that mattered twice
+// over: without a viewer, a buyer logging a view of the collection they bought would have been refused as
+// though they were anonymous. (`server/routes/pet-food.ts` has the same shape and the same dead column; not
+// touched here, because it has no premium gate to get wrong.)
+r.post("/events", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.status(503).json({ ok: false, error: "Database unavailable" });
@@ -20744,10 +20924,22 @@ r.post("/events", async (req, res) => {
       return res.status(404).json({ ok: false, error: "Unknown drink slug" });
     }
 
+    // Codex's P1 on #1546, and the most useful of the lot: `drink_events` is a FOURTH table that stores a
+    // caller-supplied slug, and the only check here was that the recipe exists. /trending,
+    // /trending/by-category and /recommended all group by this column with no restriction on which slugs they
+    // will accept, so posting a view event for a withheld premium slug put that drink's name, image and route
+    // on a public leaderboard. Gating the three readers is the fix that matters, and is below; this refuses
+    // the write for the same reason #1530 refused one -- it should not be possible to file activity against
+    // somebody else's paid work, and it keeps the table from accumulating rows the readers must then filter.
+    const eventUserId = resolveEngagementUserId(req);
+    if ((await withheldPremiumSlugsForViewer([slug], eventUserId)).has(slug)) {
+      return res.status(404).json({ ok: false, error: "Unknown drink slug" });
+    }
+
     await db.insert(drinkEvents).values({
       slug,
       eventType,
-      userId: resolveEngagementUserId(req),
+      userId: eventUserId,
     });
 
     return res.status(201).json({ ok: true });
@@ -20757,8 +20949,12 @@ r.post("/events", async (req, res) => {
   }
 });
 
-// Trending canonical drink recipes
-r.get("/trending", async (_req, res) => {
+// Trending canonical drink recipes.
+//
+// `optionalAuth` and the gate below are Codex's P1 on #1546. This route's slug set comes straight out of
+// `drink_events`, which any caller can write to, so without a viewer and a gate a withheld premium drink
+// posted there appeared on a public leaderboard, name and image and all.
+r.get("/trending", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.json({
@@ -20782,7 +20978,23 @@ r.get("/trending", async (_req, res) => {
       + (${groceryAddsSql} * 2)
     )`;
 
-    const rows = await db
+    /**
+     * Scanned, not filtered after the LIMIT -- Codex's P2 on #1546, and this route is the worst place in the
+     * repository for that shape rather than the usual bounded one.
+     *
+     * The nine list routes of #1530 filter a page and document that a viewer entitled to nothing gets a short
+     * page, which is defensible because their clients can ask for the next one. This route takes no `limit`
+     * and no `offset`, serves exactly ten, and `TrendingDrinks.tsx` makes ONE request and renders "No trending
+     * drinks yet" for an empty answer. So ten withheld drinks at the top of the leaderboard did not shorten
+     * the page, they EMPTIED it -- and the public drinks with real activity sitting immediately below became
+     * unreachable, with no next page to ask for. That is a functional hole, not a bound.
+     *
+     * `drinkEvents.slug` is appended to the ordering, and that is not decoration: blocks are read at
+     * successive offsets, so two slugs with identical scores could otherwise appear in two blocks or in none.
+     * The aggregate columns tie easily here -- a single view each is the common case.
+     */
+    const PAGE_SIZE = 10;
+    const readTrendingBlock = (blockOffset: number, blockSize: number) => db
       .select({
         slug: drinkEvents.slug,
         score: scoreSql,
@@ -20794,15 +21006,25 @@ r.get("/trending", async (_req, res) => {
       .from(drinkEvents)
       .where(gt(drinkEvents.createdAt, sevenDaysAgo))
       .groupBy(drinkEvents.slug)
-      .orderBy(desc(scoreSql), desc(views24hSql), desc(remixesSql), desc(groceryAddsSql), desc(views7dSql))
-      .limit(10);
+      .orderBy(desc(scoreSql), desc(views24hSql), desc(remixesSql), desc(groceryAddsSql), desc(views7dSql), asc(drinkEvents.slug))
+      .limit(blockSize)
+      .offset(blockOffset);
 
-    const resolved = await Promise.all(rows.map((row) => resolveDrinkDetailsBySlug(row.slug)));
+    // Gated BEFORE hydration, unlike the list routes of #1530, because here the hydration is the disclosure:
+    // `resolveDrinkDetailsBySlug` takes no viewer and judges nothing.
+    const { rows: visible } = await scanVisibleRecipeRows({
+      readBlock: readTrendingBlock,
+      pageSize: PAGE_SIZE,
+      slugOf: (row) => row.slug,
+      viewerUserId: (req as any).user?.id ?? null,
+    });
+
+    const resolved = await Promise.all(visible.map((row) => resolveDrinkDetailsBySlug(row.slug)));
 
     const items = resolved
       .map((item, index) => {
         if (!item) return null;
-        const row = rows[index];
+        const row = visible[index];
         return {
           slug: item.slug,
           name: item.name,
@@ -20834,8 +21056,8 @@ r.get("/trending", async (_req, res) => {
   }
 });
 
-// Trending canonical drinks scoped to a source category route
-r.get("/trending/by-category", async (req, res) => {
+// Trending canonical drinks scoped to a source category route. Same shape as /trending above, same gate.
+r.get("/trending/by-category", optionalAuth, async (req, res) => {
   try {
     const sourceCategoryRoute = typeof req.query?.sourceCategoryRoute === "string"
       ? req.query.sourceCategoryRoute.trim()
@@ -20878,12 +21100,15 @@ r.get("/trending/by-category", async (req, res) => {
       .groupBy(drinkEvents.slug)
       .orderBy(desc(hotScoreSql), desc(sql`sum(case when ${drinkEvents.createdAt} >= ${oneDayAgo} then 1 else 0 end)`), desc(sql`sum(case when ${drinkEvents.createdAt} >= ${sevenDaysAgo} then 1 else 0 end)`));
 
-    const resolved = await Promise.all(rows.map((row) => resolveDrinkDetailsBySlug(row.slug)));
+    const withheldCategoryTrending = await withheldPremiumSlugsForViewer(rows.map((row) => row.slug), (req as any).user?.id ?? null);
+    const visible = rows.filter((row) => !withheldCategoryTrending.has(row.slug));
+
+    const resolved = await Promise.all(visible.map((row) => resolveDrinkDetailsBySlug(row.slug)));
 
     const items = resolved
       .map((item, index) => {
         if (!item || item.sourceCategoryRoute !== sourceCategoryRoute) return null;
-        const row = rows[index];
+        const row = visible[index];
         return {
           slug: item.slug,
           name: item.name,
@@ -20910,8 +21135,11 @@ r.get("/trending/by-category", async (req, res) => {
   }
 });
 
-// Recommended canonical drinks based on recently viewed slugs
-r.get("/recommended", async (req, res) => {
+// Recommended canonical drinks based on recently viewed slugs.
+//
+// Third route with the /trending shape, found while fixing the two Codex named: its candidate set is also
+// `drink_events` grouped by slug with no restriction, and its `recent` slugs come straight from the caller.
+r.get("/recommended", optionalAuth, async (req, res) => {
   try {
     const { limit, offset } = parseLimitOffset(req.query as Record<string, unknown>, { limit: 8, maxLimit: 24 });
     const recentFromQuery = typeof req.query?.recent === "string" ? req.query.recent : "";
@@ -20921,7 +21149,7 @@ r.get("/recommended", async (req, res) => {
         ? req.body.recent
         : "";
 
-    const recentSlugs = (recentFromQuery || recentFromBody)
+    let recentSlugs = (recentFromQuery || recentFromBody)
       .split(",")
       .map((slug) => slug.trim())
       .filter(Boolean);
@@ -20968,7 +21196,7 @@ r.get("/recommended", async (req, res) => {
         .map((row) => [row.slug, row.userId])
     );
 
-    const rankedRows = rows
+    let rankedRows = rows
       .map((row) => {
         const creatorId = creatorBySlug.get(row.slug);
         const baseScore = Number(row.score ?? 0);
@@ -20984,10 +21212,21 @@ r.get("/recommended", async (req, res) => {
       })
       .sort((a, b) => b.rankScore - a.rankScore || Number(b.score ?? 0) - Number(a.score ?? 0) || Number(b.views7d ?? 0) - Number(a.views7d ?? 0));
 
+    // Both inputs are caller-reachable: `recentSlugs` is a query parameter and `rankedRows` comes from the
+    // events table. Judged against the signed-in viewer where there is one, falling back to the engagement id
+    // this route already resolves, so an anonymous caller gets the anonymous answer.
+    const recommendViewerId = (req as any).user?.id ?? viewerId ?? null;
+    const withheldRecommend = await withheldPremiumSlugsForViewer(
+      [...recentSlugs, ...rankedRows.map((row) => row.slug)],
+      recommendViewerId,
+    );
+    recentSlugs = recentSlugs.filter((slug) => !withheldRecommend.has(slug));
+    rankedRows = rankedRows.filter((row) => !withheldRecommend.has(row.slug));
+
     const detailsBySlug = await resolveDrinkDetailsMapBySlugs([
       ...recentSlugs,
       ...rankedRows.map((row) => row.slug),
-    ]);
+    ], recommendViewerId);
 
     const recentCategoryRoutes = new Set(
       recentSlugs
@@ -22805,7 +23044,7 @@ r.get("/whats-new", optionalAuth, async (req, res) => {
       .orderBy(desc(sql`count(*)`))
       .limit(12);
 
-    const trendingCreators = await getTrendingDrinkCreators(8);
+    const trendingCreators = await getTrendingDrinkCreators(8, (req as any).user?.id ?? null);
     const mostRemixedRows = await db
       .select({
         remixedFromSlug: drinkRecipes.remixedFromSlug,
@@ -22987,7 +23226,7 @@ r.get("/whats-new", optionalAuth, async (req, res) => {
 });
 
 
-r.get("/creators/leaderboard", async (req, res) => {
+r.get("/creators/leaderboard", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.status(503).json({ ok: false, error: "Database unavailable" });
@@ -22995,7 +23234,7 @@ r.get("/creators/leaderboard", async (req, res) => {
 
     const limitParam = Number(req.query?.limit);
     const limit = Number.isFinite(limitParam) ? limitParam : 10;
-    const leaderboard = await getDrinkCreatorLeaderboard(limit);
+    const leaderboard = await getDrinkCreatorLeaderboard(limit, (req as any).user?.id ?? null);
 
     return res.json({ ok: true, leaderboard, count: leaderboard.length });
   } catch (error) {
@@ -23004,7 +23243,7 @@ r.get("/creators/leaderboard", async (req, res) => {
   }
 });
 
-r.get("/creators/trending", async (req, res) => {
+r.get("/creators/trending", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.status(503).json({ ok: false, error: "Database unavailable" });
@@ -23012,7 +23251,7 @@ r.get("/creators/trending", async (req, res) => {
 
     const limitParam = Number(req.query?.limit);
     const limit = Number.isFinite(limitParam) ? limitParam : 25;
-    const creators = await getTrendingDrinkCreators(limit);
+    const creators = await getTrendingDrinkCreators(limit, (req as any).user?.id ?? null);
 
     return res.json({
       ok: true,
@@ -23109,7 +23348,7 @@ r.get("/creator/:userId", requireAuth, async (req, res) => {
       .where(eq(drinkRecipes.userId, requestedUserId))
       .orderBy(desc(drinkRecipes.createdAt));
 
-    const creatorLeaderboard = await getDrinkCreatorLeaderboard(250);
+    const creatorLeaderboard = await getDrinkCreatorLeaderboard(250, (req as any).user?.id ?? null);
     const creatorRank = creatorLeaderboard.findIndex((entry) => entry.userId === requestedUserId) + 1;
     const creatorLeaderboardEntry = creatorLeaderboard.find((entry) => entry.userId === requestedUserId) ?? null;
 
