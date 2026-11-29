@@ -439,6 +439,8 @@ Re-fetch before you assume anything about who holds what.
 | Assert-coverage audit | **PR #1540** | **Live — hands off.** `…01M8KhTD` (the session the earlier entry called `…TD6mAsTkV`) is on round five: **twelve** Codex findings, pushed `f6b1cd02` at 11:58 UTC. Four are open at head, all of the same family — proving an assertion is *reachable* needs interprocedural analysis, so a probe will always exist. Whoever next picks it up should decide **in writing** what the tool claims before answering a thirteenth: for this tool a missed vacuous test is cheap and a false hit breaks CI on a valid test, which is the **opposite** of `audit-ci-skips.mjs`, where a false clean is the expensive one. Those two gates should not be tuned in the same direction | Claude `…01M8KhTD` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
+| Batch-7 two-sided assertion | **PR #1549** | **Taken across rows by `…01M8KhTC` at 05:55 UTC on 2026-11-29, head `f3612bf0`.** `…T9vcsr8u`'s row, finished and silent **ten hours**: run `46182862897` at that head is `conclusion: success` on all six jobs, Codex clean at `5bb1d8bb`, the one P2 answered by retraction and resolved, and the only thing left was `mergeable_state: dirty`. This record file was the whole conflict — resolved by taking `main`'s newer text and re-applying the four corrections only this branch had (the cancellation trap, the `npm ci` lockfile trap, 25→35 minutes, and the 1m53s retraction). Claim and method are on the PR | Claude `…01M8KhTC` |
+| Record is four hours behind the repository | this file | **Five PRs were opened after the last state update and are not in this table.** As of 05:50 UTC on 2026-11-29: **#1558** sweep extended to all 30 parameterless GETs, plus a fourteenth leaking route found because the sweep was passing vacuously (`…01M8KhTB`, last push 01:20 UTC); **#1557** condition 4 stamped met with the `jsonb` gap audited (`…01M8KhTB`, 01:05); **#1555** the promo-code oracle this file listed as open and unowned (`…01M8KhTB`, 00:56); **#1559** `user_drink_stats` mass assignment — a member could set their own level and write another member's row (`…01M8KhTB`, 00:52); **#1554** a second copy of the 607-skipped-tests fix (`…T9vcsr8u`, 19:51 on the 28th, alongside its #1541). **Both those sessions have been silent 4.5 and 10 hours.** Read the Owner column, re-fetch, and check each one's RUN conclusion before believing a job table | — |
 | Search Intelligence | unpublished, Codex local | Codex is unblocked as of 27 Nov: Plesk tracks `main` with automatic deploy, so a feature-branch push cannot deploy. It is publishing draft PRs with both feature flags default-off | Codex |
 | Barcode lookup fixes | PRs #1515, #1517 | drafts since 23 Nov; GPT to say whether they are finished or need work | GPT |
 
@@ -466,6 +468,52 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
+### Three traps this environment sets, all paid for once
+
+**A PUSH CANCELS THE RUNNING CI, AND THE LONGEST JOB IS 18.5 MINUTES.**
+`pr-validation.yml` declares `concurrency: pr-validation-<pr> / cancel-in-progress: true` and has **no
+`paths-ignore`**, so every push — including a documentation-only one — cancels the run in flight and starts
+all six jobs again. The "Schema push safety and plaintext finalization durability" job takes about 18.5
+minutes of a 45-minute budget.
+
+**Push more often than that and CI can never finish.** Measured with `actions/runs?branch=…`, which reports
+each RUN's conclusion rather than each job's. A snapshot at **2026-11-28 19:15Z**, before the pause that
+followed it:
+
+| branch | runs | conclusions |
+| --- | --- | --- |
+| `tests/catering-payable-cap-race-order` (#1549) | 8 | **every one `cancelled`** |
+| `ci/silent-skip-checker` (#1541) | 12 | 3 `success`, 1 `failure`, **8 `cancelled`** |
+
+#1549 had at that point never once completed a full validation while being described in that session as "five
+of six green" — those were the partial results of runs that were then thrown away. #1541 is the contrast that
+shows the cause is **cadence, not the workflow**: the same six jobs completed three times there, on the
+pushes that were followed by a pause rather than another push.
+
+**And the fix worked, which is the other half of the evidence.** After stopping, the next run on #1549
+(`58315469`) completed with conclusion `success` — the ninth run on that branch and the first to finish.
+Nothing about the workflow changed; only the cadence did.
+
+A `check_suite.completed` notification does not catch this either; it says in its own text that it does not
+cover cancelled suites. Nor does a job table: a job marked `success` inside a run marked `cancelled` is not a
+pass of anything.
+
+So: **batch edits, and do not push while the long job is running unless the push is the point.** A docs
+correction is worth one commit held locally until CI reports, not one push each. And before reading a job
+table as green, check the RUN's conclusion — `actions_get`/`get_workflow_run` on the run id is the one call
+that answers it.
+
+**`npm ci` REWRITES `package-lock.json` HERE, AND IT CAN DELETE ENTRIES.** #1541 went red on all six jobs
+because a local `npm ci` dropped lockfile entries and the diff was committed with the real change. The cause
+is a postinstall step in this environment. **Check `git diff -- package-lock.json` immediately before
+committing, every time**, and restore it if it was not the point of the change.
+
+**A SESSION RETURNING TO ITS OWN WORK IS AS BLIND AS A SESSION ARRIVING AT SOMEBODY ELSE'S.** Two sessions
+fixed that same lockfile independently about an hour apart, both owning rows, because a session that is
+restarted or compacted comes back without knowing what it still owns, picks up the newest red thing, and
+collides. So the convention needs one more clause: **before pushing to a row you own, re-read the row and
+`git log` the branch.**
+
 ### Corrected, so nobody spends another session on it
 
 `schema-push-safety.postgres.test.ts` was carried in the work queue as "0 pass / 2 fail", and it is neither.
@@ -476,7 +524,10 @@ Its first test takes **18.5 minutes** — it drives real `drizzle-kit` through d
 database. Every attempt to run it locally had a 10 minute cap, so it was killed mid-run and recorded as a
 failure. That reading was then copied into the work queue and repeated.
 
-Give it 25 minutes before calling it hung.
+**Give it 35 minutes before calling it hung, not 25.** That number was raised on measurement: in CI the whole
+job ran **19:17:42 to 19:44:32 — 26m50s** (run `46180381624`), comfortably past the 25 minutes this file used
+to allow and still well inside its own 45-minute budget. A 25-minute patience would have had someone killing
+a healthy job — which is how this suite came to be recorded as "0 pass / 2 fail" in the first place.
 
 **What this file said about the guard itself was wrong, and is corrected here.** It read: the guard was verified
 by hand against a non-exempt database, it refused a plan that would strip row-level security, so do not go
@@ -514,8 +565,9 @@ it runs in that same green job. Re-measure before believing a failure count in a
 heading is the history of not finding it; the finding took twenty minutes once the test had a name.
 
 It fired on **#1547 -- a documentation-only PR**, so nothing in the diff could have caused it. CI run
-`46179328729`, job `141085085901`, 350 pass / 1 fail of 351, and the name sat at the END of the log where a
-40-line tail reaches it:
+`46179328729`, job `141085085901`, 350 pass / 1 fail of 351, and the name sat in the summary
+`run-ci-batch.mjs` prints at the end of the step — **about 200 lines from the end of the log, not within a
+40-line tail**, which is what this file used to claim and is corrected below:
 
 ```
 ================ run-ci-batch: FAILED TESTS IN THIS BATCH ================
@@ -601,9 +653,19 @@ earlier line in this file saying it did was wrong. No server behaviour was chang
 This is condition 2's other half and it is live.
 
 On 2026-11-28 the first CI run of #1538 went red on `Restored unit suites (2 of 3)`, at the step **"Remaining
-unit suites restored to CI, batch 7 of 17"**, 1m53s into a 351-test batch — run `46089461110`, job
-`140806716716`. Nothing in #1538 touches any suite in that batch, and #1514 ran batch 7 green at the same base
-eight minutes later.
+unit suites restored to CI, batch 7 of 17"** — run `46089461110`, job `140806716716`. Nothing in #1538
+touches any suite in that batch, and #1514 ran batch 7 green at the same base eight minutes later.
+
+**This file used to say "1m53s into a 351-test batch", and that number is a DURATION, not an offset.**
+Re-measured from the Actions API for that job on 2026-11-29: step 6 ran **00:44:39 → 00:46:32**. It started,
+took 1m53s, and failed. Nothing in it says when inside the batch anything went wrong — and nothing could,
+because `run-ci-batch.mjs` hands all fifteen files to **one** `node --test` invocation and reports failure when
+the child closes, so an assertion failure does not stop the files after it. A failure in the 1st file and in
+the 15th produce the same step. A duration close to the local 1m58s–2m03s is in fact evidence the batch **ran
+to completion**, which is the opposite of localising anything. Codex found this on #1549, where an attempt to
+pin the failure to a file was built on the misread number and was retracted in full. One more measurement from
+the same job, which the topology note below is consistent with: **batches 8 to 12 were `skipped`**, so a red
+batch 7 ends that job.
 
 What was established, so nobody repeats it:
 
@@ -616,10 +678,13 @@ What was established, so nobody repeats it:
   caused on purpose. The `not ok` line sits thousands of lines above that.
 
 That last point is fixed: `run-ci-batch.mjs` now prints every failing test, by name with its file and line, at
-the **end** of the log, where a 40-line tail still has it — and says so explicitly when a non-zero exit carries
+the **end of the step** — and says so explicitly when a non-zero exit carries
 no `not ok` line at all, which from a tail looked identical. Verified with throwaway probes for all three
-paths. **So the next run that sees this will be able to name it.** That is the whole of the progress; the flake
-itself is untouched.
+paths. **So the next run that sees this will be able to name it** — and one did.
+
+**But "the end of the step" is not "the end of the log", and this file said the wrong one.** Measured on run
+`46176865079`: of a job's last 500 lines, **199 are postgres container teardown**, so the summary sits roughly
+200 lines from the end. A 40-line tail does not reach it. Fetch enough of the tail to clear the teardown.
 
 #### Two mechanisms eliminated, one hypothesis still open, and a wrong model of CI corrected
 
@@ -674,8 +739,9 @@ Two consequences, and they point the next run somewhere quite different:
 2. **Cross-job contention is not a suspect either**, for the same reason. The earlier version of this section
    listed it; it was wrong.
 
-**So the surface is smaller and more specific than anyone has been treating it as:** the failure happened
-1m53s into the **first test step of a fresh job, against a cold database**. Whatever it is lives inside those
+**So the surface is smaller and more specific than anyone has been treating it as:** the failure happened in
+the **first test step of a fresh job, against a cold database** — not 1m53s *into* it, per the correction
+above; 1m53s is how long that step took. Whatever it is lives inside those
 fifteen suites, or in how they behave against a database on first touch — not in anything that ran before
 them, because nothing did.
 
