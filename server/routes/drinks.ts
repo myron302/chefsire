@@ -29260,13 +29260,51 @@ r.get("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * The ONLY field a client may set on this table.
+ *
+ * This route used to pass `req.body` straight into `storage.updateUserDrinkStats`, which does
+ * `.set({ ...updates })`. `resolveSelfUserId` pins the WHERE clause to the caller, and that is what made the
+ * hole easy to miss: **the WHERE selects the row, it does not protect the columns.** Measured, not reasoned --
+ * every line below is an observed response in
+ * `server/routes/user-drink-stats-mass-assignment.postgres.test.ts`:
+ *
+ *   - a member set themselves to `totalPoints: 999999`, `level: 99`, a 365-day streak and arbitrary
+ *     `badges` and `achievements`                                                     -> 200 OK
+ *   - a member overwrote `id`, the primary key, with a UUID of their choosing          -> 200 OK
+ *   - a member set `user_id` to another member's id. With a victim who already had a row this collided with
+ *     the UNIQUE index and raised a 500; with a victim who had NO row -- every member who has not used the
+ *     drinks feature yet -- it SUCCEEDED, rewriting the caller's row to carry the victim's id along with
+ *     whatever numbers the caller had just put in it                                   -> 200 OK
+ *
+ * So the UNIQUE index was doing the only protecting here, and it only protects members who already have a row.
+ *
+ * Every other column on `user_drink_stats` is derived by the server from recorded activity
+ * (`storage.recordDrinkMade` and the helpers around it), and the one legitimate client write sends exactly one
+ * field: `client/src/pages/drinks/detoxes` sends `{ activeCleanseProgramIds: [...] }`. So the allow-list is
+ * that single field, and it is `.strict()` on purpose -- a schema that merely STRIPPED unknown keys would
+ * apply the legal half of a mixed body and answer 200, which reads as success and teaches the caller nothing.
+ */
+const userDrinkStatsPatchSchema = z.object({
+  activeCleanseProgramIds: z.array(z.string().min(1).max(64)).max(32).optional(),
+}).strict();
+
 // Update user stats
 r.patch("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
 
-    const updated = await storage.updateUserDrinkStats(userId, req.body);
+    const parsed = userDrinkStatsPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only activeCleanseProgramIds may be set here; every other statistic is derived from recorded activity.",
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const updated = await storage.updateUserDrinkStats(userId, parsed.data);
     res.json({ ok: true, stats: updated });
   } catch (error: any) {
     console.error("Error updating stats:", error);
@@ -29279,10 +29317,14 @@ r.post("/user-drink-stats/:userId/badge", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
-    const { badge } = req.body;
-    
-    if (!badge) {
-      return res.status(400).json({ ok: false, error: "Badge name required" });
+    // `badge` was checked for truthiness only, so an object or a very long string went into the `badges`
+    // jsonb array as-is. Bounded to a plain string here. NOTE: this route still lets a member award
+    // themselves a badge, and no client calls it at all -- whether self-award is meant to be possible is a
+    // product question, not a bug fix, so it is raised on the PR rather than changed here.
+    const badge = typeof req.body?.badge === "string" ? req.body.badge.trim() : "";
+
+    if (!badge || badge.length > 64) {
+      return res.status(400).json({ ok: false, error: "Badge name required (a string of up to 64 characters)" });
     }
     
     await storage.addBadge(userId, badge);
