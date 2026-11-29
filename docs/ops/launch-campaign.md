@@ -450,21 +450,34 @@ one wrong question asked thirteen times, and the question is written up under co
 about to write MET against anything in this file, the thing to ask is not "did I check?" but "what would have
 caught this if I were wrong?"**
 
-**A run starting cold after 18:00 UTC on 2026-11-29 should:** take **#1555** first — it is the last known live
-security hole (an unauthenticated promo-code enumeration oracle), its review is finished, and it is only
-waiting on the CI run started at 17:58. Then **#1541**, the skip checker, which is all that stands between
-condition 1 and MET. Then **#1540**, where the written decision it was waiting for is now in this file and
-three of its four "open" findings have been measured as already fixed — what remains there is a `KNOWN LIMITS`
-block, a regression fixture for the three, and closing nine stale threads.
+**A run starting cold after 18:00 UTC on 2026-11-29 should:**
 
-**Leave #1558 and #1557 alone unless a re-fetch shows `…01M8KhTB` has stopped** — they were live at 11:58 —
-and #1540's row is claimed but nothing is pushed to it, so it is free to take with a fetch.
+1. **#1555** — the last known live security hole (an unauthenticated promo-code enumeration oracle). Review is
+   finished: Codex clean at head, both P2s answered and resolved, mutation table re-verified from a clean
+   checkout. It is waiting on nothing but the CI run started at 17:58.
+2. **#1566** — a security protection with **no coverage in CI at all**, found by sweeping for the one gap
+   #1540's triage left open. `private-storage-root-swap` test C returned early because the job running it has
+   no client build, so deleting the rule that stops a private storage root symlinking into the publicly served
+   client tree left **12 pass / 0 fail**. Codex clean; awaiting its first CI run.
+3. **#1541** — the skip checker, which is all that stands between condition 1 and MET.
+
+**#1540 needs nothing from a cold run**, and an earlier version of this very paragraph said otherwise — Codex
+caught the contradiction on #1564, in the PR whose whole subject is stale status. **All four of its findings
+are addressed, the reporting decision is in the script header, and its CI is green.** What is left is one
+judgement — whether to close sixteen threads whose findings its owner already answered — and **that is the
+owner's, not a cold run's.** Do not take the row to do bookkeeping on it.
+
+**Leave #1558 and #1557 alone unless a re-fetch shows `…01M8KhTB` has stopped** — they were live at 11:58, and
+implemented a handed-over finding as `e3f3a083`.
 
 #1543, #1545, #1546, #1547, #1548, #1549, #1554, #1556, #1559 and **#1561** are all merged. **#1562 is closed
-as a duplicate of #1561.** **#1564 is this record update.**
+as a duplicate of #1561.** **#1564 is this record update; #1566 is new.**
 
-**Before believing any of the above: `git fetch` and check each PR's RUN conclusion, not its job table.** This
-paragraph was written at 12:20 UTC and the one it replaced was wrong within six hours.
+**Before believing any of the above: `git fetch` and check each PR's RUN conclusion, not its job table.** The
+version of this paragraph written at 12:20 UTC was wrong within six hours, and the version written at 18:00
+contradicted a correction made in the same commit. **An actionable checklist goes stale faster than the prose
+around it, so correct the checklist in the same edit as the narrative — or it will be the part somebody acts
+on.**
 
 **THAT ADVICE IS WITHDRAWN, and the withdrawal is the lesson.** This file told the next run that extending the
 sweep from 15 parameterless GETs to all 30, and then to the 35 parameterised ones, is what turns condition 4
