@@ -352,11 +352,18 @@ Codex named three suites. Measured with the job's exact environment, it is most 
 **607 tests that CI names have never run**, including database-outage behaviour and authentication during a
 database outage. 123 skipped placeholders passing as green.
 
-**PR #1541 fixes it** and condition 1 holds when that lands: the six steps get the variable and go through
-`run-ci-batch.mjs`, which rejects a skip, and `server/scripts/audit-ci-skips.mjs` reads the workflow and each
-suite's gate and fails CI on any suite that is named and cannot run. Only 26 of the workflow's 120 test steps
-went through the skip-rejecting wrapper, which is why a checker was the right shape rather than rewriting 94
-steps blind.
+**THIS PARAGRAPH USED TO SAY "#1541 fixes it and condition 1 holds when that lands". BOTH HALVES ARE NOW
+WRONG, and Codex caught them still standing here on #1564.** What landed was **#1554**, split deliberately out
+of #1541: the six steps get the variable and go through `run-ci-batch.mjs`, so 148 pass / 123 skip became 755
+pass. **#1541 kept the checker and is open ON PURPOSE** — it has a reproduced, deliberately unpatched false
+clean, and its row forbids merging it. So `audit-ci-skips.mjs` is **not** gating anything today, and condition
+1 does **not** hold when #1541 lands; it holds when the false clean is resolved or accepted in writing. Read
+#1541's row before acting on anything in this section.
+
+The old "26 of 120 test steps" figure is also superseded: measured by **parsing** the workflow on 2026-11-29,
+**34 steps go through the wrapper and 92 do not**, and the suites are what matter — the wrapper's steps name
+**315** distinct suite files, the raw steps name **204**, and the two sets do not overlap, so **204 named
+suites have no skip rejection on any path.**
 
 **One real exception, now listed as the condition requires:** `server/services/video-transcode.ffmpeg.test.ts`
 skips in CI because ffmpeg is not installed. Installing it in that job would change that. It is a listed
@@ -369,9 +376,11 @@ assigns `DATABASE_URL`, which is a silent green waved through by the thing built
 has its own suite now, with seven mutations. If you change it, run that suite and mutate what you changed: the
 first time I mutated it, one test passed anyway because my own fixture asserted nothing.
 
-What to take from this: **the filename check in this file is necessary and nowhere near sufficient.** Run
-`audit-ci-skips.mjs` as well, and when you write "condition 1 is met" again, say which of the three checks you
-ran — names on disk, names in the workflow, and whether the named suites can actually reach a database.
+What to take from this: **the filename check in this file is necessary and nowhere near sufficient.** When you
+write "condition 1 is met" again, say which of the three checks you ran — names on disk, names in the
+workflow, and whether the named suites can actually reach a database. **The third check has no working tool
+today**: `audit-ci-skips.mjs` is on #1541 with a known false clean, so running it and reporting clean proves
+nothing. Running it to see what it *flags* is still useful; treating a clean result as the check is not.
 
 It had been recorded as finished twice before, and both times it was not. The two files unaccounted for were
 `server/routes/drink-collection-premium-access.test.ts`, which #1530 brought in, and
@@ -450,28 +459,29 @@ one wrong question asked thirteen times, and the question is written up under co
 about to write MET against anything in this file, the thing to ask is not "did I check?" but "what would have
 caught this if I were wrong?"**
 
-**A run starting cold after 18:00 UTC on 2026-11-29 should:**
+**A run starting cold after 00:00 UTC on 2026-11-30 should take the FIRST of these that a `git fetch` still
+shows as open and unowned.** Note the shape deliberately: it names **work**, not PR numbers with a status,
+because the previous two versions of this list were stale within hours — one named two PRs as tasks 1 and 2
+that had merged while the commit was being written (Codex, #1564).
 
-1. **#1555** — the last known live security hole (an unauthenticated promo-code enumeration oracle). Review is
-   finished: Codex clean at head, both P2s answered and resolved, mutation table re-verified from a clean
-   checkout. It is waiting on nothing but the CI run started at 17:58.
-2. **#1566** — a security protection with **no coverage in CI at all**, found by sweeping for the one gap
-   #1540's triage left open. `private-storage-root-swap` test C returned early because the job running it has
-   no client build, so deleting the rule that stops a private storage root symlinking into the publicly served
-   client tree left **12 pass / 0 fail**. Codex clean; awaiting its first CI run.
-3. **#1541** — **do NOT merge it.** An earlier version of this list sent a run at it as "all that stands between condition 1 and MET", which contradicts its own row: it is open on purpose, it has a known false clean that was reproduced and deliberately left unpatched, and **it is waiting on two questions Codex has not answered** — which redesign to target, and whether a gate with a known false clean is net-negative to merge at all. Read its row. If you want to move condition 1, the useful work is answering one of those two questions, not merging the PR.
+1. **Answer one of the two questions #1541 is waiting on**, which is what moves condition 1. **Not** merging
+   #1541 — its row forbids that. The questions are which redesign to target for `audit-ci-skips.mjs` (resolve
+   the imported names, or compute the skip expression's dependencies) and whether a gate with a known false
+   clean is net-negative to merge at all. Codex has been asked both and answered neither.
+2. **Per-route disclosure evidence for condition 4**, which is what MET now requires — a sweep entry counts
+   only if a mutation of the route it covers makes the sweep fail. Raising the route count is explicitly NOT
+   this; see condition 4's row.
+3. **Find the next early-return-shaped vacuous test.** #1566 found one in a security suite where deleting the
+   protection left every gate green. Four candidate shapes were examined and that was the only hit, so the
+   class is not exhausted — it is barely surveyed.
 
-**#1540 needs nothing from a cold run**, and an earlier version of this very paragraph said otherwise — Codex
-caught the contradiction on #1564, in the PR whose whole subject is stale status. **All four of its findings
-are addressed, the reporting decision is in the script header, and its CI is green.** What is left is one
-judgement — whether to close sixteen threads whose findings its owner already answered — and **that is the
-owner's, not a cold run's.** Do not take the row to do bookkeeping on it.
+**Do not take:** #1558 and #1557 (`…01M8KhTB`, live at 11:58, and it implemented a handed-over finding as
+`e3f3a083`), #1541 (`…T9vcsr8u`, live at 12:04). **#1540 needs nothing from a cold run** — green, all four
+findings addressed, and the one judgement left is whether to close sixteen threads whose findings its owner
+answered, which is the owner's.
 
-**Leave #1558 and #1557 alone unless a re-fetch shows `…01M8KhTB` has stopped** — they were live at 11:58, and
-implemented a handed-over finding as `e3f3a083`.
-
-#1543, #1545, #1546, #1547, #1548, #1549, #1554, #1556, #1559 and **#1561** are all merged. **#1562 is closed
-as a duplicate of #1561.** **#1564 is this record update; #1566 is new.**
+Merged: #1543, #1545, #1546, #1547, #1548, #1549, #1554, #1555, #1556, #1559, #1561, #1563 and **#1566**.
+**#1562** is closed as a duplicate of #1561. **#1564** is this record update.
 
 **Before believing any of the above: `git fetch` and check each PR's RUN conclusion, not its job table.** The
 version of this paragraph written at 12:20 UTC was wrong within six hours, and the version written at 18:00
@@ -479,9 +489,10 @@ contradicted a correction made in the same commit. **An actionable checklist goe
 around it, so correct the checklist in the same edit as the narrative — or it will be the part somebody acts
 on.**
 
-#### The instruction-versus-narrative split is this file's own failure mode, and it has now happened five times
+#### The instruction-versus-narrative split is this file's own failure mode, and it has now happened seven times
 
-**All five were caught by a reviewer, none by the session that wrote them, and four were caught in one day.**
+**All seven were caught by a reviewer, none by the session that wrote them, and six were caught in one day —
+including two inside the commit that added this very section.**
 The pattern is always the same shape: a correction lands in the prose, and the *instruction* saying the old
 thing survives two screens away, because fixing a narrative feels complete.
 
@@ -492,11 +503,28 @@ thing survives two screens away, because fixing a narrative feels complete.
 | both flakes recorded fixed and merged | **condition 2's row** still said the flake half was NOT solved | Codex, #1564 |
 | #1540 triaged as needing nothing | **the cold-start checklist** still said three of four findings open and the row free to take | Codex, #1564 |
 | #1541 recorded as open on purpose and not to be merged | **the cold-start checklist** still sent a run to merge it | this session, merging main |
+| the same, again | **the condition-1 verification instructions** still said "#1541 fixes it and condition 1 holds when that lands", and described its checker as gating | Codex, #1564 |
+| #1555 and #1566 recorded as merged | **the cold-start checklist** still made them tasks 1 and 2, "waiting for CI" | Codex, #1564 |
 
-**So the rule has a mechanical half now, and it is cheap:** this file has exactly three actionable surfaces —
-the **six-conditions table**, the **cold-start checklist**, and the **In flight** table. After changing any
-claim in the prose, re-read those three and nothing else. It takes a minute and it has been skipped five
-times.
+**The first version of this rule said "this file has exactly THREE actionable surfaces — re-read those three
+and nothing else". That was itself a wrong instruction, and Codex caught it within the hour as instance six.**
+It does not have three. The approval-boundary update rule, the condition-1 verification instructions, the
+Owner-column rules and the trap sections all give directions too — and the condition-1 section was at that
+moment still describing #1541's checker as landing and gating, which its own corrected row forbids. **An
+exhaustive enumeration is just another claim that goes stale**, and I wrote one into a section about claims
+going stale.
+
+**So the rule does not enumerate. It follows the claim:** when you change a claim, search the file for the
+claim itself — the PR number, the condition number, the tool name — and reconcile every place it appears,
+instruction or prose. `grep` is the mechanism; a remembered list of sections is not, because the list is the
+thing that goes out of date. The surfaces below are **where it has bitten so far, not a complete set**:
+
+- the six-conditions table
+- the cold-start checklist
+- the In flight table
+- the condition-1 verification instructions
+- the approval-boundary table and its update rule
+- the Owner-column rules and the trap sections
 
 **And the deeper reason it keeps happening is worth naming**: the prose is where a session reasons, so that is
 where it corrects; the table is where the next session *acts*. The writer's attention and the reader's are on
