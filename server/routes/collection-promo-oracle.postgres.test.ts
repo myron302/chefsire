@@ -276,6 +276,42 @@ if (!PG_URL) {
     );
   });
 
+  test("O3c a code in any other shape cannot slip past the limiter's predicate into the resolver", async () => {
+    // The conditional limiter keys on `typeof req.body?.promoCode === "string" && trim().length > 0`, which is
+    // a narrow predicate, and a narrow predicate that is wrong for one input is how both of this PR's review
+    // findings looked. So the closing argument is a test rather than a reading.
+    //
+    // `promoCodeSchema` is `z.string().trim().min(1).max(64)`, so every shape the predicate declines is a
+    // shape the body schema ALSO declines -- it answers 400 before `resolveValidPromotionPricing` is reached.
+    // The two therefore cannot disagree in the direction that matters: there is no input that skips the
+    // limiter AND reaches the resolver.
+    const checkout = async (body: unknown) => {
+      const res = await fetch(`${base()}/collections/${col.prem}/create-checkout`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...testAuthHeader(ids.shopper) },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, text: await res.text() };
+    };
+
+    for (const shape of [
+      { promoCode: 12345 },
+      { promoCode: ["LIVE25"] },
+      { promoCode: { code: "LIVE25" } },
+      { promoCode: "   " },
+      { promoCode: "x".repeat(65) },
+      { promoCode: true },
+    ]) {
+      const r = await checkout(shape);
+      assert.notEqual(
+        r.status, 200,
+        `a promo code shaped ${JSON.stringify(shape.promoCode)} must not be honoured: ${r.text}`,
+      );
+      // And it must not have produced a pricing answer, which is the thing enumeration is after.
+      assert.ok(!r.text.includes("discountAmountCents"), `no pricing for ${JSON.stringify(shape.promoCode)}`);
+    }
+  });
+
   test("O3 a signed-in caller is rate limited well before an enumeration run gets anywhere", async () => {
     // Sequential on purpose: express-rate-limit counts per request, and a burst of parallel requests can be
     // counted in an order that makes the boundary ambiguous.
