@@ -13,7 +13,7 @@
  * Usage: node server/scripts/run-ci-batch.mjs <test file> [...]
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const files = process.argv.slice(2);
 
@@ -33,6 +33,39 @@ const files = process.argv.slice(2);
  * Nothing in the workflow triggers it today: all 514 named files exist, checked. This is here because it
  * costs one `existsSync` and the alternative is finding out from a suite that quietly stopped running.
  */
+/*
+ * A FILE THAT DECLARES NO TEST IS ALSO A SILENT GREEN, and this is checked STATICALLY rather than from the
+ * runner's output, because the output cannot tell the two cases apart.
+ *
+ * The hole, which Codex found on #1563: a `.test.ts` containing only a comment makes Node count the
+ * successfully LOADED FILE as one passing test, so `# pass 1`, `# skipped 0`, exit 0, nothing exercised.
+ *
+ * My first fix read the TAP for a top-level `ok N - <path>` and claimed that appears if and only if the file
+ * registered nothing. Codex broke that in BOTH directions on #1565 and both are reproduced here:
+ *
+ *   - FALSE POSITIVE: a real test *named* after its own file path produces the identical line, so a valid
+ *     suite was rejected. I had considered this case while writing it and dismissed it as contrived.
+ *   - BYPASS: passed as `./path`, Node strips the `./` from the result name, the verbatim match misses, and
+ *     the empty file exits 0 again.
+ *
+ * Normalising paths would fix the bypass and not the false positive, and for THIS gate a false hit is the
+ * expensive direction -- it breaks CI on a valid test, exactly the asymmetry the campaign record draws
+ * between this tool and `audit-assert-coverage.mjs`. So the question is asked of the SOURCE, where it has one
+ * answer: does this file contain a test registration at all? That is immune to how a test is named and to how
+ * the path is spelled.
+ *
+ * WHAT IT DOES NOT CATCH, stated because the stronger check was the one that did: a file whose only
+ * registrations sit behind a condition that is never true still passes this. At runtime such a file either
+ * registers a skipped placeholder -- caught by the skip check below -- or registers nothing and is counted as
+ * a passing file, which this cannot see. Closing that needs the runner's own registration metadata rather
+ * than either its output or the source text.
+ */
+const TEST_REGISTRATION = /(^|[^\w.])(test|it|describe)\s*(\.\s*\w+\s*)?\(/m;
+const declaresNoTest = files.filter((file) => {
+  if (!existsSync(file)) return false;
+  try { return !TEST_REGISTRATION.test(readFileSync(file, "utf8")); } catch { return false; }
+});
+
 const absent = files.filter((file) => !existsSync(file));
 if (absent.length > 0) {
   console.error("");
@@ -40,6 +73,15 @@ if (absent.length > 0) {
   for (const file of absent) console.error(`  - ${file}`);
   console.error("`node --test` reports these and still exits 0 when another file in the batch runs, so the");
   console.error("batch would be green with a suite silently missing. Fix the path, or remove it from the step.");
+  process.exit(1);
+}
+
+if (declaresNoTest.length > 0) {
+  console.error("");
+  console.error(`run-ci-batch: ${declaresNoTest.length} file(s) in this batch DECLARE NO TEST:`);
+  for (const file of declaresNoTest) console.error(`  - ${file}`);
+  console.error("Node counts a file that loads without declaring a test as one passing test, so the batch");
+  console.error("would be green while proving nothing about these files. Add a test, or remove the path.");
   process.exit(1);
 }
 
@@ -147,38 +189,6 @@ child.on("close", (code, signal) => {
   if (passed === 0) {
     console.error("");
     console.error("run-ci-batch: the batch reported zero passing tests. Nothing was exercised.");
-    process.exit(1);
-  }
-
-  /*
-   * A FILE THAT REGISTERS NO TESTS COUNTS AS A PASSING TEST, which made the `passed === 0` guard above
-   * unreachable in the case it was written for.
-   *
-   * Codex found this on #1563, against my claim that a green exit here proves nothing was skipped. A
-   * `.test.ts` containing only a comment makes Node count the successfully LOADED FILE as one passing test:
-   * `# pass 1`, `# skipped 0`, exit 0, nothing exercised. I had read this function, traced two edge paths and
-   * called the inference sound; this was the third.
-   *
-   * It is the same class of failure this wrapper exists to catch -- a batch green while proving nothing -- so
-   * it belongs here rather than in a caveat. The detection is exact rather than a heuristic: in an aggregated
-   * run Node reports each TEST by name, and a file appears as a top-level result named by its own path ONLY
-   * when it registered none. Verified both ways in a two-file batch: the empty file shows as
-   * `ok 1 - <path>` while the file with tests contributes only its test names.
-   *
-   * A file that throws on import is already a FAILURE (`not ok N - <path>`) and exits above, so this check is
-   * about silence, not breakage: a renamed suite, a file whose tests all sit behind a condition that is now
-   * never true, or a path in the workflow that no longer holds tests.
-   */
-  const quoted = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const registeredNothing = files.filter((file) => new RegExp(`^ok \\d+ - ${quoted(file)}$`, "m").test(output));
-  if (registeredNothing.length > 0) {
-    console.error("");
-    console.error(`run-ci-batch: ${registeredNothing.length} file(s) in this batch REGISTERED NO TESTS.`);
-    console.error("Node counts a file that loads without declaring any test as one passing test, so this");
-    console.error("batch would otherwise be green while proving nothing about these files:");
-    for (const file of registeredNothing) console.error(`  - ${file}`);
-    console.error("Either the file has no tests, or every test in it sits behind a condition that is never");
-    console.error("true. Both are the silent-green this wrapper exists to stop.");
     process.exit(1);
   }
 
