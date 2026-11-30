@@ -13,7 +13,10 @@
  * Usage: node server/scripts/run-ci-batch.mjs <test file> [...]
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { declaresTest } from "./lib/declares-test.mjs";
 
 const files = process.argv.slice(2);
@@ -90,9 +93,46 @@ if (files.length === 0) {
   process.exit(1);
 }
 
+/*
+ * THE RUNTIME REGISTRATION COUNT, alongside the static check above rather than instead of it -- for now.
+ *
+ * The static check reads source, and every version of it has been wrong about some spelling of a test
+ * registration. The runner knows exactly: `count-registrations.mjs` counts `test:enqueue` events per file,
+ * and a file the runner queued only its own wrapper for (count <= 1) registered nothing. That also sees a
+ * registration behind a condition that is false here, which no source reading can.
+ *
+ * It is REPORT-ONLY until it has been measured against every batch in the workflow, because it is STRICTER
+ * than the static check on exactly that conditional shape, and each such suite is a currently-green batch
+ * that would turn red. A gate whose false hits break valid suites is the expensive direction for this tool,
+ * so the count of what it would flip is measured first and the switch is a separate, deliberate change.
+ */
+const REGISTRATION_GATE = false;
+const registrationDir = mkdtempSync(join(tmpdir(), "run-ci-batch-"));
+const registrationFile = join(registrationDir, "registrations.json");
+const registrationReporter = fileURLToPath(new URL("./lib/count-registrations.mjs", import.meta.url));
+
+function filesThatRegisteredNothing() {
+  let counts;
+  try {
+    counts = JSON.parse(readFileSync(registrationFile, "utf8"));
+  } catch {
+    // No report at all is not evidence of anything; say so rather than guess in either direction.
+    return null;
+  } finally {
+    rmSync(registrationDir, { recursive: true, force: true });
+  }
+  return files.filter((file) => (counts[resolve(file)] ?? 0) <= 1);
+}
+
 const child = spawn(
   process.execPath,
-  ["--import", "tsx", "--test", "--test-concurrency=1", ...files],
+  [
+    "--import", "tsx", "--test", "--test-concurrency=1",
+    // TAP to stdout is what this script parses below, and is what Node already emitted to a pipe by default.
+    "--test-reporter=tap", "--test-reporter-destination=stdout",
+    `--test-reporter=${registrationReporter}`, `--test-reporter-destination=${registrationFile}`,
+    ...files,
+  ],
   { stdio: ["inherit", "pipe", "inherit"] },
 );
 
@@ -151,6 +191,8 @@ child.on("close", (code, signal) => {
     process.exit(1);
   }
 
+  const registeredNothing = filesThatRegisteredNothing();
+
   if (code !== 0) {
     const failures = summariseFailures(output);
     console.error("");
@@ -190,6 +232,21 @@ child.on("close", (code, signal) => {
     console.error("");
     console.error("run-ci-batch: the batch reported zero passing tests. Nothing was exercised.");
     process.exit(1);
+  }
+
+  // Printed last so a log tail has it. The marker is fixed text so every batch's report can be collected.
+  if (registeredNothing === null) {
+    console.error("run-ci-batch: REGISTRATION-COUNT unavailable -- the counting reporter wrote nothing");
+    if (REGISTRATION_GATE) process.exit(1);
+  } else if (registeredNothing.length > 0) {
+    console.error("");
+    for (const file of registeredNothing) console.error(`run-ci-batch: REGISTERED-NOTHING ${file}`);
+    console.error(`run-ci-batch: ${registeredNothing.length} file(s) loaded and registered no test at runtime. Node`);
+    console.error("counts each as one passing test, so this batch proves nothing about them.");
+    if (REGISTRATION_GATE) process.exit(1);
+    console.error("(report only: REGISTRATION_GATE is off until every batch has been measured)");
+  } else {
+    console.error(`run-ci-batch: REGISTRATION-COUNT ok -- all ${files.length} file(s) registered at least one test`);
   }
 
   process.exit(0);
