@@ -143,14 +143,21 @@ function isQuerySuffix(e: ts.Expression, sf: ts.SourceFile, depth = 0): boolean 
   if (ts.isTemplateExpression(e)) return e.head.text.startsWith("?");
   if (ts.isConditionalExpression(e)) return isQuerySuffix(e.whenTrue, sf, depth + 1) && isQuerySuffix(e.whenFalse, sf, depth + 1);
   if (ts.isIdentifier(e)) {
-    let found: ts.Expression | null = null;
+    // The lookup is by name across the whole file, so it could find a same-named variable in another function.
+    // Rather than guess which one is in scope, it only trusts a name declared exactly once in the file: two
+    // declarations mean the answer is not knowable here, and not knowable is unsupported, never "query".
+    const found: ts.Expression[] = [];
+    let declarations = 0;
     const look = (n: ts.Node) => {
-      if (found) return;
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === e.text && n.initializer) found = n.initializer;
-      else ts.forEachChild(n, look);
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === e.text) {
+        declarations++;
+        if (n.initializer) found.push(n.initializer);
+      }
+      if (ts.isParameter(n) && ts.isIdentifier(n.name) && n.name.text === e.text) declarations++;
+      ts.forEachChild(n, look);
     };
     look(sf);
-    return found ? isQuerySuffix(found, sf, depth + 1) : false;
+    return declarations === 1 && found.length === 1 ? isQuerySuffix(found[0], sf, depth + 1) : false;
   }
   return false;
 }
