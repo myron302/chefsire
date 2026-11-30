@@ -1501,10 +1501,12 @@ if (!PG_URL) {
   // working -- the slug was reachable and was judged. Where even the owner's answer does not name it, the
   // route never reached the slug in this fixture, and its clean sweep proves nothing either way.
   //
-  // Measured on 2026-11-30 at 36701074 (all 30 routes called as the creator, slug present or not):
-  //   17 reach it  -- the list below
-  //   13 do not    -- the list after it, each with the reason
-  // So the sweep covers 30 routes and EXERCISES 17. Both lists are asserted exactly, in both directions, so
+  // Measured on 2026-11-30 at 36701074 (all 30 routes called as the creator, slug present or not, and each
+  // owner-scoped entry then mutated -- see below):
+  //   15 reach it AND a mutation of their gate fails the sweep  -- SWEPT_AND_EXERCISED
+  //    2 reach it for the owner only, and prove no gate           -- SWEPT_OWNER_SCOPE_ONLY
+  //   13 do not reach it at all                                   -- SWEPT_NOT_EXERCISED
+  // So the sweep covers 30 routes and EXERCISES 15. All three lists are asserted exactly, in both directions, so
   // a fixture change that stops a route reaching the slug fails here (an exercised entry going vacuous is
   // precisely the #1558 failure), and a route that starts reaching it fails here too, with an instruction to
   // move it -- the tripwire shape #1548 used, so the second list can never silently understate coverage.
@@ -1513,10 +1515,20 @@ if (!PG_URL) {
     "/search?q=p24", "/community-search?q=p24", "/collections/explore", "/collections/featured",
     "/bundles/explore", "/creators/leaderboard", "/creators/trending", "/trending",
     "/trending/by-category?sourceCategoryRoute=/drinks/cocktails", "/recommended",
-    // Viewer-scoped to the owner. They reach the slug through ownership, so the non-entitled member's clean
-    // answer is the scoping working -- a mutation that drops the owner filter would show them the slug.
-    "/bundles/mine", "/collections/mine", "/notifications",
+    // Viewer-scoped to the owner, and the scope IS the protection: its activity is built from the viewer's
+    // own recipes, so dropping `eq(drinkRecipes.userId, ...)` fails this sweep on `/notifications (nonent)`.
+    // Measured, not reasoned.
+    "/notifications",
   ] as const;
+  // The owner's answer names the slug, but that proves only that the route works for its owner. Codex on
+  // #1567, and reproduced: these select only the REQUESTING user's collections / bundles, and the
+  // non-entitled member owns none, so their clean answer is empty for a reason that has nothing to do with
+  // entitlement. Dropping the ownership predicate (a WHERE of `true`) leaves the sweep GREEN on both,
+  // because `resolveCollectionWithItems` still withholds premium items downstream -- defence in depth, but
+  // it means neither the scope nor the gate is shown load-bearing BY THESE ENTRIES.
+  // Exercising them needs a fixture where the non-entitled member owns a collection carrying a gated
+  // reference. Kept as their own category so they are not counted as evidence.
+  const SWEPT_OWNER_SCOPE_ONLY = ["/bundles/mine", "/collections/mine"] as const;
   // Swept, answered, and proving NOTHING about this slug in this fixture. Not a skip list: every entry is
   // still called and still asserted clean, and still has to answer. It is the honest statement of where the
   // sweep is blind, so nobody reads "30 routes" as 30 routes' worth of evidence.
@@ -1595,16 +1607,16 @@ if (!PG_URL) {
       // route whose owner-view names the slug reached it, and its clean answers above are evidence. Both
       // lists are asserted EXACTLY, because either direction of drift is a lie about coverage.
       assert.deepEqual(
-        [...SWEPT_AND_EXERCISED, ...Object.keys(SWEPT_NOT_EXERCISED)].sort(),
+        [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY, ...Object.keys(SWEPT_NOT_EXERCISED)].sort(),
         [...SWEPT_ROUTES].sort(),
-        "every swept route must be classified exactly once, as exercised or as not",
+        "every swept route must be classified exactly once",
       );
       const reaches: string[] = [];
       for (const path of SWEPT_ROUTES) {
         const owner = await get(path, "creator");
         if (owner.status === 200 && owner.text.includes(withheld)) reaches.push(path);
       }
-      const nowVacuous = SWEPT_AND_EXERCISED.filter((path) => !reaches.includes(path));
+      const nowVacuous = [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY].filter((path) => !reaches.includes(path));
       assert.deepEqual(
         nowVacuous,
         [],
