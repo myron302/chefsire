@@ -231,10 +231,24 @@ a *paid-content* question the verdict holds -- it returns the promotion row and 
 redeemed", and 200 with the discount. An anonymous caller can enumerate codes against any public premium
 collection and learn which exist and what they are worth.
 
-That is abuse and revenue leakage, not a condition-4 disclosure, so **it is open and unowned rather than
-fixed** -- no run has touched it, and it does not block condition 4. It is written here because "sound" in this
-file has now been wrong three times out of seven, and the one thing worse than an open item is a closed one
-that is not.
+**CLOSED AND MERGED in #1555 (`ed8d533b`). Everything above this paragraph is the history of finding it; the
+route today is `requireAuth` behind `collectionPromoValidationLimiter`** (`server/routes/drinks.ts`), every
+failure answers identically to anyone but the collection's owner, and ONE limiter budget is shared with
+`create-checkout` so rate-limiting a single door is not a speed bump. Four mutations, re-verified from a clean
+checkout by a second session before merging.
+
+**This paragraph used to end "it is open and unowned rather than fixed -- no run has touched it", and it said
+so for seventeen hours after the fix was written.** Codex caught it still standing on #1564 — instance nine of
+the instruction-versus-narrative split, and the most expensive shape of it, because a reader would have gone
+to re-implement a merged security fix. The original point stands and is worth keeping: *"sound" in this file
+was wrong three times out of seven, and the one thing worse than an open item is a closed one that is not* —
+to which this adds its mirror, **an open item that is actually closed.**
+
+**And its author's sentence is the best statement of the vacuous-assertion failure anyone here has produced**,
+so it belongs in the record rather than only in that PR: `O2b` asserted the response did not contain the word
+*"exists"*, which appears in **neither** message, so it passed while the oracle was wide open. **An assertion
+about what a response does NOT contain proves nothing unless you have checked that the string WOULD be there
+if the bug were present.**
 
 #### And two things this file said were sound were not, both disproved within hours
 
@@ -489,10 +503,11 @@ contradicted a correction made in the same commit. **An actionable checklist goe
 around it, so correct the checklist in the same edit as the narrative — or it will be the part somebody acts
 on.**
 
-#### The instruction-versus-narrative split is this file's own failure mode, and it has now happened seven times
+#### The instruction-versus-narrative split is this file's own failure mode, and it has now happened nine times
 
-**All seven were caught by a reviewer, none by the session that wrote them, and six were caught in one day —
-including two inside the commit that added this very section.**
+**All nine were caught by a reviewer, none by the session that wrote them, and eight were caught in one day —
+including two inside the commit that added this very section, and two more inside the commit that corrected
+THAT.** The count is not the point; the point is that it has never once been caught by the writer.
 The pattern is always the same shape: a correction lands in the prose, and the *instruction* saying the old
 thing survives two screens away, because fixing a narrative feels complete.
 
@@ -505,6 +520,8 @@ thing survives two screens away, because fixing a narrative feels complete.
 | #1541 recorded as open on purpose and not to be merged | **the cold-start checklist** still sent a run to merge it | this session, merging main |
 | the same, again | **the condition-1 verification instructions** still said "#1541 fixes it and condition 1 holds when that lands", and described its checker as gating | Codex, #1564 |
 | #1555 and #1566 recorded as merged | **the cold-start checklist** still made them tasks 1 and 2, "waiting for CI" | Codex, #1564 |
+| #1555 merged and recorded merged | **the promo-oracle section** still said "open and unowned rather than fixed -- no run has touched it", for seventeen hours after the fix existed | Codex, #1564 |
+| #1540's auditor built, green, claimed | **"Condition 2 needs a tool nobody has written"** still called it "an afternoon's work" and "worth someone's next run" | Codex, #1564 |
 
 **The first version of this rule said "this file has exactly THREE actionable surfaces — re-read those three
 and nothing else". That was itself a wrong instruction, and Codex caught it within the hour as instance six.**
@@ -516,7 +533,14 @@ going stale.
 
 **So the rule does not enumerate. It follows the claim:** when you change a claim, search the file for the
 claim itself — the PR number, the condition number, the tool name — and reconcile every place it appears,
-instruction or prose. `grep` is the mechanism; a remembered list of sections is not, because the list is the
+instruction or prose. **That rule is now validated rather than asserted:** instances eight and nine would both
+have been caught by it — `grep 1555` reaches the promo-oracle section, and `grep -i "assert.coverage"` reaches
+the section claiming the tool was unwritten — and neither was in any enumeration I would have made.
+
+**One more thing the ninth instance teaches, because it is the most expensive shape:** the costliest stale
+instruction is not one that wastes a run, it is one that sends somebody to **re-implement a merged security
+fix** or **rebuild a tool that exists**. Both of those happened in this file within one day. So when the thing
+you changed is a security item or a tool, the grep is not optional. `grep` is the mechanism; a remembered list of sections is not, because the list is the
 thing that goes out of date. The surfaces below are **where it has bitten so far, not a complete set**:
 
 - the six-conditions table
@@ -1042,7 +1066,7 @@ was set up to stop.
   is stored inside a `jsonb` payload, which a schema-column search would not have found.
 - `server/routes/drinks.ts` holds about half the repository's type errors in one file.
 
-### Condition 2 needs a tool nobody has written, and I did not fake one
+### The tool this section said nobody had written EXISTS — read #1540, do not rebuild it
 
 Condition 2 is *no suite passes while asserting nothing, and no suite fails at random*. Three instances of the
 first kind were found today by hand — #1514's fixture, #1526's two holes, #1530's racy fixture — which is
@@ -1053,10 +1077,28 @@ unreadable names, because splitting TypeScript on `test(` with a regular express
 **The scan was wrong, so there is no finding here, and a number from a scan I do not trust is worse than no
 number** — it is the same mistake as the failure counts corrected twice above, made one step earlier.
 
-Doing it properly means parsing the files (TypeScript's own compiler API is already a dependency) and asking,
-per test block, whether any assertion is reachable from it. That is an afternoon's work and it would hold for
-every future suite. Worth someone's next run; `run-ci-batch.mjs` already covers the easy half by failing a
-batch that reports a skipped test or zero passing ones.
+**THAT IS WHERE THIS SECTION USED TO END, with "doing it properly is an afternoon's work" and "worth someone's
+next run". IT HAS BEEN BUILT. Do not build it again** — Codex caught this instruction still standing on #1564,
+and it is the costliest shape of the instruction-versus-narrative split: a reader would have spent a run
+duplicating a tool that exists, is green, and is claimed.
+
+`server/scripts/audit-assert-coverage.mjs` on **#1540** does exactly what this section asked for — it walks the
+TypeScript AST and asks, per test block, whether an assertion is reachable. Its state as measured on
+2026-11-29: **the repository reports clean at 0 hard hits**, with 276 soft and 97 skipped; its own suite is 38
+fixtures and 27 mutations, 38 pass / 0 fail; thirteen Codex findings, every one real, every one addressed. **It
+reports rather than gates, on the reviewer's own recommendation**, because the last three findings were false
+positives — see its own header, and the section above on why the two gates here are tuned in opposite
+directions.
+
+**What is actually left of this question, and it is narrower than building anything:**
+
+- **A vacuous block that appears in NEITHER of the auditor's two report categories.** The soft list is an
+  honest statement of reach; a block appearing nowhere is invisible. **#1566 found one** — an early return made
+  a security test's assertions unreachable, and deleting the protection it guarded left every gate green. Four
+  candidate shapes were examined and that was the only hit, so **the class is barely surveyed, not exhausted.**
+- `run-ci-batch.mjs` covers the easy half by failing a batch that reports a skipped test or zero passing ones —
+  but note the hole #1563 recorded: a file containing only a comment makes Node count the loaded FILE as one
+  passing test, so `passed === 0` never trips.
 
 ### Also corrected: the session-cookie suite has no failures
 
