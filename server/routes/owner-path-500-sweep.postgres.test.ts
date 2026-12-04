@@ -49,6 +49,11 @@ routerProto.use = function patchedUse(this: { stack: Array<Record<string, unknow
 
 type Layer = { route?: { path: unknown; methods: Record<string, boolean> }; handle?: { stack?: Layer[]; name?: string; length?: number }; __mount?: string | null; name?: string };
 
+// Express 4 reads a STRING path as a pattern (path-to-regexp 0.1): `+ * ? ( ) [ ]` make it match URLs other than its own text, so such a
+// path is not a URL the sweep can call (Codex, #1580). `:name` params are fine here: those paths are counted and left to the
+// parameterised sweep, by design.
+const hasPattern = (p: string) => /[*?+()[\]]/.test(p);
+
 function join(prefix: string, part: string) {
   const joined = `${prefix.replace(/\/$/, "")}/${part.replace(/^\//, "")}`;
   return joined.length > 1 ? joined.replace(/\/$/, "") : joined;
@@ -69,15 +74,18 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
       if (!layer.route.methods.get && !layer.route.methods._all) continue;
       const paths = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
       for (const p of paths) {
-        if (typeof p === "string") gets.push(join(prefix, p));
-        else unresolved.push(`${prefix} GET ${String(p)}`);
+        if (typeof p === "string" && !hasPattern(p)) gets.push(join(prefix, p));
+        else unresolved.push(`${prefix} GET ${String(p)} (a pattern, not a URL)`);
       }
     } else if (layer.name === "mounted_app") {
       // `use(path, express())`: a whole sub-application. Its routes live on the sub-app's own router, which this walk does not open.
       // Reported rather than skipped, so one appearing cannot quietly take its routes out of the sweep.
       unresolved.push(`${prefix} sub-application mounted at ${String(layer.__mount)}`);
     } else if (layer.handle?.stack && Array.isArray(layer.handle.stack)) {
-      if (typeof layer.__mount !== "string") { unresolved.push(`${prefix} router mounted at a non-literal path`); continue; }
+      if (typeof layer.__mount !== "string" || hasPattern(layer.__mount)) {
+        unresolved.push(`${prefix} router mounted at a non-literal path ${String(layer.__mount)}`);
+        continue;
+      }
       const nested = enumerateGets(layer.handle.stack, join(prefix, layer.__mount));
       gets.push(...nested.gets);
       unresolved.push(...nested.unresolved);
@@ -92,7 +100,7 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
   return { gets, unresolved, opaque };
 }
 
-const isParameterless = (p: string) => !/[:*?()[\]]/.test(p);
+const isParameterless = (p: string) => !p.includes(":") && !hasPattern(p);
 
 // A drinks SUBROUTER route (dashboard-routes.ts, registered on the same router as drinks.ts) and a route of meal-social, which index.ts
 // mounts with NO prefix.
@@ -133,6 +141,20 @@ test("W1 the walk reports, never drops, what it cannot turn into a literal path"
   const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
   assert.deepEqual(gets, [], "nothing here has a literal path, so nothing may be reported as found");
   assert.equal(unresolved.length, 4, unresolved.join("\n"));
+});
+
+test("W4 a string mount or route path that Express reads as a pattern is reported, not called as if it were a URL", () => {
+  const app = express();
+  const inner = express.Router();
+  inner.get("/health", (_q, r) => { r.status(500).end(); });
+  const api = express.Router();
+  api.use("/__sweep_probe+", inner); // Codex's reproduction: serves /api/__sweep_probe/health
+  api.get("/maybe-s?", (_q, r) => { r.status(500).end(); });
+  api.get("/fine/:id", (_q, r) => { r.end(); });
+  app.use("/api", api);
+  const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  assert.deepEqual(gets, ["/api/fine/:id"], "a :param path is counted (and left to the parameterised sweep); a pattern path is not");
+  assert.equal(unresolved.length, 2, unresolved.join("\n"));
 });
 
 test("W2 a router reached through a forwarding function, and a handler mounted directly, are reported as opaque", () => {
@@ -263,7 +285,10 @@ if (!PG_URL) {
 
   test("O0 the route list is read from the live app, and it is not empty or partial", () => {
     assert.deepEqual([...opaque].sort(), [...OPAQUE_LAYERS].sort(), "a layer the walk cannot see into appeared or went away -- classify it in OPAQUE_LAYERS (or make it a router)");
-    assert.deepEqual(unresolved, [], "a router or route the walk could not turn into a literal path -- extend enumerateGets rather than dropping it");
+    // The app's two catch-alls are the only pattern paths it serves (measured 2026-12-04): app.ts's single-page fallback (`*`, which
+    // passes /api/* on) and its terminal `/api/*` 404. Anything else here is a route or mount the sweep cannot call; classify it.
+    assert.deepEqual([...unresolved].sort(), [" GET * (a pattern, not a URL)", " GET /api/* (a pattern, not a URL)"].sort(),
+      "a router or route the walk could not turn into a literal path -- extend enumerateGets or classify it, never drop it");
     // MEASURED 2026-12-04: 222. A floor, so a broken walk cannot pass by finding nothing; it may only grow.
     assert.ok(sweep.length >= 222, `only ${sweep.length} parameterless GETs found -- the walk stopped seeing routers`);
     // One route from each place a source-reading sweep could not see (KNOWN_REACHABLE).
