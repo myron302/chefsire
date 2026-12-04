@@ -183,6 +183,10 @@ if (!PG_URL) {
     await insert("catering_booking_tasks", { booking_id: booking.id, title: "Fixture shared task", visibility: "shared", sort_order: 1, created_by: member });
     await insert("catering_booking_execution_timeline", { booking_id: booking.id, title: "Fixture private timeline item", visibility: "provider_private", sort_order: 0, created_by: member });
     await insert("catering_booking_execution_timeline", { booking_id: booking.id, title: "Fixture shared timeline item", visibility: "shared", shared_at: new Date(), sort_order: 1, created_by: member });
+    // Crew is provider-only and not even queried for a customer; equipment has both visibilities, like the timeline.
+    await insert("catering_booking_staff_assignments", { booking_id: booking.id, worker_name: "Fixture crew member", role: "chef", created_by: member });
+    await insert("catering_booking_equipment", { booking_id: booking.id, name: "Fixture private chafing dish", source_type: "provider_owned", visibility: "provider_private", created_by: member });
+    await insert("catering_booking_equipment", { booking_id: booking.id, name: "Fixture shared folding tables", source_type: "rental", visibility: "shared", shared_at: new Date(), created_by: member });
     const message = await fetch(base() + `/api/catering/bookings/${booking.id}/messages`, {
       method: "POST", headers: { ...testAuthHeader(other), "content-type": "application/json" }, body: JSON.stringify({ text: "Fixture booking message" }),
     });
@@ -325,7 +329,7 @@ if (!PG_URL) {
     "/api/catering/bookings/:id/files": { url: () => `/api/catering/bookings/${f.booking}/files`, shows: () => "fixture-provider-document.pdf" },
     "/api/catering/bookings/:id/files/active": { url: () => `/api/catering/bookings/${f.booking}/files/active?ids=${f.sharedFile},${f.providerFile}`, why: "answers the subset of the ids asked that the caller may see, so everything it can show is in the URL; B1 asserts that subset exactly for each party" },
     "/api/catering/bookings/:id/files/:fileId/download": { url: () => `/api/catering/bookings/${f.booking}/files/${f.providerFile}/download`, shows: () => "Fixture provider file body" },
-    "/api/catering/bookings/:id/execution": { url: () => `/api/catering/bookings/${f.booking}/execution`, shows: () => "Fixture private timeline item" },
+    "/api/catering/bookings/:id/execution": { url: () => `/api/catering/bookings/${f.booking}/execution`, shows: () => "Fixture crew member" },
     "/api/catering/bookings/:id/closeout": { url: () => `/api/catering/bookings/${f.booking}/closeout`, shows: () => "fixture-shared-document.pdf" },
     "/api/catering/users/:id/inquiries": { url: () => `/api/catering/users/${f.member}/inquiries`, shows: () => "Fixture inquiry message" },
     "/api/catering/users/:id/status": { url: () => `/api/catering/users/${f.member}/status`, shows: () => "Fixture Town" },
@@ -435,7 +439,7 @@ if (!PG_URL) {
   // exact; every "never" is a fixture string that does exist on the booking, so it cannot pass by the record being missing.
   test("B1 a catering booking's reads: the customer sees the shared records and none of the provider's private ones; a stranger sees nothing", { timeout: 5 * 60_000 }, async () => {
     const b = `/api/catering/bookings/${f.booking}`;
-    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
+    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "Fixture crew member", "Fixture private chafing dish", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
     type Party = { path: string; status: number; shows?: string[]; never?: string[] };
     const customer: Party[] = [
       { path: b, status: 200, shows: ["Fixture booking event"] },
@@ -444,7 +448,7 @@ if (!PG_URL) {
       { path: `${b}/files`, status: 200, shows: ["fixture-shared-document.pdf", f.sharedFile], never: privateText },
       { path: `${b}/files/${f.sharedFile}/download`, status: 200, shows: ["Fixture shared file body"] },
       { path: `${b}/files/${f.providerFile}/download`, status: 404, never: privateText },
-      { path: `${b}/execution`, status: 200, shows: ["Fixture shared timeline item"], never: privateText },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture shared timeline item", "Fixture shared folding tables"], never: privateText },
       { path: `${b}/closeout`, status: 200, shows: ["fixture-shared-document.pdf"], never: privateText },
       // Received inquiries and the catering status are the PROVIDER's own pages; the customer is anyone else for them.
       { path: `/api/catering/users/${f.member}/inquiries`, status: 403, never: ["Fixture inquiry message"] },
@@ -457,6 +461,13 @@ if (!PG_URL) {
       for (const s of p.never ?? []) if (r.text.includes(s)) wrong.push(`${p.path} as ${as}: DISCLOSED ${s}`);
     };
     for (const p of customer) check("customer", p, await get(p.path, other));
+    // P1 asks the provider for one string per route; the records with a private half are asked for in full, so the customer's
+    // "never" strings are proven to exist on this booking and to reach the one person allowed them.
+    for (const p of [
+      { path: `${b}/workspace`, status: 200, shows: ["Fixture private task", "Fixture shared task", "Fixture provider-only note"] },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture private timeline item", "Fixture shared timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture shared folding tables"] },
+      { path: `${b}/files`, status: 200, shows: ["fixture-provider-document.pdf", "fixture-shared-document.pdf"] },
+    ]) check("provider", p, await get(p.path, member));
 
     // The presence check answers a subset of the ids asked: both for the provider, only the shared one for the customer.
     const active = `${b}/files/active?ids=${f.sharedFile},${f.providerFile}`;
