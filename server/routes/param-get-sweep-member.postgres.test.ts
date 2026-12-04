@@ -93,7 +93,7 @@ if (!PG_URL) {
     const stranger = `param-stranger-${tag}`;
     f.stranger = stranger;
     for (const id of [member, other, stranger]) {
-      await insert("users", { id, username: id, email: `${id}@test.invalid`, display_name: id, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger });
+      await insert("users", { id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}`, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger });
     }
     f.member = member;
     f.other = other;
@@ -108,7 +108,7 @@ if (!PG_URL) {
     const recipe = await insert("recipes", { post_id: post.id, title: "Fixture recipe", ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) });
     f.recipe = recipe.id;
     await insert("recipe_saves", { user_id: member, recipe_id: recipe.id });
-    await insert("recipe_reviews", { user_id: other, recipe_id: recipe.id, rating: 5 });
+    f.review = (await insert("recipe_reviews", { user_id: other, recipe_id: recipe.id, rating: 5 })).id;
     const store = await insert("stores", { user_id: member, handle: `fixture-${tag}`, name: "Fixture store" });
     f.store = store.id;
     f.storeHandle = store.handle;
@@ -116,6 +116,7 @@ if (!PG_URL) {
     const sold = await insert("products", { seller_id: member, name: "Fixture product", price: "5.00", category: "spices" });
     f.product = sold.id;
     const bought = await insert("products", { seller_id: other, name: "Fixture digital product", price: "3.00", category: "digital", is_digital: true, digital_file_url: "https://example.invalid/file.pdf" });
+    f.digitalProduct = bought.id;
     const order = await insert("orders", { buyer_id: member, seller_id: other, product_id: bought.id, quantity: 1, total_amount: "3.00", platform_fee: "0.30", seller_amount: "2.70", fulfillment_method: "digital", status: "paid" });
     f.order = order.id;
     // /api/meal-plans/:id is the meal-plan MARKETPLACE (blueprints), not the member's own planner (meal_plans).
@@ -128,7 +129,7 @@ if (!PG_URL) {
     const event = await insert("seasonal_events", { slug: `fixture-${tag}`, title: "Fixture event", description: "x", event_type: "challenge", start_date: new Date(Date.now() - 86400_000), end_date: new Date(Date.now() + 86400_000) });
     f.event = event.id;
     await insert("event_participants", { event_id: event.id, user_id: member });
-    await insert("event_leaderboard", { event_id: event.id, user_id: member, rank: 1 });
+    f.leaderboardRow = (await insert("event_leaderboard", { event_id: event.id, user_id: member, rank: 1 })).id;
     await insert("pantry_items", { user_id: member, name: "Fixture flour", expiration_date: new Date(Date.now() + 2 * 86400_000) });
     const club = await insert("clubs", { creator_id: member, name: `Fixture club ${tag}` });
     f.club = club.id;
@@ -190,6 +191,8 @@ if (!PG_URL) {
     }
   }
 
+  // `shows` is chosen so that it cannot be satisfied by echoing the URL or the caller's own id: stored text, or the id of a row the URL
+  // does not name.
   // The routes in scope. Each names the URL to call (filled from the fixture), who calls it (default: the member who owns everything), the
   // status they must get (default 200), and SHOWS: text from the fixture the answer must contain, so a route that answers 200 with
   // nothing in it fails. A route without `shows` has a `why`. Anything other than the default is a claim with a reason, and the
@@ -197,18 +200,18 @@ if (!PG_URL) {
   type Call = { url: () => string; as?: "member" | "other"; expect?: number; shows?: () => string; why?: string };
   const ROUTES: Record<string, Call> = {
     "/api/posts/user/:userId": { url: () => `/api/posts/user/${f.member}`, shows: () => f.post },
-    "/api/posts/:postId/likes": { url: () => `/api/posts/${f.post}/likes`, shows: () => f.other },
-    "/api/posts/:id": { url: () => `/api/posts/${f.post}`, shows: () => f.post },
+    "/api/posts/:postId/likes": { url: () => `/api/posts/${f.post}/likes`, shows: () => `Display of ${f.other}` },
+    "/api/posts/:id": { url: () => `/api/posts/${f.post}`, shows: () => "fixture post" },
     "/api/posts/:postId/comments": { url: () => `/api/posts/${f.post}/comments`, shows: () => f.comment },
     "/api/posts/likes/:postId": { url: () => `/api/posts/likes/${f.post}`, as: "other", shows: () => "\"isLiked\":true", why: "\"did I like this\": the liker is the other member" },
     "/api/posts/likes/:userId/:postId": { url: () => `/api/posts/likes/${f.other}/${f.post}`, as: "other", shows: () => "\"isLiked\":true", why: "the :userId segment is ignored by design; the viewer is the caller" },
     "/api/posts/comments/likes/:commentId": { url: () => `/api/posts/comments/likes/${f.comment}`, shows: () => "\"isLiked\":true" },
     "/api/posts/comments/likes/:userId/:commentId": { url: () => `/api/posts/comments/likes/${f.member}/${f.comment}`, shows: () => "\"isLiked\":true" },
-    "/api/posts/comments/:commentId/likes": { url: () => `/api/posts/comments/${f.comment}/likes`, shows: () => f.member },
+    "/api/posts/comments/:commentId/likes": { url: () => `/api/posts/comments/${f.comment}/likes`, shows: () => `Display of ${f.member}` },
     "/api/posts/follows/:followerId/:followingId": { url: () => `/api/posts/follows/${f.member}/${f.other}`, shows: () => "\"isFollowing\":true" },
     "/api/users/:id/avatar": { url: () => `/api/users/${f.member}/avatar`, expect: 302, why: "an https avatar is answered with a redirect to it" },
-    "/api/users/:id": { url: () => `/api/users/${f.member}`, shows: () => f.member },
-    "/api/users/username/:username": { url: () => `/api/users/username/${f.username}`, shows: () => f.member },
+    "/api/users/:id": { url: () => `/api/users/${f.member}`, shows: () => `Display of ${f.member}` },
+    "/api/users/username/:username": { url: () => `/api/users/username/${f.username}`, shows: () => `Display of ${f.member}` },
     "/api/users/:id/suggested": { url: () => `/api/users/${f.member}/suggested`, shows: () => f.stranger, why: "suggestions are chefs; the stranger is the one chef" },
     "/api/users/:id/catering/status": { url: () => `/api/users/${f.member}/catering/status`, shows: () => "\"cateringEnabled\":false" },
     "/api/users/:id/subscription/info": { url: () => `/api/users/${f.member}/subscription/info`, shows: () => "\"subscriptionTier\":\"free\"" },
@@ -217,17 +220,17 @@ if (!PG_URL) {
     "/api/stores/:handle": { url: () => `/api/stores/${f.storeHandle}`, shows: () => f.store },
     "/api/stores/:id/stats": { url: () => `/api/stores/${f.store}/stats`, shows: () => "\"totalViews\"" },
     "/api/stores/:id/drops": { url: () => `/api/stores/${f.store}/drops`, shows: () => "Fixture drop message" },
-    "/api/marketplace/products/:id": { url: () => `/api/marketplace/products/${f.product}`, shows: () => f.product },
+    "/api/marketplace/products/:id": { url: () => `/api/marketplace/products/${f.product}`, shows: () => "Fixture product" },
     "/api/marketplace/sellers/:sellerId/products": { url: () => `/api/marketplace/sellers/${f.member}/products`, shows: () => f.product },
     "/api/marketplace/storefront/:username": { url: () => `/api/marketplace/storefront/${f.username}`, shows: () => f.product },
     "/api/marketplace/sellers/:sellerId/analytics": { url: () => `/api/marketplace/sellers/${f.member}/analytics`, shows: () => "\"totalProducts\":1" },
     "/api/meal-planner/week/shared/:token/comments": { url: () => `/api/meal-planner/week/shared/${f.shareToken}/comments`, shows: () => "Fixture week comment" },
-    "/api/meal-planner/leftovers/:id/suggestions": { url: () => `/api/meal-planner/leftovers/${f.leftover}/suggestions`, shows: () => f.leftover },
+    "/api/meal-planner/leftovers/:id/suggestions": { url: () => `/api/meal-planner/leftovers/${f.leftover}/suggestions`, shows: () => "Fixture leftover" },
     "/api/meal-planner/week/shared/:token": { url: () => `/api/meal-planner/week/shared/${f.shareToken}`, shows: () => "Fixture dinner" },
     "/api/meal-planner/week/shared/:token/copy-impact": { url: () => `/api/meal-planner/week/shared/${f.shareToken}/copy-impact`, as: "other", why: "the owner is told 400 \"already your week plan\"; the person this route is for is another member" },
-    "/api/events/:eventId": { url: () => `/api/events/${f.event}`, shows: () => f.event },
-    "/api/events/:eventId/leaderboard": { url: () => `/api/events/${f.event}/leaderboard`, shows: () => f.member },
-    "/api/events/:eventId/leaderboard/:userId": { url: () => `/api/events/${f.event}/leaderboard/${f.member}`, shows: () => f.member },
+    "/api/events/:eventId": { url: () => `/api/events/${f.event}`, shows: () => "Fixture event" },
+    "/api/events/:eventId/leaderboard": { url: () => `/api/events/${f.event}/leaderboard`, shows: () => f.leaderboardRow },
+    "/api/events/:eventId/leaderboard/:userId": { url: () => `/api/events/${f.event}/leaderboard/${f.member}`, shows: () => f.leaderboardRow },
     "/api/events/user/:userId/participating": { url: () => `/api/events/user/${f.member}/participating`, shows: () => f.event },
     "/api/recipes/by-post/:postId": { url: () => `/api/recipes/by-post/${f.post}`, shows: () => f.recipe },
     "/api/recipes/:id/save-status": { url: () => `/api/recipes/${f.recipe}/save-status`, shows: () => "\"isSaved\":true" },
@@ -236,29 +239,29 @@ if (!PG_URL) {
     "/api/pantry/users/:id/pantry/expiring": { url: () => `/api/pantry/users/${f.member}/pantry/expiring`, shows: () => "Fixture flour" },
     "/api/pantry/users/:id/pantry/recipe-suggestions": { url: () => `/api/pantry/users/${f.member}/pantry/recipe-suggestions`, shows: () => f.recipe },
     "/api/clubs/:id/posts": { url: () => `/api/clubs/${f.club}/posts`, shows: () => "fixture club post" },
-    "/api/clubs/challenges/:id": { url: () => `/api/clubs/challenges/${f.challenge}`, shows: () => f.challenge },
-    "/api/clubs/:id": { url: () => `/api/clubs/${f.club}`, shows: () => f.club },
+    "/api/clubs/challenges/:id": { url: () => `/api/clubs/challenges/${f.challenge}`, shows: () => "Fixture challenge" },
+    "/api/clubs/:id": { url: () => `/api/clubs/${f.club}`, shows: () => `Fixture club ${tag}` },
     "/api/bites/active/:userId": { url: () => `/api/bites/active/${f.member}`, shows: () => "https://example.invalid/s.jpg" },
     "/api/bites/user/:userId": { url: () => `/api/bites/user/${f.member}`, shows: () => "https://example.invalid/s.jpg" },
     "/api/nutrition/users/:id/daily/:date": { url: () => `/api/nutrition/users/${f.member}/daily/${f.today}`, why: "no client page calls it, and the day it sums depends on the server's time zone (setHours on a UTC-parsed date; recorded in docs/ops/launch-campaign.md), so its numbers are not asserted" },
     "/api/nutrition/users/:id/logs": { url: () => `/api/nutrition/users/${f.member}/logs?startDate=${f.today}T00:00:00Z&endDate=${f.today}T23:59:59Z`, shows: () => "Fixture soup" },
-    "/api/meal-plans/:id": { url: () => `/api/meal-plans/${f.mealPlan}`, shows: () => f.mealPlan },
+    "/api/meal-plans/:id": { url: () => `/api/meal-plans/${f.mealPlan}`, shows: () => "Fixture blueprint" },
     "/api/meal-plans/:id/comments": { url: () => `/api/meal-plans/${f.mealPlan}/comments`, shows: () => "Fixture plan comment" },
-    "/api/meal-plan-creators/:creatorId": { url: () => `/api/meal-plan-creators/${f.member}`, shows: () => f.member },
+    "/api/meal-plan-creators/:creatorId": { url: () => `/api/meal-plan-creators/${f.member}`, shows: () => `Display of ${f.member}` },
     "/api/meal-plan-creators/:creatorId/plans": { url: () => `/api/meal-plan-creators/${f.member}/plans`, shows: () => f.mealPlan },
-    "/api/dm/threads/:id": { url: () => `/api/dm/threads/${f.thread}`, shows: () => f.thread },
+    "/api/dm/threads/:id": { url: () => `/api/dm/threads/${f.thread}`, shows: () => `Display of ${f.other}` },
     "/api/dm/threads/:id/messages": { url: () => `/api/dm/threads/${f.thread}/messages`, shows: () => "fixture message" },
     "/api/remixes/recipe/:recipeId": { url: () => `/api/remixes/recipe/${f.otherRecipe}`, shows: () => f.recipe },
     "/api/remixes/user/:userId": { url: () => `/api/remixes/user/${f.member}`, shows: () => f.recipe },
     "/api/duets/recipe/:recipeId": { url: () => `/api/duets/recipe/${f.otherRecipe}`, shows: () => "fixture duet" },
     "/api/duets/user/:userId": { url: () => `/api/duets/user/${f.member}`, shows: () => "fixture duet" },
-    "/api/cook-together/:sessionId": { url: () => `/api/cook-together/${f.session}`, shows: () => f.session },
+    "/api/cook-together/:sessionId": { url: () => `/api/cook-together/${f.session}`, shows: () => "Fixture session" },
     "/api/cook-together/user/:userId/history": { url: () => `/api/cook-together/user/${f.member}/history`, shows: () => f.session },
     "/api/orders/:id/download": { url: () => `/api/orders/${f.order}/download`, expect: 404, why: "needs a verified Square payment and a file on disk; the marketplace sweep (#1579) calls it with both" },
-    "/api/orders/:id": { url: () => `/api/orders/${f.order}`, shows: () => f.order },
+    "/api/orders/:id": { url: () => `/api/orders/${f.order}`, shows: () => f.digitalProduct },
     "/api/wedding/public-registry/:slug": { url: () => `/api/wedding/public-registry/${f.username}`, shows: () => "https://example.invalid/registry" },
     "/api/wedding/vendor-listings/:id": { url: () => `/api/wedding/vendor-listings/1`, expect: 403, why: "admin only, and the member is not an admin: the right answer" },
-    "/api/reviews/recipe/:recipeId": { url: () => `/api/reviews/recipe/${f.recipe}`, shows: () => f.recipe },
+    "/api/reviews/recipe/:recipeId": { url: () => `/api/reviews/recipe/${f.recipe}`, shows: () => f.review },
     "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, expect: 500, why: "substitutions.ts opens its OWN Neon pool from DATABASE_URL, which this harness cannot redirect (same entry as the owner-path sweep)" },
     "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
@@ -285,6 +288,7 @@ if (!PG_URL) {
       assert.ok(call.shows || call.why, `${route} has neither shows nor a reason why not`);
       const url = call.url();
       assert.ok(!url.includes("undefined"), `${route}: the fixture never set a value used in ${url}`);
+      if (call.shows) assert.ok(!url.includes(call.shows()) && call.shows() !== who(call), `${route}: shows ${call.shows()}, which an echo of the URL or the caller satisfies`);
       const r = await get(url, who(call));
       const expected = call.expect ?? DEFAULT_EXPECT;
       if (r.status !== expected) wrong.push(`${route} -> ${r.status}, expected ${expected}: ${r.text.replace(/\s+/g, " ").slice(0, 200)}`);
