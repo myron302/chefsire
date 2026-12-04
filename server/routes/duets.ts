@@ -259,11 +259,20 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
       DELETE FROM duet_likes WHERE user_id = ${userId} AND duet_id = ${duetId} RETURNING id
     `);
     const liked = removed.rows.length === 0;
-    const inserted = liked
-      && (await db.execute(sql`
-        INSERT INTO duet_likes (user_id, duet_id) VALUES (${userId}, ${duetId})
-        ON CONFLICT (user_id, duet_id) DO NOTHING RETURNING id
-      `)).rows.length > 0;
+    let inserted = false;
+    if (liked) {
+      try {
+        inserted = (await db.execute(sql`
+          INSERT INTO duet_likes (user_id, duet_id) VALUES (${userId}, ${duetId})
+          ON CONFLICT (user_id, duet_id) DO NOTHING RETURNING id
+        `)).rows.length > 0;
+      } catch (error: any) {
+        // The duet was deleted between the check above and this insert (its deletion also cascaded this member's like away, which is
+        // why the DELETE found nothing). It no longer exists: the same 404 as a duet that never did, not a 500.
+        if (error?.code === "23503") return res.status(404).json({ error: "Duet not found" });
+        throw error;
+      }
+    }
     const counted = await db.execute(sql`SELECT COUNT(*)::int AS n FROM duet_likes WHERE duet_id = ${duetId}`);
     const likesCount = Number(counted.rows[0]?.n ?? 0);
 

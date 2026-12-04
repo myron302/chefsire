@@ -225,6 +225,23 @@ if (!PG_URL) {
     assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
   });
 
+  test("a like that reaches the insert after the duet's deletion began answers 404, not 500", async () => {
+    // Deterministic form of the race the concurrency test below found by chance on the merged code: hold the duet's deletion open, so the
+    // like passes the visibility check (the delete is not committed) and then waits on the foreign key; commit, and the insert fails.
+    const deleter = await local.connect();
+    try {
+      await deleter.query("BEGIN");
+      await deleter.query(`DELETE FROM recipe_duets WHERE id = $1`, [duet.public]);
+      const pending = like("outsider", "public");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await deleter.query("COMMIT");
+      const r = await pending;
+      assert.equal(r.status, 404, `like racing the duet's deletion: ${r.status} ${r.text}`);
+    } finally {
+      deleter.release();
+    }
+  });
+
   test("concurrent likes, unlikes, a member's deletion and the duet's deletion all complete, and the count equals the rows (Codex, #1585)", async () => {
     const crowd: string[] = [];
     for (let i = 0; i < 24; i += 1) {
