@@ -290,6 +290,29 @@ function getDrinksRouteContext() {
     creatorDropEvents,
     creatorDropRsvps,
     creatorMemberships,
+    // Sixteen names the four subrouters in ./drinks/ have called since #903 (2026-03-23) moved their routes
+    // out of this file, and nothing ever handed them. `ctx` is typed `any`, so tsc reported each as "Cannot
+    // find name" in the subrouter and nobody read it, and at runtime each was a ReferenceError inside a
+    // try/catch -- a 500 on 24 routes (a seventeenth, `campaignActionSnoozeSchema`, WAS handed over and simply
+    // never destructured), among them creating a campaign, editing one, following one, and the
+    // campaign page itself for its own creator. Found 2026-12-04 by the C sweep in
+    // drink-collection-premium-access.test.ts, which calls every GET the subrouters register.
+    assertCampaignSupportsUnlockControls,
+    campaignActionStateUpdateSchema,
+    campaignTemplateActionBodySchema,
+    deriveCreatorCampaignRollout,
+    drinkCollectionPurchases,
+    getCreatorCampaignState,
+    getCreatorDropStatus,
+    instantiateCampaignFromTemplate,
+    loadCreatorCampaignActionCandidate,
+    notifications,
+    replaceCreatorCampaignLinks,
+    requireOwnedCreatorCampaign,
+    resolveCreatorCampaignSurface,
+    shiftCampaignUnlocksForResume,
+    upsertCreatorCampaignActionState,
+    validateCreatorCampaignLinks,
   };
 }
 
@@ -309,14 +332,14 @@ type CreatorDropStatus = "upcoming" | "live" | "archived";
 type CreatorRoadmapItemType = "collection" | "promo" | "challenge" | "member_drop" | "update" | "roadmap";
 type CreatorRoadmapVisibility = "public" | "followers" | "members";
 type CreatorRoadmapStatus = "upcoming" | "live" | "archived";
-type CreatorCampaignVisibility = "public" | "followers" | "members";
+export type CreatorCampaignVisibility = "public" | "followers" | "members";
 type CreatorCampaignAudienceSegment = CreatorCampaignVisibility;
 type CreatorCampaignAudienceFitConfidence = "high" | "medium" | "low" | "none";
-type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
-type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
+export type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
+export type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
 type CreatorCampaignState = "upcoming" | "active" | "past";
-type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
-type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
+export type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
+export type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
 type CreatorCampaignPlaybookCtaDirection = "follow" | "rsvp" | "membership" | "purchase" | "drop" | "mixed";
 type CreatorCampaignPlaybookOnboardingItemStatus = "todo" | "ready" | "complete" | "warning";
 type CreatorCampaignRolloutState =
@@ -344,7 +367,7 @@ type CreatorCampaignRolloutTimelineEventType =
   | "readiness_warning"
   | "readiness_blocked"
   | "important_drop_went_live";
-type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
+export type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
 type CreatorCampaignVariantEventType = "view_variant" | "click_variant_cta" | "follow_after_variant" | "rsvp_after_variant";
 type CreatorCampaignExperimentType =
   | "strengthen_cta"
@@ -436,7 +459,7 @@ type CreatorDropRecord = typeof creatorDrops.$inferSelect;
 type CreatorDropRsvpRecord = typeof creatorDropRsvps.$inferSelect;
 type CreatorPostRecord = typeof creatorPosts.$inferSelect;
 type CreatorRoadmapRecord = typeof creatorRoadmapItems.$inferSelect;
-type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
+export type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
 type CreatorCampaignTemplateRecord = typeof creatorCampaignTemplates.$inferSelect;
 type CreatorCampaignPlaybookProfileRecord = typeof creatorCampaignPlaybookProfiles.$inferSelect;
 type CreatorCampaignLinkRecord = typeof creatorCampaignLinks.$inferSelect;
@@ -455,7 +478,7 @@ type CreatorMembershipRecord = typeof creatorMemberships.$inferSelect;
 type CreatorMembershipCheckoutSessionRecord = typeof creatorMembershipCheckoutSessions.$inferSelect;
 type CreatorCampaignPlaybookFitLabel = "strong_match" | "partial_match" | "weak_match";
 type CreatorCampaignPlaybookFitRecommendation = "apply_as_is" | "apply_with_adjustments" | "loose_inspiration";
-type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
+export type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
 type CreatorCampaignPlaybookDriftSeverity = "aligned" | "watch" | "drifted" | "misaligned";
 type CreatorCampaignPlaybookRealignAction = "realign_campaign" | "update_playbook" | "keep_new_direction";
 type CreatorCampaignPlaybookDerivedFromType = "playbook" | "campaign";

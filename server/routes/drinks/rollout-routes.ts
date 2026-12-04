@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Router } from "express";
 import { z } from "zod";
+import type { CreatorCampaignCtaTargetType, CreatorCampaignGoalType, CreatorCampaignRecord, CreatorCampaignRolloutAudience, CreatorCampaignRolloutMode, CreatorCampaignTargetType, CreatorCampaignVisibility } from "../drinks";
 
 export function registerRolloutRoutes(r: Router, ctx: any) {
   const {
@@ -80,6 +81,16 @@ export function registerRolloutRoutes(r: Router, ctx: any) {
     loadFollowedCampaignIdsForUser,
     canViewerSeeCreatorCampaign,
     loadCreatorCampaignExperimentsCollection,
+    assertCampaignSupportsUnlockControls,
+    campaignTemplateActionBodySchema,
+    deriveCreatorCampaignRollout,
+    getCreatorCampaignState,
+    instantiateCampaignFromTemplate,
+    replaceCreatorCampaignLinks,
+    requireOwnedCreatorCampaign,
+    resolveCreatorCampaignSurface,
+    shiftCampaignUnlocksForResume,
+    validateCreatorCampaignLinks,
   } = ctx as any;
 
 r.get("/campaigns/:id/rollout", requireAuth, async (req, res) => {
