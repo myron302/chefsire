@@ -128,6 +128,11 @@ googleRouter.get("/search", async (req, res) => {
 // -------------------------
 googleRouter.get("/:placeId/details", async (req, res) => {
   try {
+    // Same refusal as /search and /maps-script. Without it, an unset key sent the request to Google with `key=`, so the answer depended
+    // on whether Google was reachable (500 offline, 502 REQUEST_DENIED online) -- found by the parameterised sweep (#1584).
+    if (!GOOGLE_KEY) {
+      return sendJson(res, 500, { error: "missing_key", message: "GOOGLE_MAPS_API_KEY not visible" });
+    }
     const placeId = req.params.placeId;
     const reviewsLimit = Math.min(10, Number(req.query.reviewsLimit) || 5);
 

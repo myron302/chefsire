@@ -272,7 +272,7 @@ if (!PG_URL) {
     "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, expect: 500, why: "substitutions.ts opens its OWN Neon pool from DATABASE_URL, which this harness cannot redirect (same entry as the owner-path sweep)" },
     "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
-    "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, why: "GOOGLE_MAPS_API_KEY unset; it calls Google with an empty key (same class as the owner-path sweep's /api/google/search)" },
+    "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, shows: () => "missing_key", why: "GOOGLE_MAPS_API_KEY unset: refused BEFORE any network call, so the answer cannot depend on whether Google is reachable (it did, in CI, until #1584)" },
     "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, expect: 500, why: "OPEN SCHEMA QUESTION: server/db/competitions.ts (is_private, ...) is never pushed and 0002 builds a different competitions; one read-only query of production settles it (record, and the owner-path sweep's /api/competitions/library)" },
     // Catering's provider-level reads: no suite called them over HTTP (Codex, #1584), so they are called here. The member is the provider.
     "/api/catering/providers/:providerId": { url: () => `/api/catering/providers/${f.member}`, as: "other", shows: () => "Fixture catering bio" },
