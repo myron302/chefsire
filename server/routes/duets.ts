@@ -3,6 +3,7 @@ import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { shapeJoinedRows } from "../lib/shape-joined-row";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { canViewRecipe, recipeVisibleToViewer } from "../lib/recipe-visibility";
@@ -46,7 +47,7 @@ router.get("/recipe/:recipeId", optionalAuth, async (req, res) => {
       OFFSET ${offset}
     `);
 
-    res.json({ duets: duets.rows });
+    res.json({ duets: shapeJoinedRows(duets.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching duets:", error);
     res.status(500).json({ error: "Failed to fetch duets" });
@@ -82,7 +83,7 @@ router.get("/user/:userId", optionalAuth, async (req, res) => {
       OFFSET ${offset}
     `);
 
-    res.json({ duets: duets.rows });
+    res.json({ duets: shapeJoinedRows(duets.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching user duets:", error);
     res.status(500).json({ error: "Failed to fetch user duets" });
@@ -123,7 +124,7 @@ router.get("/feed", requireAuth, async (req, res) => {
       OFFSET ${offset}
     `);
 
-    res.json({ duets: duets.rows });
+    res.json({ duets: shapeJoinedRows(duets.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching duet feed:", error);
     res.status(500).json({ error: "Failed to fetch duet feed" });
@@ -362,7 +363,7 @@ router.get("/trending", optionalAuth, async (req, res) => {
       LIMIT ${limit}
     `);
 
-    res.json({ duets: duets.rows });
+    res.json({ duets: shapeJoinedRows(duets.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching trending duets:", error);
     res.status(500).json({ error: "Failed to fetch trending duets" });

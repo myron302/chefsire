@@ -3,6 +3,7 @@ import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { shapeJoinedRow, shapeJoinedRows } from "../lib/shape-joined-row";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
@@ -43,7 +44,7 @@ router.get("/active", optionalAuth, async (req, res) => {
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as participant_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
@@ -56,7 +57,7 @@ router.get("/active", optionalAuth, async (req, res) => {
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching active sessions:", error);
     res.status(500).json({ error: "Failed to fetch active sessions" });
@@ -79,7 +80,7 @@ router.get("/scheduled", optionalAuth, async (req, res) => {
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as registered_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
@@ -93,7 +94,7 @@ router.get("/scheduled", optionalAuth, async (req, res) => {
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching scheduled sessions:", error);
     res.status(500).json({ error: "Failed to fetch scheduled sessions" });
@@ -145,8 +146,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
     `);
 
     res.json({
-      session: session.rows[0],
-      participants: participants.rows,
+      session: shapeJoinedRow(session.rows[0] as Record<string, unknown>),
+      participants: shapeJoinedRows(participants.rows as Record<string, unknown>[]),
     });
   } catch (error: any) {
     console.error("Error fetching session:", error);
@@ -453,7 +454,7 @@ router.get("/user/:userId/history", requireAuth, async (req, res) => {
       OFFSET ${offset}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching user session history:", error);
     res.status(500).json({ error: "Failed to fetch session history" });
