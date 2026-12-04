@@ -29,6 +29,16 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci
+      # tsc reported 90 "Cannot find name" diagnostics for eight months and nothing read them; each value among
+      # them was a ReferenceError -- creating or following a campaign 500'd (#1576) and the creator page threw
+      # while rendering its membership offer. The full typecheck cannot gate CI yet (about a thousand other
+      # errors), so this gates the one family that is a crash rather than a typing question, by signature.
+      - name: No unresolved names anywhere in the project (tsc TS2304/TS2552), and the gate itself shown able to fail
+        run: |
+          node server/scripts/run-ci-batch.mjs server/scripts/check-unresolved-names.test.mjs
+          node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts
+      - name: The creator page renders its membership offer for a signed-in non-member
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/drinks/creator-public.membership-render.test.tsx
       - name: Test Marketplace checkout and private file isolation
         run: node --import tsx --test client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
