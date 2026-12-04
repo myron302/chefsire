@@ -1,0 +1,306 @@
+/**
+ * Every parameterised GET outside /api/drinks, /api/catering and /api/ops, called with the id of something that EXISTS, by the member
+ * who owns it, against a database shaped the way production is.
+ *
+ * Why this exists. The owner-path sweep (#1580) calls the 224 parameterless GETs the app serves and found nine routes that answered 500 on
+ * every call. It cannot call the 140 that take a parameter, because a parameter needs a row to point at. Calling those with made-up ids
+ * proves almost nothing: a route that cannot find ANYTHING answers 404 to a made-up id, which is exactly what it should do, so a broken
+ * query and a correct one look the same. So this suite builds the rows first (a member who owns one of each thing), fills every `:param`
+ * from them, and requires the OWNER to get a 2xx for their own object. A 404 on your own post is how a route that cannot find anything
+ * passes every other sweep.
+ *
+ * The drinks router has its own parameterised sweep (#1571, #1574, #1575); catering and the staff portal have their own harnesses.
+ *
+ * The route list is read from the LIVE Express router, exactly as the owner-path sweep reads it, and P0 fails if a parameterised GET in
+ * scope is served that this file does not name: a new route has to be added here, with a row to call it on, or listed as excluded with a
+ * reason.
+ *
+ * Real HTTP, the real app, real SQL (CS_TEST_PG_URL; skipped otherwise).
+ */
+import "../test-support/auth-test-env";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import pg from "pg";
+import { testAuthHeader } from "../test-support/auth-test-env";
+
+const PG_URL = process.env.CS_TEST_PG_URL;
+
+// The same walk as the owner-path sweep. Imported before the app, because it records mount paths as routers register.
+import { enumerateGets } from "../test-support/live-route-walk";
+
+if (!PG_URL) {
+  test("parameterised member GET sweep (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
+} else {
+  const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
+  const scratch = await cloneProductionShapedDatabase(PG_URL, "param_sweep");
+  const local = new pg.Pool({ ...scratch.config, max: 8 });
+  local.on("error", () => undefined);
+
+  process.env.DATABASE_URL ||= "postgres://u:p@param-sweep.invalid/none";
+  const { pool } = await import("../db/index");
+  (pool as any).connect = () => local.connect();
+  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+
+  const { default: app } = await import("../app");
+  let server: Server;
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  /**
+   * Insert one row. Columns given are used as is; every other NOT NULL column without a default gets a plain value of its type, so the
+   * fixture names only what the test is about. Returns the row.
+   */
+  const required = new Map<string, Array<{ column: string; type: string }>>();
+  async function insert(table: string, values: Record<string, unknown>): Promise<Record<string, any>> {
+    if (!required.has(table)) {
+      const { rows } = await local.query(
+        `SELECT column_name AS column, data_type AS type FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = $1 AND is_nullable = 'NO' AND column_default IS NULL`, [table]);
+      if (rows.length === 0) {
+        const exists = await local.query(`SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`, [table]);
+        assert.equal(exists.rowCount, 1, `fixture table ${table} does not exist in the production-shaped database`);
+      }
+      required.set(table, rows);
+    }
+    const row: Record<string, unknown> = { ...values };
+    for (const { column, type } of required.get(table)!) {
+      if (column in row) continue;
+      row[column] = type.includes("timestamp") || type === "date" ? new Date()
+        : type === "integer" || type === "numeric" || type === "bigint" || type === "real" || type === "double precision" || type === "smallint" ? 1
+        : type === "boolean" ? false
+        : type === "jsonb" || type === "json" ? JSON.stringify([])
+        : type === "ARRAY" ? []
+        : type === "uuid" ? randomUUID()
+        : `fixture-${column}`;
+    }
+    const columns = Object.keys(row);
+    const { rows } = await local.query(columns.length === 0 ? `INSERT INTO ${table} DEFAULT VALUES RETURNING *`
+      : `INSERT INTO ${table} (${columns.map((c) => `"${c}"`).join(", ")}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`,
+      columns.length === 0 ? [] : columns.map((c) => row[c]));
+    return rows[0];
+  }
+
+  const tag = randomUUID().slice(0, 8);
+  const member = `param-member-${tag}`;
+  const other = `param-other-${tag}`;
+  const f: Record<string, string> = {};
+
+  test.before(async () => {
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+    const stranger = `param-stranger-${tag}`;
+    f.stranger = stranger;
+    for (const id of [member, other, stranger]) {
+      await insert("users", { id, username: id, email: `${id}@test.invalid`, display_name: id, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger });
+    }
+    f.member = member;
+    f.other = other;
+    f.username = member;
+    const post = await insert("posts", { user_id: member, image_url: "https://example.invalid/p.jpg", caption: "fixture post" });
+    f.post = post.id;
+    const comment = await insert("comments", { post_id: post.id, user_id: other, content: "fixture comment" });
+    f.comment = comment.id;
+    await insert("likes", { user_id: other, post_id: post.id });
+    await insert("comment_likes", { user_id: member, comment_id: comment.id });
+    await insert("follows", { follower_id: member, following_id: other });
+    const recipe = await insert("recipes", { post_id: post.id, title: "Fixture recipe", ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) });
+    f.recipe = recipe.id;
+    await insert("recipe_saves", { user_id: member, recipe_id: recipe.id });
+    await insert("recipe_reviews", { user_id: other, recipe_id: recipe.id, rating: 5 });
+    const store = await insert("stores", { user_id: member, handle: `fixture-${tag}`, name: "Fixture store" });
+    f.store = store.id;
+    f.storeHandle = store.handle;
+    await insert("store_drops", { store_id: store.id, owner_id: member, message: "Fixture drop message" });
+    const sold = await insert("products", { seller_id: member, name: "Fixture product", price: "5.00", category: "spices" });
+    f.product = sold.id;
+    const bought = await insert("products", { seller_id: other, name: "Fixture digital product", price: "3.00", category: "digital", is_digital: true, digital_file_url: "https://example.invalid/file.pdf" });
+    const order = await insert("orders", { buyer_id: member, seller_id: other, product_id: bought.id, quantity: 1, total_amount: "3.00", platform_fee: "0.30", seller_amount: "2.70", fulfillment_method: "digital", status: "paid" });
+    f.order = order.id;
+    // /api/meal-plans/:id is the meal-plan MARKETPLACE (blueprints), not the member's own planner (meal_plans).
+    const blueprint = await insert("meal_plan_blueprints", { creator_id: member, title: "Fixture blueprint", price_in_cents: 500, status: "published" });
+    f.mealPlan = blueprint.id;
+    const week = await insert("meal_plans", { user_id: member, name: "Fixture plan", start_date: new Date(Date.now() - 7 * 86400_000), end_date: new Date(Date.now() + 7 * 86400_000), is_template: false });
+    await insert("meal_plan_entries", { meal_plan_id: week.id, date: new Date(), meal_type: "dinner", custom_name: "Fixture dinner", servings: 1 });
+    const leftover = await insert("leftovers", { user_id: member, recipe_name: "Fixture leftover", expiry_date: new Date(Date.now() + 86400_000) });
+    f.leftover = leftover.id;
+    const event = await insert("seasonal_events", { slug: `fixture-${tag}`, title: "Fixture event", description: "x", event_type: "challenge", start_date: new Date(Date.now() - 86400_000), end_date: new Date(Date.now() + 86400_000) });
+    f.event = event.id;
+    await insert("event_participants", { event_id: event.id, user_id: member });
+    await insert("event_leaderboard", { event_id: event.id, user_id: member, rank: 1 });
+    await insert("pantry_items", { user_id: member, name: "Fixture flour", expiration_date: new Date(Date.now() + 2 * 86400_000) });
+    const club = await insert("clubs", { creator_id: member, name: `Fixture club ${tag}` });
+    f.club = club.id;
+    await insert("club_memberships", { club_id: club.id, user_id: member, role: "owner" });
+    await insert("club_posts", { club_id: club.id, user_id: member, content: "fixture club post" });
+    const challenge = await insert("challenges", { club_id: club.id, name: "Fixture challenge", goal: "cook", start_date: new Date(Date.now() - 86400_000), end_date: new Date(Date.now() + 86400_000) });
+    f.challenge = challenge.id;
+    await insert("stories", { user_id: member, image_url: "https://example.invalid/s.jpg", expires_at: new Date(Date.now() + 86400_000) });
+    f.today = new Date().toISOString().slice(0, 10);
+    await insert("nutrition_logs", { user_id: member, date: `${f.today} 12:00:00`, meal_type: "lunch", calories: 512, custom_food_name: "Fixture soup" });
+    const thread = await insert("dm_threads", {});
+    f.thread = thread.id;
+    for (const id of [member, other]) await insert("dm_participants", { thread_id: thread.id, user_id: id });
+    await insert("dm_messages", { thread_id: thread.id, sender_id: other, body: "fixture message" });
+    const otherRecipe = await insert("recipes", { title: "Other's recipe", ingredients: JSON.stringify(["salt"]), instructions: JSON.stringify(["season"]) });
+    await insert("recipe_remixes", { original_recipe_id: otherRecipe.id, remixed_recipe_id: recipe.id, user_id: member });
+    await insert("recipe_duets", { original_recipe_id: otherRecipe.id, original_user_id: other, duet_user_id: member, caption: "fixture duet" });
+    f.otherRecipe = otherRecipe.id;
+    const session = await insert("cook_together_sessions", { host_user_id: member, recipe_id: recipe.id, title: "Fixture session" });
+    f.session = session.id;
+    await insert("cook_together_participants", { session_id: session.id, user_id: member });
+    const familyMember = await insert("family_members", { user_id: member, name: "Fixture child" });
+    f.familyMember = familyMember.id;
+    await insert("allergen_profiles", { family_member_id: familyMember.id, allergen: "peanut", severity: "severe" });
+    const competition = await insert("competitions", { created_by: member, title: "Fixture competition", start_date: new Date(), end_date: new Date(Date.now() + 3600_000) });
+    f.competition = competition.id;
+
+    // Tables production creates at runtime: made the way the app makes them, through its own routes.
+    const share = await fetch(base() + "/api/meal-planner/week/share-metadata", {
+      method: "POST", headers: { ...testAuthHeader(member), "content-type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
+    });
+    assert.equal(share.status, 200, `sharing a week: ${await share.clone().text()}`);
+    f.shareToken = (await share.json()).publicShareToken;
+    assert.match(f.shareToken, /^mws_/);
+    // The registry table is created by the registry routes' own ensure (a GET runs it); writing it needs a paid Wedding tier, which
+    // is verified against Square, so the row is written directly in the shape POST /registry-links writes.
+    await get(`/api/wedding/public-registry/${member}`, null);
+    await local.query(`INSERT INTO wedding_registry_links (user_id, registry_links, updated_at) VALUES ($1, $2::jsonb, NOW())`,
+      [member, JSON.stringify([{ id: "fixture", label: "Fixture registry", url: "https://example.invalid/registry" }])]);
+    // Comments, written by another member through the app's own routes.
+    for (const [path, text] of [[`/api/meal-planner/week/shared/${f.shareToken}/comments`, "Fixture week comment"], [`/api/meal-plans/${f.mealPlan}/comments`, "Fixture plan comment"]]) {
+      const res = await fetch(base() + path, { method: "POST", headers: { ...testAuthHeader(other), "content-type": "application/json" }, body: JSON.stringify({ comment: text }) });
+      assert.equal(res.status, 201, `commenting on ${path}: ${await res.text()}`);
+    }
+  });
+
+  test.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await local.end();
+    await scratch.drop();
+  });
+
+  async function get(path: string, as: string | null) {
+    try {
+      const res = await fetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      return { status: res.status, text: await res.text() };
+    } catch (error) {
+      return { status: 0, text: String(error) };
+    }
+  }
+
+  // The routes in scope. Each names the URL to call (filled from the fixture), who calls it (default: the member who owns everything), the
+  // status they must get (default 200), and SHOWS: text from the fixture the answer must contain, so a route that answers 200 with
+  // nothing in it fails. A route without `shows` has a `why`. Anything other than the default is a claim with a reason, and the
+  // statuses are matched EXACTLY, so a listed failure that starts working fails too and its excuse has to be deleted.
+  type Call = { url: () => string; as?: "member" | "other"; expect?: number; shows?: () => string; why?: string };
+  const ROUTES: Record<string, Call> = {
+    "/api/posts/user/:userId": { url: () => `/api/posts/user/${f.member}`, shows: () => f.post },
+    "/api/posts/:postId/likes": { url: () => `/api/posts/${f.post}/likes`, shows: () => f.other },
+    "/api/posts/:id": { url: () => `/api/posts/${f.post}`, shows: () => f.post },
+    "/api/posts/:postId/comments": { url: () => `/api/posts/${f.post}/comments`, shows: () => f.comment },
+    "/api/posts/likes/:postId": { url: () => `/api/posts/likes/${f.post}`, as: "other", shows: () => "\"isLiked\":true", why: "\"did I like this\": the liker is the other member" },
+    "/api/posts/likes/:userId/:postId": { url: () => `/api/posts/likes/${f.other}/${f.post}`, as: "other", shows: () => "\"isLiked\":true", why: "the :userId segment is ignored by design; the viewer is the caller" },
+    "/api/posts/comments/likes/:commentId": { url: () => `/api/posts/comments/likes/${f.comment}`, shows: () => "\"isLiked\":true" },
+    "/api/posts/comments/likes/:userId/:commentId": { url: () => `/api/posts/comments/likes/${f.member}/${f.comment}`, shows: () => "\"isLiked\":true" },
+    "/api/posts/comments/:commentId/likes": { url: () => `/api/posts/comments/${f.comment}/likes`, shows: () => f.member },
+    "/api/posts/follows/:followerId/:followingId": { url: () => `/api/posts/follows/${f.member}/${f.other}`, shows: () => "\"isFollowing\":true" },
+    "/api/users/:id/avatar": { url: () => `/api/users/${f.member}/avatar`, expect: 302, why: "an https avatar is answered with a redirect to it" },
+    "/api/users/:id": { url: () => `/api/users/${f.member}`, shows: () => f.member },
+    "/api/users/username/:username": { url: () => `/api/users/username/${f.username}`, shows: () => f.member },
+    "/api/users/:id/suggested": { url: () => `/api/users/${f.member}/suggested`, shows: () => f.stranger, why: "suggestions are chefs; the stranger is the one chef" },
+    "/api/users/:id/catering/status": { url: () => `/api/users/${f.member}/catering/status`, shows: () => "\"cateringEnabled\":false" },
+    "/api/users/:id/subscription/info": { url: () => `/api/users/${f.member}/subscription/info`, shows: () => "\"subscriptionTier\":\"free\"" },
+    "/api/stores/user/:userId": { url: () => `/api/stores/user/${f.member}`, shows: () => f.store },
+    "/api/stores/check-handle/:handle": { url: () => `/api/stores/check-handle/${f.storeHandle}`, shows: () => "\"available\":false" },
+    "/api/stores/:handle": { url: () => `/api/stores/${f.storeHandle}`, shows: () => f.store },
+    "/api/stores/:id/stats": { url: () => `/api/stores/${f.store}/stats`, shows: () => "\"totalViews\"" },
+    "/api/stores/:id/drops": { url: () => `/api/stores/${f.store}/drops`, shows: () => "Fixture drop message" },
+    "/api/marketplace/products/:id": { url: () => `/api/marketplace/products/${f.product}`, shows: () => f.product },
+    "/api/marketplace/sellers/:sellerId/products": { url: () => `/api/marketplace/sellers/${f.member}/products`, shows: () => f.product },
+    "/api/marketplace/storefront/:username": { url: () => `/api/marketplace/storefront/${f.username}`, shows: () => f.product },
+    "/api/marketplace/sellers/:sellerId/analytics": { url: () => `/api/marketplace/sellers/${f.member}/analytics`, shows: () => "\"totalProducts\":1" },
+    "/api/meal-planner/week/shared/:token/comments": { url: () => `/api/meal-planner/week/shared/${f.shareToken}/comments`, shows: () => "Fixture week comment" },
+    "/api/meal-planner/leftovers/:id/suggestions": { url: () => `/api/meal-planner/leftovers/${f.leftover}/suggestions`, shows: () => f.leftover },
+    "/api/meal-planner/week/shared/:token": { url: () => `/api/meal-planner/week/shared/${f.shareToken}`, shows: () => "Fixture dinner" },
+    "/api/meal-planner/week/shared/:token/copy-impact": { url: () => `/api/meal-planner/week/shared/${f.shareToken}/copy-impact`, as: "other", why: "the owner is told 400 \"already your week plan\"; the person this route is for is another member" },
+    "/api/events/:eventId": { url: () => `/api/events/${f.event}`, shows: () => f.event },
+    "/api/events/:eventId/leaderboard": { url: () => `/api/events/${f.event}/leaderboard`, shows: () => f.member },
+    "/api/events/:eventId/leaderboard/:userId": { url: () => `/api/events/${f.event}/leaderboard/${f.member}`, shows: () => f.member },
+    "/api/events/user/:userId/participating": { url: () => `/api/events/user/${f.member}/participating`, shows: () => f.event },
+    "/api/recipes/by-post/:postId": { url: () => `/api/recipes/by-post/${f.post}`, shows: () => f.recipe },
+    "/api/recipes/:id/save-status": { url: () => `/api/recipes/${f.recipe}/save-status`, shows: () => "\"isSaved\":true" },
+    "/api/recipes/users/:id/saved-recipes": { url: () => `/api/recipes/users/${f.member}/saved-recipes`, shows: () => f.recipe },
+    "/api/pantry/users/:id/pantry": { url: () => `/api/pantry/users/${f.member}/pantry`, shows: () => "Fixture flour" },
+    "/api/pantry/users/:id/pantry/expiring": { url: () => `/api/pantry/users/${f.member}/pantry/expiring`, shows: () => "Fixture flour" },
+    "/api/pantry/users/:id/pantry/recipe-suggestions": { url: () => `/api/pantry/users/${f.member}/pantry/recipe-suggestions`, shows: () => f.recipe },
+    "/api/clubs/:id/posts": { url: () => `/api/clubs/${f.club}/posts`, shows: () => "fixture club post" },
+    "/api/clubs/challenges/:id": { url: () => `/api/clubs/challenges/${f.challenge}`, shows: () => f.challenge },
+    "/api/clubs/:id": { url: () => `/api/clubs/${f.club}`, shows: () => f.club },
+    "/api/bites/active/:userId": { url: () => `/api/bites/active/${f.member}`, shows: () => "https://example.invalid/s.jpg" },
+    "/api/bites/user/:userId": { url: () => `/api/bites/user/${f.member}`, shows: () => "https://example.invalid/s.jpg" },
+    "/api/nutrition/users/:id/daily/:date": { url: () => `/api/nutrition/users/${f.member}/daily/${f.today}`, why: "no client page calls it, and the day it sums depends on the server's time zone (setHours on a UTC-parsed date; recorded in docs/ops/launch-campaign.md), so its numbers are not asserted" },
+    "/api/nutrition/users/:id/logs": { url: () => `/api/nutrition/users/${f.member}/logs?startDate=${f.today}T00:00:00Z&endDate=${f.today}T23:59:59Z`, shows: () => "Fixture soup" },
+    "/api/meal-plans/:id": { url: () => `/api/meal-plans/${f.mealPlan}`, shows: () => f.mealPlan },
+    "/api/meal-plans/:id/comments": { url: () => `/api/meal-plans/${f.mealPlan}/comments`, shows: () => "Fixture plan comment" },
+    "/api/meal-plan-creators/:creatorId": { url: () => `/api/meal-plan-creators/${f.member}`, shows: () => f.member },
+    "/api/meal-plan-creators/:creatorId/plans": { url: () => `/api/meal-plan-creators/${f.member}/plans`, shows: () => f.mealPlan },
+    "/api/dm/threads/:id": { url: () => `/api/dm/threads/${f.thread}`, shows: () => f.thread },
+    "/api/dm/threads/:id/messages": { url: () => `/api/dm/threads/${f.thread}/messages`, shows: () => "fixture message" },
+    "/api/remixes/recipe/:recipeId": { url: () => `/api/remixes/recipe/${f.otherRecipe}`, shows: () => f.recipe },
+    "/api/remixes/user/:userId": { url: () => `/api/remixes/user/${f.member}`, shows: () => f.recipe },
+    "/api/duets/recipe/:recipeId": { url: () => `/api/duets/recipe/${f.otherRecipe}`, shows: () => "fixture duet" },
+    "/api/duets/user/:userId": { url: () => `/api/duets/user/${f.member}`, shows: () => "fixture duet" },
+    "/api/cook-together/:sessionId": { url: () => `/api/cook-together/${f.session}`, shows: () => f.session },
+    "/api/cook-together/user/:userId/history": { url: () => `/api/cook-together/user/${f.member}/history`, shows: () => f.session },
+    "/api/orders/:id/download": { url: () => `/api/orders/${f.order}/download`, expect: 404, why: "needs a verified Square payment and a file on disk; the marketplace sweep (#1579) calls it with both" },
+    "/api/orders/:id": { url: () => `/api/orders/${f.order}`, shows: () => f.order },
+    "/api/wedding/public-registry/:slug": { url: () => `/api/wedding/public-registry/${f.username}`, shows: () => "https://example.invalid/registry" },
+    "/api/wedding/vendor-listings/:id": { url: () => `/api/wedding/vendor-listings/1`, expect: 403, why: "admin only, and the member is not an admin: the right answer" },
+    "/api/reviews/recipe/:recipeId": { url: () => `/api/reviews/recipe/${f.recipe}`, shows: () => f.recipe },
+    "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, expect: 500, why: "substitutions.ts opens its OWN Neon pool from DATABASE_URL, which this harness cannot redirect (same entry as the owner-path sweep)" },
+    "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
+    "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
+    "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, why: "GOOGLE_MAPS_API_KEY unset; it calls Google with an empty key (same class as the owner-path sweep's /api/google/search)" },
+    "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, expect: 500, why: "OPEN SCHEMA QUESTION: server/db/competitions.ts (is_private, ...) is never pushed and 0002 builds a different competitions; one read-only query of production settles it (record, and the owner-path sweep's /api/competitions/library)" },
+    "/api/follows/status/:targetId": { url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
+  };
+
+  const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;
+  const OUT_OF_SCOPE = /^\/api\/(drinks|catering|ops)\//;
+
+  test("P0 every parameterised GET in scope that the live app serves is named here", () => {
+    const served = [...new Set(enumerateGets(appStack).gets.filter((p) => p.includes(":") && !OUT_OF_SCOPE.test(p)))].sort();
+    assert.ok(served.length >= 60, `only ${served.length} parameterised GETs found -- the walk stopped seeing routers`);
+    assert.deepEqual(served, Object.keys(ROUTES).sort(), "a parameterised GET was added or removed -- give it a row to call it on");
+  });
+
+  const DEFAULT_EXPECT = 200;
+  const who = (call: Call) => (call.as === "other" ? other : member);
+
+  test("P1 every route answers its caller with the expected status, and shows the fixture it was pointed at", { timeout: 10 * 60_000 }, async () => {
+    const wrong: string[] = [];
+    for (const [route, call] of Object.entries(ROUTES)) {
+      assert.ok(call.shows || call.why, `${route} has neither shows nor a reason why not`);
+      const url = call.url();
+      assert.ok(!url.includes("undefined"), `${route}: the fixture never set a value used in ${url}`);
+      const r = await get(url, who(call));
+      const expected = call.expect ?? DEFAULT_EXPECT;
+      if (r.status !== expected) wrong.push(`${route} -> ${r.status}, expected ${expected}: ${r.text.replace(/\s+/g, " ").slice(0, 200)}`);
+      else if (call.shows && !r.text.includes(call.shows())) wrong.push(`${route} -> ${r.status} without ${call.shows()}: ${r.text.replace(/\s+/g, " ").slice(0, 200)}`);
+    }
+    assert.deepEqual(wrong, [], "the owner could not reach their own object, or reached it and it was empty");
+  });
+
+  test("P2 nobody else gets a 5xx from these routes either: the other member, a stranger and an anonymous caller", { timeout: 10 * 60_000 }, async () => {
+    const fivexx: string[] = [];
+    for (const [route, call] of Object.entries(ROUTES)) {
+      for (const as of [other, f.stranger, null]) {
+        const r = await get(call.url(), as);
+        if ((r.status >= 500 || r.status === 0) && !(call.expect === r.status)) fivexx.push(`${route} as ${as ?? "anonymous"} -> ${r.status}`);
+      }
+    }
+    assert.deepEqual(fivexx, []);
+  });
+}
