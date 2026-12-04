@@ -84,6 +84,30 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
+### Status, 2026-12-04 10:05 UTC (session `…01M8KhT9`, scheduled)
+
+**Merged this run:** #1568 (routes 15 and 16, `/notifications` and `/creator/:userId/activity`) at 09:26, and
+**#1571** at 10:02 as `9e845502`. #1567 and #1550 also landed today from their own owners.
+
+- **#1571, the parameterised half of the sweep, and the 17th route of the paid-content class.** All 35
+  parameterised GETs in `drinks.ts` are now classified by P0, checked against the router in both directions.
+  P1 exercises 12 of them, and each one's control viewer (the creator, or a **buyer**) must still see the
+  withheld drink. It calls 13 more and asserts them clean, with a tripwire. The other 10 can't be called
+  because the fixture has no drop, gift, checkout-session or custom-drink row. Its first run found
+  `/challenges/:slug/submissions` returning the challenge row with `originalDrinkSlug` unjudged to anonymous
+  callers. That is the fourth reader of that field, and #1548 had cleared the other three. Five mutations,
+  each caught. CI run `47307468789`, all six jobs passed, P0 and P1 read from the log at 63/0/0. The suite
+  was re-run locally on `main` + #1567 before merging, since both touch the same file: 63/0/0, twice.
+- **Condition 4 is still not MET**, and here is the exact gap. The 10 uncallable routes were checked **by
+  reading the code only** on 2026-12-04: gifts return collection/bundle name and id, drops return
+  `linkedCollection` metadata with no items, checkout status is collection-level, and custom drinks have no
+  recipe slug. None names a drink slug today. **Next step, and unowned:** build those four row types into the
+  fixture so the 10 move from "read" to "tested". After that, the routers outside `drinks.ts`.
+- **Deployment of #1568 and #1571 is not verified.** `chefsire.com` is still refused by this session's egress
+  proxy (HTTP 403, 2026-12-04 09:27 UTC). The fix is to allow that host for these runs.
+- **Setup trap, again:** postgres stopped mid-run, and the first symptom was a whole-file `not ok 1` with
+  `ECONNREFUSED`, not a test failure. Restart it before believing any red.
+
 ### Status, 2026-11-30 06:20 UTC (session `…01M8KhT9`, scheduled)
 
 **This file is about a day behind the repository. Re-fetch the open PR list before you believe it.** At 05:50
