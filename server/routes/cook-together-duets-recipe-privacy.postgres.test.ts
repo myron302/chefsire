@@ -24,23 +24,24 @@ if (!PG_URL) {
   const migration = readFileSync(new URL("../drizzle/0002_phase2_social_explosion.sql", import.meta.url), "utf8");
   const phase2Tables = migration.slice(migration.indexOf('CREATE TABLE IF NOT EXISTS "recipe_duets"'), migration.indexOf("-- SEASONAL EVENTS"));
   await local.query(`
-    DROP TABLE IF EXISTS users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE;
+    DROP TABLE IF EXISTS duet_likes, users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.recipes, "recipes")};
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.follows, "follows")};
-    -- KNOWN PRODUCTION DEFECT, kept visible on purpose: the duet like/unlike routes write likes(user_id, target_type, target_id), and the real
-    -- likes table (Drizzle and 0000_add_core_social_tables.sql) is post-only: (user_id, post_id). So liking a duet fails in production.
-    -- This fixture still builds the shape the routes expect, so the PRIVACY rules on those routes stay tested; fixing the routes needs a
-    -- duet-likes table, which is a schema decision (docs/ops/launch-campaign.md). Until 2026-12-04 this fixture also gave recipes a
-    -- prep_time and description and follows a followed_id, none of which production has, and those three are why /duets/feed and
-    -- /cook-together/active and /:sessionId passed here while answering 500 in production. Do not bend a fixture to fit a route again:
-    -- the database this suite builds is the claim it makes about production.
-    CREATE TABLE likes (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, target_type text NOT NULL, target_id varchar NOT NULL, created_at timestamp DEFAULT now());
+    -- The REAL likes table, which is post-only: (user_id, post_id). Until 2026-12-04 this fixture built likes(user_id, target_type,
+    -- target_id) instead, the shape the duet like routes wrote and production never had, so liking a duet answered 500 in production while
+    -- passing here. Duet likes now live in duet_likes (routes/duets/schema.ts), created below by the route's own initializer. This fixture
+    -- also used to give recipes a prep_time and description and follows a followed_id, none of which production has, and those three are
+    -- why /duets/feed and /cook-together/active and /:sessionId passed here while answering 500 in production. Do not bend a fixture to fit
+    -- a route again: the database this suite builds is the claim it makes about production.
+    ${ddl(schema.likes, "likes")};
     ${ddl(schema.notifications, "notifications")};
     ${phase2Tables}
   `);
+  // Production creates duet_likes on the like route's first use; create it now so beforeEach can empty it.
+  await (await import("./duets/schema")).duetLikesSchemaInit.ensure();
   const { default: cookRouter } = await import("./cook-together");
   const { default: duetsRouter } = await import("./duets");
   const app = express();
@@ -60,13 +61,13 @@ if (!PG_URL) {
   const status = async (sessionId: string) => (await local.query(`SELECT status FROM cook_together_sessions WHERE id = $1`, [sessionId])).rows[0].status;
   const likeState = async (duetId: string) => ({
     count: (await local.query(`SELECT likes_count FROM recipe_duets WHERE id = $1`, [duetId])).rows[0].likes_count,
-    rows: Number((await local.query(`SELECT count(*) FROM likes WHERE target_type = 'duet' AND target_id = $1`, [duetId])).rows[0].count),
+    rows: Number((await local.query(`SELECT count(*) FROM duet_likes WHERE duet_id = $1`, [duetId])).rows[0].count),
     notifications: Number((await local.query(`SELECT count(*) FROM notifications`)).rows[0].count),
   });
   const leaks = (text: string) => [SECRET_TITLE, SECRET_STEP].filter((needle) => text.includes(needle));
 
   test.beforeEach(async () => {
-    await local.query(`TRUNCATE users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE`);
+    await local.query(`TRUNCATE duet_likes, users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE`);
     for (const name of ["owner", "member", "outsider", "fan"]) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
     }
@@ -166,7 +167,7 @@ if (!PG_URL) {
     assert.deepEqual(leaks(r.text), []);
     assert.deepEqual(await likeState(duet.private), before);
     // Unlike path: an outsider who somehow holds a like row cannot toggle it either.
-    await local.query(`INSERT INTO likes (user_id, target_type, target_id) VALUES ($1, 'duet', $2)`, [ids.outsider, duet.private]);
+    await local.query(`INSERT INTO duet_likes (user_id, duet_id) VALUES ($1, $2)`, [ids.outsider, duet.private]);
     await local.query(`UPDATE recipe_duets SET likes_count = 1 WHERE id = $1`, [duet.private]);
     const stuck = await likeState(duet.private);
     assert.equal((await like("outsider", "private")).status, 404);
@@ -201,6 +202,17 @@ if (!PG_URL) {
     assert.equal((await like("outsider", "public")).json.liked, true);
     assert.equal((await like("outsider", "public")).json.liked, false);
     assert.equal((await likeState(duet.public)).count, 0);
+  });
+
+  test("the count is the number of like rows, whatever it said before, and a member's likes go when the member does", async () => {
+    await local.query(`UPDATE recipe_duets SET likes_count = 7 WHERE id = $1`, [duet.public]);
+    const first = await like("outsider", "public");
+    assert.deepEqual(first.json, { liked: true, likesCount: 1 });
+    assert.deepEqual((await like("fan", "public")).json, { liked: true, likesCount: 2 });
+    assert.deepEqual((await likeState(duet.public)).rows, 2);
+    await local.query(`DELETE FROM users WHERE id = $1`, [ids.fan]);
+    assert.deepEqual((await likeState(duet.public)).rows, 1, "duet_likes.user_id is ON DELETE CASCADE");
+    assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
   });
 
   test("duet reads: lists by recipe, user, feed and trending hide restricted recipes from people who cannot read them", async () => {

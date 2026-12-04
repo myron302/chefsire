@@ -8,6 +8,8 @@ import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { canViewRecipe, recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { sendDuetNotification } from "../services/notification-service";
+import { initGuard } from "../lib/retryable-init";
+import { duetLikesSchemaInit } from "./duets/schema";
 
 const router = Router();
 
@@ -218,7 +220,10 @@ router.post("/create", requireAuth, async (req, res) => {
  * POST /api/duets/:duetId/like
  * Like/unlike a duet
  */
-router.post("/:duetId/like", requireAuth, async (req, res) => {
+router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
+  message: "Duet likes are not ready",
+  code: "duet_likes_unavailable",
+}), async (req, res) => {
   try {
     const userId = (req as any).user?.id;
     const { duetId } = req.params;
@@ -234,43 +239,30 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
       return res.status(404).json({ error: "Duet not found" });
     }
 
-    // Check if already liked
-    const existing = await db.execute(sql`
-      SELECT id FROM likes
-      WHERE user_id = ${userId}
-        AND target_type = 'duet'
-        AND target_id = ${duetId}
+    // A like is a row in duet_likes (see ./duets/schema.ts). Unlike first: if this member's row was there, deleting it is the unlike;
+    // otherwise insert. A concurrent duplicate that loses the race inserts nothing (ON CONFLICT): the duet is still liked, but nobody is
+    // notified twice. The count
+    // is recomputed from the rows, not incremented, so it cannot drift from them.
+    const removed = await db.execute(sql`
+      DELETE FROM duet_likes WHERE user_id = ${userId} AND duet_id = ${duetId} RETURNING id
     `);
+    const liked = removed.rows.length === 0;
+    const inserted = liked
+      && (await db.execute(sql`
+        INSERT INTO duet_likes (user_id, duet_id) VALUES (${userId}, ${duetId})
+        ON CONFLICT (user_id, duet_id) DO NOTHING RETURNING id
+      `)).rows.length > 0;
+    const counted = await db.execute(sql`
+      UPDATE recipe_duets SET likes_count = (SELECT COUNT(*)::int FROM duet_likes WHERE duet_id = ${duetId})
+      WHERE id = ${duetId} RETURNING likes_count
+    `);
+    const likesCount = Number(counted.rows[0]?.likes_count ?? 0);
 
-    if (existing.rows.length > 0) {
-      // Unlike
-      await db.execute(sql`
-        DELETE FROM likes
-        WHERE user_id = ${userId}
-          AND target_type = 'duet'
-          AND target_id = ${duetId}
-      `);
-
-      await db.execute(sql`
-        UPDATE recipe_duets
-        SET likes_count = GREATEST(likes_count - 1, 0)
-        WHERE id = ${duetId}
-      `);
-
-      return res.json({ liked: false });
+    if (!liked) {
+      return res.json({ liked: false, likesCount });
+    } else if (!inserted) {
+      return res.json({ liked: true, likesCount });
     } else {
-      // Like
-      await db.execute(sql`
-        INSERT INTO likes (user_id, target_type, target_id)
-        VALUES (${userId}, 'duet', ${duetId})
-      `);
-
-      await db.execute(sql`
-        UPDATE recipe_duets
-        SET likes_count = likes_count + 1
-        WHERE id = ${duetId}
-      `);
-
       // Notify duet creator
       const duet = await db.execute(sql`
         SELECT duet_user_id FROM recipe_duets WHERE id = ${duetId}
@@ -296,7 +288,7 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
         `);
       }
 
-      return res.json({ liked: true });
+      return res.json({ liked: true, likesCount });
     }
   } catch (error: any) {
     console.error("Error toggling duet like:", error);
