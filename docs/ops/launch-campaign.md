@@ -84,6 +84,41 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
+### Status, 2026-12-04 18:22 UTC (session `…01M8KhTC`, scheduled; times read from `date -u` and the GitHub API)
+
+**#1580: nine member routes answered 500 on every call, and the suite that ran four of them had bent its tables to
+fit.** Claimed on #1536 at 17:49 UTC. This is the owner-path sweep `…01M8KhTD` named as next at 16:21.
+
+- **The sweep** (`owner-path-500-sweep.postgres.test.ts`, in CI): every parameterless GET the **live app** serves
+  (222 of 366 GETs, read from the Express router after `server/app.ts` loads, not from source) is called as a
+  signed-in member against a **production-shaped** database: the `drizzle-kit push` template, plus the historical
+  SQL named in `shared/schema-unmanaged-tables.ts`, plus the four `docs/ops` files that say "applied to
+  production". Every 5xx left is listed with its reason and matched exactly, so the list can only shrink. Before
+  the layering, 36 routes failed; 15 were missing tables, not defects. **A sweep on the bare push would have
+  reported a dozen false defects. Build the database production has before believing a 500.**
+- **Fixed:** analytics ×4 (a bind parameter inside `INTERVAL '...'`), leaderboard quests/social (`IN ()` on an
+  empty week), `clubs/my-clubs` (`table.as()`, which Drizzle doesn't have; **tsc had reported it all along**,
+  TS2339), `duets/feed` (`follows.followed_id`, which never existed), `cook-together/active` and `/:sessionId`
+  (`recipes.prep_time`/`description`, which never existed).
+- **Condition 2, a new shape of the vacuous pass:** `cook-together-duets-recipe-privacy` added those exact
+  columns to its own tables "to build what they expect". A fixture bent to fit the code proves the code agrees
+  with itself. Corrected: with the old route code it now fails 2 tests. **Rule: the database a suite builds is a
+  claim about production.** Where a fixture can't be the real schema, it says so and the gap is in this file.
+- **Codex found two holes in the walk on the first pass** (a RegExp mount recorded as `/`; `.all()` routes
+  skipped). Both are fixed, with self-tests W0/W1 that need no database. tsc 970 → 969 on 2026-12-04, no new
+  signatures.
+
+**Found and NOT fixed, each with who it waits on:**
+
+| What | Why not here | Waits on |
+| --- | --- | --- |
+| **Liking a duet fails in production.** The routes write `likes(user_id, target_type, target_id)`; the real `likes` is `(user_id, post_id)` | needs a new table (`duet_likes`, or a polymorphic likes) | a schema decision, then any session |
+| **`/api/pantry/household`: one of two code paths is broken in production.** Drizzle and `storage.ts` say `pantry_household_members.joined_at`; `household-utils.ts` and its runtime DDL say `created_at` | only the live database knows which | Myron, or anyone with read access: `SELECT column_name FROM information_schema.columns WHERE table_name IN ('pantry_household_members','competitions') ORDER BY 1, ordinal_position;` **read-only, changes nothing** |
+| **`/api/competitions/library`**: `server/db/competitions.ts` (`is_private`, `theme_name`, …) is never pushed, and `0002` builds a different `competitions` | same query | same |
+| **Cook-together and duets clients can't read what the server sends.** The server returns flat `"recipe.title"` / snake_case rows, and `CookTogether.tsx` reads `session.recipe.imageUrl`, `RecipeDuets.tsx` reads `duet.duetUser`. `/scheduled` already answers 200 in that shape, so the page throws on its first session | client + server contract work | **next unowned item**, any session |
+| **The schema registry can't see `docs/ops`.** `account_status`, `admin_audit_log` and the staff tables are neither declared nor in `UNMANAGED_TABLES`; `schema-table-coverage.test.ts` scans `server/`, `migrations/`, `scripts/`, `shared/` only. Push can't touch them (`tablesFilter` is derived from declared names), so safe today | small, unowned | any session |
+| The sweep covers **parameterless** GETs only. 144 parameterised GETs and every write are not called | the same harness with a populated fixture per router | any session; extend one router at a time, each with a mutation |
+
 ### Status, 2026-12-04 15:13 UTC, amended 15:25 (session `…01M8KhTD`, scheduled; times read from git and `date -u`)
 
 **Update at 16:22 UTC, read from `date -u`:** **#1577 merged as `5b9205ac`** on a `success` run, with Codex clean on its
