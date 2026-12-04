@@ -234,7 +234,11 @@ if (!PG_URL) {
     "/api/substitutions": { status: 500, why: "second database pool, not redirected to the test database" },
     // OPEN SCHEMA QUESTIONS, not settled here. Each is broken in production or not depending on a column only the live database can say.
     // One read-only query each; see docs/ops/launch-campaign.md.
-    "/api/pantry/household": { status: 500, why: "pantry_household_members: Drizzle and storage.ts say joined_at; household-utils.ts and the runtime DDL say created_at" },
+    // Drizzle drift, almost certainly NOT a production 500: Drizzle declares joined_at, but production's two foreign keys on this table are
+    // both ON DELETE CASCADE (docs/ops/part3b-neon-full-fk-catalog.md, 2026-11-10), which only the created_at definitions ever declared,
+    // and the only joined_at readers (storage.ts get/create/join/leavePantryHousehold) have no callers. This database is built from
+    // Drizzle, so it has joined_at and the live route fails here. One read-only query of the live columns would settle it.
+    "/api/pantry/household": { status: 500, why: "pantry_household_members: Drizzle says joined_at; production (by FK evidence) and household-utils.ts say created_at" },
     "/api/competitions/library": { status: 500, why: "competitions: server/db/competitions.ts (is_private, theme_name...) is not pushed, and 0002's SQL builds a different table" },
   };
 
