@@ -20331,7 +20331,16 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
     // closing it means expressing the gate as a SQL predicate -- a second copy of the rule, which is the
     // thing the single boundary exists to avoid.
     const viewerId = (req as any).user?.id ?? null;
-    const withheldSubmissions = await withheldPremiumSlugsForViewer(rows.map((row) => row.drinkSlug), viewerId);
+    // The challenge row rides along in this response too, and it carries `originalDrinkSlug` -- the reference
+    // #1548 cleared in `/challenges`, `/challenges/:slug` and `/join`, and missed here. Seventeenth route of the
+    // class, found by the parameterised sweep (P1) on its first run. Judged in the same call as the submissions.
+    const submissionsOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const withheldSubmissions = await withheldPremiumSlugsForViewer(
+      [...rows.map((row) => row.drinkSlug), ...(submissionsOriginal ? [submissionsOriginal] : [])],
+      viewerId,
+    );
     const visibleRows = rows.filter((row) => !withheldSubmissions.has(row.drinkSlug));
 
     // Codex's P2 on #1546 was that a perfectly public submission could still name a withheld premium PARENT,
@@ -20357,7 +20366,11 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
 
     return res.json({
       ok: true,
-      challenge: { ...challenge, isActive: challengeIsActiveNow(challenge) },
+      challenge: {
+        ...challenge,
+        originalDrinkSlug: submissionsOriginal && withheldSubmissions.has(submissionsOriginal) ? null : challenge.originalDrinkSlug,
+        isActive: challengeIsActiveNow(challenge),
+      },
       count: submissions.length,
       limit,
       offset,
