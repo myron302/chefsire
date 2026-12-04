@@ -4374,11 +4374,16 @@ async function validateCreatorCampaignLinks(creatorUserId: string, links: Array<
   }
 }
 
-async function replaceCreatorCampaignLinks(campaignId: string, links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>) {
-  if (!db) throw new Error("Database unavailable");
-  await db.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
+async function replaceCreatorCampaignLinks(
+  campaignId: string,
+  links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>,
+  // The executor: `db`, or the transaction instantiateCampaignFromTemplate runs in.
+  exec: any = db,
+) {
+  if (!exec) throw new Error("Database unavailable");
+  await exec.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
   if (!links.length) return;
-  await db.insert(creatorCampaignLinks).values(
+  await exec.insert(creatorCampaignLinks).values(
     links.map((link) => insertCreatorCampaignLinkSchema.parse({
       campaignId,
       targetType: link.targetType,
@@ -6829,13 +6834,40 @@ async function instantiateCampaignFromTemplate(input: {
     throw error;
   }
   const copyCtaVariants = input.copyCtaVariants ?? input.blueprint.defaults.copyCtaVariants;
+  // Codex's third P2 on #1576: a template is a JSON snapshot, so a drop it copies can point at a collection that
+  // has since been deleted or made member-only. That check used to run INSIDE the copy loop, after the campaign and
+  // any earlier drops were already written, so a failure left an inactive campaign and orphan drops behind on every
+  // retry. Every linked draft is now validated before anything is written, and the writes below are one
+  // transaction, so a failure of any other kind rolls the whole instantiation back.
+  if (copyLinkedDrafts) {
+    for (const drop of input.blueprint.linkedDrafts.drops) {
+      try {
+        await validateCreatorDropLinkedEntities({
+          creatorUserId: input.creatorUserId,
+          visibility: drop.visibility,
+          dropType: drop.dropType,
+          linkedCollectionId: drop.linkedCollectionId,
+          linkedChallengeId: drop.linkedChallengeId,
+          linkedPromotionId: drop.linkedPromotionId,
+        });
+      } catch (cause) {
+        const error = new Error(
+          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+        );
+        (error as any).status = 409;
+        (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
+        throw error;
+      }
+    }
+  }
 
   const baseName = input.newName?.trim() || `${input.blueprint.campaign.name} Draft`;
   const slug = await ensureUniqueCreatorCampaignSlug(
     input.newSlug?.trim() || baseName,
   );
 
-  const insertedCampaignRows = await db.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
+  return db.transaction(async (tx) => {
+  const insertedCampaignRows = await tx.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
     creatorUserId: input.creatorUserId,
     slug,
     name: baseName,
@@ -6872,7 +6904,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedChallengeId: drop.linkedChallengeId,
         linkedPromotionId: drop.linkedPromotionId,
       });
-      const inserted = await db.insert(creatorDrops).values(insertCreatorDropSchema.parse({
+      const inserted = await tx.insert(creatorDrops).values(insertCreatorDropSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${drop.title} (Draft)`,
         description: drop.description,
@@ -6897,7 +6929,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: post.linkedCollectionId,
         linkedChallengeId: post.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorPosts).values({
+      const inserted = await tx.insert(creatorPosts).values({
         creatorUserId: input.creatorUserId,
         title: `${post.title} (Draft)`,
         body: post.body,
@@ -6920,7 +6952,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: item.linkedCollectionId,
         linkedChallengeId: item.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
+      const inserted = await tx.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${item.title} (Draft)`,
         description: item.description,
@@ -6938,13 +6970,13 @@ async function instantiateCampaignFromTemplate(input: {
     }
   }
 
-  await replaceCreatorCampaignLinks(campaign.id, nextLinks);
+  await replaceCreatorCampaignLinks(campaign.id, nextLinks, tx);
 
   if (copyCtaVariants) {
     const variants = input.blueprint.variants.slice(0, 6);
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index];
-      await db.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
+      await tx.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
         campaignId: campaign.id,
         label: variant.label,
         headline: variant.headline,
@@ -6957,6 +6989,7 @@ async function instantiateCampaignFromTemplate(input: {
   }
 
   return campaign;
+  });
 }
 function creatorRoadmapAudienceLabel(item: Pick<CreatorRoadmapRecord, "creatorUserId" | "visibility">, viewerId?: string | null) {
   if (viewerId && item.creatorUserId === viewerId) return "You";

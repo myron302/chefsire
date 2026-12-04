@@ -2420,4 +2420,51 @@ if (!PG_URL) {
       await local.query(`DELETE FROM creator_campaigns WHERE id = $1`, [campaignId]);
     }
   });
+
+  // C5, Codex's third P2 on #1576. A template is a JSON snapshot: a drop it copies can link a collection that has
+  // since become member-only, which a public drop may not link. That check ran after the campaign row was written,
+  // so each attempt left an inactive campaign behind and answered 500.
+  test("C5 a template whose drop no longer validates is refused, and leaves nothing behind", async () => {
+    const colId = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c5 col', 'x', true, 'public', false, 0) RETURNING id`, [ids.creator],
+    )).rows[0].id;
+    const dropId = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, visibility, linked_collection_id)
+       VALUES ($1, 'c5 drop', now() + interval '2 days', 'public', $2) RETURNING id`, [ids.creator, colId],
+    )).rows[0].id;
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active) VALUES ($1, 'p24-c5-source', 'c5 source', 'public', true) RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    await local.query(`INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, 'drop', $2, 0)`, [campaignId, dropId]);
+    const counts = async () => (await local.query(
+      `SELECT (SELECT count(*)::int FROM creator_campaigns WHERE creator_user_id = $1) AS campaigns,
+              (SELECT count(*)::int FROM creator_drops WHERE creator_user_id = $1) AS drops`, [ids.creator],
+    )).rows[0];
+    try {
+      const saved = await sendAs("POST", `/campaigns/${campaignId}/save-template`, "creator", { templateName: "c5 template" });
+      assert.ok(saved.status >= 200 && saved.status < 300, `save-template: ${saved.status} ${saved.text}`);
+      const templateId = (await local.query(`SELECT id FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c5 template'`, [ids.creator])).rows[0]?.id;
+      assert.ok(templateId, "the template was not written");
+
+      // The snapshot goes stale: the collection becomes member-only, which a public drop may not link.
+      await local.query(`UPDATE drink_collections SET access_type = 'membership_only', is_premium = true WHERE id = $1`, [colId]);
+      const before = await counts();
+      const refused = await sendAs("POST", `/campaign-templates/${templateId}/create-campaign`, "creator", { newSlug: "p24-c5-from-template" });
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json?.code, "LINKED_DRAFT_NO_LONGER_VALID");
+      assert.deepEqual(await counts(), before, "a refused instantiation must leave no campaign and no drop behind");
+
+      // Without linked drafts the same template still makes a campaign.
+      const ok = await sendAs("POST", `/campaign-templates/${templateId}/create-campaign`, "creator", { newSlug: "p24-c5-from-template", copyLinkedDrafts: false });
+      assert.ok(ok.status >= 200 && ok.status < 300, `create without drafts: ${ok.status} ${ok.text}`);
+      assert.equal((await counts()).campaigns, before.campaigns + 1);
+    } finally {
+      await local.query(`DELETE FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c5 template'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c5-%'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c5 drop%'`, [ids.creator]);
+      await local.query(`DELETE FROM drink_collections WHERE id = $1`, [colId]);
+    }
+  });
 }
