@@ -1,6 +1,6 @@
 /**
- * Every parameterised GET outside /api/drinks, /api/catering and /api/ops, called with the id of something that EXISTS, by the member
- * who owns it, against a database shaped the way production is.
+ * Every parameterised GET the app serves, called with the id of something that EXISTS, by the member it is for, against a database shaped
+ * the way production is -- or, where it cannot be called here, named in NOT_CALLED_HERE with who covers it, or that nobody does.
  *
  * Why this exists. The owner-path sweep (#1580) calls the 224 parameterless GETs the app serves and found nine routes that answered 500 on
  * every call. It cannot call the 140 that take a parameter, because a parameter needs a row to point at. Calling those with made-up ids
@@ -9,11 +9,10 @@
  * from them, and requires the OWNER to get a 2xx for their own object. A 404 on your own post is how a route that cannot find anything
  * passes every other sweep.
  *
- * The drinks router has its own parameterised sweep (#1571, #1574, #1575); catering and the staff portal have their own harnesses.
+ * The drinks router has its own parameterised sweeps (drink-collection-premium-access P0/C0), which prove that no paid slug leaks.
  *
- * The route list is read from the LIVE Express router, exactly as the owner-path sweep reads it, and P0 fails if a parameterised GET in
- * scope is served that this file does not name: a new route has to be added here, with a row to call it on, or listed as excluded with a
- * reason.
+ * The route list is read from the LIVE Express router, exactly as the owner-path sweep reads it, and P0 fails if a parameterised GET is
+ * served that this file neither calls nor accounts for by name: a new route has to be added here, with a row to call it on.
  *
  * Real HTTP, the real app, real SQL (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -93,7 +92,11 @@ if (!PG_URL) {
     const stranger = `param-stranger-${tag}`;
     f.stranger = stranger;
     for (const id of [member, other, stranger]) {
-      await insert("users", { id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}`, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger });
+      await insert("users", {
+        id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}`, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger,
+        // The member is also a listed caterer and a seller with revenue, so the catering and subscription reads have a stored value to show.
+        ...(id === member ? { catering_enabled: true, catering_available: true, catering_bio: "Fixture catering bio", catering_location: "Fixture Town", monthly_revenue: "123.45" } : {}),
+      });
     }
     f.member = member;
     f.other = other;
@@ -109,7 +112,7 @@ if (!PG_URL) {
     f.recipe = recipe.id;
     await insert("recipe_saves", { user_id: member, recipe_id: recipe.id });
     f.review = (await insert("recipe_reviews", { user_id: other, recipe_id: recipe.id, rating: 5 })).id;
-    const store = await insert("stores", { user_id: member, handle: `fixture-${tag}`, name: "Fixture store" });
+    const store = await insert("stores", { user_id: member, handle: `fixture-${tag}`, name: "Fixture store", view_count: 37 });
     f.store = store.id;
     f.storeHandle = store.handle;
     await insert("store_drops", { store_id: store.id, owner_id: member, message: "Fixture drop message" });
@@ -156,6 +159,10 @@ if (!PG_URL) {
     await insert("allergen_profiles", { family_member_id: familyMember.id, allergen: "peanut", severity: "severe" });
     const competition = await insert("competitions", { created_by: member, title: "Fixture competition", start_date: new Date(), end_date: new Date(Date.now() + 3600_000) });
     f.competition = competition.id;
+    await insert("catering_packages", { provider_id: member, title: "Fixture package", description: "x", category: "dinner", pricing_model: "per_person", starting_price: "25.00", minimum_guests: 10, active: true });
+    await insert("catering_portfolio_items", { provider_id: member, image: "https://example.invalid/portfolio.jpg", title: "Fixture portfolio item", category: "dinner" });
+    await insert("catering_reviews", { provider_id: member, reviewer_id: other, rating: 5, body: "Fixture catering review" });
+    await insert("catering_availability_settings", { provider_id: member, accepting_bookings: true, timezone: "America/Chicago", minimum_lead_days: 9 });
 
     // Tables production creates at runtime: made the way the app makes them, through its own routes.
     const share = await fetch(base() + "/api/meal-planner/week/share-metadata", {
@@ -213,12 +220,12 @@ if (!PG_URL) {
     "/api/users/:id": { url: () => `/api/users/${f.member}`, shows: () => `Display of ${f.member}` },
     "/api/users/username/:username": { url: () => `/api/users/username/${f.username}`, shows: () => `Display of ${f.member}` },
     "/api/users/:id/suggested": { url: () => `/api/users/${f.member}/suggested`, shows: () => f.stranger, why: "suggestions are chefs; the stranger is the one chef" },
-    "/api/users/:id/catering/status": { url: () => `/api/users/${f.member}/catering/status`, shows: () => "\"cateringEnabled\":false" },
-    "/api/users/:id/subscription/info": { url: () => `/api/users/${f.member}/subscription/info`, shows: () => "\"subscriptionTier\":\"free\"" },
+    "/api/users/:id/catering/status": { url: () => `/api/users/${f.member}/catering/status`, shows: () => "Fixture catering bio" },
+    "/api/users/:id/subscription/info": { url: () => `/api/users/${f.member}/subscription/info`, shows: () => "123.45" },
     "/api/stores/user/:userId": { url: () => `/api/stores/user/${f.member}`, shows: () => f.store },
     "/api/stores/check-handle/:handle": { url: () => `/api/stores/check-handle/${f.storeHandle}`, shows: () => "\"available\":false" },
     "/api/stores/:handle": { url: () => `/api/stores/${f.storeHandle}`, shows: () => f.store },
-    "/api/stores/:id/stats": { url: () => `/api/stores/${f.store}/stats`, shows: () => "\"totalViews\"" },
+    "/api/stores/:id/stats": { url: () => `/api/stores/${f.store}/stats`, shows: () => "\"totalViews\":37" },
     "/api/stores/:id/drops": { url: () => `/api/stores/${f.store}/drops`, shows: () => "Fixture drop message" },
     "/api/marketplace/products/:id": { url: () => `/api/marketplace/products/${f.product}`, shows: () => "Fixture product" },
     "/api/marketplace/sellers/:sellerId/products": { url: () => `/api/marketplace/sellers/${f.member}/products`, shows: () => f.product },
@@ -267,16 +274,57 @@ if (!PG_URL) {
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
     "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, why: "GOOGLE_MAPS_API_KEY unset; it calls Google with an empty key (same class as the owner-path sweep's /api/google/search)" },
     "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, expect: 500, why: "OPEN SCHEMA QUESTION: server/db/competitions.ts (is_private, ...) is never pushed and 0002 builds a different competitions; one read-only query of production settles it (record, and the owner-path sweep's /api/competitions/library)" },
+    // Catering's provider-level reads: no suite called them over HTTP (Codex, #1584), so they are called here. The member is the provider.
+    "/api/catering/providers/:providerId": { url: () => `/api/catering/providers/${f.member}`, as: "other", shows: () => "Fixture catering bio" },
+    "/api/catering/providers/:providerId/availability": { url: () => `/api/catering/providers/${f.member}/availability?date=${f.today}`, as: "other", why: "a policy verdict for a date; it carries nothing stored to show" },
+    "/api/catering/providers/:providerId/portfolio": { url: () => `/api/catering/providers/${f.member}/portfolio`, as: "other", shows: () => "Fixture portfolio item" },
+    "/api/catering/providers/:providerId/packages": { url: () => `/api/catering/providers/${f.member}/packages`, as: "other", shows: () => "Fixture package" },
+    "/api/catering/providers/:providerId/reviews": { url: () => `/api/catering/providers/${f.member}/reviews`, as: "other", shows: () => "Fixture catering review" },
+    "/api/catering/users/:id/availability": { url: () => `/api/catering/users/${f.member}/availability`, shows: () => "America/Chicago" },
+    "/api/catering/users/:id/packages": { url: () => `/api/catering/users/${f.member}/packages`, shows: () => "Fixture package" },
     "/api/follows/status/:targetId": { url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
   };
 
   const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;
-  const OUT_OF_SCOPE = /^\/api\/(drinks|catering|ops)\//;
+  // Every parameterised GET the app serves is either called above or named here with who covers it -- or, honestly, that nobody does.
+  // Matched EXACTLY in P0, so a new catering or staff-portal route fails here until it is called or accounted for (Codex, #1584: a blanket
+  // prefix exclusion let routes nobody called pass both sweeps). "HTTP:" means a test file was found issuing that GET; searched 2026-12-04.
+  //
+  // /api/drinks/* is accounted for by prefix, because its own sweeps enumerate it from source and fail on any route they do not classify:
+  // drink-collection-premium-access P0 (drinks.ts) and C0 (its four subrouters). Note what those prove: that no PAID SLUG leaks, not that
+  // the owner gets a 2xx; ten of drinks.ts's are still not called at all (#1575 open).
+  const DRINKS = /^\/api\/drinks\//;
+  const NOT_CALLED_HERE: Record<string, string> = {
+    "/api/catering/bookings/:id/offer": "HTTP: catering-offer-negotiation-http, catering-booking-amendments-http",
+    "/api/catering/bookings/:id/amendments": "HTTP: catering-booking-amendments-http, catering-billing-adjustments-http",
+    "/api/catering/bookings/:id/billing": "HTTP: catering-billing-adjustments-http",
+    "/api/catering/bookings/:id/billing/payment-attempts/:attemptId": "HTTP: async-failure-http, auth-db-outage",
+    "/api/ops/admin/members/:id": "HTTP: admin-members, account-deactivation (staff portal; needs a staff session)",
+    "/api/ops/admin/members/:id/closure-preview": "HTTP: admin-members",
+    // GAP: no HTTP caller found. A booking needs the catering harness's whole fixture (inquiry, offer, acceptance); the next step is a
+    // booking-scoped sweep built on catering-square-harness. Recorded in docs/ops/launch-campaign.md.
+    "/api/catering/bookings/:id": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/workspace": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/messages": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/files": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/files/active": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/files/:fileId/download": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/bookings/:id/execution": "NOT CALLED over HTTP; catering-booking-execution-authorization reads its source (2026-12-04)",
+    "/api/catering/bookings/:id/closeout": "NOT CALLED over HTTP; the closeout suites read its source (2026-12-04)",
+    "/api/catering/users/:id/inquiries": "NOT CALLED by any suite (2026-12-04)",
+    "/api/catering/users/:id/status": "NOT CALLED by any suite (2026-12-04)",
+  };
 
-  test("P0 every parameterised GET in scope that the live app serves is named here", () => {
-    const served = [...new Set(enumerateGets(appStack).gets.filter((p) => p.includes(":") && !OUT_OF_SCOPE.test(p)))].sort();
-    assert.ok(served.length >= 60, `only ${served.length} parameterised GETs found -- the walk stopped seeing routers`);
-    assert.deepEqual(served, Object.keys(ROUTES).sort(), "a parameterised GET was added or removed -- give it a row to call it on");
+  test("P0 every parameterised GET the live app serves is called here, or accounted for by name", () => {
+    const served = [...new Set(enumerateGets(appStack).gets.filter((p) => p.includes(":")))].sort();
+    // 140 measured on 2026-12-04. A floor so a broken walk cannot pass by finding nothing; it may only grow.
+    assert.ok(served.length >= 140, `only ${served.length} parameterised GETs found -- the walk stopped seeing routers`);
+    const here = Object.keys(ROUTES);
+    const elsewhere = Object.keys(NOT_CALLED_HERE);
+    assert.deepEqual(here.filter((r) => elsewhere.includes(r) || DRINKS.test(r)), [], "a route is both called here and accounted for elsewhere");
+    assert.deepEqual(served.filter((r) => !DRINKS.test(r) && !here.includes(r) && !elsewhere.includes(r)), [],
+      "a parameterised GET nobody accounts for -- give it a row to call it on here, or name who covers it");
+    assert.deepEqual([...here, ...elsewhere].filter((r) => !served.includes(r)), [], "these entries name routes the app no longer serves");
   });
 
   const DEFAULT_EXPECT = 200;
