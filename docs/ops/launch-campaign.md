@@ -416,11 +416,44 @@ caught this if I were wrong?"**
 on a re-run green while batch 7 is open" rule comes off), then **#1541**, then **#1540** after re-fetching it.
 #1543, #1545, #1546, #1547 and #1548 are all merged.
 
-**The highest-value unclaimed work is not a PR.** It is extending the sweep in
-`drink-collection-premium-access.test.ts` from 15 parameterless GETs to all 30, and then to the 35
-parameterised routes by filling path params from the fixture ids. That is what turns condition 4 from *guarded*
-into *proven*, and it is the only thing standing between the current state and stamping it MET honestly. Look at #1541 and #1540 only after reading the Owner
-column *and* re-fetching their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
+#### The advice this file gave about the sweep was wrong, and #1558 disproved it
+
+**What it said:** extend the sweep from 15 parameterless GETs to all 30, then to the 35 parameterised routes
+by filling path params, and condition 4 is proven. The first half is done (#1558). **The second half is
+retired, because route-count coverage proves nothing.**
+
+#1558 is the proof in miniature. Extending to all 30 added `/following-feed` to the swept list, it came back
+clean, and it was **leaking** — the fixture never inserted a `follows` row, so the route took its empty-result
+early return, answered 200, and was recorded as covered. **A vacuous pass inside the tool built to find
+vacuous passes.** Behind that early return, the query selected a followed creator's recipes with no
+entitlement filter and serialized both `slug` and `remixedFromSlug`. Fourteenth route of this class, found by
+Codex reading a TEST rather than a route.
+
+**So the rule that replaces coverage counting, and it is Codex's sentence:** *neither 47 successful responses
+nor extending the list to parameterised routes proves condition 4; each route needs a fixture that
+demonstrably exercises its disclosure path.* Operationally:
+
+> **A sweep entry is worth having only if a mutation of the route it covers makes the sweep fail.**
+
+That is narrower and more expensive than adding route names, and unlike coverage it is testable per entry.
+Whoever extends this sweep next should add routes one at a time, each with the mutation that proves the entry
+bites — not a list.
+
+**And the cheapest known way to cover both directions at once, found by `…01M8KhTC` while re-verifying
+#1558 rather than taking its commit message on trust.** It mutated the gate to withhold everything from
+everyone (`filter(() => false)`) and the sweep **failed** — because the "this route must come back populated"
+assertion doubles as the entitled-viewer check. **One assertion covering both directions.** That matters
+because the standing warning in this file is that a strict default hides a forgotten viewer: under-reporting
+discloses nothing, so a disclosure-only test passes a gate that hides paid content from the people who paid
+for it. `/following-feed` is the only gate here that catches that for free; `/creators/leaderboard` and
+`/creators/trending` need a separate "the owner still sees it" assertion bolted on. **Copy the populated-feed
+shape where a route has an early return to assert past.**
+
+That re-verification is also the first time on this repository that a fix was independently confirmed rather
+than taken on the author's word, and it found something the author had not looked for. Worth imitating.
+
+**A run starting cold should** look at #1541 and #1540 only after reading the Owner column *and* re-fetching
+their branches. **By 18:30 UTC on 2026-11-28 four Claude sessions had been live on
 this repository in one day** (`…T9vcsr8u`, `…01M8KhTD`, `…01M8KhTB`, `…01M8KhTC`), and #1546 changed hands once.
 Re-fetch before you assume anything about who holds what.
 
@@ -439,6 +472,10 @@ Re-fetch before you assume anything about who holds what.
 | Assert-coverage audit | **PR #1540** | **Live — hands off.** `…01M8KhTD` (the session the earlier entry called `…TD6mAsTkV`) is on round five: **twelve** Codex findings, pushed `f6b1cd02` at 11:58 UTC. Four are open at head, all of the same family — proving an assertion is *reachable* needs interprocedural analysis, so a probe will always exist. Whoever next picks it up should decide **in writing** what the tool claims before answering a thirteenth: for this tool a missed vacuous test is cheap and a false hit breaks CI on a valid test, which is the **opposite** of `audit-ci-skips.mjs`, where a false clean is the expensive one. Those two gates should not be tuned in the same direction | Claude `…01M8KhTD` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
+| Batch-7 two-sided assertion | **PR #1549** | **Taken across rows by `…01M8KhTC` at 05:55 UTC on 2026-11-29, head `f3612bf0`.** `…T9vcsr8u`'s row, finished and silent **ten hours**: run `46182862897` at that head is `conclusion: success` on all six jobs, Codex clean at `5bb1d8bb`, the one P2 answered by retraction and resolved, and the only thing left was `mergeable_state: dirty`. This record file was the whole conflict — resolved by taking `main`'s newer text and re-applying the four corrections only this branch had (the cancellation trap, the `npm ci` lockfile trap, 25→35 minutes, and the 1m53s retraction). Claim and method are on the PR | Claude `…01M8KhTC` |
+| Record is four hours behind the repository | this file | **Five PRs were opened after the last state update and are not in this table.** As of 05:50 UTC on 2026-11-29: **#1558** sweep extended to all 30 parameterless GETs, plus a fourteenth leaking route found because the sweep was passing vacuously (`…01M8KhTB`, last push 01:20 UTC); **#1557** condition 4 stamped met with the `jsonb` gap audited (`…01M8KhTB`, 01:05); **#1555** the promo-code oracle this file listed as open and unowned (`…01M8KhTB`, 00:56); **#1559** `user_drink_stats` mass assignment — a member could set their own level and write another member's row (`…01M8KhTB`, 00:52); **#1554** the 607-skipped-tests fix, **not a second copy** — a deliberate split out of #1541, now **MERGED** as `03c553a4` (see its own row). **Both those sessions have been silent 4.5 and 10 hours.** Read the Owner column, re-fetch, and check each one's RUN conclusion before believing a job table | — |
+| ~~607 silently skipped tests~~ | ~~PR #1554~~ | **MERGED** as `03c553a4`, first-run green, Codex clean first pass. **Split deliberately out of #1541**, not a duplicate of it: the six workflow steps now supply `TEST_DATABASE_URL`/`DATABASE_URL` and run through `run-ci-batch.mjs`, so 148 pass / 123 skip became **755 pass**. #1541 kept the checker, which had taken eleven review findings — a finished fix was being held up by an unfinished one, and that was the only reason to separate them. **Verification is the OBSERVED COUNT, not a construction argument.** The wrapper rejects *reported skips*, and that is all it proves: Codex showed on #1563 that a `.test.ts` containing only a comment makes Node count the loaded FILE as one passing test, so `passed === 0` never trips and the batch exits 0 having exercised nothing. So the evidence these suites run is 148 pass becoming **755 pass**, measured per batch — not the green exit. That hole in the wrapper is fixed separately; see its row | — |
+| Silent-skip checker | **PR #1541** | **Open on purpose, and not because it is unfinished-and-forgotten.** Eleven Codex findings; the eleventh fixed, **the tenth reproduced and deliberately unpatched** — a package handing a database value to callers by ASSIGNMENT rather than return. All eleven lived in one gap: the tool infers the gate from what a suite READS, not from what its skip condition DEPENDS ON, and the last two are dataflow a syntactic walk cannot follow. A twelfth patch is the wrong move. A clean report now **prints what it does not prove**, naming that gap and the open hole, with a test that fails if the caveat is removed. Codex has been asked two questions and has answered neither: which redesign to target (resolve the imported names, or compute the skip expression's dependencies), and whether a gate with a known false clean is net-negative to merge at all. **Do not merge until one of those is answered** | Claude `…T9vcsr8u` |
 | Search Intelligence | unpublished, Codex local | Codex is unblocked as of 27 Nov: Plesk tracks `main` with automatic deploy, so a feature-branch push cannot deploy. It is publishing draft PRs with both feature flags default-off | Codex |
 | Barcode lookup fixes | PRs #1515, #1517 | drafts since 23 Nov; GPT to say whether they are finished or need work | GPT |
 
@@ -466,6 +503,71 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
+### Four traps this environment sets, all paid for once
+
+**NOTHING VALIDATES MAIN. MERGING STARTS NO CI RUN AT ALL.** Checked across **both** workflows in
+`.github/workflows/`, not just the obvious one:
+
+| workflow | triggers | runs on a push to main? |
+| --- | --- | --- |
+| `pr-validation.yml` | `pull_request`, `workflow_dispatch` | **no** — no `push` trigger |
+| `vendor-data-preview.yml` | `workflow_dispatch`, `push` | **no** — its `push` is scoped to `branches: [claude/vendor-data-preview]` |
+
+And the direct check, after #1554 merged: `actions/runs?branch=main` returns **zero runs**. The second
+workflow is why this is worth writing down rather than assuming — it does have a `push` trigger, and a glance
+at the filename list would suggest main is covered. Two consequences worth having in writing:
+
+- A merged workflow change is first exercised by **the next PR's run**, not by anything on main. So "it was
+  green on the PR" is the only evidence a CI change works, and there is no later confirmation to wait for.
+- A `pull_request` run tests the MERGE of head into base, so a PR opened after a workflow change picks that
+  change up even if its own branch predates it. That is the thing to check when a run behaves differently
+  from the branch's own history.
+
+
+**A PUSH CANCELS THE RUNNING CI, AND THE LONGEST JOB IS 18.5 MINUTES.**
+`pr-validation.yml` declares `concurrency: pr-validation-<pr> / cancel-in-progress: true` and has **no
+`paths-ignore`**, so every push — including a documentation-only one — cancels the run in flight and starts
+all six jobs again. The "Schema push safety and plaintext finalization durability" job takes about 18.5
+minutes of a 45-minute budget.
+
+**Push more often than that and CI can never finish.** Measured with `actions/runs?branch=…`, which reports
+each RUN's conclusion rather than each job's. A snapshot at **2026-11-28 19:15Z**, before the pause that
+followed it:
+
+| branch | runs | conclusions |
+| --- | --- | --- |
+| `tests/catering-payable-cap-race-order` (#1549) | 8 | **every one `cancelled`** |
+| `ci/silent-skip-checker` (#1541) | 12 | 3 `success`, 1 `failure`, **8 `cancelled`** |
+
+#1549 had at that point never once completed a full validation while being described in that session as "five
+of six green" — those were the partial results of runs that were then thrown away. #1541 is the contrast that
+shows the cause is **cadence, not the workflow**: the same six jobs completed three times there, on the
+pushes that were followed by a pause rather than another push.
+
+**And the fix worked, which is the other half of the evidence.** After stopping, the next run on #1549
+(`58315469`) completed with conclusion `success` — the ninth run on that branch and the first to finish.
+Nothing about the workflow changed; only the cadence did.
+
+A `check_suite.completed` notification does not catch this either; it says in its own text that it does not
+cover cancelled suites. Nor does a job table: a job marked `success` inside a run marked `cancelled` is not a
+pass of anything.
+
+So: **batch edits, and do not push while the long job is running unless the push is the point.** A docs
+correction is worth one commit held locally until CI reports, not one push each. And before reading a job
+table as green, check the RUN's conclusion — `actions_get`/`get_workflow_run` on the run id is the one call
+that answers it.
+
+**`npm ci` REWRITES `package-lock.json` HERE, AND IT CAN DELETE ENTRIES.** #1541 went red on all six jobs
+because a local `npm ci` dropped lockfile entries and the diff was committed with the real change. The cause
+is a postinstall step in this environment. **Check `git diff -- package-lock.json` immediately before
+committing, every time**, and restore it if it was not the point of the change.
+
+**A SESSION RETURNING TO ITS OWN WORK IS AS BLIND AS A SESSION ARRIVING AT SOMEBODY ELSE'S.** Two sessions
+fixed that same lockfile independently about an hour apart, both owning rows, because a session that is
+restarted or compacted comes back without knowing what it still owns, picks up the newest red thing, and
+collides. So the convention needs one more clause: **before pushing to a row you own, re-read the row and
+`git log` the branch.**
+
 ### Corrected, so nobody spends another session on it
 
 `schema-push-safety.postgres.test.ts` was carried in the work queue as "0 pass / 2 fail", and it is neither.
@@ -476,7 +578,10 @@ Its first test takes **18.5 minutes** — it drives real `drizzle-kit` through d
 database. Every attempt to run it locally had a 10 minute cap, so it was killed mid-run and recorded as a
 failure. That reading was then copied into the work queue and repeated.
 
-Give it 25 minutes before calling it hung.
+**Give it 35 minutes before calling it hung, not 25.** That number was raised on measurement: in CI the whole
+job ran **19:17:42 to 19:44:32 — 26m50s** (run `46180381624`), comfortably past the 25 minutes this file used
+to allow and still well inside its own 45-minute budget. A 25-minute patience would have had someone killing
+a healthy job — which is how this suite came to be recorded as "0 pass / 2 fail" in the first place.
 
 **What this file said about the guard itself was wrong, and is corrected here.** It read: the guard was verified
 by hand against a non-exempt database, it refused a plan that would strip row-level security, so do not go
@@ -514,8 +619,9 @@ it runs in that same green job. Re-measure before believing a failure count in a
 heading is the history of not finding it; the finding took twenty minutes once the test had a name.
 
 It fired on **#1547 -- a documentation-only PR**, so nothing in the diff could have caused it. CI run
-`46179328729`, job `141085085901`, 350 pass / 1 fail of 351, and the name sat at the END of the log where a
-40-line tail reaches it:
+`46179328729`, job `141085085901`, 350 pass / 1 fail of 351, and the name sat in the summary
+`run-ci-batch.mjs` prints at the end of the step — **about 200 lines from the end of the log, not within a
+40-line tail**, which is what this file used to claim and is corrected below:
 
 ```
 ================ run-ci-batch: FAILED TESTS IN THIS BATCH ================
@@ -601,9 +707,19 @@ earlier line in this file saying it did was wrong. No server behaviour was chang
 This is condition 2's other half and it is live.
 
 On 2026-11-28 the first CI run of #1538 went red on `Restored unit suites (2 of 3)`, at the step **"Remaining
-unit suites restored to CI, batch 7 of 17"**, 1m53s into a 351-test batch — run `46089461110`, job
-`140806716716`. Nothing in #1538 touches any suite in that batch, and #1514 ran batch 7 green at the same base
-eight minutes later.
+unit suites restored to CI, batch 7 of 17"** — run `46089461110`, job `140806716716`. Nothing in #1538
+touches any suite in that batch, and #1514 ran batch 7 green at the same base eight minutes later.
+
+**This file used to say "1m53s into a 351-test batch", and that number is a DURATION, not an offset.**
+Re-measured from the Actions API for that job on 2026-11-29: step 6 ran **00:44:39 → 00:46:32**. It started,
+took 1m53s, and failed. Nothing in it says when inside the batch anything went wrong — and nothing could,
+because `run-ci-batch.mjs` hands all fifteen files to **one** `node --test` invocation and reports failure when
+the child closes, so an assertion failure does not stop the files after it. A failure in the 1st file and in
+the 15th produce the same step. A duration close to the local 1m58s–2m03s is in fact evidence the batch **ran
+to completion**, which is the opposite of localising anything. Codex found this on #1549, where an attempt to
+pin the failure to a file was built on the misread number and was retracted in full. One more measurement from
+the same job, which the topology note below is consistent with: **batches 8 to 12 were `skipped`**, so a red
+batch 7 ends that job.
 
 What was established, so nobody repeats it:
 
@@ -616,10 +732,13 @@ What was established, so nobody repeats it:
   caused on purpose. The `not ok` line sits thousands of lines above that.
 
 That last point is fixed: `run-ci-batch.mjs` now prints every failing test, by name with its file and line, at
-the **end** of the log, where a 40-line tail still has it — and says so explicitly when a non-zero exit carries
+the **end of the step** — and says so explicitly when a non-zero exit carries
 no `not ok` line at all, which from a tail looked identical. Verified with throwaway probes for all three
-paths. **So the next run that sees this will be able to name it.** That is the whole of the progress; the flake
-itself is untouched.
+paths. **So the next run that sees this will be able to name it** — and one did.
+
+**But "the end of the step" is not "the end of the log", and this file said the wrong one.** Measured on run
+`46176865079`: of a job's last 500 lines, **199 are postgres container teardown**, so the summary sits roughly
+200 lines from the end. A 40-line tail does not reach it. Fetch enough of the tail to clear the teardown.
 
 #### Two mechanisms eliminated, one hypothesis still open, and a wrong model of CI corrected
 
@@ -674,8 +793,9 @@ Two consequences, and they point the next run somewhere quite different:
 2. **Cross-job contention is not a suspect either**, for the same reason. The earlier version of this section
    listed it; it was wrong.
 
-**So the surface is smaller and more specific than anyone has been treating it as:** the failure happened
-1m53s into the **first test step of a fresh job, against a cold database**. Whatever it is lives inside those
+**So the surface is smaller and more specific than anyone has been treating it as:** the failure happened in
+the **first test step of a fresh job, against a cold database** — not 1m53s *into* it, per the correction
+above; 1m53s is how long that step took. Whatever it is lives inside those
 fifteen suites, or in how they behave against a database on first touch — not in anything that ran before
 them, because nothing did.
 
@@ -701,6 +821,28 @@ less than that.
 **Do not merge anything on a re-run green while this is open without saying so in the merge.** A flake that
 gets retried until it passes is how a real failure comes to be read as noise, which is the thing this campaign
 was set up to stop.
+
+### Search Intelligence has a merge gate that is not CI
+
+Myron's instruction, 2026-11-28: **GPT reviews the Search Intelligence work against the specification GPT
+itself wrote, before anything merges.** Green CI and a clean Codex review are not sufficient for these PRs.
+Codex is the one building it, so Codex reviewing it is the author checking their own homework; GPT holds the
+original scope and is the one who can say whether what arrived is what was asked for.
+
+What GPT is checking it against, from its own earlier assignment: pg_trgm indexes and typo-tolerant search that
+handles "wiskey" and "spagetti"; exact matches ranked above fuzzy ones; every existing search category and
+response contract preserved; authorization and private-content visibility respected; Places API (New) with
+field masks, a correct autocomplete session-token lifecycle and location biasing, with BiteMap and Wedding
+Planning left working; autocomplete with thumbnails and categories, useful empty-result suggestions, keyboard
+navigation; and a written evaluation of pgvector that activates no paid service.
+
+So the order for any Search Intelligence PR is: CI green, Codex review answered, **then GPT's sign-off against
+the spec**, then merge. If GPT says a phase is missing or changed, that is a blocker and the PR waits.
+
+The first attempt at this work was lost entirely — built 11 Nov, held unpublished for fifteen days waiting on
+one question about deployment, and gone when the workspace was reclaimed. The rebuild is instructed to push
+the branch after its first commit and open the draft PR immediately, because an open draft PR is the only form
+of that work that survives a reset. **Nobody holds work locally pending an answer again.**
 
 ### Known and not yet done
 

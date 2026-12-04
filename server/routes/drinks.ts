@@ -1,5 +1,5 @@
 // server/routes/drinks.ts
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response, type RequestHandler } from "express";
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
@@ -106,7 +106,7 @@ import {
 import { z } from "zod";
 import { customDrinkOwnerPatchSchema, toCustomDrinkOwnerPatch } from "../../shared/custom-drink-mutations";
 import { parseTrackedEventBody, resolveEngagementUserId } from "./engagement-events";
-import { optionalAuth, requireAuth } from "../middleware";
+import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
@@ -15923,31 +15923,72 @@ async function loadCollectionPromotionForCode(collectionId: string, code: string
   return rows[0] ?? null;
 }
 
-async function resolveValidPromotionPricing(collection: typeof drinkCollections.$inferSelect, code: string) {
+/**
+ * The four answers this used to give were distinguishable, and that made every caller of it an oracle:
+ *
+ *   404  no such code for this collection
+ *   403  the code exists, but belongs to a DIFFERENT creator   <- discloses another creator's data
+ *   400  the code exists here, but is inactive / expired / fully redeemed
+ *   200  the code exists here, is live, and is worth this much
+ *
+ * So trying codes told you which ones existed, platform-wide, and what they were worth. `apply-promo` served
+ * that to anonymous callers for free and with no side effects; `create-checkout` served it to any signed-in
+ * member. Fixing one route would have left the other.
+ *
+ * `viewerOwnsCollection` is the entitlement, and it is the whole of the rule. **The creator is entitled to
+ * know about their own promotions** -- "this code expired" is the answer that makes support possible, and
+ * withholding it from the person who created the code protects nothing. **Everybody else gets ONE answer**
+ * for every failure, so no attempt is distinguishable from any other.
+ *
+ * The default is `false`. A caller that forgets to pass it gets the strict answer, which under-informs rather
+ * than discloses -- and the suite asserts the owner's half precisely because a strict default is otherwise
+ * invisible to a test that only checks for leakage.
+ */
+const PROMO_OPAQUE_FAILURE = "Promotion code not found for this collection.";
+
+function promoFailure(status: number, ownerMessage: string, viewerOwnsCollection: boolean) {
+  const error = new Error(viewerOwnsCollection ? ownerMessage : PROMO_OPAQUE_FAILURE);
+  (error as any).status = viewerOwnsCollection ? status : 404;
+  return error;
+}
+
+async function resolveValidPromotionPricing(
+  collection: typeof drinkCollections.$inferSelect,
+  code: string,
+  viewerOwnsCollection = false,
+) {
   const promotion = await loadCollectionPromotionForCode(collection.id, code);
   if (!promotion) {
-    const error = new Error("Promotion code not found for this collection.");
+    throw promoFailure(404, PROMO_OPAQUE_FAILURE, viewerOwnsCollection);
+  }
+
+  if (promotion.creatorUserId !== collection.userId) {
+    // CROSS-TENANT, and it is opaque to EVERYONE -- the owner included, which is the one place the owner
+    // exception does not apply.
+    //
+    // Codex's P2 on #1555, and it was right. This leg used to pass `viewerOwnsCollection` like the others,
+    // which made both statuses 404 but left the MESSAGES different: an owner saw "Promotion is not valid for
+    // this collection" where an absent code said "not found". That is the cross-tenant existence oracle
+    // intact for owners -- the code resolved, so it exists, just not here -- and it is the worst of the four
+    // legs because it is the only one that discloses another creator's data. The owner exception exists so a
+    // creator can be told about THEIR OWN promotions; a row whose `creatorUserId` is somebody else is not
+    // theirs, so the exception has nothing to grant.
+    //
+    // The O2b test that was supposed to catch this asserted the response did not contain the word "exists",
+    // which appears in neither message. It passed while the oracle was open: a vacuous assertion in the
+    // suite written to prove the oracle closed. It now asserts indistinguishability directly.
+    const error = new Error(PROMO_OPAQUE_FAILURE);
     (error as any).status = 404;
     throw error;
   }
 
-  if (promotion.creatorUserId !== collection.userId) {
-    const error = new Error("Promotion is not valid for this collection.");
-    (error as any).status = 403;
-    throw error;
-  }
-
   if (!isPromotionCurrentlyValid(promotion)) {
-    const error = new Error("Promotion code is inactive, expired, or fully redeemed.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion code is inactive, expired, or fully redeemed.", viewerOwnsCollection);
   }
 
   const pricing = serializePromotionPricing(promotion, Number(collection.priceCents ?? 0), squareConfig.currency ?? "USD");
   if (pricing.finalAmountCents <= 0 || pricing.discountAmountCents <= 0) {
-    const error = new Error("Promotion does not produce a valid discounted checkout amount.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion does not produce a valid discounted checkout amount.", viewerOwnsCollection);
   }
 
   return {
@@ -15993,7 +16034,10 @@ async function resolveCollectionPurchaseContextWithPromo(
   }
 
   const ownedCollectionIds = await loadOwnedCollectionIdsForUser(viewerUserId);
-  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode)).pricing : null;
+  // Same entitlement as the apply-promo route: this function already knows whether the viewer owns the
+  // collection, so a creator checking out their own gets the specific reason and a buyer gets the opaque one.
+  // Passing it here is what stops `create-checkout` from remaining the oracle that `apply-promo` stopped being.
+  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode, isOwner)).pricing : null;
 
   return {
     collection,
@@ -22916,29 +22960,68 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: 0, items: [] });
     }
 
-    const recipeRows = await db
-      .select({
-        id: drinkRecipes.id,
-        slug: drinkRecipes.slug,
-        name: drinkRecipes.name,
-        image: drinkRecipes.image,
-        createdAt: drinkRecipes.createdAt,
-        userId: drinkRecipes.userId,
-        creatorUsername: users.username,
-        creatorAvatar: users.avatar,
-        remixedFromSlug: drinkRecipes.remixedFromSlug,
-      })
-      .from(drinkRecipes)
-      .innerJoin(users, eq(drinkRecipes.userId, users.id))
-      .where(inArray(drinkRecipes.userId, followedCreatorIds))
-      .orderBy(desc(drinkRecipes.createdAt))
-      .limit(120);
+    // AND THE SECOND DEFECT IN THE SAME ROUTE, Codex's second P2 on #1558: the gate above was applied AFTER
+    // a `.limit(120)`, so a creator whose newest 120 drinks were all withheld gave their follower an empty
+    // feed while that creator's older public drinks sat one row past the window -- and `following.tsx` makes
+    // one unpaginated request, so the member was told "none of them have posted drinks yet." Filtering after
+    // the LIMIT turns a short page into the whole answer; it is the same shape as the `/trending` refill on
+    // #1546. So this scans rather than widening, through the helper the other gated routes already use.
+    //
+    // `desc(drinkRecipes.id)` is a tiebreaker the old query did not need and this one does: the helper reads
+    // successive blocks at successive OFFSETs, which requires a TOTAL order, and `createdAt` alone ties. A
+    // tie lets a row come back in two blocks or in none. The fixture's timestamps are distinct, so no test
+    // here covers that -- it is the helper's documented contract, not a measured claim.
+    const feedViewerId = viewerId;
+    const { rows: visibleRecipeRows, withheld: feedWithheld, exhausted: feedExhausted } = await scanVisibleRecipeRows({
+      // `readBlock` FIRST, deliberately. TypeScript infers this helper's row type from the first property it
+      // sees; with the callbacks above it, `row` arrives as `unknown` and this file gains five TS18046 errors.
+      // Every other call site puts it first for the same reason.
+      readBlock: (blockOffset, blockSize) => db!
+        .select({
+          id: drinkRecipes.id,
+          slug: drinkRecipes.slug,
+          name: drinkRecipes.name,
+          image: drinkRecipes.image,
+          createdAt: drinkRecipes.createdAt,
+          userId: drinkRecipes.userId,
+          creatorUsername: users.username,
+          creatorAvatar: users.avatar,
+          remixedFromSlug: drinkRecipes.remixedFromSlug,
+        })
+        .from(drinkRecipes)
+        .innerJoin(users, eq(drinkRecipes.userId, users.id))
+        .where(inArray(drinkRecipes.userId, followedCreatorIds))
+        .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+        .limit(blockSize)
+        .offset(blockOffset),
+      pageSize: 120,
+      viewerUserId: feedViewerId,
+      slugOf: (row) => row.slug,
+      alsoGate: (row) => [row.remixedFromSlug],
+    });
 
-    if (recipeRows.length === 0) {
-      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    // THE FOURTEENTH ROUTE OF THIS CLASS, and the first one found by a reviewer reading a TEST rather than a
+    // route. Codex on #1558: this query selects a followed creator's recipes with no entitlement filter and
+    // serializes both `slug` and `remixedFromSlug`, so a member who follows a creator saw that creator's
+    // withheld premium drinks in their feed. It had survived every sweep because the fixture never inserted a
+    // `follows` row, so the route took its empty-result early return above and the sweep recorded a 200 that
+    // had executed nothing -- a vacuous pass inside the tool built to find vacuous passes.
+    //
+    // Both the row and the reference are judged, which is the shape every gate in this file now uses: a
+    // withheld recipe is dropped (the scan above does that), and a surviving row's withheld parent is cleared
+    // rather than dropping the row -- the child is not the thing being withheld.
+    const gatedRecipeRows = visibleRecipeRows.map((row) => (
+      typeof row.remixedFromSlug === "string" && feedWithheld.has(row.remixedFromSlug)
+        ? { ...row, remixedFromSlug: null }
+        : row));
+
+    if (gatedRecipeRows.length === 0) {
+      // `exhausted` tells an empty feed apart from the scan's bound running out, the way the other gated
+      // routes report it. Nothing reads it yet -- same as everywhere else here.
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [], exhausted: feedExhausted });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    const recipeSlugs = gatedRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -22970,7 +23053,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = gatedRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;
@@ -28271,7 +28354,20 @@ r.get("/collections/:id/ownership", optionalAuth, async (req, res) => {
   }
 });
 
-r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
+// `requireAuth`, not `optionalAuth`, and the limiter -- see collectionPromoValidationLimiter.
+//
+// This route answers "does code X exist for this collection, and what is it worth?" for free and with no side
+// effects. Under `optionalAuth` that was an UNAUTHENTICATED enumeration oracle against any public premium
+// collection, with four distinguishable answers: 404 not found, 403 belongs to another creator, 400 inactive
+// or expired or fully redeemed, and 200 with the discount.
+//
+// A session is the right gate because a promo can only ever be REDEEMED by one: both
+// `/collections/:id/create-checkout` and `/collections/:id/purchase` are `requireAuth`. Validating a price
+// for a purchase you cannot make was strictly wider than the thing it serves.
+//
+// It is abuse and revenue leakage rather than a done-condition 4 disclosure -- the pricing it returns is
+// derived from a price that is already public, and it returns no items and no slugs.
+r.post("/collections/:id/apply-promo", collectionPromoValidationLimiter, requireAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
     await ensureDrinkCollectionsSchema();
@@ -28294,7 +28390,7 @@ r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid promotion code", details: parsed.error.flatten() });
     }
 
-    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code);
+    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code, Boolean(isOwner));
     return res.json({
       ok: true,
       collectionId: collection.id,
@@ -28404,7 +28500,30 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
   }
 });
 
-r.post("/collections/:id/create-checkout", requireAuth, async (req, res) => {
+/**
+ * `collectionPromoValidationLimiter` is applied CONDITIONALLY here -- Codex's P2 on #1555, and it was the
+ * hole in the first version of that fix.
+ *
+ * Rate limiting `apply-promo` alone bounded nothing: this route is `requireAuth`, calls the same
+ * `resolveValidPromotionPricing`, and refuses an invalid `promoCode` before it inserts a session or calls
+ * Square -- so a signed-in caller who exhausted the `apply-promo` budget could simply carry on guessing here,
+ * and a live code produces a distinguishably different response. There is no enclosing limiter in
+ * `server/app.ts` or `server/routes/index.ts` either.
+ *
+ * It is conditional on a promo code being PRESENT because the budget is for promo guessing, not for buying:
+ * a member checking out a collection without a code must not be refused because somebody on their IP was
+ * guessing codes. The limiter instance is shared with `apply-promo` on purpose -- one budget across both
+ * doors, which is what makes it a bound rather than a speed bump.
+ */
+const promoBearingCheckoutLimiter: RequestHandler = (req, res, next) => {
+  const code = (req.body as { promoCode?: unknown } | undefined)?.promoCode;
+  if (typeof code === "string" && code.trim().length > 0) {
+    return collectionPromoValidationLimiter(req, res, next);
+  }
+  return next();
+};
+
+r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimiter, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -29221,13 +29340,51 @@ r.get("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * The ONLY field a client may set on this table.
+ *
+ * This route used to pass `req.body` straight into `storage.updateUserDrinkStats`, which does
+ * `.set({ ...updates })`. `resolveSelfUserId` pins the WHERE clause to the caller, and that is what made the
+ * hole easy to miss: **the WHERE selects the row, it does not protect the columns.** Measured, not reasoned --
+ * every line below is an observed response in
+ * `server/routes/user-drink-stats-mass-assignment.postgres.test.ts`:
+ *
+ *   - a member set themselves to `totalPoints: 999999`, `level: 99`, a 365-day streak and arbitrary
+ *     `badges` and `achievements`                                                     -> 200 OK
+ *   - a member overwrote `id`, the primary key, with a UUID of their choosing          -> 200 OK
+ *   - a member set `user_id` to another member's id. With a victim who already had a row this collided with
+ *     the UNIQUE index and raised a 500; with a victim who had NO row -- every member who has not used the
+ *     drinks feature yet -- it SUCCEEDED, rewriting the caller's row to carry the victim's id along with
+ *     whatever numbers the caller had just put in it                                   -> 200 OK
+ *
+ * So the UNIQUE index was doing the only protecting here, and it only protects members who already have a row.
+ *
+ * Every other column on `user_drink_stats` is derived by the server from recorded activity
+ * (`storage.recordDrinkMade` and the helpers around it), and the one legitimate client write sends exactly one
+ * field: `client/src/pages/drinks/detoxes` sends `{ activeCleanseProgramIds: [...] }`. So the allow-list is
+ * that single field, and it is `.strict()` on purpose -- a schema that merely STRIPPED unknown keys would
+ * apply the legal half of a mixed body and answer 200, which reads as success and teaches the caller nothing.
+ */
+const userDrinkStatsPatchSchema = z.object({
+  activeCleanseProgramIds: z.array(z.string().min(1).max(64)).max(32).optional(),
+}).strict();
+
 // Update user stats
 r.patch("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
 
-    const updated = await storage.updateUserDrinkStats(userId, req.body);
+    const parsed = userDrinkStatsPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only activeCleanseProgramIds may be set here; every other statistic is derived from recorded activity.",
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const updated = await storage.updateUserDrinkStats(userId, parsed.data);
     res.json({ ok: true, stats: updated });
   } catch (error: any) {
     console.error("Error updating stats:", error);
@@ -29240,10 +29397,14 @@ r.post("/user-drink-stats/:userId/badge", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
-    const { badge } = req.body;
-    
-    if (!badge) {
-      return res.status(400).json({ ok: false, error: "Badge name required" });
+    // `badge` was checked for truthiness only, so an object or a very long string went into the `badges`
+    // jsonb array as-is. Bounded to a plain string here. NOTE: this route still lets a member award
+    // themselves a badge, and no client calls it at all -- whether self-award is meant to be possible is a
+    // product question, not a bug fix, so it is raised on the PR rather than changed here.
+    const badge = typeof req.body?.badge === "string" ? req.body.badge.trim() : "";
+
+    if (!badge || badge.length > 64) {
+      return res.status(400).json({ ok: false, error: "Badge name required (a string of up to 64 characters)" });
     }
     
     await storage.addBadge(userId, badge);
