@@ -1553,6 +1553,91 @@ if (!PG_URL) {
     "/orders": "the owner has placed no order",
   };
 
+  // ---- the PARAMETERISED GETs, swept the same way -------------------------------------------------------
+  //
+  // The parameterless sweep above can only call routes that take no input, so every route with a path
+  // parameter sat outside it -- 35 of them. The first run of this extension found the seventeenth route of
+  // the class in under a minute: `/challenges/:slug/submissions` spread the challenge row, withheld
+  // `originalDrinkSlug` and all, above submissions it had correctly gated (#1572).
+  //
+  // Each entry fills its parameters from the fixture planted in S, choosing the value that puts the withheld
+  // slug one step from the response: the challenge that names it, the public child remixed from it, the
+  // creator who owns it, the collections and bundle that hold it. Called anonymously and as the non-entitled
+  // member, same three outcomes as above. Ids are filled at call time, so these are functions.
+  type ParamFixture = { ids: Record<string, string>; col: Record<string, string>; bundleId: string; challengeSlug: string; child: string; ownRecipe: string };
+  const PARAM_SWEPT: Array<{ route: string; path: (f: ParamFixture) => string }> = [
+    { route: "/challenges/:slug", path: (f) => `/challenges/${f.challengeSlug}` },
+    { route: "/challenges/:slug/submissions", path: (f) => `/challenges/${f.challengeSlug}/submissions` },
+    { route: "/remixes/:slug", path: (f) => `/remixes/${f.ownRecipe}` },
+    { route: "/remix-chain/:slug", path: (f) => `/remix-chain/${f.child}` },
+    { route: "/user/:slug", path: (f) => `/user/${f.child}` },
+    { route: "/drops/creator/:userId", path: (f) => `/drops/creator/${f.ids.creator}` },
+    { route: "/roadmap/creator/:userId", path: (f) => `/roadmap/creator/${f.ids.creator}` },
+    { route: "/creator-posts/creator/:userId", path: (f) => `/creator-posts/creator/${f.ids.creator}` },
+    { route: "/creator/:userId/badges", path: (f) => `/creator/${f.ids.creator}/badges` },
+    { route: "/creator/:userId", path: (f) => `/creator/${f.ids.creator}` },
+    { route: "/creator/:userId/activity", path: (f) => `/creator/${f.ids.creator}/activity` },
+    { route: "/creators/:userId/follow-status", path: (f) => `/creators/${f.ids.creator}/follow-status` },
+    { route: "/creators/:userId", path: (f) => `/creators/${f.ids.creator}` },
+    { route: "/creators/:userId/membership/status", path: (f) => `/creators/${f.ids.creator}/membership/status` },
+    { route: "/collections/:id/wishlist-status", path: (f) => `/collections/${f.col.prem}/wishlist-status` },
+    { route: "/collections/public/:userId", path: (f) => `/collections/public/${f.ids.creator}` },
+    { route: "/bundles/public/:userId", path: (f) => `/bundles/public/${f.ids.creator}` },
+    { route: "/bundles/:id", path: (f) => `/bundles/${f.bundleId}` },
+    { route: "/bundles/:id/ownership", path: (f) => `/bundles/${f.bundleId}/ownership` },
+    { route: "/collections/:id/reviews", path: (f) => `/collections/${f.col.prem}/reviews` },
+    { route: "/collections/:id/ownership", path: (f) => `/collections/${f.col.prem}/ownership` },
+    { route: "/collections/:id", path: (f) => `/collections/${f.col.prem}` },
+    { route: "/custom-drinks/user/:userId", path: (f) => `/custom-drinks/user/${f.ids.creator}` },
+    { route: "/custom-drinks/saved/:userId", path: (f) => `/custom-drinks/saved/${f.ids.creator}` },
+    { route: "/user-drink-stats/:userId", path: (f) => `/user-drink-stats/${f.ids.creator}` },
+  ];
+  // Declared and NOT called, each with the reason. The fixture has no entity of that kind, so any id would
+  // answer 404 and prove nothing -- calling it anyway would only add a number. Planting one is the work.
+  const PARAM_UNSWEPT: Record<string, string> = {
+    "/drops/:id": "the fixture plants no drop",
+    "/drops/:id/rsvp-status": "the fixture plants no drop",
+    "/drops/:id/rsvps": "the fixture plants no drop",
+    "/gifts/:token": "the fixture plants no gift",
+    "/bundles/checkout-sessions/:sessionId/status": "the fixture plants no checkout session",
+    "/collections/checkout-sessions/:sessionId/status": "the fixture plants no checkout session",
+    "/custom-drinks/:id": "the fixture plants no custom drink; custom_drinks is not where premium recipes live",
+    "/custom-drinks/:id/photos": "the fixture plants no custom drink",
+    "/custom-drinks/:id/liked": "the fixture plants no custom drink",
+    "/custom-drinks/:id/saved": "the fixture plants no custom drink",
+  };
+  // Of the 25 swept, which could have failed. The owner is the positive control, as above, and every route
+  // listed as exercised was then shown load-bearing by mutating its gate and watching THIS sweep fail -- the
+  // owner control alone over-counted by two on the parameterless side (#1567), so it is not trusted alone.
+  // Measured on 2026-12-04 at e14e166e. The gate each group was caught by:
+  const PARAM_EXERCISED = [
+    // `withheldPremiumSlugsForViewer` returning nothing fails the sweep on these, both viewers.
+    "/challenges/:slug", "/challenges/:slug/submissions", "/remixes/:slug", "/remix-chain/:slug", "/user/:slug",
+    "/creators/:userId", "/collections/public/:userId",
+    // The collection boundary, `resolveCollectionWithItems` (`isLocked` forced false), fails these.
+    "/bundles/public/:userId", "/bundles/:id",
+    // TWO layers: the boundary above AND the detail route's own `requiresUnlock` slice. Either alone still
+    // holds -- defence in depth, measured -- so this entry fails only when both are removed.
+    "/collections/:id",
+    // The owner-only refusal (`requestedUserId !== authUserId` -> 403). Removing it fails these as `nonent`.
+    "/creator/:userId", "/creator/:userId/activity",
+  ] as const;
+  const PARAM_NOT_EXERCISED: Record<string, string> = {
+    "/drops/creator/:userId": "the fixture plants no drop",
+    "/roadmap/creator/:userId": "the fixture plants no roadmap item",
+    "/creator-posts/creator/:userId": "the fixture plants no creator post",
+    "/creator/:userId/badges": "badges, no recipe reference",
+    "/creators/:userId/follow-status": "a follow boolean",
+    "/creators/:userId/membership/status": "a membership status, and the fixture's creator has no plan",
+    "/collections/:id/wishlist-status": "a wishlist boolean",
+    "/bundles/:id/ownership": "an ownership boolean",
+    "/collections/:id/ownership": "an ownership boolean",
+    "/collections/:id/reviews": "the fixture plants no review",
+    "/custom-drinks/user/:userId": "the fixture plants no custom drink",
+    "/custom-drinks/saved/:userId": "the OWNER's answer is 500: the harness builds no saved-drinks table. A harness gap, not verified as a production defect",
+    "/user-drink-stats/:userId": "the OWNER's answer is 500: the harness builds no user_drink_stats table. A harness gap, not verified as a production defect",
+  };
+
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
     const withheld = slugsOf("prem")[2];
     const child = "p24-sweep-child";
@@ -1656,6 +1741,45 @@ if (!PG_URL) {
         [],
         "these routes now reach the planted slug -- good. Move them from SWEPT_NOT_EXERCISED to SWEPT_AND_EXERCISED " +
           "so the record of what the sweep proves stays true",
+      );
+
+      // ---- the parameterised half. Same outcomes, same slug, same positive control. ----
+      const fixture: ParamFixture = { ids, col, bundleId, challengeSlug, child, ownRecipe };
+      const paramBroken: string[] = [];
+      const paramLeaked: string[] = [];
+      for (const entry of PARAM_SWEPT) {
+        const path = entry.path(fixture);
+        for (const as of [undefined, "nonent"]) {
+          const r = await get(path, as);
+          if (r.status === 200) {
+            if (r.text.includes(withheld)) paramLeaked.push(`${entry.route} (${as ?? "anon"})`);
+          } else if (r.status !== 401 && r.status !== 403) {
+            paramBroken.push(`${entry.route} (${as ?? "anon"}) -> ${r.status}`);
+          }
+        }
+      }
+      assert.deepEqual(paramBroken, [], "a swept parameterised route answered neither 200 nor a refusal -- the sweep proves nothing about it");
+      assert.deepEqual(paramLeaked, [], "these parameterised routes named the withheld premium drink");
+      const paramReaches: string[] = [];
+      for (const entry of PARAM_SWEPT) {
+        const owner = await get(entry.path(fixture), "creator");
+        if (owner.status === 200 && owner.text.includes(withheld)) paramReaches.push(entry.route);
+      }
+      assert.deepEqual(
+        [...PARAM_EXERCISED, ...Object.keys(PARAM_NOT_EXERCISED)].sort(),
+        PARAM_SWEPT.map((entry) => entry.route).sort(),
+        "every swept parameterised route must be classified exactly once",
+      );
+      assert.deepEqual(
+        PARAM_EXERCISED.filter((route) => !paramReaches.includes(route)),
+        [],
+        "these parameterised routes no longer reach the planted slug even for its owner, so their clean sweep proves " +
+          "nothing. Fix the fixture; do not move them to PARAM_NOT_EXERCISED to make this pass",
+      );
+      assert.deepEqual(
+        Object.keys(PARAM_NOT_EXERCISED).filter((route) => paramReaches.includes(route)),
+        [],
+        "these parameterised routes now reach the planted slug -- move them to PARAM_EXERCISED, after mutating their gate to confirm",
       );
       // A floor on what was actually exercised, so the sweep cannot quietly degrade into all-refusals and
       // still pass. 30 routes x 2 viewers = 60 calls. The admin route refuses both (2) and ELEVEN
@@ -1808,6 +1932,23 @@ if (!PG_URL) {
    * first, not from what it serializes. Any future entry needs the slug-by-slug answer, not the category.
    */
   const SWEEP_EXEMPT: Record<string, string> = {};
+
+  test("S0p every parameterised GET in drinks.ts is either swept or unswept with a reason", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+    const declared = [...new Set(
+      [...source.matchAll(/\br\.get\(\s*["'`](\/[^"'`?]*)["'`]/g)].map((m) => m[1]).filter((route) => route.includes(":")),
+    )].sort();
+    // 35 measured on 2026-12-04. A floor so the scan cannot pass by matching nothing; it may grow.
+    assert.ok(declared.length >= 35, `the route scan found only ${declared.length} parameterised GETs -- the pattern stopped matching`);
+    const listed = [...PARAM_SWEPT.map((entry) => entry.route), ...Object.keys(PARAM_UNSWEPT)];
+    assert.deepEqual(
+      declared.filter((route) => !listed.includes(route)), [],
+      "these parameterised GETs are neither swept nor unswept-with-a-reason -- add each to PARAM_SWEPT, or to PARAM_UNSWEPT saying what the fixture lacks",
+    );
+    assert.deepEqual(listed.filter((route) => !declared.includes(route)), [], "these entries name routes drinks.ts no longer declares");
+    assert.equal(new Set(listed).size, listed.length, "a route is listed twice");
+  });
 
   test("S0 every parameterless GET in drinks.ts is either swept or exempt with a reason", async () => {
     const { readFile } = await import("node:fs/promises");
