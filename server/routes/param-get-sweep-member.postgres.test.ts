@@ -286,6 +286,9 @@ if (!PG_URL) {
   };
 
   const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;
+  // Taken before any request. P2 re-walks after every route has been called, so a route registered lazily by a request cannot escape P0
+  // (Codex, #1584; the owner-path sweep's O1 does the same).
+  const snapshot = enumerateGets(appStack);
   // Every parameterised GET the app serves is either called above or named here with who covers it -- or, honestly, that nobody does.
   // Matched EXACTLY in P0, so a new catering or staff-portal route fails here until it is called or accounted for (Codex, #1584: a blanket
   // prefix exclusion let routes nobody called pass both sweeps). "HTTP:" means a test file was found issuing that GET; searched 2026-12-04.
@@ -363,7 +366,7 @@ if (!PG_URL) {
   };
 
   test("P0 every parameterised GET the live app serves is called here, or accounted for by name", () => {
-    const served = [...new Set(enumerateGets(appStack).gets.filter((p) => p.includes(":")))].sort();
+    const served = [...new Set(snapshot.gets.filter((p) => p.includes(":")))].sort();
     // 140 measured on 2026-12-04. A floor so a broken walk cannot pass by finding nothing; it may only grow.
     assert.ok(served.length >= 140, `only ${served.length} parameterised GETs found -- the walk stopped seeing routers`);
     const here = Object.keys(ROUTES);
@@ -401,5 +404,6 @@ if (!PG_URL) {
       }
     }
     assert.deepEqual(fivexx, []);
+    assert.deepEqual(enumerateGets(appStack), snapshot, "a request registered or removed routes after P0's walk -- the ledger ran on a stale list");
   });
 }
