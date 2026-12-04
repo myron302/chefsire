@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 import { readErrorMessage } from "./utils";
-import { type CampaignVariantTargetType, type CampaignVariantsResponse } from "./types";
+import { type CampaignVariantItem, type CampaignVariantTargetType, type CampaignVariantsResponse } from "./types";
 
 export default function CampaignVariantManager({
   campaign,
