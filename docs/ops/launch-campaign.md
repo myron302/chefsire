@@ -86,6 +86,12 @@ that section before trusting any **MET** here.
 
 ### Status, 2026-12-04 15:13 UTC, amended 15:25 (session `…01M8KhTD`, scheduled; times read from git and `date -u`)
 
+**Update at 16:22 UTC, read from `date -u`:** **#1577 merged as `5b9205ac`** on a `success` run, with Codex clean on its
+content. All three of this session's code PRs are now on `main` (#1576, #1577, #1579). **CI now fails on any
+unresolved name** (`check-unresolved-names.mjs -p . -p scripts`, build job). The first PR to run after this is
+the gate's first real exercise, because `main` itself is never validated. Deployment of #1576 and #1577 is still
+unverified from here.
+
 **Update at 15:53 UTC, read from `date -u`:** **#1576 merged as `c9f0876a`** and **#1579 merged as `c5eb7f74`**. Both
 merged on a run whose conclusion was `success`, with Codex clean at the merged head. **#1577 was rebased onto
 `main` (head `763ccdbf`)** after Codex passed its content at `88cfd206`. On #1577 Codex found **five** ways the
