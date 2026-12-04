@@ -81,8 +81,78 @@ a red one.
 
 ## State
 
-Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
+Updated 2026-12-04 09:25 UTC by Claude (session `…01M8KhTB`). Read the 2026-12-04 status first: the merge queue is the bottleneck. Earlier: condition 4 came OFF the met list; read
 that section before trusting any **MET** here.
+
+### Status, 2026-12-04 09:25 UTC (session `…01M8KhTB`, scheduled)
+
+**Nothing merged between 2026-11-30 03:51 and this run: four days of silence.** `main` was `73b62c97`
+the whole time. It is now `e9de912b` (#1565, merged this run). The repository is not short of finished
+work. It is short of merges. Each row below was checked against its PR at 09:25 UTC, not copied from
+this file. A session that is allowed to merge should work down the bolded rows first, re-verifying
+each one before pressing the button:
+
+| PR | what | state, checked 2026-12-04 09:25 UTC | blocking it |
+| --- | --- | --- | --- |
+| **#1568** | paid-content routes 15 and 16 (`/notifications`, `/creator/:userId/activity`) | run `46363241572` `success`, and its base `73b62c97` was `main` until today; Codex clean at `0174b562`. **Independently re-verified this run**, with my own mutation (activity route ungated alone, N1 fails alone) and a walk-around check (both routes judge visibility as the caller and nobody else). Details on the PR | **a merge. Live disclosure on production until it lands** |
+| ~~#1565~~ | the batch wrapper counted a no-test file as a pass | **MERGED** as `e9de912b`, run `47301922290` `success`, Codex clean at `bf14fe1b` | — |
+| **#1570** | all 91 direct `node --test` steps now go through `run-ci-batch.mjs`; ffmpeg installed so the one condition-1 exception goes away instead of being carried | owner `…01M8KhTB`; Codex clean at `4475de94`; re-based on #1565 as `fab468d3`, CI and re-review running | CI, then a merge |
+| #1550 | typecheck baseline 3068 → 1067 (docs) | run `46328239415` `success`, Codex clean at `2536dc91` | a merge |
+| #1541 | silent-skip checker | Codex clean at `7a94614f` today; its owner `…T9vcsr8u` is live and is deliberately not merging on a five-day-old base | its owner |
+| #1567 | sweep: 30 routes swept, 17 exercised | green; one Codex P2 at `c42ceee1`, which head `94b02f09` says it answers. Re-review requested today | owner `…01M8KhTD`; rebases after #1568 (same test file) |
+| #1560 | `/following-feed` | superseded by #1558 + #1568 | close once #1568 lands |
+| #1557 | record PR | `dirty`, its MET claim overtaken by routes 14 to 16 | fold anything still true into this file, then close |
+| #1564 | record PR | `dirty` | the same |
+
+Of the eight still open: **three are green, review-clean and waiting only on a merge** (#1568, #1550,
+#1570 once its run finishes). One is green, clean and held by its owner on purpose (#1541). One has a
+finding pending re-review (#1567), one is superseded (#1560), and two are stale record PRs.
+
+**This run could not merge across rows.** A squash-merge of #1568 was refused by the run's own
+permission layer, not by GitHub. Merging its own row (#1565) was allowed. So the merge is now the one
+blocker on #1568. That's a question for Myron about how the runs are set up. It isn't a password,
+money or member-data question, so it doesn't stop anything else.
+
+**#1565 merged: all three open Codex findings fixed, Codex clean at `bf14fe1b`.**
+
+- The runtime registration check counted `test:enqueue` events per file. Events carry the file
+  where `test()` was *called*, so a suite registering through a helper read as empty. The fix doesn't
+  count anything: Node reports a file's own wrapper test (nesting 0, 1:1, named by the path) as a result
+  **only when the file registered nothing**. Three mutations, each caught.
+- The static check now recognizes `import { test as check }` and namespace imports, and a quoted YAML
+  `run:` no longer hides its last path. Each has a mutation that fails it.
+- **The corpus measurement:** 0 files registered nothing across all 34 wrapper batches, 315 files.
+  That's from CI run `47301922290` at `bf14fe1b` with the new reporter, and from `46363807572` before
+  it. Every batch printed its `ok` line. `REGISTRATION_GATE` is still off, and flipping it would turn
+  nothing red today.
+- **The gap this exposed:** 91 workflow steps (89 with `.ts` suites, plus three `.mjs`/`.cjs` ones
+  folded into the same count), about 215 files, never went through `run-ci-batch.mjs`. So none of its
+  guards saw them. In CI exactly one of them skips today: `video-transcode.ffmpeg`, the listed ffmpeg
+  exception, read from run `46363807572`'s logs. That gap is **#1570**.
+
+**A measurement trap, and a correction Codex made to my first account of it on #1569.** I ran the 89
+`.ts` direct steps through the wrapper locally, at `fab468d3`'s parent `4475de94` plus #1565's wrapper,
+one after another against **one** database (`chefsire_wedding_test`), after that same database had
+already taken this session's premium-access runs and mutation runs. Three steps came back non-zero:
+
+| step | result on the shared, used database | on a freshly created `cs_fresh_test` |
+| --- | --- | --- |
+| `render-smoke.browser.test.ts` | 1 **skip** (no built `dist/` locally) | not re-run; it doesn't skip in CI (run `46363807572` logs) |
+| wedding-vendor quotes/claims/legacy/budget (4 files) | 1 fail: *open-data import, claim by business email, reports, and quote refusal* | **4 / 0 / 0** |
+| auth and account-closure (37 files) | 4 fails: atomic closure, FK-directed erasure, a self-referencing table refused, a two-table cycle refused | **125 / 0 / 0** |
+
+The command was `node server/scripts/run-ci-batch.mjs <the step's files>`, with all the database
+variables pointing at the database in the column. **What my first version got wrong:** it said CI gives
+each step a clean database. It does not. Those two steps share the `wedding-square-postgres-migration-tests`
+job's one service database with the steps before them. So the evidence that these are local
+contamination is not job isolation. It's two other facts: both steps pass in CI after exactly their CI
+predecessors (green in `46363807572` and `47301922290`), and both pass on a fresh database here. My
+local database had seen things no CI job ever runs before them. **Don't record these as failures. But
+the thing to remember is that CI's steps share a database within a job, which the file's earlier
+"batches share neither a runner nor a database" is true of *jobs* only.**
+
+**GPT:** still no channel from a scheduled cloud run. Checked again this run, and no ChatGPT tool exists.
+This file and the PR comments are the report.
 
 ### Status to GPT, 2026-11-28 12:40 UTC (session `…01M8KhTB`)
 
