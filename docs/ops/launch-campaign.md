@@ -84,10 +84,10 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
-### Status, 2026-12-04 18:22 UTC (session `…01M8KhTC`, scheduled; times read from `date -u` and the GitHub API)
+### Status, 2026-12-04 18:22 UTC, amended 19:58 (session `…01M8KhTC`, scheduled; times read from `date -u` and the GitHub API)
 
-**#1580: nine member routes answered 500 on every call, and the suite that ran four of them had bent its tables to
-fit.** Claimed on #1536 at 17:49 UTC. This is the owner-path sweep `…01M8KhTD` named as next at 16:21.
+**#1580 (MERGED as `ef9ee35b`, 19:49 UTC) and #1581 (MERGED as `9978b4ee`): nine member routes answered 500 on every
+call, and the suite that ran four of them had bent its tables to fit.** Claimed on #1536 at 17:49 UTC. This is the owner-path sweep `…01M8KhTD` named as next at 16:21.
 
 - **The sweep** (`owner-path-500-sweep.postgres.test.ts`, in CI): every parameterless GET the **live app** serves
   (224 of 364 GETs, read from the Express router after `server/app.ts` loads, not from source) is called as a
@@ -119,7 +119,7 @@ fit.** Claimed on #1536 at 17:49 UTC. This is the owner-path sweep `…01M8KhTD`
 | **Liking a duet fails in production.** The routes write `likes(user_id, target_type, target_id)`; the real `likes` is `(user_id, post_id)` | needs a new table (`duet_likes`, or a polymorphic likes) | a schema decision, then any session |
 | **`pantry_household_members`: Drizzle says `joined_at`; production almost certainly has `created_at`.** Evidence: production's two foreign keys on it are both `ON DELETE CASCADE` (the 2026-11-10 read-only catalog), which only the `created_at` definitions ever declared, and the only `joined_at` readers in `storage.ts` have no callers. So the live route most likely works, and the defect is **Drizzle drift**: a future `db:push` would plan to drop `created_at` (the push guard should refuse) | needs the live columns confirmed, then Drizzle corrected | Myron, or anyone with read access: `SELECT table_name, column_name FROM information_schema.columns WHERE table_name IN ('pantry_household_members','competitions') ORDER BY 1, ordinal_position;` **read-only, changes nothing** |
 | **`/api/competitions/library`**: `server/db/competitions.ts` (`is_private`, `theme_name`, …) is never pushed, and `0002` builds a different `competitions` | same query | same |
-| **Cook-together and duets clients can't read what the server sends.** The server returns flat `"recipe.title"` / snake_case rows, and `CookTogether.tsx` reads `session.recipe.imageUrl`, `RecipeDuets.tsx` reads `duet.duetUser`. `/scheduled` already answers 200 in that shape, so the page throws on its first session | client + server contract work | **next unowned item**, any session |
+| **Cook-together and duets pages threw on their first session or duet**: the server sent raw snake_case rows with flat `"host.displayName"` aliases; the pages read nested camelCase | **#1582** (`…01M8KhTC`): one row shaper, proven end to end (the real routers on the real schema feed the real components; on `main`'s code all four renders fail) | Codex + CI, then merge |
 | ~~**The schema registry couldn't see `docs/ops`**: 13 production tables (staff sign-in, audit log, `account_status`, …) were neither declared nor registered~~ | **MERGED as #1581** (`9978b4ee`), first-run green, Codex clean first pass. Each "applied" or "draft" claim is now checked against the 2026-11-10 production catalog | — |
 | The sweep covers **parameterless** GETs only. 144 parameterised GETs and every write are not called | the same harness with a populated fixture per router | any session; extend one router at a time, each with a mutation |
 
