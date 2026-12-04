@@ -4,7 +4,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,14 +43,14 @@ test("an unimported TYPE fails as well, on purpose", () => {
 test("other type errors do NOT fail it -- the gate is the unresolved-name family only", () => {
   const r = project({ "ok.ts": "export const n: number = 'not a number';\n" });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /reported 1 diagnostic\(s\); 0 are unresolved names/);
+  assert.match(r.out, /1 diagnostic\(s\), 0 unresolved name\(s\)/);
 });
 
 test("an unused local (TS6133) is a code diagnostic, not a config error, and does not fail it", () => {
   const r = project({ "ok.ts": "export function f() { const unused = 1; return 2; }\n" },
     { compilerOptions: { strict: true, noEmit: true, noUnusedLocals: true, target: "es2022", module: "esnext", moduleResolution: "bundler", skipLibCheck: true, types: [] }, include: ["*.ts"] });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /reported 1 diagnostic\(s\); 0 are unresolved names/);
+  assert.match(r.out, /1 diagnostic\(s\), 0 unresolved name\(s\)/);
 });
 
 test("a clean project passes", () => {
@@ -63,4 +63,36 @@ test("tsc failing without a readable diagnostic is refused, not called clean", (
   const r = project({ "ok.ts": "export const n = 1;\n" }, "{ this is not json");
   assert.equal(r.status, 2, r.out);
   assert.match(r.out, /refusing to call that clean/);
+});
+
+const OPTIONS = { strict: true, noEmit: true, target: "es2022", module: "esnext", moduleResolution: "bundler", skipLibCheck: true, types: [] };
+
+test("a reference-only project, which tsc -p checks nothing in, is refused -- Codex's P2 on #1577", () => {
+  // Codex's reproduction: `files: []` plus `references` to a project holding a missing name. `tsc -p` on the
+  // root checks no file and prints nothing, so the first version of this gate exited 0.
+  const dir = mkdtempSync(join(tmpdir(), "unresolved-names-"));
+  mkdirSync(join(dir, "sub"));
+  writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "./sub" }] }));
+  writeFileSync(join(dir, "sub", "tsconfig.json"), JSON.stringify({ compilerOptions: { ...OPTIONS, noEmit: false, composite: true, emitDeclarationOnly: true, outDir: "out" }, include: ["*.ts"] }));
+  writeFileSync(join(dir, "sub", "x.ts"), "export const x = missingProductionName;\n");
+  const run = spawnSync(process.execPath, [SCRIPT, "-p", dir], { encoding: "utf8" });
+  const out = `${run.stdout}${run.stderr}`;
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(run.status, 2, out);
+  assert.match(out, /contains no source file tsc would check/);
+});
+
+test("every -p is checked: a missing name in the SECOND project still fails it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unresolved-names-"));
+  for (const name of ["a", "b"]) {
+    mkdirSync(join(dir, name));
+    writeFileSync(join(dir, name, "tsconfig.json"), JSON.stringify({ compilerOptions: OPTIONS, include: ["*.ts"] }));
+  }
+  writeFileSync(join(dir, "a", "ok.ts"), "export const n = 1;\n");
+  writeFileSync(join(dir, "b", "prestart.ts"), "export const run = () => startServerNow();\n");
+  const run = spawnSync(process.execPath, [SCRIPT, "-p", join(dir, "a"), "-p", join(dir, "b")], { encoding: "utf8" });
+  const out = `${run.stdout}${run.stderr}`;
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(run.status, 1, out);
+  assert.match(out, /prestart\.ts:1:\d+\s+TS2304\s+Cannot find name 'startServerNow'/);
 });
