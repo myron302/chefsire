@@ -39,7 +39,9 @@ const originalUse = routerProto.use;
 routerProto.use = function patchedUse(this: { stack: Array<Record<string, unknown>> }, ...args: unknown[]) {
   const before = this.stack.length;
   const result = originalUse.apply(this, args);
-  const mount = typeof args[0] === "string" ? args[0] : Array.isArray(args[0]) ? null : "/";
+  // A literal string is the mount path; a handler first means no path ("/"); anything else (a RegExp, an array) is a mount this walk
+  // cannot turn into one literal path, so it is recorded as null and reported, never guessed as "/" (Codex, #1580).
+  const mount = typeof args[0] === "string" ? args[0] : typeof args[0] === "function" ? "/" : null;
   for (let i = before; i < this.stack.length; i += 1) this.stack[i].__mount = mount;
   return result;
 };
@@ -57,7 +59,8 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
   const unresolved: string[] = [];
   for (const layer of stack) {
     if (layer.route) {
-      if (!layer.route.methods.get) continue;
+      // `.all()` registers { _all: true }, and it serves GET too (Codex, #1580).
+      if (!layer.route.methods.get && !layer.route.methods._all) continue;
       const paths = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
       for (const p of paths) {
         if (typeof p === "string") gets.push(join(prefix, p));
@@ -82,6 +85,43 @@ const isParameterless = (p: string) => !/[:*?()[\]]/.test(p);
 // A drinks SUBROUTER route (dashboard-routes.ts, registered on the same router as drinks.ts) and a route of meal-social, which index.ts
 // mounts with NO prefix.
 const KNOWN_REACHABLE = ["/api/drinks/creator-dashboard/campaign-analytics", "/api/meal-plan-creators"];
+
+// The walk itself, on registration shapes built here. No database: these hold whatever the app happens to register today.
+test("W0 the walk finds GETs under nested literal mounts, routes with no prefix, .all() and app.route().all()", () => {
+  const app = express();
+  const inner = express.Router();
+  inner.get("/plain", (_q, r) => { r.end(); });
+  inner.all("/any-method", (_q, r) => { r.end(); });
+  inner.route("/chained").all((_q, r) => { r.end(); });
+  inner.post("/post-only", (_q, r) => { r.end(); });
+  const outer = express.Router();
+  outer.use("/inner", inner);
+  outer.use((_q, _r, next) => next()); // plain middleware: not a router, ignored
+  const bare = express.Router();
+  bare.get("/bare", (_q, r) => { r.end(); });
+  outer.use(bare); // no prefix
+  app.use("/api", outer);
+  const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  assert.deepEqual(unresolved, []);
+  assert.deepEqual(gets.sort(), ["/api/bare", "/api/inner/any-method", "/api/inner/chained", "/api/inner/plain"]);
+});
+
+test("W1 the walk reports, never drops, what it cannot turn into a literal path", () => {
+  const app = express();
+  const viaRegex = express.Router();
+  viaRegex.get("/probe", (_q, r) => { r.end(); });
+  app.use(/^\/api\/v[12]/, viaRegex);
+  const viaArray = express.Router();
+  viaArray.get("/probe", (_q, r) => { r.end(); });
+  app.use(["/api/a", "/api/b"], viaArray);
+  const sub = express();
+  sub.get("/probe", (_q, r) => { r.end(); });
+  app.use("/api/sub", sub);
+  app.get(/^\/api\/regex-route$/, (_q, r) => { r.end(); });
+  const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  assert.deepEqual(gets, [], "nothing here has a literal path, so nothing may be reported as found");
+  assert.equal(unresolved.length, 4, unresolved.join("\n"));
+});
 
 if (!PG_URL) {
   test("owner-path 500 sweep (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
