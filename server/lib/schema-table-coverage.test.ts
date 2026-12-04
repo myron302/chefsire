@@ -12,7 +12,7 @@ import { declaredTableNames } from "../../shared/schema-managed-tables";
 import { UNMANAGED_TABLES } from "../../shared/schema-unmanaged-tables";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SCAN_DIRS = ["server", "migrations", "scripts", "shared"];
+const SCAN_DIRS = ["server", "migrations", "scripts", "shared", "docs"];
 
 function files(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -77,4 +77,28 @@ test("money, evidence and account tables are never silently registered as dispos
   }
   assert.equal(UNMANAGED_TABLES.legacy_credential_invalidations.kind, "audit_evidence");
   assert.equal(UNMANAGED_TABLES._app_migrations.kind, "migration_ledger");
+});
+
+// docs/ops is hand-applied SQL, so "is this table in production?" has to be answered by evidence, not by the file existing. Two sources:
+// the read-only production catalog of 2026-11-10 (docs/ops/part3b-neon-full-fk-catalog.md: every table with a foreign key), and the
+// file's own header ("Applied to production"). A suite that builds a production-shaped database relies on this split being right.
+const OPS_FILE = (origin: string) => origin.split(" ")[0];
+const PRODUCTION_CATALOG = readFileSync(path.join(ROOT, "docs/ops/part3b-neon-full-fk-catalog.md"), "utf8");
+const inProductionCatalog = (table: string) => PRODUCTION_CATALOG.includes(`\`${table}\``);
+
+test("every ops_sql table is shown to be in production: in the 2026-11-10 production catalog, or its file says it was applied", () => {
+  const unproven = Object.entries(UNMANAGED_TABLES)
+    .filter(([, info]) => info.kind === "ops_sql")
+    .filter(([name, info]) => !inProductionCatalog(name) && !/Applied to production/i.test(readFileSync(path.join(ROOT, OPS_FILE(info.origin)), "utf8")))
+    .map(([name]) => name);
+  assert.deepEqual(unproven, [], "registered as applied to production with no evidence that it was");
+});
+
+test("every unapplied_draft table is absent from the production catalog, and its file requires the owner's approval", () => {
+  const drafts = Object.entries(UNMANAGED_TABLES).filter(([, info]) => info.kind === "unapplied_draft");
+  assert.ok(drafts.length > 0, "the closure drafts are registered");
+  for (const [name, info] of drafts) {
+    assert.equal(inProductionCatalog(name), false, `${name} is in the production catalog, so it is not an unapplied draft`);
+    assert.match(readFileSync(path.join(ROOT, OPS_FILE(info.origin)), "utf8"), /approval/i, `${name}: its file does not say it needs approval`);
+  }
 });
