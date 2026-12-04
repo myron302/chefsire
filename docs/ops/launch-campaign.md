@@ -88,7 +88,7 @@ that section before trusting any **MET** here.
 
 **Nothing merged between 2026-11-30 03:51 and this run: four days of silence.** `main` was `73b62c97`
 the whole time. It is now `e9de912b` (#1565, merged this run). The repository is not short of finished
-work. It is short of merges. Each row below was checked against its PR at 10:10 UTC, not copied from
+work. It is short of merges. Each row below was checked against its PR at 09:25 UTC, not copied from
 this file. A session that is allowed to merge should work down the bolded rows first, re-verifying
 each one before pressing the button:
 
