@@ -449,6 +449,17 @@ r.get("/campaigns/:id/rollout", requireAuth, async (req, res) => {
   
       const baseUnlockAt = rollout.nextUnlockAt ? new Date(rollout.nextUnlockAt) : now;
       const nextUnlockAt = new Date(Math.max(baseUnlockAt.getTime(), now.getTime()) + parsed.data.hours * 60 * 60 * 1000);
+      // Codex's P2 on #1576: this handler moves ONE stage. Delaying the follower unlock past a public unlock
+      // that is already scheduled would open the campaign to everyone first and then narrow it back to
+      // followers -- the order validateCreatorCampaignDateRange refuses on create and edit. The route could
+      // not run at all before #1576, so this is refused rather than silently reordered.
+      if (field === "unlockFollowersAt" && campaign.unlockPublicAt && nextUnlockAt.getTime() > new Date(campaign.unlockPublicAt).getTime()) {
+        return res.status(409).json({
+          ok: false,
+          code: "UNLOCK_DELAY_CROSSES_NEXT_STAGE",
+          error: "That delay would move the follower unlock after the public unlock, so everyone would get access before followers. Delay the public unlock first, or choose a shorter delay.",
+        });
+      }
   
       const updatedRows = await db
         .update(creatorCampaigns)
@@ -2077,6 +2088,9 @@ r.get("/campaigns/:id/rollout", requireAuth, async (req, res) => {
         },
       });
     } catch (error) {
+      if ((error as any)?.status === 409) {
+        return res.status(409).json({ ok: false, code: (error as any).code, error: (error as Error).message });
+      }
       const baseMessage = error instanceof Error ? error.message : "Failed to clone campaign";
       if (baseMessage === "Campaign not found.") {
         return res.status(404).json({ ok: false, error: baseMessage });
@@ -2139,6 +2153,9 @@ r.get("/campaigns/:id/rollout", requireAuth, async (req, res) => {
         },
       });
     } catch (error) {
+      if ((error as any)?.status === 409) {
+        return res.status(409).json({ ok: false, code: (error as any).code, error: (error as Error).message });
+      }
       const message = logCollectionRouteError("/campaign-templates/:id/create-campaign", req, error);
       return res.status(500).json(collectionServerError(message, "Failed to create campaign from template"));
     }

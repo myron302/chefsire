@@ -6815,6 +6815,19 @@ async function instantiateCampaignFromTemplate(input: {
 
   const resetDates = input.resetDates ?? input.blueprint.defaults.resetDates;
   const copyLinkedDrafts = input.copyLinkedDrafts ?? input.blueprint.defaults.copyLinkedDrafts;
+  // Codex's P2 on #1576. "Linked drafts" are copied with their ORIGINAL visibility, and creator posts and
+  // roadmap items have no draft or unpublished state (drops do: `isPublished: false`). So copying a public post
+  // published a duplicate titled "(Draft)" to the post feeds the moment a creator cloned a campaign. Refused
+  // BEFORE anything is written, so a refusal leaves no half-made campaign behind. Cloning without linked drafts,
+  // or a blueprint whose drafts are only drops, still works.
+  if (copyLinkedDrafts && (input.blueprint.linkedDrafts.posts.length > 0 || input.blueprint.linkedDrafts.roadmap.length > 0)) {
+    const error = new Error(
+      "This campaign links posts or roadmap items, and copying them would publish them immediately: they have no draft state yet. Clone it without linked drafts (copyLinkedDrafts: false) instead.",
+    );
+    (error as any).status = 409;
+    (error as any).code = "LINKED_DRAFTS_WOULD_PUBLISH";
+    throw error;
+  }
   const copyCtaVariants = input.copyCtaVariants ?? input.blueprint.defaults.copyCtaVariants;
 
   const baseName = input.newName?.trim() || `${input.blueprint.campaign.name} Draft`;

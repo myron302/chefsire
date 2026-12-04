@@ -2341,4 +2341,83 @@ if (!PG_URL) {
       await local.query(`DELETE FROM creator_campaigns WHERE slug = $1`, [slug]);
     }
   });
+
+  // C3 and C4 are Codex's two P2s on #1576. Wiring the missing names did not only restore features; it let two
+  // handlers run that had never run, and each had a defect nobody could have seen while it threw first.
+  const sendAs = async (method: string, path: string, as: string, body: unknown) => {
+    const res = await fetch(`${base()}${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...testAuthHeader(ids[as]) },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* non-json */ }
+    return { status: res.status, text, json };
+  };
+
+  test("C3 cloning a campaign that links a post does not publish a '(Draft)' copy of it", async () => {
+    const slug = "p24-c3-source";
+    const postId = (await local.query(
+      `INSERT INTO creator_posts (creator_user_id, title, body, visibility) VALUES ($1, 'c3 public post', 'b', 'public') RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active) VALUES ($1, $2, 'c3 source', 'public', true) RETURNING id`,
+      [ids.creator, slug],
+    )).rows[0].id;
+    await local.query(`INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, 'post', $2, 0)`, [campaignId, postId]);
+    const counts = async () => (await local.query(
+      `SELECT (SELECT count(*)::int FROM creator_campaigns WHERE creator_user_id = $1) AS campaigns,
+              (SELECT count(*)::int FROM creator_posts WHERE creator_user_id = $1) AS posts`, [ids.creator],
+    )).rows[0];
+    try {
+      const before = await counts();
+      // The default copies linked drafts. Refused, and refused before anything is written.
+      const refused = await sendAs("POST", `/campaigns/${campaignId}/clone`, "creator", { newSlug: "p24-c3-copy-a" });
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json?.code, "LINKED_DRAFTS_WOULD_PUBLISH");
+      assert.deepEqual(await counts(), before, "a refused clone must leave no campaign and no post behind");
+      const feed = await get("/creator-posts/feed");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(!feed.text.includes("(Draft)"), "a '(Draft)' post reached the public feed");
+
+      // Without linked drafts, cloning still works -- the feature is not switched off, only the publishing copy.
+      const cloned = await sendAs("POST", `/campaigns/${campaignId}/clone`, "creator", { newSlug: "p24-c3-copy-b", copyLinkedDrafts: false });
+      assert.equal(cloned.status, 201, cloned.text);
+      const after = await counts();
+      assert.equal(after.campaigns, before.campaigns + 1, "the clone was not written");
+      assert.equal(after.posts, before.posts, "a clone without linked drafts must not copy the post");
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c3-%'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_posts WHERE creator_user_id = $1 AND title LIKE 'c3 %'`, [ids.creator]);
+    }
+  });
+
+  test("C4 delaying the follower unlock cannot move it past the public unlock", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const followersAt = new Date(Date.now() + day);
+    const publicAt = new Date(Date.now() + 2.5 * day);
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active, starts_at, rollout_mode, starts_with_audience,
+                                      unlock_followers_at, unlock_public_at, is_rollout_active)
+       VALUES ($1, 'p24-c4', 'c4', 'public', true, now() - interval '1 hour', 'members_first', 'members', $2, $3, true) RETURNING id`,
+      [ids.creator, followersAt, publicAt],
+    )).rows[0].id;
+    const followers = async () => new Date((await local.query(`SELECT unlock_followers_at FROM creator_campaigns WHERE id = $1`, [campaignId])).rows[0].unlock_followers_at).getTime();
+    try {
+      // 1 day + 48h = 3 days, past the public unlock at 2.5 days: refused, nothing moved.
+      const crossing = await sendAs("POST", `/campaigns/${campaignId}/unlock-controls/delay`, "creator", { hours: 48 });
+      assert.equal(crossing.status, 409, crossing.text);
+      assert.equal(crossing.json?.code, "UNLOCK_DELAY_CROSSES_NEXT_STAGE");
+      assert.equal(await followers(), followersAt.getTime(), "a refused delay must not move the unlock");
+      // 1 day + 24h = 2 days, still before the public unlock: allowed, and it moves.
+      const ok = await sendAs("POST", `/campaigns/${campaignId}/unlock-controls/delay`, "creator", { hours: 24 });
+      assert.equal(ok.status, 200, ok.text);
+      assert.ok(await followers() > followersAt.getTime(), "the allowed delay did not move the follower unlock");
+      assert.ok(await followers() <= publicAt.getTime(), "the follower unlock must still come before the public one");
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE id = $1`, [campaignId]);
+    }
+  });
 }
