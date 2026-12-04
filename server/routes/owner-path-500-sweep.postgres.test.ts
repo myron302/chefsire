@@ -28,6 +28,7 @@ import { readFile } from "node:fs/promises";
 import pg from "pg";
 import express from "express";
 import { testAuthHeader } from "../test-support/auth-test-env";
+import { ASYNC_ORIGINAL } from "../lib/async-error-forwarding";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -46,17 +47,22 @@ routerProto.use = function patchedUse(this: { stack: Array<Record<string, unknow
   return result;
 };
 
-type Layer = { route?: { path: unknown; methods: Record<string, boolean> }; handle?: { stack?: Layer[] }; __mount?: string | null; name?: string };
+type Layer = { route?: { path: unknown; methods: Record<string, boolean> }; handle?: { stack?: Layer[]; name?: string; length?: number }; __mount?: string | null; name?: string };
 
 function join(prefix: string, part: string) {
   const joined = `${prefix.replace(/\/$/, "")}/${part.replace(/^\//, "")}`;
   return joined.length > 1 ? joined.replace(/\/$/, "") : joined;
 }
 
-/** Every GET path the router tree answers, and every mount the walk could not resolve to a literal path (reported, never dropped). */
-export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; unresolved: string[] } {
+/**
+ * Every GET path the router tree answers; every mount the walk could not resolve to a literal path; and every OPAQUE layer -- plain
+ * middleware or a forwarding function, which the walk cannot see into and which could itself answer a GET (Codex, #1580). Nothing is
+ * dropped: an opaque layer is listed as "<path> <original name>/<arity>" for the caller to classify.
+ */
+export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; unresolved: string[]; opaque: string[] } {
   const gets: string[] = [];
   const unresolved: string[] = [];
+  const opaque: string[] = [];
   for (const layer of stack) {
     if (layer.route) {
       // `.all()` registers { _all: true }, and it serves GET too (Codex, #1580).
@@ -75,9 +81,15 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
       const nested = enumerateGets(layer.handle.stack, join(prefix, layer.__mount));
       gets.push(...nested.gets);
       unresolved.push(...nested.unresolved);
+      opaque.push(...nested.opaque);
+    } else {
+      // The async-forwarding wrapper hides the handler's name; it keeps the original, so report that.
+      const fn = ((layer.handle as Record<symbol, unknown> | undefined)?.[ASYNC_ORIGINAL] ?? layer.handle) as { name?: string; length?: number } | undefined;
+      const where = typeof layer.__mount === "string" ? join(prefix, layer.__mount) : `${prefix} (non-literal mount)`;
+      opaque.push(`${where || "/"} ${fn?.name || "<anonymous>"}/${fn?.length ?? "?"}`);
     }
   }
-  return { gets, unresolved };
+  return { gets, unresolved, opaque };
 }
 
 const isParameterless = (p: string) => !/[:*?()[\]]/.test(p);
@@ -121,6 +133,27 @@ test("W1 the walk reports, never drops, what it cannot turn into a literal path"
   const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
   assert.deepEqual(gets, [], "nothing here has a literal path, so nothing may be reported as found");
   assert.equal(unresolved.length, 4, unresolved.join("\n"));
+});
+
+test("W2 a router reached through a forwarding function, and a handler mounted directly, are reported as opaque", () => {
+  const app = express();
+  const inner = express.Router();
+  inner.get("/probe", (_q, r) => { r.status(500).end(); });
+  app.use("/api", function forwardsToInner(req, res, next) { inner(req, res, next); });
+  app.use("/api/direct", function answersDirectly(_q, r) { r.status(500).end(); });
+  const { gets, unresolved, opaque } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  assert.deepEqual([gets, unresolved], [[], []]);
+  for (const expected of ["/api forwardsToInner/3", "/api/direct answersDirectly/2"]) assert.ok(opaque.includes(expected), `${expected} not in ${opaque.join(", ")}`);
+});
+
+test("W3 a route registered after the snapshot changes what the walk returns", async () => {
+  const app = express();
+  const late = express.Router();
+  app.use("/api", late);
+  const before = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  await new Promise((resolve) => setImmediate(resolve));
+  late.get("/late", (_q, r) => { r.status(500).end(); });
+  assert.notDeepEqual(enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack), before, "O1's re-walk relies on this");
 });
 
 if (!PG_URL) {
@@ -179,7 +212,8 @@ if (!PG_URL) {
   }
 
   const appStack = (app as unknown as { _router: { stack: Layer[] } })._router.stack;
-  const { gets, unresolved } = enumerateGets(appStack);
+  const snapshot = enumerateGets(appStack);
+  const { gets, unresolved, opaque } = snapshot;
   const sweep = [...new Set(gets.filter((p) => p.startsWith("/api/") && isParameterless(p)))].sort();
 
   // Every 5xx that is NOT a code defect, with why. Measured 2026-12-04. Matched EXACTLY (route and status): a new 5xx fails this suite, and
@@ -204,7 +238,27 @@ if (!PG_URL) {
     "/api/competitions/library": { status: 500, why: "competitions: server/db/competitions.ts (is_private, theme_name...) is not pushed, and 0002's SQL builds a different table" },
   };
 
+  // Every layer the walk cannot see into, classified. Measured 2026-12-04 from the live app; matched EXACTLY, so a new forwarding mount or
+  // a handler mounted with use() anywhere fails O0 until somebody decides what it is (Codex, #1580). Format: "<path> <name>/<arity>".
+  const OPAQUE_LAYERS: string[] = [
+    // Express's own and the application-level middleware in app.ts: body parsing, CORS, the ops-host boundary, compression, cookies,
+    // passport.initialize, request logging. Each calls next() for a GET it does not own.
+    "/ query/3", "/ expressInit/3", "/ <anonymous>/3", "/ <anonymous>/3", "/ jsonParser/3", "/ urlencodedParser/3", "/ compression/3",
+    "/ cookieParser/3", "/ initialize/3", "/ logger/3",
+    // The staff portal (ops host only; off-host every /api/ops request is 404 before this). Gates, its rate limiter, its error handler,
+    // and its terminal 404.
+    "/api/ops requireOpsRequestOrigin/3", "/api/ops/auth <anonymous>/3", "/api/ops/auth <anonymous>/4", "/api/ops/admin requireStaffSession/3",
+    "/api/ops <anonymous>/2",
+    // Router-level gates that call next(): the meal-planner schema/auth middleware and adaptive-planner's requireAuth.
+    "/api/meal-planner <anonymous>/3", "/api/meal-planner <anonymous>/3", "/api/adaptive-planner requireAuth/3",
+    // Not under /api: uploaded files and their terminal 404.
+    "/uploads serveStatic/3", "/uploads <anonymous>/2",
+    // The global error handler (arity 4: only runs on an error).
+    "/ <anonymous>/4",
+  ];
+
   test("O0 the route list is read from the live app, and it is not empty or partial", () => {
+    assert.deepEqual([...opaque].sort(), [...OPAQUE_LAYERS].sort(), "a layer the walk cannot see into appeared or went away -- classify it in OPAQUE_LAYERS (or make it a router)");
     assert.deepEqual(unresolved, [], "a router or route the walk could not turn into a literal path -- extend enumerateGets rather than dropping it");
     // MEASURED 2026-12-04: 222. A floor, so a broken walk cannot pass by finding nothing; it may only grow.
     assert.ok(sweep.length >= 222, `only ${sweep.length} parameterless GETs found -- the walk stopped seeing routers`);
@@ -232,6 +286,9 @@ if (!PG_URL) {
     assert.deepEqual(unexplained, [], "these routes answered 5xx to a signed-in member -- find the cause; list one here only if it is NOT a code defect");
     assert.deepEqual(recovered, [], "these KNOWN_NOT_DEFECTS entries no longer fail -- delete them, or the list becomes an excuse");
     // MEASURED 2026-12-04: 222 routes, 183 answer 200. A floor, so a sweep that quietly stops exercising routes cannot stay green.
+    // Codex, #1580: a route registered after the snapshot is neither swept nor reported. Re-walk now, after every route has been called
+    // twice, and require the same table.
+    assert.deepEqual(enumerateGets(appStack), snapshot, "the app registered or removed routes after the snapshot -- the sweep ran on a stale list");
     assert.ok(answered >= 183, `only ${answered} of ${sweep.length} routes answered 200 -- the sweep is exercising less than it used to`);
   });
 }
