@@ -39,6 +39,13 @@ if (!PG_URL) {
   local.on("error", () => undefined);
 
   process.env.DATABASE_URL ||= "postgres://u:p@param-sweep.invalid/none";
+  // Booking files are written to private storage by the app's own upload route; a throw-away root, outside every public directory,
+  // set before the app (and so private-storage.ts, which fixes its root at import) is loaded.
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const privateRoot = mkdtempSync(join(tmpdir(), "param-sweep-private-"));
+  process.env.PRIVATE_STORAGE_DIR = privateRoot;
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
@@ -164,6 +171,33 @@ if (!PG_URL) {
     await insert("catering_reviews", { provider_id: member, reviewer_id: other, rating: 5, body: "Fixture catering review" });
     await insert("catering_availability_settings", { provider_id: member, accepting_bookings: true, timezone: "America/Chicago", minimum_lead_days: 9 });
 
+    // A confirmed catering booking: the member is the provider and the other member the customer. Each record the booking routes read
+    // exists twice where it has a visibility, once provider-private and once shared, so B1 can prove the customer gets the one and
+    // never the other. Rows are inserted in production's shape; messages and files go through the app's own write routes, because
+    // those create the conversation thread and the stored object the reads depend on.
+    const inquiry = await insert("catering_inquiries", { customer_id: other, chef_id: member, event_date: new Date(Date.now() + 30 * 86400_000), message: "Fixture inquiry message", status: "accepted" });
+    const booking = await insert("catering_bookings", { inquiry_id: inquiry.id, provider_id: member, customer_id: other, event_date: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10), event_type: "Fixture booking event", status: "confirmed", agreed_price: "1000.00", currency: "USD" });
+    f.booking = booking.id;
+    await insert("catering_booking_details", { booking_id: booking.id, venue_name: "Fixture venue hall", provider_notes: "Fixture provider-only note", customer_notes: "Fixture customer note" });
+    await insert("catering_booking_tasks", { booking_id: booking.id, title: "Fixture private task", visibility: "provider", sort_order: 0, created_by: member });
+    await insert("catering_booking_tasks", { booking_id: booking.id, title: "Fixture shared task", visibility: "shared", sort_order: 1, created_by: member });
+    await insert("catering_booking_execution_timeline", { booking_id: booking.id, title: "Fixture private timeline item", visibility: "provider_private", sort_order: 0, created_by: member });
+    await insert("catering_booking_execution_timeline", { booking_id: booking.id, title: "Fixture shared timeline item", visibility: "shared", shared_at: new Date(), sort_order: 1, created_by: member });
+    const message = await fetch(base() + `/api/catering/bookings/${booking.id}/messages`, {
+      method: "POST", headers: { ...testAuthHeader(other), "content-type": "application/json" }, body: JSON.stringify({ text: "Fixture booking message" }),
+    });
+    assert.ok(message.ok, `sending a booking message: ${message.status} ${await message.clone().text()}`);
+    for (const visibility of ["shared", "provider"] as const) {
+      const form = new FormData();
+      form.set("visibility", visibility);
+      form.set("file", new Blob([`%PDF-1.4\nFixture ${visibility} file body\n%%EOF\n`], { type: "application/pdf" }), `fixture-${visibility}-document.pdf`);
+      const upload = await fetch(base() + `/api/catering/bookings/${booking.id}/files`, { method: "POST", headers: testAuthHeader(member), body: form });
+      assert.ok(upload.ok, `uploading a ${visibility} booking file: ${upload.status} ${await upload.clone().text()}`);
+      const body = await upload.json();
+      f[`${visibility}File`] = body.file?.id ?? body.id;
+      assert.match(f[`${visibility}File`] ?? "", /^[0-9a-f-]{36}$/, `the upload answered no file id: ${JSON.stringify(body)}`);
+    }
+
     // Tables production creates at runtime: made the way the app makes them, through its own routes.
     const share = await fetch(base() + "/api/meal-planner/week/share-metadata", {
       method: "POST", headers: { ...testAuthHeader(member), "content-type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
@@ -187,6 +221,7 @@ if (!PG_URL) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await local.end();
     await scratch.drop();
+    rmSync(privateRoot, { recursive: true, force: true });
   });
 
   async function get(path: string, as: string | null) {
@@ -282,7 +317,19 @@ if (!PG_URL) {
     "/api/catering/providers/:providerId/reviews": { url: () => `/api/catering/providers/${f.member}/reviews`, as: "other", shows: () => "Fixture catering review" },
     "/api/catering/users/:id/availability": { url: () => `/api/catering/users/${f.member}/availability`, shows: () => "America/Chicago" },
     "/api/catering/users/:id/packages": { url: () => `/api/catering/users/${f.member}/packages`, shows: () => "Fixture package" },
-    "/api/follows/status/:targetId": { url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
+    // Catering's booking-scoped reads, as the booking's PROVIDER (who may see everything on it). B1 calls them as the customer and as a
+    // stranger. Until this, none of these ten had an HTTP caller in any suite.
+    "/api/catering/bookings/:id": { url: () => `/api/catering/bookings/${f.booking}`, shows: () => "Fixture booking event" },
+    "/api/catering/bookings/:id/workspace": { url: () => `/api/catering/bookings/${f.booking}/workspace`, shows: () => "Fixture private task" },
+    "/api/catering/bookings/:id/messages": { url: () => `/api/catering/bookings/${f.booking}/messages`, shows: () => "Fixture booking message" },
+    "/api/catering/bookings/:id/files": { url: () => `/api/catering/bookings/${f.booking}/files`, shows: () => "fixture-provider-document.pdf" },
+    "/api/catering/bookings/:id/files/active": { url: () => `/api/catering/bookings/${f.booking}/files/active?ids=${f.sharedFile},${f.providerFile}`, why: "answers the subset of the ids asked that the caller may see, so everything it can show is in the URL; B1 asserts that subset exactly for each party" },
+    "/api/catering/bookings/:id/files/:fileId/download": { url: () => `/api/catering/bookings/${f.booking}/files/${f.providerFile}/download`, shows: () => "Fixture provider file body" },
+    "/api/catering/bookings/:id/execution": { url: () => `/api/catering/bookings/${f.booking}/execution`, shows: () => "Fixture private timeline item" },
+    "/api/catering/bookings/:id/closeout": { url: () => `/api/catering/bookings/${f.booking}/closeout`, shows: () => "fixture-shared-document.pdf" },
+    "/api/catering/users/:id/inquiries": { url: () => `/api/catering/users/${f.member}/inquiries`, shows: () => "Fixture inquiry message" },
+    "/api/catering/users/:id/status": { url: () => `/api/catering/users/${f.member}/status`, shows: () => "Fixture Town" },
+    "/api/follows/status/:targetId":{ url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
   };
 
   const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;
@@ -351,18 +398,6 @@ if (!PG_URL) {
     "/api/catering/bookings/:id/billing/payment-attempts/:attemptId": "HTTP: async-failure-http, auth-db-outage",
     "/api/ops/admin/members/:id": "HTTP: admin-members, account-deactivation (staff portal; needs a staff session)",
     "/api/ops/admin/members/:id/closure-preview": "HTTP: admin-members",
-    // GAP: no HTTP caller found. A booking needs the catering harness's whole fixture (inquiry, offer, acceptance); the next step is a
-    // booking-scoped sweep built on catering-square-harness. Recorded in docs/ops/launch-campaign.md.
-    "/api/catering/bookings/:id": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/workspace": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/messages": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files/active": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files/:fileId/download": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/execution": "NOT CALLED over HTTP; catering-booking-execution-authorization reads its source (2026-12-04)",
-    "/api/catering/bookings/:id/closeout": "NOT CALLED over HTTP; the closeout suites read its source (2026-12-04)",
-    "/api/catering/users/:id/inquiries": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/users/:id/status": "NOT CALLED by any suite (2026-12-04)",
   };
 
   test("P0 every parameterised GET the live app serves is called here, or accounted for by name", () => {
@@ -393,6 +428,56 @@ if (!PG_URL) {
       else if (call.shows && !r.text.includes(call.shows())) wrong.push(`${route} -> ${r.status} without ${call.shows()}: ${r.text.replace(/\s+/g, " ").slice(0, 200)}`);
     }
     assert.deepEqual(wrong, [], "the owner could not reach their own object, or reached it and it was empty");
+  });
+
+  // A booking has two parties, and what one may see the other may not: P1 proves the provider reaches everything, so B1 proves the
+  // customer reaches the shared half and NONE of the provider-private half, and that a stranger learns nothing at all. Every status is
+  // exact; every "never" is a fixture string that does exist on the booking, so it cannot pass by the record being missing.
+  test("B1 a catering booking's reads: the customer sees the shared records and none of the provider's private ones; a stranger sees nothing", { timeout: 5 * 60_000 }, async () => {
+    const b = `/api/catering/bookings/${f.booking}`;
+    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
+    type Party = { path: string; status: number; shows?: string[]; never?: string[] };
+    const customer: Party[] = [
+      { path: b, status: 200, shows: ["Fixture booking event"] },
+      { path: `${b}/workspace`, status: 200, shows: ["Fixture shared task", "Fixture customer note", "Fixture venue hall"], never: privateText },
+      { path: `${b}/messages`, status: 200, shows: ["Fixture booking message"] },
+      { path: `${b}/files`, status: 200, shows: ["fixture-shared-document.pdf", f.sharedFile], never: privateText },
+      { path: `${b}/files/${f.sharedFile}/download`, status: 200, shows: ["Fixture shared file body"] },
+      { path: `${b}/files/${f.providerFile}/download`, status: 404, never: privateText },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture shared timeline item"], never: privateText },
+      { path: `${b}/closeout`, status: 200, shows: ["fixture-shared-document.pdf"], never: privateText },
+      // Received inquiries and the catering status are the PROVIDER's own pages; the customer is anyone else for them.
+      { path: `/api/catering/users/${f.member}/inquiries`, status: 403, never: ["Fixture inquiry message"] },
+      { path: `/api/catering/users/${f.member}/status`, status: 403, never: ["Fixture Town"] },
+    ];
+    const wrong: string[] = [];
+    const check = (as: string, p: Party, r: { status: number; text: string }) => {
+      if (r.status !== p.status) wrong.push(`${p.path} as ${as} -> ${r.status}, expected ${p.status}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`);
+      for (const s of p.shows ?? []) if (!r.text.includes(s)) wrong.push(`${p.path} as ${as}: missing ${s}`);
+      for (const s of p.never ?? []) if (r.text.includes(s)) wrong.push(`${p.path} as ${as}: DISCLOSED ${s}`);
+    };
+    for (const p of customer) check("customer", p, await get(p.path, other));
+
+    // The presence check answers a subset of the ids asked: both for the provider, only the shared one for the customer.
+    const active = `${b}/files/active?ids=${f.sharedFile},${f.providerFile}`;
+    for (const [as, id, expected] of [["provider", member, [f.sharedFile, f.providerFile].sort()], ["customer", other, [f.sharedFile]]] as const) {
+      const r = await get(active, id);
+      if (r.status !== 200) { wrong.push(`${active} as ${as} -> ${r.status}`); continue; }
+      const got = [...(JSON.parse(r.text).active ?? [])].sort();
+      if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${active} as ${as}: active ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+    }
+
+    // A stranger is told the booking does not exist -- the same 404 an unknown id gets -- and nothing on it; anonymous is refused.
+    const everything = [...privateText, "Fixture booking event", "Fixture shared task", "Fixture customer note", "Fixture booking message", "fixture-shared-document.pdf", "Fixture shared file body", "Fixture shared timeline item", f.sharedFile];
+    const bookingPaths = [b, `${b}/workspace`, `${b}/messages`, `${b}/files`, active, `${b}/files/${f.sharedFile}/download`, `${b}/files/${f.providerFile}/download`, `${b}/execution`, `${b}/closeout`];
+    for (const path of bookingPaths) {
+      check("stranger", { path, status: 404, never: everything }, await get(path, f.stranger));
+      check("anonymous", { path, status: 401, never: everything }, await get(path, null));
+    }
+    for (const path of [`/api/catering/users/${f.member}/inquiries`, `/api/catering/users/${f.member}/status`]) {
+      check("stranger", { path, status: 403, never: ["Fixture inquiry message", "Fixture Town"] }, await get(path, f.stranger));
+    }
+    assert.deepEqual(wrong, []);
   });
 
   test("P2 nobody else gets a 5xx from these routes either: the other member, a stranger and an anonymous caller", { timeout: 10 * 60_000 }, async () => {
