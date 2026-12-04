@@ -189,11 +189,16 @@ if (!PG_URL) {
   // The push is not the whole production schema. Layer on what production also has, so a 5xx below is a code defect and not a table this
   // database never got:
   //  1. the historical hand-written SQL, read from the unmanaged-table registry (derived, so a new historical file is picked up);
-  //  2. the ops SQL files that state they were APPLIED TO PRODUCTION, in date order. Only those: the closure drafts in docs/ops say
-  //     "do not apply" and production does not have them, so applying them here would hide a defect rather than reveal one.
+  //  2. the hand-applied docs/ops SQL, also read from the registry, in date order (the file names start with the date). Every entry there
+  //     except the unapplied_draft ones; schema-table-coverage.test.ts checks each "applied" claim against the 2026-11-10 read-only
+  //     production catalog (#1581). The closure drafts are excluded: production does not have them, and applying them here would hide
+  //     a defect rather than reveal one.
   const { UNMANAGED_TABLES } = await import("../../shared/schema-unmanaged-tables");
   const historical = [...new Set(Object.values(UNMANAGED_TABLES).filter((t) => t.kind === "historical_sql").map((t) => t.origin))].sort();
-  const APPLIED_OPS_SQL = ["docs/ops/2026-11-09-staff-groups.sql", "docs/ops/2026-11-09-nutrition-intro-trials.sql", "docs/ops/2026-11-10-staff-portal.sql", "docs/ops/2026-11-10-account-status.sql"];
+  const APPLIED_OPS_SQL = [...new Set(Object.values(UNMANAGED_TABLES)
+    .filter((t) => t.kind !== "unapplied_draft" && t.origin.startsWith("docs/ops/"))
+    .map((t) => t.origin.split(" ")[0]))].sort();
+  assert.ok(APPLIED_OPS_SQL.length >= 4, `only ${APPLIED_OPS_SQL.length} applied ops files found in the registry`);
   const repoRoot = new URL("../../", import.meta.url);
   for (const file of [...historical, ...APPLIED_OPS_SQL]) {
     await local.query(await readFile(new URL(file, repoRoot), "utf8")).catch((error: Error) => {
