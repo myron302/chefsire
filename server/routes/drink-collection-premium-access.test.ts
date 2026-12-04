@@ -1488,6 +1488,66 @@ if (!PG_URL) {
     "/roadmap/feed",
   ];
 
+  // WHICH OF THOSE ENTRIES CAN FAIL AT ALL. Measured, not judged -- and the measurement is the point.
+  //
+  // A clean 200 is evidence only if the withheld slug could have been in that response. #1558 is the proof:
+  // `/following-feed` answered `{ items: [] }` and was counted clean for a whole PR while it leaked, because
+  // the fixture never reached the code that leaked. So "the sweep covers N routes" says nothing until each
+  // route is shown to REACH the planted slug.
+  //
+  // The positive control is the drink's OWNER. The creator is entitled to their own premium drink, so on any
+  // route whose data path actually reaches one of the reference positions planted below, the creator's
+  // response names the slug. Where it does, the anonymous and non-entitled answers being clean is the gate
+  // working -- the slug was reachable and was judged. Where even the owner's answer does not name it, the
+  // route never reached the slug in this fixture, and its clean sweep proves nothing either way.
+  //
+  // Measured on 2026-11-30 at 36701074 (all 30 routes called as the creator, slug present or not, and each
+  // owner-scoped entry then mutated -- see below):
+  //   15 reach it AND a mutation of their gate fails the sweep  -- SWEPT_AND_EXERCISED
+  //    2 reach it for the owner only, and prove no gate           -- SWEPT_OWNER_SCOPE_ONLY
+  //   13 do not reach it at all                                   -- SWEPT_NOT_EXERCISED
+  // So the sweep covers 30 routes and EXERCISES 15. All three lists are asserted exactly, in both directions, so
+  // a fixture change that stops a route reaching the slug fails here (an exercised entry going vacuous is
+  // precisely the #1558 failure), and a route that starts reaching it fails here too, with an instruction to
+  // move it -- the tripwire shape #1548 used, so the second list can never silently understate coverage.
+  const SWEPT_AND_EXERCISED = [
+    "/challenges", "/remixes", "/most-remixed", "/whats-new",
+    "/search?q=p24", "/community-search?q=p24", "/collections/explore", "/collections/featured",
+    "/bundles/explore", "/creators/leaderboard", "/creators/trending", "/trending",
+    "/trending/by-category?sourceCategoryRoute=/drinks/cocktails", "/recommended",
+    // Viewer-scoped to the owner, and the scope IS the protection: its activity is built from the viewer's
+    // own recipes, so dropping `eq(drinkRecipes.userId, ...)` fails this sweep on `/notifications (nonent)`.
+    // Measured, not reasoned.
+    "/notifications",
+  ] as const;
+  // The owner's answer names the slug, but that proves only that the route works for its owner. Codex on
+  // #1567, and reproduced: these select only the REQUESTING user's collections / bundles, and the
+  // non-entitled member owns none, so their clean answer is empty for a reason that has nothing to do with
+  // entitlement. Dropping the ownership predicate (a WHERE of `true`) leaves the sweep GREEN on both,
+  // because `resolveCollectionWithItems` still withholds premium items downstream -- defence in depth, but
+  // it means neither the scope nor the gate is shown load-bearing BY THESE ENTRIES.
+  // Exercising them needs a fixture where the non-entitled member owns a collection carrying a gated
+  // reference. Kept as their own category so they are not counted as evidence.
+  const SWEPT_OWNER_SCOPE_ONLY = ["/bundles/mine", "/collections/mine"] as const;
+  // Swept, answered, and proving NOTHING about this slug in this fixture. Not a skip list: every entry is
+  // still called and still asserted clean, and still has to answer. It is the honest statement of where the
+  // sweep is blind, so nobody reads "30 routes" as 30 routes' worth of evidence.
+  const SWEPT_NOT_EXERCISED: Record<string, string> = {
+    "/following-feed": "the owner follows nobody. Exercised instead by the follower assertion in S, which requires the feed to carry the public child",
+    "/admin/checkout-attribution-summary": "refuses all three viewers (401/403/403); no admin viewer in this suite, so its payload is never seen. Codex question 3 on #1558, unanswered",
+    "/custom-drinks/public": "reads custom_drinks, and no reference position planted here is a custom drink",
+    "/creator-posts/feed": "the fixture plants no creator post",
+    "/drops/feed": "the fixture plants no drop",
+    "/roadmap/feed": "the fixture plants no roadmap entry",
+    "/alerts": "the owner has no alerts in this fixture",
+    "/collaborations/mine": "the fixture plants no collaboration",
+    "/collections/purchased": "the owner has purchased nothing (owning is not purchasing)",
+    "/collections/wishlist": "the owner wishlists nothing, and the route excludes collections the viewer owns",
+    "/gifts": "the fixture plants no gift",
+    "/memberships/mine": "the fixture plants no membership",
+    "/orders": "the owner has placed no order",
+  };
+
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
     const withheld = slugsOf("prem")[2];
     const child = "p24-sweep-child";
@@ -1564,6 +1624,34 @@ if (!PG_URL) {
       }
       assert.deepEqual(broken, [], "a swept route answered neither 200 nor a refusal -- the sweep proves nothing about it");
       assert.deepEqual(leaked, [], "these routes named the withheld premium drink");
+
+      // WHICH ENTRIES COULD HAVE FAILED. See SWEPT_AND_EXERCISED: the owner is the positive control, so a
+      // route whose owner-view names the slug reached it, and its clean answers above are evidence. Both
+      // lists are asserted EXACTLY, because either direction of drift is a lie about coverage.
+      assert.deepEqual(
+        [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY, ...Object.keys(SWEPT_NOT_EXERCISED)].sort(),
+        [...SWEPT_ROUTES].sort(),
+        "every swept route must be classified exactly once",
+      );
+      const reaches: string[] = [];
+      for (const path of SWEPT_ROUTES) {
+        const owner = await get(path, "creator");
+        if (owner.status === 200 && owner.text.includes(withheld)) reaches.push(path);
+      }
+      const nowVacuous = [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY].filter((path) => !reaches.includes(path));
+      assert.deepEqual(
+        nowVacuous,
+        [],
+        "these routes no longer reach the planted slug even for its owner, so their clean sweep above proves " +
+          "nothing -- the #1558 failure. Fix the fixture so they reach it again; do not move them to SWEPT_NOT_EXERCISED to make this pass",
+      );
+      const nowExercised = Object.keys(SWEPT_NOT_EXERCISED).filter((path) => reaches.includes(path));
+      assert.deepEqual(
+        nowExercised,
+        [],
+        "these routes now reach the planted slug -- good. Move them from SWEPT_NOT_EXERCISED to SWEPT_AND_EXERCISED " +
+          "so the record of what the sweep proves stays true",
+      );
       // A floor on what was actually exercised, so the sweep cannot quietly degrade into all-refusals and
       // still pass. 30 routes x 2 viewers = 60 calls. The admin route refuses both (2) and ELEVEN
       // viewer-scoped routes refuse the anonymous half (11), so 13 refusals and 47 real 200s.
