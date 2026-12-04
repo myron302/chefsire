@@ -59,8 +59,16 @@ if (!PG_URL) {
   const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who]);
   const participants = async (sessionId: string) => Number((await local.query(`SELECT count(*) FROM cook_together_participants WHERE session_id = $1`, [sessionId])).rows[0].count);
   const status = async (sessionId: string) => (await local.query(`SELECT status FROM cook_together_sessions WHERE id = $1`, [sessionId])).rows[0].status;
+  // `count` is what a MEMBER is shown: the duet's likesCount as the API lists it (read as the owner, who can see both duets), never the
+  // stored recipe_duets.likes_count, which the routes no longer read (#1585).
+  const shownCount = async (duetId: string) => {
+    const key = Object.keys(duet).find((k) => duet[k] === duetId)!;
+    const listed = await call("GET", `/api/duets/recipe/${recipe[key]}`, "owner");
+    assert.equal(listed.status, 200);
+    return listed.json.duets.find((d: { id: string }) => d.id === duetId).likesCount;
+  };
   const likeState = async (duetId: string) => ({
-    count: (await local.query(`SELECT likes_count FROM recipe_duets WHERE id = $1`, [duetId])).rows[0].likes_count,
+    count: await shownCount(duetId),
     rows: Number((await local.query(`SELECT count(*) FROM duet_likes WHERE duet_id = $1`, [duetId])).rows[0].count),
     notifications: Number((await local.query(`SELECT count(*) FROM notifications`)).rows[0].count),
   });
@@ -168,7 +176,6 @@ if (!PG_URL) {
     assert.deepEqual(await likeState(duet.private), before);
     // Unlike path: an outsider who somehow holds a like row cannot toggle it either.
     await local.query(`INSERT INTO duet_likes (user_id, duet_id) VALUES ($1, $2)`, [ids.outsider, duet.private]);
-    await local.query(`UPDATE recipe_duets SET likes_count = 1 WHERE id = $1`, [duet.private]);
     const stuck = await likeState(duet.private);
     assert.equal((await like("outsider", "private")).status, 404);
     assert.deepEqual(await likeState(duet.private), stuck);
@@ -204,20 +211,21 @@ if (!PG_URL) {
     assert.equal((await likeState(duet.public)).count, 0);
   });
 
-  test("the count is the number of like rows, whatever it said before, and a member's likes go when the member does", async () => {
+  test("the count shown is the number of like rows: the stored column is not read, and a member's likes go when the member does", async () => {
     await local.query(`UPDATE recipe_duets SET likes_count = 7 WHERE id = $1`, [duet.public]);
+    assert.equal(await shownCount(duet.public), 0, "a stale stored likes_count must not reach members");
     const first = await like("outsider", "public");
     assert.deepEqual(first.json, { liked: true, likesCount: 1 });
     assert.deepEqual((await like("fan", "public")).json, { liked: true, likesCount: 2 });
     assert.deepEqual((await likeState(duet.public)).rows, 2);
     await local.query(`DELETE FROM users WHERE id = $1`, [ids.fan]);
-    // Read the stored counter straight after the cascade, before any further toggle could repair it (Codex, #1585).
+    // Read the count straight after the cascade, before any further toggle could repair it (Codex, #1585).
     const { count, rows } = await likeState(duet.public);
     assert.deepEqual({ count, rows }, { count: 1, rows: 1 }, "the cascade removed the like row AND the counter followed it");
     assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
   });
 
-  test("concurrent likes from many members leave the counter equal to the rows (Codex, #1585)", async () => {
+  test("concurrent likes, unlikes, a member's deletion and the duet's deletion all complete, and the count equals the rows (Codex, #1585)", async () => {
     const crowd: string[] = [];
     for (let i = 0; i < 24; i += 1) {
       const name = `crowd${i}`;
@@ -231,6 +239,23 @@ if (!PG_URL) {
     await Promise.all(crowd.slice(0, 10).map((name) => like(name, "public")));
     const after = await likeState(duet.public);
     assert.deepEqual({ count: after.count, rows: after.rows }, { count: 14, rows: 14 });
+    // The orderings Codex showed deadlocking a counter-maintaining design: unlikes racing member deletions that cascade through the same
+    // duets, and an unlike racing the duet's own deletion. Every one must complete; none may abort.
+    for (const name of crowd.slice(10)) await like(name, "private").catch(() => undefined); // not club members: 404, no row
+    await local.query(`INSERT INTO club_memberships (club_id, user_id, role) SELECT $1, id, 'member' FROM users WHERE username LIKE 'crowd%'`, [club]);
+    await Promise.all(crowd.slice(10).map((name) => like(name, "private")));
+    await Promise.all([
+      ...crowd.slice(10, 14).map((name) => local.query(`DELETE FROM users WHERE id = $1`, [ids[name]])),
+      ...crowd.slice(14, 18).map((name) => like(name, "public")),
+      ...crowd.slice(18, 22).map((name) => like(name, "private")),
+    ].map((p) => Promise.resolve(p).then((r: any) => assert.ok(!r?.status || r.status === 200, `status ${r?.status}`))));
+    const [left] = (await local.query(`SELECT count(*)::int AS n FROM duet_likes WHERE duet_id = $1`, [duet.public])).rows;
+    assert.equal(await shownCount(duet.public), left.n);
+    await local.query(`UPDATE recipe_duets SET duet_user_id = $1 WHERE id = $2`, [ids.crowd22, duet.private]);
+    const [unlike, removed] = await Promise.all([like("crowd23", "private"), call("DELETE", `/api/duets/${duet.private}`, "crowd22")]);
+    assert.ok([200, 404].includes(unlike.status), `unlike racing the duet's deletion: ${unlike.status}`);
+    assert.equal(removed.status, 200);
+    assert.equal(Number((await local.query(`SELECT count(*) FROM duet_likes WHERE duet_id = $1`, [duet.private])).rows[0].count), 0);
   });
 
   test("duet reads: lists by recipe, user, feed and trending hide restricted recipes from people who cannot read them", async () => {

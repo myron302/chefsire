@@ -13,6 +13,19 @@ import { duetLikesSchemaInit } from "./duets/schema";
 
 const router = Router();
 
+// The number of likes is COUNTED from duet_likes when a duet is read, never stored. A stored counter needs maintaining on every write and
+// every cascade, and maintaining it safely needs locks on recipe_duets taken in a consistent order across likes, unlikes, duet deletions
+// and member deletions (Codex found the deadlocks on #1585). Counting needs none: it is right by construction, including after a member's
+// deletion cascades their likes away. So recipe_duets.likes_count is never read: the duet's columns are listed without it (not rd.*,
+// which would put two columns named likes_count in one row and leave the winner to the driver). Indexed by idx_duet_likes_duet.
+const LIKES_COUNT = sql`(SELECT COUNT(*)::int FROM duet_likes dl WHERE dl.duet_id = rd.id)`;
+const DUET_COLUMNS = sql.raw(["id", "original_recipe_id", "original_user_id", "duet_user_id", "duet_video_url", "duet_image_url", "caption",
+  "views_count", "is_public", "created_at"].map((c) => `rd.${c}`).join(", "));
+
+// Every duet route reads or writes duet_likes, which production creates on first use (./duets/schema.ts). The router is mounted at
+// /duets, so this runs only for /duets requests. If the table cannot be created, duet routes answer 503 and say so.
+router.use(initGuard(duetLikesSchemaInit, { message: "Duets are not ready", code: "duets_unavailable" }));
+
 // ============================================================================
 // RECIPE DUETS: Side-by-side video responses to recipes
 // ============================================================================
@@ -32,7 +45,8 @@ router.get("/recipe/:recipeId", optionalAuth, async (req, res) => {
 
     const duets = await db.execute(sql`
       SELECT
-        rd.*,
+        ${DUET_COLUMNS},
+        ${LIKES_COUNT} AS likes_count,
         u.id as "duet_user.id",
         u.display_name as "duet_user.displayName",
         u.avatar as "duet_user.avatar",
@@ -68,7 +82,8 @@ router.get("/user/:userId", optionalAuth, async (req, res) => {
 
     const duets = await db.execute(sql`
       SELECT
-        rd.*,
+        ${DUET_COLUMNS},
+        ${LIKES_COUNT} AS likes_count,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
         u.id as "duet_user.id",
@@ -104,7 +119,8 @@ router.get("/feed", requireAuth, async (req, res) => {
 
     const duets = await db.execute(sql`
       SELECT
-        rd.*,
+        ${DUET_COLUMNS},
+        ${LIKES_COUNT} AS likes_count,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
         u.id as "duet_user.id",
@@ -220,10 +236,7 @@ router.post("/create", requireAuth, async (req, res) => {
  * POST /api/duets/:duetId/like
  * Like/unlike a duet
  */
-router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
-  message: "Duet likes are not ready",
-  code: "duet_likes_unavailable",
-}), async (req, res) => {
+router.post("/:duetId/like", requireAuth, async (req, res) => {
   try {
     const userId = (req as any).user?.id;
     const { duetId } = req.params;
@@ -239,9 +252,9 @@ router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
       return res.status(404).json({ error: "Duet not found" });
     }
 
-    // A like is a row in duet_likes (see ./duets/schema.ts, whose trigger keeps recipe_duets.likes_count equal to the rows). Unlike first:
-    // if this member's row was there, deleting it is the unlike; otherwise insert. A concurrent duplicate that loses the race inserts
-    // nothing (ON CONFLICT): the duet is still liked, but nobody is notified twice.
+    // A like is a row in duet_likes (see ./duets/schema.ts). Unlike first: if this member's row was there, deleting it is the unlike;
+    // otherwise insert. A concurrent duplicate that loses the race inserts nothing (ON CONFLICT): the duet is still liked, but nobody is
+    // notified twice. No lock is taken on recipe_duets, so nothing here can deadlock against a duet's or a member's deletion.
     const removed = await db.execute(sql`
       DELETE FROM duet_likes WHERE user_id = ${userId} AND duet_id = ${duetId} RETURNING id
     `);
@@ -251,8 +264,8 @@ router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
         INSERT INTO duet_likes (user_id, duet_id) VALUES (${userId}, ${duetId})
         ON CONFLICT (user_id, duet_id) DO NOTHING RETURNING id
       `)).rows.length > 0;
-    const counted = await db.execute(sql`SELECT likes_count FROM recipe_duets WHERE id = ${duetId}`);
-    const likesCount = Number(counted.rows[0]?.likes_count ?? 0);
+    const counted = await db.execute(sql`SELECT COUNT(*)::int AS n FROM duet_likes WHERE duet_id = ${duetId}`);
+    const likesCount = Number(counted.rows[0]?.n ?? 0);
 
     if (!liked) {
       return res.json({ liked: false, likesCount });
@@ -335,7 +348,8 @@ router.get("/trending", optionalAuth, async (req, res) => {
 
     const duets = await db.execute(sql`
       SELECT
-        rd.*,
+        ${DUET_COLUMNS},
+        ${LIKES_COUNT} AS likes_count,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
         u.id as "duet_user.id",
@@ -347,7 +361,7 @@ router.get("/trending", optionalAuth, async (req, res) => {
       WHERE rd.is_public = true
         AND ${recipeVisibleToViewer(sql`rd.original_recipe_id`, viewerIdFrom(req))}
         AND rd.created_at > NOW() - INTERVAL '7 days'
-      ORDER BY rd.likes_count DESC, rd.views_count DESC
+      ORDER BY ${LIKES_COUNT} DESC, rd.views_count DESC
       LIMIT ${limit}
     `);
 
