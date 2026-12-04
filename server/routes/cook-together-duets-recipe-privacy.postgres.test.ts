@@ -38,6 +38,9 @@ if (!PG_URL) {
     -- a route again: the database this suite builds is the claim it makes about production.
     ${ddl(schema.likes, "likes")};
     ${ddl(schema.notifications, "notifications")};
+    -- ddl() writes no foreign keys; production's notifications.user_id has this one (0001_phase1_daily_addiction_features.sql), and the
+    -- like route's creator notification depends on what it does when the creator has gone (#1586).
+    ALTER TABLE notifications ADD CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
     ${phase2Tables}
   `);
   // Production creates duet_likes on the like route's first use; create it now so beforeEach can empty it.
@@ -223,6 +226,43 @@ if (!PG_URL) {
     const { count, rows } = await likeState(duet.public);
     assert.deepEqual({ count, rows }, { count: 1, rows: 1 }, "the cascade removed the like row AND the counter followed it");
     assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
+  });
+
+  test("a like that reaches the insert after the duet's deletion began answers 404, not 500", async () => {
+    // Deterministic form of the race the concurrency test below found by chance on the merged code: hold the duet's deletion open, so the
+    // like passes the visibility check (the delete is not committed) and then waits on the foreign key; commit, and the insert fails.
+    const deleter = await local.connect();
+    try {
+      await deleter.query("BEGIN");
+      await deleter.query(`DELETE FROM recipe_duets WHERE id = $1`, [duet.public]);
+      const pending = like("outsider", "public");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await deleter.query("COMMIT");
+      const r = await pending;
+      assert.equal(r.status, 404, `like racing the duet's deletion: ${r.status} ${r.text}`);
+    } finally {
+      deleter.release();
+    }
+  });
+
+  test("a like whose duet creator's account goes just before the notification is written still answers 200 (Codex, #1586)", async () => {
+    // The window sits between two statements inside the route, so it is opened from inside the database: a test-only trigger deletes the
+    // creator as the notification row is inserted, which is exactly the state a concurrent account deletion leaves at that statement.
+    // The like was saved before the notification, so 200 is the truthful answer whatever happens to the notification.
+    await local.query(`UPDATE recipe_duets SET duet_user_id = $1 WHERE id = $2`, [ids.fan, duet.public]);
+    await local.query(`CREATE OR REPLACE FUNCTION test_vanish_recipient() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN DELETE FROM users WHERE id = NEW.user_id; RETURN NEW; END $$`);
+    await local.query(`CREATE TRIGGER test_vanish_recipient BEFORE INSERT ON notifications FOR EACH ROW EXECUTE FUNCTION test_vanish_recipient()`);
+    try {
+      const r = await like("outsider", "public");
+      assert.equal(r.status, 200, `${r.status} ${r.text}`);
+      assert.equal(r.json.liked, true);
+      // The witness that the foreign key refused the row: the trigger's DELETE was rolled back with the refused INSERT (one statement),
+      // so the creator still exists, and the notification that would otherwise be there is not.
+      assert.equal(Number((await local.query(`SELECT count(*) FROM notifications WHERE user_id = $1`, [ids.fan])).rows[0].count), 0, "the notification was refused");
+    } finally {
+      await local.query(`DROP TRIGGER IF EXISTS test_vanish_recipient ON notifications; DROP FUNCTION IF EXISTS test_vanish_recipient()`);
+    }
   });
 
   test("concurrent likes, unlikes, a member's deletion and the duet's deletion all complete, and the count equals the rows (Codex, #1585)", async () => {
