@@ -290,11 +290,58 @@ if (!PG_URL) {
   // Matched EXACTLY in P0, so a new catering or staff-portal route fails here until it is called or accounted for (Codex, #1584: a blanket
   // prefix exclusion let routes nobody called pass both sweeps). "HTTP:" means a test file was found issuing that GET; searched 2026-12-04.
   //
-  // /api/drinks/* is accounted for by prefix, because its own sweeps enumerate it from source and fail on any route they do not classify:
-  // drink-collection-premium-access P0 (drinks.ts) and C0 (its four subrouters). Note what those prove: that no PAID SLUG leaks, not that
-  // the owner gets a 2xx; ten of drinks.ts's are still not called at all (#1575 open).
-  const DRINKS = /^\/api\/drinks\//;
+  // /api/drinks/* by NAME as well (Codex, #1584: by prefix, a route registered as r.route(...).get(...) escaped both this P0 and the drinks
+  // sweeps' source scans). Each entry says what drink-collection-premium-access does with it. What that suite proves is that no PAID
+  // SLUG leaks -- not that the owner gets a 2xx.
   const NOT_CALLED_HERE: Record<string, string> = {
+    "/api/drinks/challenges/:slug": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/challenges/:slug/submissions": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/remixes/:slug": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/remix-chain/:slug": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/user/:slug": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/drops/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/drops/:id": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/drops/:id/rsvp-status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/drops/:id/rsvps": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/roadmap/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/creator-posts/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/creator/:userId/badges": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/creator/:userId": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/creator/:userId/activity": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/creators/:userId/follow-status": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/creators/:userId": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/creators/:userId/membership/status": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/collections/:id/wishlist-status": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/collections/public/:userId": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/gifts/:token": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/bundles/public/:userId": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/bundles/:id": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/bundles/:id/ownership": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/bundles/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/collections/:id/reviews": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/collections/:id/ownership": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/collections/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/collections/:id": "paid-slug sweep P1 (drinks.ts): called",
+    "/api/drinks/custom-drinks/user/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/custom-drinks/:id": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/custom-drinks/:id/photos": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/custom-drinks/:id/liked": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/custom-drinks/:id/saved": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/custom-drinks/saved/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/user-drink-stats/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
+    "/api/drinks/campaigns/creator/:userId": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/rollout": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/rollout-timeline": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/stage-recaps": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/experiments": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/follow-status": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/variants": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/goals": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/retrospective": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:slug": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/playbook-fit": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/playbook-onboarding": "paid-slug sweep C1 (drinks subrouters): called",
+    "/api/drinks/campaigns/:id/playbook-drift": "paid-slug sweep C1 (drinks subrouters): called",
     "/api/catering/bookings/:id/offer": "HTTP: catering-offer-negotiation-http, catering-booking-amendments-http",
     "/api/catering/bookings/:id/amendments": "HTTP: catering-booking-amendments-http, catering-billing-adjustments-http",
     "/api/catering/bookings/:id/billing": "HTTP: catering-billing-adjustments-http",
@@ -321,8 +368,8 @@ if (!PG_URL) {
     assert.ok(served.length >= 140, `only ${served.length} parameterised GETs found -- the walk stopped seeing routers`);
     const here = Object.keys(ROUTES);
     const elsewhere = Object.keys(NOT_CALLED_HERE);
-    assert.deepEqual(here.filter((r) => elsewhere.includes(r) || DRINKS.test(r)), [], "a route is both called here and accounted for elsewhere");
-    assert.deepEqual(served.filter((r) => !DRINKS.test(r) && !here.includes(r) && !elsewhere.includes(r)), [],
+    assert.deepEqual(here.filter((r) => elsewhere.includes(r)), [], "a route is both called here and accounted for elsewhere");
+    assert.deepEqual(served.filter((r) => !here.includes(r) && !elsewhere.includes(r)), [],
       "a parameterised GET nobody accounts for -- give it a row to call it on here, or name who covers it");
     assert.deepEqual([...here, ...elsewhere].filter((r) => !served.includes(r)), [], "these entries name routes the app no longer serves");
   });
