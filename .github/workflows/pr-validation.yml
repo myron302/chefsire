@@ -352,6 +352,12 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-paid-file-sweep.postgres.test.ts
+      - name: Every parameterless GET the app serves, as a signed-in member, on the production-shaped schema -- no unexplained 5xx
+        env:
+          # Builds its own database from the drizzle-kit push template (shared with the catering suites) plus the historical
+          # and applied ops SQL, so it needs no other database variable.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/owner-path-500-sweep.postgres.test.ts
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
