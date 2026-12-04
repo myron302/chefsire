@@ -211,8 +211,26 @@ if (!PG_URL) {
     assert.deepEqual((await like("fan", "public")).json, { liked: true, likesCount: 2 });
     assert.deepEqual((await likeState(duet.public)).rows, 2);
     await local.query(`DELETE FROM users WHERE id = $1`, [ids.fan]);
-    assert.deepEqual((await likeState(duet.public)).rows, 1, "duet_likes.user_id is ON DELETE CASCADE");
+    // Read the stored counter straight after the cascade, before any further toggle could repair it (Codex, #1585).
+    const { count, rows } = await likeState(duet.public);
+    assert.deepEqual({ count, rows }, { count: 1, rows: 1 }, "the cascade removed the like row AND the counter followed it");
     assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
+  });
+
+  test("concurrent likes from many members leave the counter equal to the rows (Codex, #1585)", async () => {
+    const crowd: string[] = [];
+    for (let i = 0; i < 24; i += 1) {
+      const name = `crowd${i}`;
+      ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
+      crowd.push(name);
+    }
+    const answers = await Promise.all(crowd.map((name) => like(name, "public")));
+    assert.deepEqual(answers.map((r) => r.status), crowd.map(() => 200));
+    const { count, rows } = await likeState(duet.public);
+    assert.deepEqual({ count, rows }, { count: 24, rows: 24 });
+    await Promise.all(crowd.slice(0, 10).map((name) => like(name, "public")));
+    const after = await likeState(duet.public);
+    assert.deepEqual({ count: after.count, rows: after.rows }, { count: 14, rows: 14 });
   });
 
   test("duet reads: lists by recipe, user, feed and trending hide restricted recipes from people who cannot read them", async () => {

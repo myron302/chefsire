@@ -239,10 +239,9 @@ router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
       return res.status(404).json({ error: "Duet not found" });
     }
 
-    // A like is a row in duet_likes (see ./duets/schema.ts). Unlike first: if this member's row was there, deleting it is the unlike;
-    // otherwise insert. A concurrent duplicate that loses the race inserts nothing (ON CONFLICT): the duet is still liked, but nobody is
-    // notified twice. The count
-    // is recomputed from the rows, not incremented, so it cannot drift from them.
+    // A like is a row in duet_likes (see ./duets/schema.ts, whose trigger keeps recipe_duets.likes_count equal to the rows). Unlike first:
+    // if this member's row was there, deleting it is the unlike; otherwise insert. A concurrent duplicate that loses the race inserts
+    // nothing (ON CONFLICT): the duet is still liked, but nobody is notified twice.
     const removed = await db.execute(sql`
       DELETE FROM duet_likes WHERE user_id = ${userId} AND duet_id = ${duetId} RETURNING id
     `);
@@ -252,10 +251,7 @@ router.post("/:duetId/like", requireAuth, initGuard(duetLikesSchemaInit, {
         INSERT INTO duet_likes (user_id, duet_id) VALUES (${userId}, ${duetId})
         ON CONFLICT (user_id, duet_id) DO NOTHING RETURNING id
       `)).rows.length > 0;
-    const counted = await db.execute(sql`
-      UPDATE recipe_duets SET likes_count = (SELECT COUNT(*)::int FROM duet_likes WHERE duet_id = ${duetId})
-      WHERE id = ${duetId} RETURNING likes_count
-    `);
+    const counted = await db.execute(sql`SELECT likes_count FROM recipe_duets WHERE id = ${duetId}`);
     const likesCount = Number(counted.rows[0]?.likes_count ?? 0);
 
     if (!liked) {
