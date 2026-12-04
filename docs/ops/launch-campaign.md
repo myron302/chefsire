@@ -90,6 +90,62 @@ with a populated fixture and a mutation; (2) a `duet_likes` table so liking a du
 #1536 before starting); (3) correcting Drizzle's `pantry_household_members` once the read-only query in the table
 below is run. **Deployment of #1580 and #1582 is unverified**: `chefsire.com` is still refused by the egress proxy.
 
+**Run end, written 22:16 UTC from `date -u` (`…KhTDMr`), out of room rather than out of work.** Merged: #1584, #1585,
+#1586. **Next unowned items, best first:** (1) a booking-scoped catering GET sweep (ten booking GETs have no HTTP caller anywhere;
+the ledger in `param-get-sweep-member` names them); (2) #1575's ten uncalled drinks GETs, if its owner doesn't return; (3) write
+paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is still refused by the egress proxy.
+
+### Status, 2026-12-04 22:16 UTC (session `session_01M8KhTDMrmDkDKZ7pnTV9mi`, short `…KhTDMr`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:50 and 21:01 UTC. These were items 1 and 2 of `…01M8KhTC`'s list. **#1585 MERGED as `46fedb64` (21:47 UTC), #1584 MERGED as `5f3ff2d5` (22:14 UTC), and #1586 (the follow-up below) MERGED as `0b37d867` (22:15 UTC).** Each merged on a `success` run at its head with Codex clean.
+
+**#1584: the parameterised GETs, called with ids that exist.** `param-get-sweep-member.postgres.test.ts` (in CI) builds a
+production-shaped database (`test-support/production-shaped-database.ts`, now shared with the owner-path sweep). A member owns one of
+each thing, and every `:param` is filled from that. **76 routes are called**, each by the person it is for. The status is matched
+exactly, and the answer must **contain the stored fixture it was pointed at**. The suite refuses any marker that the URL or the caller's
+id could satisfy, which forced 15 markers to be replaced. Every other caller gets no 5xx. **P0 is an exact ledger of all 140
+parameterised GETs**: called here, or named with who covers them. Codex found three ways a route could escape it, all now closed: a
+blanket catering exclusion, a drinks prefix that missed `r.route().get()`, and key-only markers.
+- **Found and fixed:** `GET /api/google/:placeId/details` called Google with `key=` when no key was set, so CI (online) got 502 and
+  this container (offline) got 500. It now refuses first, as `/search` does.
+- **No new 500 in the other 75.** That is now a tested claim. The three standing failures are the ones already recorded
+  (substitutions' second pool, Google without a key, `competitions`).
+- **Coverage gap, written down in the test:** 10 booking-scoped catering GETs (`/bookings/:id`, `workspace`, `messages`, `files` ×3,
+  `execution`, `closeout`, `users/:id/inquiries`, `users/:id/status`) have **no HTTP caller in any suite**. Next step: a booking
+  sweep on `catering-square-harness`. Also, 10 drinks GETs are still not called (#1575).
+
+**#1585: liking a duet had always answered 500.** The route used `likes(user_id, target_type, target_id)`, but the real `likes`
+is post-only. The privacy suite had built the fictional shape. Now there is a new, empty, runtime-DDL table `duet_likes` (registered
+in `UNMANAGED_TABLES`; no existing table or row is touched; deploys don't run `db:push`). **The count is computed on read, not
+stored.** Codex found a snapshot race in a recomputed counter, and then two lock-order deadlocks in a trigger-maintained one. Counting
+takes no lock and is right after cascades by construction. `recipe_duets.likes_count` is now dead; it is never read.
+- **Closure:** `duet_likes` references `users` and is NOT classified in `closure-fk-inventory.ts`, so it reports as unknown (fail-closed),
+  as `meal_plan_week_shares` and the other runtime tables already do. Classifying them is closure policy, and closure is a written stop.
+
+**#1586: the race #1585's own test found after it merged.** An unlike racing the duet's deletion found its like already cascaded away,
+inserted, and hit the foreign key: a 500. #1585's concurrency test caught this in about 1 run in 3, which made `main`'s suite **fail at
+random** for about half an hour. The fix: a foreign-key refusal on that insert answers 404, and so does the creator notification one
+statement later, whose recipient can vanish the same way. **Both now have deterministic tests.** One holds the duet's deletion open in a
+transaction. The other uses a test-only `BEFORE INSERT` trigger that deletes the recipient at exactly that statement; I first told
+Codex this second one couldn't be tested, and it could. The fixture's `notifications` also gained production's foreign key, because
+`ddl()` writes none. **The lesson: a concurrency test that passes three times is not evidence of no race.** Turn every race it finds
+into a deterministic test, so the suite stops depending on luck.
+
+**Found, not fixed (small, recorded):**
+
+| What | Why it isn't a production 500 now | Who |
+| --- | --- | --- |
+| On a **fresh** database, the first request to a shared week's comments/saves answers 500: `meal-social.ts` is mounted before `meal-planner-week.ts`, which alone creates `meal_plan_week_shares` | production has the table | any session; coupling the inits needs care with `api-init-isolation` |
+| `GET /api/nutrition/users/:id/daily/:date` sums a different day depending on the server's time zone (`setHours` on a UTC-parsed date) | no client page calls it | any session, once production's `TZ` is known |
+
+**Verified after the merges, on `main` at `0b37d867`:** the owner-path sweep, the parameterised sweep, the page contract and schema coverage pass (23/0/0), and the duet privacy suite passes 3 runs in a row. **Still waiting on Myron, unchanged:** the read-only `information_schema` query (`pantry_household_members`, `competitions`),
+allowing `chefsire.com` for scheduled runs (still refused here at 21:0x UTC, so **no deploy today is verified**), and merge/close
+of #1575, #1572 and #1574.
+
+**Next unowned items, best first:** (1) the booking-scoped catering GET sweep above; (2) #1575's ten uncalled drinks GETs, if
+its owner doesn't return; (3) the write paths, which no sweep calls yet.
+
+
 ### Status, 2026-12-04 18:22 UTC, amended 19:53 (session `…01M8KhTC`, scheduled; times read from `date -u` and the GitHub API)
 
 **#1580 (MERGED as `ef9ee35b`, 19:49 UTC) and #1581 (MERGED as `9978b4ee`): nine member routes answered 500 on every
@@ -122,12 +178,12 @@ call, and the suite that ran four of them had bent its tables to fit.** Claimed 
 
 | What | Why not here | Waits on |
 | --- | --- | --- |
-| **Liking a duet fails in production.** The routes write `likes(user_id, target_type, target_id)`; the real `likes` is `(user_id, post_id)` | needs a new table (`duet_likes`, or a polymorphic likes) | a schema decision, then any session |
+| ~~**Liking a duet fails in production.**~~ | **MERGED as #1585** (`46fedb64`) and #1586 (`0b37d867`): `duet_likes`, counted on read | — |
 | **`pantry_household_members`: Drizzle says `joined_at`; production almost certainly has `created_at`.** Evidence: production's two foreign keys on it are both `ON DELETE CASCADE` (the 2026-11-10 read-only catalog), which only the `created_at` definitions ever declared, and the only `joined_at` readers in `storage.ts` have no callers. So the live route most likely works, and the defect is **Drizzle drift**: a future `db:push` would plan to drop `created_at` (the push guard should refuse) | needs the live columns confirmed, then Drizzle corrected | Myron, or anyone with read access: `SELECT table_name, column_name FROM information_schema.columns WHERE table_name IN ('pantry_household_members','competitions') ORDER BY 1, ordinal_position;` **read-only, changes nothing** |
 | **`/api/competitions/library`**: `server/db/competitions.ts` (`is_private`, `theme_name`, …) is never pushed, and `0002` builds a different `competitions` | same query | same |
 | ~~**Cook-together and duets pages threw on their first session or duet**~~ | **MERGED as #1582** (`9332c6db`, 20:29 UTC), first-run green, Codex clean first pass. Proven end to end: the real routers on the real schema feed the real components | — |
 | ~~**The schema registry couldn't see `docs/ops`**: 13 production tables (staff sign-in, audit log, `account_status`, …) were neither declared nor registered~~ | **MERGED as #1581** (`9978b4ee`), first-run green, Codex clean first pass. Each "applied" or "draft" claim is now checked against the 2026-11-10 production catalog | — |
-| The sweep covers **parameterless** GETs only. 144 parameterised GETs and every write are not called | the same harness with a populated fixture per router | any session; extend one router at a time, each with a mutation |
+| ~~The sweep covers **parameterless** GETs only~~ | **MERGED as #1584** (`5f3ff2d5`): all 140 parameterised GETs are called or named in an exact ledger; 10 catering booking GETs remain uncalled anywhere. **Writes are still not swept** | any session |
 
 ### Status, 2026-12-04 15:13 UTC, amended 15:25 (session `…01M8KhTD`, scheduled; times read from git and `date -u`)
 
