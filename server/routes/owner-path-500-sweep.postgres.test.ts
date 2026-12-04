@@ -74,7 +74,9 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
       if (!layer.route.methods.get && !layer.route.methods._all) continue;
       const paths = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
       for (const p of paths) {
-        if (typeof p === "string" && !hasPattern(p)) gets.push(join(prefix, p));
+        // A route's own trailing slash is kept: under Router({ strict: true }) "/x/" is NOT reachable as "/x", and without strict
+        // routing "/x/" answers either way, so keeping it is always the URL the route serves (Codex, #1580).
+        if (typeof p === "string" && !hasPattern(p)) gets.push(join(prefix, p) + (p.length > 1 && p.endsWith("/") ? "/" : ""));
         else unresolved.push(`${prefix} GET ${String(p)} (a pattern, not a URL)`);
       }
     } else if (layer.name === "mounted_app") {
@@ -155,6 +157,16 @@ test("W4 a string mount or route path that Express reads as a pattern is reporte
   const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
   assert.deepEqual(gets, ["/api/fine/:id"], "a :param path is counted (and left to the parameterised sweep); a pattern path is not");
   assert.equal(unresolved.length, 2, unresolved.join("\n"));
+});
+
+test("W5 a route registered with a trailing slash is called with it, so strict routing cannot hide it", () => {
+  const app = express();
+  const strict = express.Router({ strict: true });
+  strict.get("/probe/", (_q, r) => { r.status(500).end(); }); // Codex's reproduction: only /api/probe/ reaches it
+  strict.get("/plain", (_q, r) => { r.end(); });
+  app.use("/api", strict);
+  const { gets, unresolved } = enumerateGets((app as unknown as { _router: { stack: Layer[] } })._router.stack);
+  assert.deepEqual([gets.sort(), unresolved], [["/api/plain", "/api/probe/"], []]);
 });
 
 test("W2 a router reached through a forwarding function, and a handler mounted directly, are reported as opaque", () => {
