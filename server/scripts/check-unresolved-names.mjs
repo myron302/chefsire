@@ -76,7 +76,7 @@ for (const project of projects) {
   const options = { ...parsed.options, noCheck: false, noEmit: true, incremental: false, composite: false };
   delete options.tsBuildInfoFile;
   const program = ts.createProgram({ rootNames: parsed.fileNames, options, projectReferences: parsed.projectReferences });
-  const sources = program.getSourceFiles().filter((f) => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName) && /\.[cm]?tsx?$/.test(f.fileName));
+  const sources = program.getSourceFiles().filter((f) => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName) && /\.[cm]?[jt]sx?$/.test(f.fileName));
   if (sources.length === 0) refuse(project, "it contains no source file the compiler would check");
 
   const global = [...program.getOptionsDiagnostics(), ...program.getGlobalDiagnostics()].filter((d) => d.category === ts.DiagnosticCategory.Error);

@@ -111,3 +111,14 @@ test("noCheck in the tsconfig is overridden, not obeyed -- Codex's fourth P2 on 
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /Cannot find name 'missingProductionName'/);
 });
+
+test("JavaScript the tsconfig checks (allowJs + checkJs) is checked too -- Codex's fifth P2 on #1577", () => {
+  // Codex's reproduction: the API rewrite filtered its worklist to .ts/.tsx, so a checked .js file holding a
+  // missing name was dropped and the project reported clean.
+  const r = project(
+    { "ok.ts": "export const n = 1;\n", "production.js": "export const result = missingProductionName;\n" },
+    { compilerOptions: { ...OPTIONS, allowJs: true, checkJs: true }, include: ["*.ts", "*.js"] },
+  );
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /production\.js:1:\d+\s+TS2304\s+Cannot find name 'missingProductionName'/);
+});
