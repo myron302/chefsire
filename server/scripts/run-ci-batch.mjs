@@ -97,9 +97,11 @@ if (files.length === 0) {
  * THE RUNTIME REGISTRATION COUNT, alongside the static check above rather than instead of it -- for now.
  *
  * The static check reads source, and every version of it has been wrong about some spelling of a test
- * registration. The runner knows exactly: `count-registrations.mjs` counts `test:enqueue` events per file,
- * and a file the runner queued only its own wrapper for (count <= 1) registered nothing. That also sees a
- * registration behind a condition that is false here, which no source reading can.
+ * registration. The runner knows exactly: `count-registrations.mjs` watches whether each file's own wrapper
+ * test is reported as a result, which Node does only when the file registered nothing. (It counted
+ * `test:enqueue` events per file first; Codex showed on #1565 that a test registered through an imported helper
+ * carries the helper's path, so a valid suite counted as empty.) That also sees a registration behind a
+ * condition that is false here, which no source reading can.
  *
  * It is REPORT-ONLY until it has been measured against every batch in the workflow, because it is STRICTER
  * than the static check on exactly that conditional shape, and each such suite is a currently-green batch
@@ -121,7 +123,8 @@ function filesThatRegisteredNothing() {
   } finally {
     rmSync(registrationDir, { recursive: true, force: true });
   }
-  return files.filter((file) => (counts[resolve(file)] ?? 0) <= 1);
+  // A file the runner never queued has no verdict at all; that is "nothing", never "safe".
+  return files.filter((file) => counts[resolve(file)] !== "registered");
 }
 
 const child = spawn(

@@ -39,6 +39,23 @@ export function registrationAliases(source, fileName) {
   const names = new Set();
   const sf = typeof source === "string" ? parse(source, fileName) : source;
   const visit = (node) => {
+    // Any local name bound by an import from the test runner itself: `import { test as check }`,
+    // `import nt from "node:test"`, `import * as nt from "node:test"`. Codex's P2 on #1565: the declaration
+    // walk below sees only `const` initialisers, so `check("x", ...)` was a valid suite rejected as empty.
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)
+        && (node.moduleSpecifier.text === "node:test" || node.moduleSpecifier.text === "test")) {
+      // A binding already named `test`/`it`/`describe` is recognised directly below; only renames are aliases.
+      const add = (name) => { if (!RUNNERS.has(name)) names.add(name); };
+      const clause = node.importClause;
+      if (clause?.name) add(clause.name.text);
+      const bindings = clause?.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) add(bindings.name.text);
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const element of bindings.elements) {
+          if (RUNNERS.has((element.propertyName ?? element.name).text)) add(element.name.text);
+        }
+      }
+    }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       let references = false;
       const look = (inner) => {
@@ -77,7 +94,9 @@ export function filesNamedByWorkflow(workflowSource) {
   const named = new Set();
   for (const line of workflowSource.split("\n")) {
     if (!/\.test\.tsx?/.test(line)) continue;
-    for (const file of line.match(/\S+?\.test\.tsx?(?=\s|$)/g) ?? []) named.add(file);
+    // A quoted YAML scalar (`run: 'node ... a.test.ts'`) puts a quote on either side of the path, so quotes
+    // bound a path as whitespace does. Codex's P2 on #1565: the closing quote hid the last file of such a step.
+    for (const file of line.match(/[^\s'"]+?\.test\.tsx?(?=[\s'"]|$)/g) ?? []) named.add(file);
   }
   return [...named].sort();
 }

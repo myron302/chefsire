@@ -14,14 +14,16 @@ const WRAPPER = new URL("../run-ci-batch.mjs", import.meta.url).pathname;
 
 // Inside the working directory, not the OS tmpdir: `--import tsx` resolves from the cwd, and a relative `./`
 // spelling needs the files to be reachable from it.
-function runBatch(sources: Record<string, string>, spell: (path: string) => string = (p) => p) {
+function runBatch(
+  sources: Record<string, string>,
+  spell: (path: string) => string = (p) => p,
+  // Which of the written files the batch is given; default all. A helper module is written but not run.
+  batch: string[] = Object.keys(sources),
+) {
   const dir = mkdtempSync(join(process.cwd(), ".tmp-count-registrations-"));
   try {
-    const paths = Object.entries(sources).map(([name, body]) => {
-      const path = join(dir, name);
-      writeFileSync(path, body);
-      return spell(path);
-    });
+    for (const [name, body] of Object.entries(sources)) writeFileSync(join(dir, name), body);
+    const paths = batch.map((name) => spell(join(dir, name)));
     // NODE_TEST_CONTEXT is how a child knows it is inside a test run; inherited, it makes the wrapper's own
     // `node --test` skip running files entirely and report zero tests.
     const env = { ...process.env };
@@ -53,6 +55,28 @@ test("real suites are not reported, however their tests are named or nested", ()
   assert.deepEqual(r.flagged, [], r.stderr);
   assert.match(r.stderr, /REGISTRATION-COUNT ok -- all 2 file\(s\)/);
   assert.equal(r.status, 0);
+});
+
+test("a suite that registers through an imported helper is not reported -- Codex's P2 on #1565", () => {
+  // `file` on a test event is where `test()` was CALLED, so every event here carries the helper's path, not the
+  // suite's. Counting events per file read this valid suite as empty. Reproduced before the fix: flagged.
+  const r = runBatch({
+    "shared-helper.mts": `import { test } from "node:test";\nexport function registerSharedTests(name: string, fn: () => void) { test(name, fn); }\n`,
+    "via-helper.test.ts": `import { registerSharedTests as test } from "./shared-helper.mts";\ntest("shared one", () => {});\n`,
+    "real.test.ts": REAL,
+  }, undefined, ["via-helper.test.ts", "real.test.ts"]);
+  assert.deepEqual(r.flagged, [], r.stderr);
+  assert.match(r.stderr, /REGISTRATION-COUNT ok -- all 2 file\(s\)/);
+});
+
+test("a real test that happens to open its file at line 1 column 1 is not mistaken for the file's wrapper", () => {
+  // The wrapper is recognised by position (1:1, nesting 0) AND by its name, the path as given. Position alone
+  // would misread a file that opens with a bare registration -- legal, since the import below is hoisted.
+  const r = runBatch({
+    "opens-with-a-test.test.ts": `test("first thing in the file", () => {});\nimport { test } from "node:test";\n`,
+  });
+  assert.deepEqual(r.flagged, [], r.stderr);
+  assert.match(r.stderr, /REGISTRATION-COUNT ok -- all 1 file\(s\)/);
 });
 
 test("the path spelling does not matter: ./relative is matched to the runner's absolute file", () => {

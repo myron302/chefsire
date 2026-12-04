@@ -80,3 +80,21 @@ test("a function whose name merely contains a runner word is not a registration"
     "`testHelper()` is not `test()`; the regex version depended on a lookbehind for this");
   assert.equal(declaresTest(`latest();\n`), false, "nor is `latest()`");
 });
+
+test("a runner imported under another name is recognised -- Codex's P2 on #1565", () => {
+  assert.equal(declaresTest(`import { test as check } from "node:test";\ncheck("x", () => {});\n`), true,
+    "the renamed named import Codex reproduced");
+  assert.equal(declaresTest(`import * as nt from "node:test";\nnt.test("x", () => {});\n`), true, "a namespace import");
+  assert.equal(declaresTest(`import { describe as group, it } from "node:test";\ngroup("g", () => { it("a", () => {}); });\n`), true);
+  assert.equal(declaresTest(`import { mock } from "node:test";\nmock.fn();\n`), false,
+    "importing something else from the runner is not a registration");
+});
+
+test("a quoted workflow step still yields its last path -- Codex's P2 on #1565", () => {
+  const yaml = [
+    `        run: 'node server/scripts/run-ci-batch.mjs server/a.test.ts server/b.test.ts'`,
+    `        run: "node --import tsx --test client/c.test.tsx"`,
+    `        run: node server/scripts/run-ci-batch.mjs server/d.test.ts`,
+  ].join("\n");
+  assert.deepEqual(filesNamedByWorkflow(yaml), ["client/c.test.tsx", "server/a.test.ts", "server/b.test.ts", "server/d.test.ts"]);
+});
