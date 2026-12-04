@@ -874,7 +874,29 @@ of that work that survives a reset. **Nobody holds work locally pending an answe
   shape.~~ **Done on 2026-11-28.** The audit found the same shape in the challenge feature and a tenth
   ungated read route with it; see condition 4 above and #1546. The remaining question is whether any drink slug
   is stored inside a `jsonb` payload, which a schema-column search would not have found.
-- `server/routes/drinks.ts` holds about half the repository's type errors in one file.
+- Type errors. **Re-measured 2026-11-28: 1067 repository-wide, and 38 in `server/routes/drinks.ts`** —
+  independently reproduced by Codex with TypeScript 5.6.3, every count matching.
+
+  Both numbers this record and the scheduled prompt carried were stale by a wide margin: the prompt told every
+  run the baseline was **3068**, and this file said drinks.ts held about half of them (it was 1454). A baseline
+  nearly three times the truth is not a harmless old number — a run could add a hundred errors and still
+  report itself comfortably under it. The prompt has been corrected to 1067 with the date beside it.
+
+  Where they are now, worst first: `server/routes/drinks/rollout-routes.ts` 68,
+  `server/routes/drinks/dashboard-routes.ts` 59, `client/src/pages/drinks/potent-potables/cocktails/index.tsx`
+  42, `server/routes/drinks.ts` 38.
+
+  What is left in drinks.ts is two different kinds of problem, not one:
+  - **14 × TS18048, possibly undefined** — genuine nullability questions.
+  - **9 × TS2769, no overload matches** — schema and type mismatches, *not* nullability: five pass a broad
+    `string` into a literal-union column such as `visibility` or `accessType`, three pass event metadata of
+    the wrong shape, one passes an `ingredients` array of the wrong element type.
+
+  There are no implicit-any or missing-annotation diagnostics left in drinks.ts, so that easy work is done.
+  The literal-union cases are the cheapest real fixes: each is a value that should be validated against the
+  union before it reaches the insert, which is a correctness gain and not just a type annotation.
+
+  **Compare signatures, never counts, and re-measure before quoting either.**
 
 ### Condition 2 needs a tool nobody has written, and I did not fake one
 
