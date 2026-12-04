@@ -287,6 +287,8 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
       `);
 
       if (duet.rows[0] && duet.rows[0].duet_user_id !== userId) {
+        // The like is already saved. If the creator's account was deleted since the SELECT above (which also deletes the duet and this
+        // like), there is nobody to notify: the foreign key refuses the row, and that must not turn a completed like into a 500.
         await db.execute(sql`
           INSERT INTO notifications (
             user_id,
@@ -303,7 +305,7 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
             ${`/duets/${duetId}`},
             ${JSON.stringify({ duetId, userId })}
           )
-        `);
+        `).catch((error: any) => { if (error?.code !== "23503") throw error; });
       }
 
       return res.json({ liked: true, likesCount });
