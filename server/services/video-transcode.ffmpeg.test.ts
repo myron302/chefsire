@@ -37,8 +37,12 @@ if (!hasFfmpeg) {
     await run("ffmpeg", [
       "-hide_banner", "-v", "error", "-f", "lavfi",
       "-i", `testsrc=size=${width}x${height}:rate=10:duration=1`,
+      // HLG with BT.2020 primaries: what a phone actually records. Set on the FRAMES with `setparams`, not only
+      // as output options: from ffmpeg 8 the encoder takes colour from the frames it is handed, so on 8.0.1 the
+      // output-option-only version produced an untagged fixture and the self-check below caught it ("unknown"
+      // !== "arib-std-b67"). The output options stay, so the container is tagged on every version.
+      ...(hdr ? ["-vf", "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc"] : []),
       "-c:v", "libx265", "-tag:v", "hvc1", "-pix_fmt", "yuv420p",
-      // HLG with BT.2020 primaries: what a phone actually records.
       ...(hdr ? ["-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc"] : []),
       "-y", file,
     ]);
