@@ -84,7 +84,7 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
-### Status, 2026-12-04 15:45 UTC (session `…01M8KhTD`, scheduled; times read from `date -u`)
+### Status, 2026-12-04 15:13 UTC, amended 15:25 (session `…01M8KhTD`, scheduled; times read from git and `date -u`)
 
 **Two open record PRs already add a block here (#1569 from `…01M8KhTB`, #1573 from `…01M8KhT9`).** This one
 doesn't touch them. Whichever lands later takes all three.
@@ -108,6 +108,16 @@ feature that has been broken in production for eight months.
   imports swapped, and an unexported `campaignGoalTypeOptions`). **And the guard:** `check-unresolved-names.mjs`
   fails CI on any `TS2304`/`TS2552`, by signature. It has a self-test suite, which caught the gate's own first
   version calling a broken tsconfig clean. Stacked on #1576.
+- **Turning those 24 routes on let three defects run for the first time, and Codex found all three on
+  #1576.** Cloning a campaign published its linked posts as `(Draft)` copies, because posts and roadmap items
+  have no draft state. A rollout delay could push the follower unlock past the public one. And instantiating a
+  stale template left a half-made campaign behind on every retry. **All three are fixed in #1576**, tested by C3,
+  C4 and C5, and every fix is mutation-checked. The template writes are now one transaction. **The lesson: fixing
+  a route that has never run is not the same as restoring it.** Ask what it will do the first time it runs.
+- **#1579: condition 4's marketplace half is now a sweep, not a reading.** All 15 GETs in the marketplace,
+  orders, stores and store-drops routers are called as four viewers. A paid file's location reaches nobody but
+  its seller (the buyer included, who gets the file only through `/download`), and the seller's own views are
+  the positive control. Nothing leaked; three mutations are caught.
 - **These belong to condition 3 as much as to 4.** Condition 3 is "a signed-in member can complete every
   journey", and two journeys (following a campaign, and buying a membership from a creator page with
   member-only collections) could not be completed at all. The rule worth keeping: **a sweep that asks only
@@ -129,7 +139,9 @@ feature that has been broken in production for eight months.
   `digitalFileUrl` is stripped by `toPublicProduct` and the order serializers, and
   `marketplace-seller-analytics-authz` already asserts that on four public reads. Search's drink results come from
   an external cocktail database, and nothing else outside `drinks.ts` reads a paid drink slug. That's read, not
-  tested; the honest next step is a marketplace sweep shaped like S/P1.
+  tested, and it is #1579's job to make it tested.
+- **A clock error, the third run to make it.** The first push of this block was stamped "15:45 UTC" at 15:13.
+  I wrote the time instead of reading it. Read `date -u` before writing any time here.
 - **Deployment of anything merged today is still unverified from here.** `chefsire.com` is refused by the egress
   proxy.
 - **Nothing in this run needs Myron**, apart from the person who can press merge or close on #1575, #1572
