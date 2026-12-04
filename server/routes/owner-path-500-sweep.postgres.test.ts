@@ -103,8 +103,8 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
 const isParameterless = (p: string) => !p.includes(":") && !hasPattern(p);
 
 // A drinks SUBROUTER route (dashboard-routes.ts, registered on the same router as drinks.ts) and a route of meal-social, which index.ts
-// mounts with NO prefix.
-const KNOWN_REACHABLE = ["/api/drinks/creator-dashboard/campaign-analytics", "/api/meal-plan-creators"];
+// mounts with NO prefix; and the two GETs app.ts registers itself, outside any router.
+const KNOWN_REACHABLE = ["/api/drinks/creator-dashboard/campaign-analytics", "/api/meal-plan-creators", "/healthz", "/api"];
 
 // The walk itself, on registration shapes built here. No database: these hold whatever the app happens to register today.
 test("W0 the walk finds GETs under nested literal mounts, routes with no prefix, .all() and app.route().all()", () => {
@@ -236,7 +236,9 @@ if (!PG_URL) {
   const appStack = (app as unknown as { _router: { stack: Layer[] } })._router.stack;
   const snapshot = enumerateGets(appStack);
   const { gets, unresolved, opaque } = snapshot;
-  const sweep = [...new Set(gets.filter((p) => p.startsWith("/api/") && isParameterless(p)))].sort();
+  // EVERY literal parameterless GET, not only /api/...: /healthz and /api itself are served too, and a prefix filter would have let
+  // either fail unseen (Codex, #1580).
+  const sweep = [...new Set(gets.filter(isParameterless))].sort();
 
   // Every 5xx that is NOT a code defect, with why. Measured 2026-12-04. Matched EXACTLY (route and status): a new 5xx fails this suite, and
   // so does a listed route that starts answering, because then its entry is a stale excuse and must be deleted. It may only shrink.
@@ -289,8 +291,8 @@ if (!PG_URL) {
     // passes /api/* on) and its terminal `/api/*` 404. Anything else here is a route or mount the sweep cannot call; classify it.
     assert.deepEqual([...unresolved].sort(), [" GET * (a pattern, not a URL)", " GET /api/* (a pattern, not a URL)"].sort(),
       "a router or route the walk could not turn into a literal path -- extend enumerateGets or classify it, never drop it");
-    // MEASURED 2026-12-04: 222. A floor, so a broken walk cannot pass by finding nothing; it may only grow.
-    assert.ok(sweep.length >= 222, `only ${sweep.length} parameterless GETs found -- the walk stopped seeing routers`);
+    // MEASURED 2026-12-04: 224. A floor, so a broken walk cannot pass by finding nothing; it may only grow.
+    assert.ok(sweep.length >= 224, `only ${sweep.length} parameterless GETs found -- the walk stopped seeing routers`);
     // One route from each place a source-reading sweep could not see (KNOWN_REACHABLE).
     for (const known of KNOWN_REACHABLE) assert.ok(sweep.includes(known), `${known} is served by the app and the walk did not find it`);
     for (const route of Object.keys(KNOWN_NOT_DEFECTS)) assert.ok(sweep.includes(route), `KNOWN_NOT_DEFECTS names ${route}, which the app no longer serves -- delete it`);
@@ -314,10 +316,11 @@ if (!PG_URL) {
     const recovered = Object.keys(KNOWN_NOT_DEFECTS).filter((path) => !(path in fivexx));
     assert.deepEqual(unexplained, [], "these routes answered 5xx to a signed-in member -- find the cause; list one here only if it is NOT a code defect");
     assert.deepEqual(recovered, [], "these KNOWN_NOT_DEFECTS entries no longer fail -- delete them, or the list becomes an excuse");
-    // MEASURED 2026-12-04: 222 routes, 183 answer 200. A floor, so a sweep that quietly stops exercising routes cannot stay green.
+    // MEASURED 2026-12-04: 224 routes, 185 answer 200. A floor, so a sweep that quietly stops exercising routes cannot stay green.
     // Codex, #1580: a route registered after the snapshot is neither swept nor reported. Re-walk now, after every route has been called
     // twice, and require the same table.
+    console.log(`[owner-sweep] ${sweep.length} parameterless GETs of ${gets.length}; ${answered} answered 200`);
     assert.deepEqual(enumerateGets(appStack), snapshot, "the app registered or removed routes after the snapshot -- the sweep ran on a stale list");
-    assert.ok(answered >= 183, `only ${answered} of ${sweep.length} routes answered 200 -- the sweep is exercising less than it used to`);
+    assert.ok(answered >= 185, `only ${answered} of ${sweep.length} routes answered 200 -- the sweep is exercising less than it used to`);
   });
 }
