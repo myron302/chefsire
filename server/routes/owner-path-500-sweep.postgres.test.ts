@@ -209,6 +209,8 @@ if (!PG_URL) {
     "/api/ops <anonymous>/2",
     // Router-level gates that call next(): the meal-planner schema/auth middleware and adaptive-planner's requireAuth.
     "/api/meal-planner <anonymous>/3", "/api/meal-planner <anonymous>/3", "/api/adaptive-planner requireAuth/3",
+    // duets.ts's initGuard for duet_likes (#1585): creates the table on first use, then calls next(); 503 only if it cannot.
+    "/api/duets <anonymous>/3",
     // Not under /api: uploaded files and their terminal 404.
     "/uploads serveStatic/3", "/uploads <anonymous>/2",
     // The global error handler (arity 4: only runs on an error).

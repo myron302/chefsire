@@ -24,23 +24,24 @@ if (!PG_URL) {
   const migration = readFileSync(new URL("../drizzle/0002_phase2_social_explosion.sql", import.meta.url), "utf8");
   const phase2Tables = migration.slice(migration.indexOf('CREATE TABLE IF NOT EXISTS "recipe_duets"'), migration.indexOf("-- SEASONAL EVENTS"));
   await local.query(`
-    DROP TABLE IF EXISTS users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE;
+    DROP TABLE IF EXISTS duet_likes, users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.recipes, "recipes")};
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.follows, "follows")};
-    -- KNOWN PRODUCTION DEFECT, kept visible on purpose: the duet like/unlike routes write likes(user_id, target_type, target_id), and the real
-    -- likes table (Drizzle and 0000_add_core_social_tables.sql) is post-only: (user_id, post_id). So liking a duet fails in production.
-    -- This fixture still builds the shape the routes expect, so the PRIVACY rules on those routes stay tested; fixing the routes needs a
-    -- duet-likes table, which is a schema decision (docs/ops/launch-campaign.md). Until 2026-12-04 this fixture also gave recipes a
-    -- prep_time and description and follows a followed_id, none of which production has, and those three are why /duets/feed and
-    -- /cook-together/active and /:sessionId passed here while answering 500 in production. Do not bend a fixture to fit a route again:
-    -- the database this suite builds is the claim it makes about production.
-    CREATE TABLE likes (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, target_type text NOT NULL, target_id varchar NOT NULL, created_at timestamp DEFAULT now());
+    -- The REAL likes table, which is post-only: (user_id, post_id). Until 2026-12-04 this fixture built likes(user_id, target_type,
+    -- target_id) instead, the shape the duet like routes wrote and production never had, so liking a duet answered 500 in production while
+    -- passing here. Duet likes now live in duet_likes (routes/duets/schema.ts), created below by the route's own initializer. This fixture
+    -- also used to give recipes a prep_time and description and follows a followed_id, none of which production has, and those three are
+    -- why /duets/feed and /cook-together/active and /:sessionId passed here while answering 500 in production. Do not bend a fixture to fit
+    -- a route again: the database this suite builds is the claim it makes about production.
+    ${ddl(schema.likes, "likes")};
     ${ddl(schema.notifications, "notifications")};
     ${phase2Tables}
   `);
+  // Production creates duet_likes on the like route's first use; create it now so beforeEach can empty it.
+  await (await import("./duets/schema")).duetLikesSchemaInit.ensure();
   const { default: cookRouter } = await import("./cook-together");
   const { default: duetsRouter } = await import("./duets");
   const app = express();
@@ -58,15 +59,23 @@ if (!PG_URL) {
   const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who]);
   const participants = async (sessionId: string) => Number((await local.query(`SELECT count(*) FROM cook_together_participants WHERE session_id = $1`, [sessionId])).rows[0].count);
   const status = async (sessionId: string) => (await local.query(`SELECT status FROM cook_together_sessions WHERE id = $1`, [sessionId])).rows[0].status;
+  // `count` is what a MEMBER is shown: the duet's likesCount as the API lists it (read as the owner, who can see both duets), never the
+  // stored recipe_duets.likes_count, which the routes no longer read (#1585).
+  const shownCount = async (duetId: string) => {
+    const key = Object.keys(duet).find((k) => duet[k] === duetId)!;
+    const listed = await call("GET", `/api/duets/recipe/${recipe[key]}`, "owner");
+    assert.equal(listed.status, 200);
+    return listed.json.duets.find((d: { id: string }) => d.id === duetId).likesCount;
+  };
   const likeState = async (duetId: string) => ({
-    count: (await local.query(`SELECT likes_count FROM recipe_duets WHERE id = $1`, [duetId])).rows[0].likes_count,
-    rows: Number((await local.query(`SELECT count(*) FROM likes WHERE target_type = 'duet' AND target_id = $1`, [duetId])).rows[0].count),
+    count: await shownCount(duetId),
+    rows: Number((await local.query(`SELECT count(*) FROM duet_likes WHERE duet_id = $1`, [duetId])).rows[0].count),
     notifications: Number((await local.query(`SELECT count(*) FROM notifications`)).rows[0].count),
   });
   const leaks = (text: string) => [SECRET_TITLE, SECRET_STEP].filter((needle) => text.includes(needle));
 
   test.beforeEach(async () => {
-    await local.query(`TRUNCATE users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE`);
+    await local.query(`TRUNCATE duet_likes, users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE`);
     for (const name of ["owner", "member", "outsider", "fan"]) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
     }
@@ -166,8 +175,7 @@ if (!PG_URL) {
     assert.deepEqual(leaks(r.text), []);
     assert.deepEqual(await likeState(duet.private), before);
     // Unlike path: an outsider who somehow holds a like row cannot toggle it either.
-    await local.query(`INSERT INTO likes (user_id, target_type, target_id) VALUES ($1, 'duet', $2)`, [ids.outsider, duet.private]);
-    await local.query(`UPDATE recipe_duets SET likes_count = 1 WHERE id = $1`, [duet.private]);
+    await local.query(`INSERT INTO duet_likes (user_id, duet_id) VALUES ($1, $2)`, [ids.outsider, duet.private]);
     const stuck = await likeState(duet.private);
     assert.equal((await like("outsider", "private")).status, 404);
     assert.deepEqual(await likeState(duet.private), stuck);
@@ -201,6 +209,53 @@ if (!PG_URL) {
     assert.equal((await like("outsider", "public")).json.liked, true);
     assert.equal((await like("outsider", "public")).json.liked, false);
     assert.equal((await likeState(duet.public)).count, 0);
+  });
+
+  test("the count shown is the number of like rows: the stored column is not read, and a member's likes go when the member does", async () => {
+    await local.query(`UPDATE recipe_duets SET likes_count = 7 WHERE id = $1`, [duet.public]);
+    assert.equal(await shownCount(duet.public), 0, "a stale stored likes_count must not reach members");
+    const first = await like("outsider", "public");
+    assert.deepEqual(first.json, { liked: true, likesCount: 1 });
+    assert.deepEqual((await like("fan", "public")).json, { liked: true, likesCount: 2 });
+    assert.deepEqual((await likeState(duet.public)).rows, 2);
+    await local.query(`DELETE FROM users WHERE id = $1`, [ids.fan]);
+    // Read the count straight after the cascade, before any further toggle could repair it (Codex, #1585).
+    const { count, rows } = await likeState(duet.public);
+    assert.deepEqual({ count, rows }, { count: 1, rows: 1 }, "the cascade removed the like row AND the counter followed it");
+    assert.deepEqual((await like("outsider", "public")).json, { liked: false, likesCount: 0 });
+  });
+
+  test("concurrent likes, unlikes, a member's deletion and the duet's deletion all complete, and the count equals the rows (Codex, #1585)", async () => {
+    const crowd: string[] = [];
+    for (let i = 0; i < 24; i += 1) {
+      const name = `crowd${i}`;
+      ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
+      crowd.push(name);
+    }
+    const answers = await Promise.all(crowd.map((name) => like(name, "public")));
+    assert.deepEqual(answers.map((r) => r.status), crowd.map(() => 200));
+    const { count, rows } = await likeState(duet.public);
+    assert.deepEqual({ count, rows }, { count: 24, rows: 24 });
+    await Promise.all(crowd.slice(0, 10).map((name) => like(name, "public")));
+    const after = await likeState(duet.public);
+    assert.deepEqual({ count: after.count, rows: after.rows }, { count: 14, rows: 14 });
+    // The orderings Codex showed deadlocking a counter-maintaining design: unlikes racing member deletions that cascade through the same
+    // duets, and an unlike racing the duet's own deletion. Every one must complete; none may abort.
+    for (const name of crowd.slice(10)) await like(name, "private").catch(() => undefined); // not club members: 404, no row
+    await local.query(`INSERT INTO club_memberships (club_id, user_id, role) SELECT $1, id, 'member' FROM users WHERE username LIKE 'crowd%'`, [club]);
+    await Promise.all(crowd.slice(10).map((name) => like(name, "private")));
+    await Promise.all([
+      ...crowd.slice(10, 14).map((name) => local.query(`DELETE FROM users WHERE id = $1`, [ids[name]])),
+      ...crowd.slice(14, 18).map((name) => like(name, "public")),
+      ...crowd.slice(18, 22).map((name) => like(name, "private")),
+    ].map((p) => Promise.resolve(p).then((r: any) => assert.ok(!r?.status || r.status === 200, `status ${r?.status}`))));
+    const [left] = (await local.query(`SELECT count(*)::int AS n FROM duet_likes WHERE duet_id = $1`, [duet.public])).rows;
+    assert.equal(await shownCount(duet.public), left.n);
+    await local.query(`UPDATE recipe_duets SET duet_user_id = $1 WHERE id = $2`, [ids.crowd22, duet.private]);
+    const [unlike, removed] = await Promise.all([like("crowd23", "private"), call("DELETE", `/api/duets/${duet.private}`, "crowd22")]);
+    assert.ok([200, 404].includes(unlike.status), `unlike racing the duet's deletion: ${unlike.status}`);
+    assert.equal(removed.status, 200);
+    assert.equal(Number((await local.query(`SELECT count(*) FROM duet_likes WHERE duet_id = $1`, [duet.private])).rows[0].count), 0);
   });
 
   test("duet reads: lists by recipe, user, feed and trending hide restricted recipes from people who cannot read them", async () => {
