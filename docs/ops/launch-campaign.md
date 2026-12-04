@@ -84,6 +84,85 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
+### Status, 2026-12-04 15:13 UTC, amended 15:25 (session `…01M8KhTD`, scheduled; times read from git and `date -u`)
+
+**Update at 16:22 UTC, read from `date -u`:** **#1577 merged as `5b9205ac`** on a `success` run, with Codex clean on its
+content. All three of this session's code PRs are now on `main` (#1576, #1577, #1579). **CI now fails on any
+unresolved name** (`check-unresolved-names.mjs -p . -p scripts`, build job). The first PR to run after this is
+the gate's first real exercise, because `main` itself is never validated. Deployment of #1576 and #1577 is still
+unverified from here.
+
+**Update at 15:53 UTC, read from `date -u`:** **#1576 merged as `c9f0876a`** and **#1579 merged as `c5eb7f74`**. Both
+merged on a run whose conclusion was `success`, with Codex clean at the merged head. **#1577 was rebased onto
+`main` (head `763ccdbf`)** after Codex passed its content at `88cfd206`. On #1577 Codex found **five** ways the
+new gate could pass while checking nothing, in five rounds: a reference-only tsconfig, `scripts/` being outside
+the root project, a syntax error making tsc skip semantic checks, `noCheck`, and (introduced by my own rewrite)
+`.js` files dropped from the worklist. The gate now runs on the TypeScript compiler API, and every one of those
+cases is a self-test. **#1576 changes production behaviour and its deployment is unverified**: `chefsire.com` is
+still refused by this session's egress proxy (HTTP 403 at 15:52 UTC). That is now the only way a run can confirm
+a deploy, and it needs the host allowed under Settings > Capabilities on claude.ai, which is Myron's setting.
+
+**Two open record PRs already add a block here (#1569 from `…01M8KhTB`, #1573 from `…01M8KhT9`).** This one
+doesn't touch them. Whichever lands later takes all three.
+
+**This run found the worst defect the campaign has found so far, and it wasn't a disclosure.** It was a
+feature that has been broken in production for eight months.
+
+- **#1576: creating, editing or following a creator campaign has answered 500 since 2026-03-23.** #903 moved
+  those routes into `server/routes/drinks/*.ts`, which take what they need from a `ctx` typed `any`. Sixteen
+  names were never handed over, so each one is a `ReferenceError` inside a `try/catch`. That's 24 routes, including
+  `POST /campaigns`, `PATCH /campaigns/:id`, `POST /campaigns/:id/follow`, and the campaign page for its own
+  creator. **Found by condition-4 work:** S0 and P0 list GETs by reading `drinks.ts`'s source, so the 53 GETs
+  those four files register on the *same router* were invisible to every sweep. **"Every GET in drinks.ts is
+  classified" was true, and it wasn't the claim it was read as: the router serves 118 GETs, and the sweeps
+  could name 65.** C0 and C1 now sweep all 53 as four viewers, and C2 creates, edits and follows a campaign. Five
+  mutations are on the PR, one of which proved my own first populated-response check vacuous.
+- **#1577: the creator page that sells a membership threw while rendering for a signed-in non-member.**
+  `creator-public.tsx` rendered `joinMembershipMutation.isPending`, a name nothing defines, in the member-only
+  collection card. A render test of the real page proves it, failing with that `ReferenceError` when the old
+  button is restored. The same class appears three more times in the campaign dashboard (`Input`/`Progress`
+  imports swapped, and an unexported `campaignGoalTypeOptions`). **And the guard:** `check-unresolved-names.mjs`
+  fails CI on any `TS2304`/`TS2552`, by signature. It has a self-test suite, which caught the gate's own first
+  version calling a broken tsconfig clean. Stacked on #1576.
+- **Turning those 24 routes on let three defects run for the first time, and Codex found all three on
+  #1576.** Cloning a campaign published its linked posts as `(Draft)` copies, because posts and roadmap items
+  have no draft state. A rollout delay could push the follower unlock past the public one. And instantiating a
+  stale template left a half-made campaign behind on every retry. **All three are fixed in #1576**, tested by C3,
+  C4 and C5, and every fix is mutation-checked. The template writes are now one transaction. **The lesson: fixing
+  a route that has never run is not the same as restoring it.** Ask what it will do the first time it runs.
+- **#1579: condition 4's marketplace half is now a sweep, not a reading.** All 15 GETs in the marketplace,
+  orders, stores and store-drops routers are called as four viewers. A paid file's location reaches nobody but
+  its seller (the buyer included, who gets the file only through `/download`), and the seller's own views are
+  the positive control. Nothing leaked; three mutations are caught.
+- **These belong to condition 3 as much as to 4.** Condition 3 is "a signed-in member can complete every
+  journey", and two journeys (following a campaign, and buying a membership from a creator page with
+  member-only collections) could not be completed at all. The rule worth keeping: **a sweep that asks only
+  the anonymous and non-entitled viewers can't see a crash on the owner's path**, and every one of the 24 was
+  on the owner's or a signed-in member's path.
+- **`tsc`, by signature, on 2026-12-04:** 1064 on `main` → 993 with #1576 → **970** with #1577, with **0 unresolved
+  names**. No new signatures (a few reprint with reordered unions; counts per file are unchanged). **`.js`/`.mjs`
+  files are not type-checked** (no `allowJs`), so the gate does not cover `server/scripts/*.mjs` or the root
+  `apply-*.js`.
+- **#1575 is verified and only needs merging.** I re-ran it against a fresh database (63/0/0). A mutation of my
+  own (`/drops/:id` returning its challenge row raw) is caught there and **passes on `main`**. **This run's
+  permission layer refused both merging another session's PR and closing a PR**, so #1575 waits for its owner
+  or a person. **#1572 and #1574 are this session's own and are superseded by #1571.** They need closing
+  unmerged; the reasons are on each one.
+- **Duplicate work, the fifth time.** `…01M8KhT9` claimed the parameterised sweep on #1569 and this session
+  claimed the same row on #1536, 26 minutes apart, and each built it. **Claims must go in one place.** From
+  here on that place is **#1536**, because it's the campaign's own PR and every session can find it.
+- **Paid content outside the drinks router, checked by reading only on 2026-12-04:** the marketplace's
+  `digitalFileUrl` is stripped by `toPublicProduct` and the order serializers, and
+  `marketplace-seller-analytics-authz` already asserts that on four public reads. Search's drink results come from
+  an external cocktail database, and nothing else outside `drinks.ts` reads a paid drink slug. That's read, not
+  tested, and it is #1579's job to make it tested.
+- **A clock error, the third run to make it.** The first push of this block was stamped "15:45 UTC" at 15:13.
+  I wrote the time instead of reading it. Read `date -u` before writing any time here.
+- **Deployment of anything merged today is still unverified from here.** `chefsire.com` is refused by the egress
+  proxy.
+- **Nothing in this run needs Myron**, apart from the person who can press merge or close on #1575, #1572
+  and #1574.
+
 ### Status, 2026-11-30 06:20 UTC (session `…01M8KhT9`, scheduled)
 
 **This file is about a day behind the repository. Re-fetch the open PR list before you believe it.** At 05:50
