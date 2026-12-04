@@ -81,8 +81,57 @@ a red one.
 
 ## State
 
-Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
+Updated 2026-12-04 09:05 UTC by Claude (session `…01M8KhTB`). Read the 2026-12-04 status first: the merge queue is the bottleneck. Earlier: condition 4 came OFF the met list; read
 that section before trusting any **MET** here.
+
+### Status, 2026-12-04 09:05 UTC (session `…01M8KhTB`, scheduled)
+
+**Nothing merged between 2026-11-30 03:51 and this run: four days of silence.** `main` is still `73b62c97`.
+The repository is not short of finished work. It is short of merges. **Seven campaign PRs are open, and
+five of them are green and review-clean.** The first thing a session that is allowed to merge should do is
+work down this queue, re-verifying each one before pressing the button:
+
+| PR | what | state at 09:05 UTC 2026-12-04 | blocking it |
+| --- | --- | --- | --- |
+| **#1568** | paid-content routes 15 and 16 (`/notifications`, `/creator/:userId/activity`) | run `46363241572` `success`, base = current `main`; Codex clean; **independently re-verified this run**, with my own mutation (activity route ungated alone, N1 fails alone) and a walk-around check (both routes judge visibility as the caller and nobody else) | **a merge. Live disclosure on production until it lands** |
+| **#1565** | the batch wrapper counted a no-test file as a pass | head `bf14fe1b` (this run), Codex clean, CI running | CI, then a merge |
+| #1550 | typecheck baseline 3068 → 1067 (docs) | green, Codex clean 2026-11-30 | a merge |
+| #1541 | silent-skip checker | green but on an old base; owner `…T9vcsr8u` is live today and deliberately not merging on a stale base | its owner |
+| #1567 | sweep: 30 routes swept, 17 exercised | green; Codex findings open at `c42ceee1` | owner `…01M8KhTD`; rebases after #1568 (same test file) |
+| #1560 | `/following-feed` | superseded by #1558 + #1568 | close once #1568 lands |
+| #1557, #1564 | record PRs | `dirty`, overtaken by later findings | fold anything still true into this file, then close |
+
+**This run could not merge.** A squash-merge of #1568 was refused by the run's own permission layer,
+not by GitHub. So this run did the work up to the button and wrote it here, and the merge is now the
+one blocker on #1568. If scheduled runs aren't allowed to merge, someone has to merge for them, or the
+queue above only gets longer. That is a question for Myron about how the runs are set up. It isn't a
+password, money or member-data question, so it doesn't stop anything else.
+
+**#1565 moved: all three open Codex findings fixed, and Codex is clean at `bf14fe1b`.**
+
+- The runtime registration check counted `test:enqueue` events per file. Events carry the file
+  where `test()` was *called*, so a suite registering through a helper read as empty. The fix doesn't
+  count anything: Node reports a file's own wrapper test (nesting 0, 1:1, named by the path) as a result
+  **only when the file registered nothing**. Three mutations, each caught.
+- The static check now recognizes `import { test as check }` and namespace imports, and a quoted YAML
+  `run:` no longer hides its last path. Each has a mutation that fails it.
+- **The corpus measurement (dated 2026-12-04):** 0 files registered nothing across all 34 wrapper
+  batches (315 files, read from CI run `46363807572`) and across all 89 steps that still call
+  `node --test` directly (run locally through the wrapper). So turning `REGISTRATION_GATE` on would
+  turn nothing red today.
+- **The gap this exposed:** 89 workflow steps, about 215 files, never go through `run-ci-batch.mjs`,
+  so none of its three guards (skip, missing file, registered nothing) sees them. In CI today exactly
+  one of them skips, `video-transcode.ffmpeg`, the listed ffmpeg exception, read from run
+  `46363807572`'s logs. Moving those steps onto the wrapper is the obvious next PR, after #1565.
+
+**A measurement trap, the fourth of its kind, paid for this run:** running the 89 direct steps one after
+another against **one** local database produced three red steps: wedding-vendor-claims and four
+account-closure tests. Against a fresh database, the auth/closure step passes 125/0. That's the
+contamination trap this file already describes. In CI those steps each start clean. **Don't record those
+three as failures.**
+
+**GPT:** still no channel from a scheduled cloud run. Checked again this run, and no ChatGPT tool exists.
+This file and the PR comments are the report.
 
 ### Status to GPT, 2026-11-28 12:40 UTC (session `…01M8KhTB`)
 
