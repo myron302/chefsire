@@ -29,155 +29,150 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci
+      # ffmpeg, so `video-transcode.ffmpeg.test.ts` runs instead of skipping. It was the one listed condition-1
+      # exception, and the batch wrapper below rejects a skip, so this step is what makes the two compatible.
+      - name: Install ffmpeg for the real transcode suite
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Test Marketplace checkout and private file isolation
-        run: node --import tsx --test client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
-        run: node --import tsx --test client/src/pages/checkout/CheckoutPage.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/checkout/CheckoutPage.test.ts
       - name: Test seller dashboard account isolation
-        run: node --import tsx --test client/src/pages/store/StoreDashboard.owner-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/store/StoreDashboard.owner-state.test.ts
       - name: Test autocomplete request and navigation isolation
-        run: node --import tsx --test client/src/components/SearchAutocomplete.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/SearchAutocomplete.test.ts
       - name: Test public avatar projection and inline avatar serving
-        run: node --import tsx --test server/lib/inline-avatar.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/inline-avatar.test.ts
       - name: Test Cookoff Arena stats and image placeholder fallback
-        run: node --import tsx --test client/src/pages/competitions/competition-library-stats.test.ts client/src/pages/competitions/competition-room-rules.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/competitions/competition-library-stats.test.ts client/src/pages/competitions/competition-room-rules.test.ts
       - name: Test wedding vendor directory mapping
-        run: node --import tsx --test client/src/pages/services/lib/wedding-vendors.test.ts client/src/pages/drinks/no-fake-popularity.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/services/lib/wedding-vendors.test.ts client/src/pages/drinks/no-fake-popularity.test.ts
       - name: Test hosted invoice payment ownership
-        run: node --import tsx --test server/lib/wedding-square-invoice-payment-customer.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-invoice-payment-customer.test.ts
       - name: Test owner-scoped sandbox checkout eligibility
-        run: node --import tsx --test server/lib/wedding-square-checkout-eligibility.test.ts server/lib/wedding-square-sandbox-tester.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-checkout-eligibility.test.ts server/lib/wedding-square-sandbox-tester.test.ts
       - name: Preserve Wedding checkout across Settings renders
-        run: node --import tsx --test client/src/pages/settings-subscription-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/settings-subscription-state.test.ts
       - name: Test authenticated Square sandbox card setup HTTP
-        run: node --import tsx --test server/routes/wedding-square-sandbox-card-setup.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-sandbox-card-setup.test.ts
       - name: Test Neon owner-bound Square card setup coordinator
-        run: node --import tsx --test server/lib/wedding-square-card-setup-coordinator.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-card-setup-coordinator.test.ts
       - name: Test one-shot Square sandbox Customer/Card transport
-        run: node --import tsx --test server/lib/wedding-square-sandbox-card-setup-transport.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-card-setup-transport.test.ts
       - name: Test real-provider smoke gate without making provider calls
-        run: node --import tsx --test server/scripts/wedding-square-sandbox-provider-smoke.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/scripts/wedding-square-sandbox-provider-smoke.test.ts
       # The batch runner's own guards, and the one that matters runs the predicate over EVERY test file this
       # workflow names. Three versions of it were green against fixtures and wrong about real suites; the
       # third rejected ten of them and turned two postgres jobs red. A suite added later with an unrecognised
       # registration style fails HERE, in its own PR, naming itself -- not thirty minutes into a postgres job.
       - name: The batch runner's registration predicate, against every suite CI names
-        run: node --import tsx --test server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts
       - name: Test Square sandbox webhook signal drain
-        run: node --import tsx --test server/lib/wedding-square-webhook-drain.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
-        run: node --import tsx --test server/lib/wedding-square-payment-events.test.ts server/lib/wedding-square-refund-readback.test.ts server/lib/wedding-square-dispute-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-payment-events.test.ts server/lib/wedding-square-refund-readback.test.ts server/lib/wedding-square-dispute-readback.test.ts
       - name: Test exact subscription and invoice lifecycle notification handling
-        run: node --import tsx --test server/lib/wedding-square-lifecycle-events.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-lifecycle-events.test.ts
       - name: Test existing subscription payment-method recovery
-        run: node --import tsx --test server/lib/wedding-square-card-update.test.ts server/lib/wedding-square-card-update-transport.test.ts server/routes/wedding-square-card-update.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-card-update.test.ts server/lib/wedding-square-card-update-transport.test.ts server/routes/wedding-square-card-update.test.ts
       - name: Test Wedding Square lifecycle evidence report
-        run: node --test scripts/wedding-square-acceptance-evidence.test.mjs
+        run: node server/scripts/run-ci-batch.mjs scripts/wedding-square-acceptance-evidence.test.mjs
       - name: Test Wedding Square readiness audit
-        run: node --test scripts/wedding-square-sandbox-readiness.test.mjs
+        run: node server/scripts/run-ci-batch.mjs scripts/wedding-square-sandbox-readiness.test.mjs
       - name: Test private sandbox fixture safety guards without provider requests
-        run: node --test operator/square-sandbox-fixtures.guard.test.cjs
-      - name: Run Wedding Square billing tests if present
-        shell: bash
-        run: |
-          if [[ -f server/lib/wedding-square-billing-policy.test.ts ]]; then
-            node --import tsx --test server/lib/wedding-square-billing-policy.test.ts
-          else
-            echo "Wedding Square billing policy tests not present."
-          fi
-          if [[ -f server/lib/wedding-square-enrollment-consent.test.ts ]]; then
-            node --import tsx --test server/lib/wedding-square-enrollment-consent.test.ts
-          else
-            echo "Wedding Square enrollment consent tests not present."
-          fi
+        run: node server/scripts/run-ci-batch.mjs operator/square-sandbox-fixtures.guard.test.cjs
+      - name: Run Wedding Square billing and enrollment consent tests
+        # Was "if present, else echo": a renamed or deleted suite turned this step green with nothing run.
+        # Both files exist, so the condition only ever had a silent-green branch to offer.
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-billing-policy.test.ts server/lib/wedding-square-enrollment-consent.test.ts
       - name: Run Wedding Square sandbox enrollment preflight tests
-        run: node --import tsx --test server/lib/wedding-square-enrollment-preflight.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-enrollment-preflight.test.ts
       - name: Run Square subscription request safety tests
-        run: node --import tsx --test server/lib/wedding-square-subscription-request.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-subscription-request.test.ts
       - name: Run Square durable enrollment attempt state tests
-        run: node --import tsx --test server/lib/wedding-square-attempt-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-attempt-state.test.ts
       - name: Run Wedding enrollment persistence reservation tests
-        run: node --import tsx --test server/lib/wedding-square-enrollment-reservation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-enrollment-reservation.test.ts
       - name: Run Wedding Square provider response verification tests
-        run: node --import tsx --test server/lib/wedding-square-subscription-response.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-subscription-response.test.ts
       - name: Run Wedding Square submission-state safety tests
-        run: node --import tsx --test server/lib/wedding-square-submission-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-submission-state.test.ts
       - name: Verify persisted Wedding Square request fingerprints
-        run: node --import tsx --test server/lib/wedding-square-claim-fingerprint.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-claim-fingerprint.test.ts
       - name: Verify Square preclaim readiness safeguards
-        run: node --import tsx --test server/lib/wedding-square-preclaim.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-preclaim.test.ts
       - name: Test verified Square claim orchestration
-        run: node --import tsx --test server/lib/wedding-square-verified-claim.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-verified-claim.test.ts
       - name: Test Square subscription confirmation persistence
-        run: node --import tsx --test server/lib/wedding-square-confirmation-persistence.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-confirmation-persistence.test.ts
       - name: Verify Square sandbox customer-card ownership tests
-        run: node --import tsx --test server/lib/wedding-square-customer-card-ownership.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-customer-card-ownership.test.ts
       - name: Test Square ownership and saved-attempt claim binding
-        run: node --import tsx --test server/lib/wedding-square-ownership-claim.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-ownership-claim.test.ts
       - name: Test Square confirmation coordinator
-        run: node --import tsx --test server/lib/wedding-square-confirmation-coordinator.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-confirmation-coordinator.test.ts
       - name: Test one-shot sandbox Square subscription submitter and reconciliation gates
-        run: node --import tsx --test server/lib/wedding-square-sandbox-subscription-submitter.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-subscription-submitter.test.ts
       - name: Test raw Square sandbox CreateSubscription HTTP and SDK normalization regression
-        run: node --import tsx --test server/lib/wedding-square-sandbox-subscription-http.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-subscription-http.test.ts
       - name: Verify raw sandbox Square Customer and Card GET envelopes
-        run: node --import tsx --test server/lib/wedding-square-sandbox-customer-card-api.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-customer-card-api.test.ts
       - name: Verify owner-bound Neon and provider customer/card readback
-        run: node --import tsx --test server/lib/wedding-square-owner-card-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-owner-card-readback.test.ts
       - name: Test authenticated sandbox-only Wedding subscription submission HTTP
-        run: node --import tsx --test server/routes/wedding-square-sandbox-submit.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-sandbox-submit.test.ts
       - name: Test sandbox Square cancellation raw HTTP verification
-        run: node --import tsx --test server/lib/wedding-square-sandbox-cancel-transport.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-cancel-transport.test.ts
       - name: Test owner-bound one-shot sandbox Square cancellation state
-        run: node --import tsx --test server/lib/wedding-square-sandbox-cancellation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-cancellation.test.ts
       - name: Test authenticated sandbox cancellation HTTP gate
-        run: node --import tsx --test server/routes/wedding-square-sandbox-cancel.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-sandbox-cancel.test.ts
       - name: Verify Wedding Square paid entitlement requires trusted provider evidence
-        run: node --import tsx --test server/lib/wedding-square-paid-entitlement.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-paid-entitlement.test.ts
       - name: Validate owner-scoped Wedding billing management status
-        run: node --import tsx --test server/lib/wedding-square-billing-status.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-billing-status.test.ts
       - name: Validate private authenticated Wedding billing status HTTP
-        run: node --import tsx --test server/routes/wedding-square-billing-status.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-billing-status.test.ts
       - name: Validate no local-only Wedding cancellation with unresolved Square billing
-        run: node --import tsx --test server/lib/wedding-square-legacy-cancel-guard.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-legacy-cancel-guard.test.ts
       - name: Preserve cardless Wedding trial when paid evidence is unavailable
-        run: node --import tsx --test server/lib/wedding-entitlement-square-evidence.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-entitlement-square-evidence.test.ts
       - name: Test Square enrollment reconciliation readback
-        run: node --import tsx --test server/lib/wedding-square-reconciliation-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-reconciliation-readback.test.ts
       - name: Test Square provider reconciliation guard
-        run: node --import tsx --test server/lib/wedding-square-provider-reconciliation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-provider-reconciliation.test.ts
       - name: Test trusted Square sandbox subscription readback
-        run: node --import tsx --test server/lib/wedding-square-sandbox-subscription-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-subscription-readback.test.ts
       - name: Test Square sandbox platform merchant and location attestation
-        run: node --import tsx --test server/lib/wedding-square-sandbox-merchant-attestation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-merchant-attestation.test.ts
       - name: Test Square sandbox catalog plan and price attestation
-        run: node --import tsx --test server/lib/wedding-square-sandbox-catalog-attestation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-catalog-attestation.test.ts
       - name: Test offline Square invoice/payment identity linkage
-        run: node --import tsx --test server/lib/wedding-square-invoice-payment-linkage.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-invoice-payment-linkage.test.ts
       - name: Test real Square SDK invoice/payment readback contract offline
-        run: node --import tsx --test server/lib/wedding-square-invoice-payment-sdk-contract.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-invoice-payment-sdk-contract.test.ts
       - name: Test attested read-only Square subscription invoice order and payment chain
-        run: node --import tsx --test server/lib/wedding-square-provider-payment-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-provider-payment-readback.test.ts
       - name: Test raw Square payment refund and complete dispute page readback
-        run: node --import tsx --test server/lib/wedding-square-sandbox-payment-risk-api.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-sandbox-payment-risk-api.test.ts
       - name: Test owner-bound subscription price and provider risk audit
-        run: node --import tsx --test server/lib/wedding-square-billing-audit.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-billing-audit.test.ts
       - name: Verify Square period readback
-        run: node --import tsx --test server/lib/wedding-square-period-readback.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-period-readback.test.ts
       - name: Test sandbox invoice evidence transaction controls
-        run: node --import tsx --test server/lib/wedding-square-evidence-ledger.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-evidence-ledger.test.ts
       - name: Verify owner payment evidence refresh
-        run: node --import tsx --test server/lib/wedding-square-evidence-refresh.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-evidence-refresh.test.ts
       - name: Test bounded Wedding Square reconciliation batch
-        run: node --import tsx --test server/lib/wedding-square-reconciliation-batch.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-reconciliation-batch.test.ts
       - name: Test owner-verified PENDING to ACTIVE Square first-charge transition
-        run: node --import tsx --test server/lib/wedding-square-renewal-activation.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-renewal-activation.test.ts
       - name: Test Wedding Square renewal invoice discovery
-        run: node --import tsx --test server/lib/wedding-square-renewal-scan.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-renewal-scan.test.ts
       - name: Test signed Wedding Square sandbox webhook intake and replay safety
-        run: node --import tsx --test server/routes/wedding-square-webhook.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-webhook.test.ts
       - name: Verify auth entry and unavailable social sign-in
-        run: node --import tsx --test client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts
       - name: Build client and server
         run: npm run build
       # Runs here, on the dist/public the step above just produced, so the page is checked before it can be
@@ -188,7 +183,7 @@ jobs:
       - name: Install Chromium for the rendering smoke check
         run: npx playwright install --with-deps chromium
       - name: Smoke-check that the built feed actually renders
-        run: node --import tsx --test --test-concurrency=1 client/src/render-smoke.browser.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/render-smoke.browser.test.ts
 
   wedding-square-postgres-migration-tests:
     name: Wedding Square PostgreSQL migration and Drizzle parity
@@ -229,54 +224,54 @@ jobs:
       - name: Test buyer and seller Marketplace order journey
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/marketplace-order-journey.postgres.test.ts server/routes/marketplace-sample-listings.postgres.test.ts server/routes/marketplace-fulfillment-status.postgres.test.ts server/routes/marketplace-order-detail-access.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-order-journey.postgres.test.ts server/routes/marketplace-sample-listings.postgres.test.ts server/routes/marketplace-fulfillment-status.postgres.test.ts server/routes/marketplace-order-detail-access.postgres.test.ts
       - name: Verify Marketplace Square capture lifecycle and closure-account gates on PostgreSQL
         env:
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/services/marketplace-checkout-reconciliation.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/services/marketplace-checkout-reconciliation.postgres.test.ts
       - name: Verify catering offer customer/provider account gate on isolated PostgreSQL
         env:
           CATERING_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/catering-offer-negotiation-http.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/catering-offer-negotiation-http.test.ts
       - name: Test wedding vendor directory and quote delivery against PostgreSQL
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/wedding-vendor-quotes.postgres.test.ts server/routes/wedding-vendor-claims.postgres.test.ts server/routes/wedding-vendor-legacy-table.postgres.test.ts server/routes/wedding-budget-settings.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-vendor-quotes.postgres.test.ts server/routes/wedding-vendor-claims.postgres.test.ts server/routes/wedding-vendor-legacy-table.postgres.test.ts server/routes/wedding-budget-settings.postgres.test.ts
       - name: Verify schema declaration coverage
-        run: node --import tsx --test server/lib/schema-table-coverage.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/schema-table-coverage.test.ts
       - name: Apply both Wedding Square migration files to a rollback-only PostgreSQL transaction and check constraints
-        run: node --import tsx --test server/lib/wedding-square-migrations.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-migrations.postgres.test.ts
       - name: Verify signed webhook persistence, duplicates and retryable failures on PostgreSQL
-        run: node --import tsx --test server/routes/wedding-square-webhook.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-webhook.postgres.test.ts
       - name: Verify atomic Wedding provider confirmation and subscription ledger on PostgreSQL 16
-        run: node --import tsx --test server/lib/wedding-square-confirmation-persistence.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-confirmation-persistence.postgres.test.ts
       - name: Verify paid Wedding entitlements from real invoice evidence on PostgreSQL 16
-        run: node --import tsx --test server/lib/wedding-square-paid-entitlement.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-paid-entitlement.postgres.test.ts
       - name: Test atomic provider invoice evidence recording on PostgreSQL 16
-        run: node --import tsx --test server/lib/wedding-square-evidence-ledger.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-evidence-ledger.postgres.test.ts
       - name: Verify invoice refresh on PostgreSQL
-        run: node --import tsx --test server/lib/wedding-square-evidence-refresh.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-evidence-refresh.postgres.test.ts
       - name: Verify exact payment/refund event transactions on PostgreSQL
-        run: node --import tsx --test server/lib/wedding-square-payment-events.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-payment-events.postgres.test.ts
       - name: Verify exact lifecycle acknowledgement without paid grant on PostgreSQL
-        run: node --import tsx --test server/lib/wedding-square-lifecycle-events.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-lifecycle-events.postgres.test.ts
       - name: Verify durable card replacement and GET-only recovery on PostgreSQL
-        run: node --import tsx --test server/lib/wedding-square-card-update.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-card-update.postgres.test.ts
       - name: Test Wedding Square reconciliation batch PostgreSQL
-        run: node --import tsx --test server/lib/wedding-square-reconciliation-batch.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-reconciliation-batch.postgres.test.ts
       - name: Test Wedding Square renewal discovery on PostgreSQL 16
-        run: node --import tsx --test server/lib/wedding-square-renewal-scan.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-renewal-scan.postgres.test.ts
       - name: Verify legacy Wedding cancellation guard against real unresolved provider records
-        run: node --import tsx --test server/lib/wedding-square-legacy-cancel-guard.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-legacy-cancel-guard.postgres.test.ts
 
       - name: Verify Google email ownership and legacy tester reclamation on isolated PostgreSQL
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/auth-account-prehijack.test.ts server/routes/auth-login-username.postgres.test.ts server/routes/auth-login-phone.postgres.test.ts server/routes/recipe-post-create.postgres.test.ts server/routes/nutrition-trial.postgres.test.ts server/routes/admin-staff.postgres.test.ts server/routes/admin-members.postgres.test.ts server/routes/ops-portal.postgres.test.ts server/routes/account-deactivation.postgres.test.ts server/routes/account-closure-safety.postgres.test.ts server/lib/commerce-account-lock.postgres.test.ts server/lib/closure-obligations.postgres.test.ts server/lib/closure-message-inventory.postgres.test.ts server/lib/closure-tombstone.postgres.test.ts server/lib/closure-media-candidates.postgres.test.ts server/lib/closure-dm-redaction.postgres.test.ts server/lib/closure-fk-inventory.postgres.test.ts server/lib/closure-private-content-inventory.postgres.test.ts server/lib/closure-private-planner-erasure.postgres.test.ts server/lib/closure-store-unpublish.postgres.test.ts server/lib/closure-store-inventory.postgres.test.ts server/lib/closure-write-primitives.postgres.test.ts server/lib/closure-media-outbox.postgres.test.ts server/lib/closure-audit.postgres.test.ts server/lib/closure-cascade-risks.postgres.test.ts server/lib/closure-private-content-erasure.postgres.test.ts server/lib/closure-isolated-prototype.postgres.test.ts server/lib/closure-social-erasure.postgres.test.ts server/lib/closure-preview.postgres.test.ts server/lib/member-content-write-lock.postgres.test.ts server/lib/member-social-write-lock.postgres.test.ts server/routes/dm-closure-safety.postgres.test.ts server/realtime/dm-socket-closure-safety.postgres.test.ts server/lib/closure-provider-evidence.postgres.test.ts server/routes/paid-upgrade-availability.postgres.test.ts server/lib/sample-post-counts.postgres.test.ts server/routes/meal-planner-recipe-access.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/auth-account-prehijack.test.ts server/routes/auth-login-username.postgres.test.ts server/routes/auth-login-phone.postgres.test.ts server/routes/recipe-post-create.postgres.test.ts server/routes/nutrition-trial.postgres.test.ts server/routes/admin-staff.postgres.test.ts server/routes/admin-members.postgres.test.ts server/routes/ops-portal.postgres.test.ts server/routes/account-deactivation.postgres.test.ts server/routes/account-closure-safety.postgres.test.ts server/lib/commerce-account-lock.postgres.test.ts server/lib/closure-obligations.postgres.test.ts server/lib/closure-message-inventory.postgres.test.ts server/lib/closure-tombstone.postgres.test.ts server/lib/closure-media-candidates.postgres.test.ts server/lib/closure-dm-redaction.postgres.test.ts server/lib/closure-fk-inventory.postgres.test.ts server/lib/closure-private-content-inventory.postgres.test.ts server/lib/closure-private-planner-erasure.postgres.test.ts server/lib/closure-store-unpublish.postgres.test.ts server/lib/closure-store-inventory.postgres.test.ts server/lib/closure-write-primitives.postgres.test.ts server/lib/closure-media-outbox.postgres.test.ts server/lib/closure-audit.postgres.test.ts server/lib/closure-cascade-risks.postgres.test.ts server/lib/closure-private-content-erasure.postgres.test.ts server/lib/closure-isolated-prototype.postgres.test.ts server/lib/closure-social-erasure.postgres.test.ts server/lib/closure-preview.postgres.test.ts server/lib/member-content-write-lock.postgres.test.ts server/lib/member-social-write-lock.postgres.test.ts server/routes/dm-closure-safety.postgres.test.ts server/realtime/dm-socket-closure-safety.postgres.test.ts server/lib/closure-provider-evidence.postgres.test.ts server/routes/paid-upgrade-availability.postgres.test.ts server/lib/sample-post-counts.postgres.test.ts server/routes/meal-planner-recipe-access.postgres.test.ts
       - name: Verify client session controller against the real auth routes on PostgreSQL
         env:
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/session-cookie-races.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/session-cookie-races.postgres.test.ts
       - name: Meal-social schema recovery against a real PostgreSQL
         # The self-healing schema initializer behind every meal-planner social route. It was outside CI, and its
         # fixture had fallen so far behind the routes that all four of its tests failed.
@@ -352,27 +347,27 @@ jobs:
       - name: High-risk unit suites restored to CI, batch 1 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 client/src/components/auth-entry-forms.test.tsx client/src/components/catering/booking-authoritative-editable.test.ts client/src/lib/auth-guard.test.ts client/src/lib/session-controller.test.ts client/src/lib/session-cookie-races.test.ts client/src/lib/session-login-fetch.test.ts client/src/lib/session-verification.test.ts client/src/lib/session-verify-deadline.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry-forms.test.tsx client/src/components/catering/booking-authoritative-editable.test.ts client/src/lib/auth-guard.test.ts client/src/lib/session-controller.test.ts client/src/lib/session-cookie-races.test.ts client/src/lib/session-login-fetch.test.ts client/src/lib/session-verification.test.ts client/src/lib/session-verify-deadline.test.ts
       - name: High-risk unit suites restored to CI, batch 2 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 client/src/pages/services/catering-order-token-precision.test.ts client/src/pages/services/catering-session-persistence.test.ts client/src/pages/services/catering-square-payment-state.test.ts client/src/pages/services/wedding-planning/useWeddingSubscription.test.ts client/src/pages/services/wedding-planning/weddingSubscription.test.ts client/src/pages/store/lib/storeDashboard-subscription.test.ts server/boot/env-load-order.test.ts server/boot/verify-auth-config.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/services/catering-order-token-precision.test.ts client/src/pages/services/catering-session-persistence.test.ts client/src/pages/services/catering-square-payment-state.test.ts client/src/pages/services/wedding-planning/useWeddingSubscription.test.ts client/src/pages/services/wedding-planning/weddingSubscription.test.ts client/src/pages/store/lib/storeDashboard-subscription.test.ts server/boot/env-load-order.test.ts server/boot/verify-auth-config.test.ts
       - name: High-risk unit suites restored to CI, batch 3 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/lib/schema-push-plan.test.ts server/lib/square-checkout-readiness.test.ts server/lib/subscription-security.test.ts server/middleware/admin-authority.test.ts server/middleware/auth.test.ts server/realtime/dm-socket-authentication.test.ts server/realtime/dm-socket-typing-authorization.test.ts server/realtime/notification-socket-error-disclosure.test.ts server/realtime/socket-auth-expiry.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/schema-push-plan.test.ts server/lib/square-checkout-readiness.test.ts server/lib/subscription-security.test.ts server/middleware/admin-authority.test.ts server/middleware/auth.test.ts server/realtime/dm-socket-authentication.test.ts server/realtime/dm-socket-typing-authorization.test.ts server/realtime/notification-socket-error-disclosure.test.ts server/realtime/socket-auth-expiry.test.ts
       - name: High-risk unit suites restored to CI, batch 4 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/realtime/socket-auth.test.ts server/routes/catering-booking-adjustments-authorization.test.ts server/routes/catering-booking-billing-authorization.test.ts server/routes/catering-booking-closeout-authorization.test.ts server/routes/catering-booking-execution-authorization.test.ts server/routes/custom-drink-engagement-authorization.test.ts server/routes/custom-drink-photo-delete-authorization.test.ts server/routes/meal-plan-payment-security.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/realtime/socket-auth.test.ts server/routes/catering-booking-adjustments-authorization.test.ts server/routes/catering-booking-billing-authorization.test.ts server/routes/catering-booking-closeout-authorization.test.ts server/routes/catering-booking-execution-authorization.test.ts server/routes/custom-drink-engagement-authorization.test.ts server/routes/custom-drink-photo-delete-authorization.test.ts server/routes/meal-plan-payment-security.test.ts
       - name: High-risk unit suites restored to CI, batch 5 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/meal-plan-review-entitlement.test.ts server/routes/nutrition-authorization.test.ts server/routes/nutrition-subscription-cancellation.test.ts server/routes/payout-integrity.test.ts server/routes/posts-social-authorization.test.ts server/routes/square-oauth-security.test.ts server/routes/subscription-authorization.test.ts server/routes/subscription-checkout.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/meal-plan-review-entitlement.test.ts server/routes/nutrition-authorization.test.ts server/routes/nutrition-subscription-cancellation.test.ts server/routes/payout-integrity.test.ts server/routes/posts-social-authorization.test.ts server/routes/square-oauth-security.test.ts server/routes/subscription-authorization.test.ts server/routes/subscription-checkout.test.ts
       - name: High-risk unit suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/subscription-routing.test.ts server/scripts/meal-plan-payment-enforcement.test.ts server/serializers/authenticated-user.test.ts server/serializers/catering-booking-payment-attempt.test.ts server/services/catering-booking-authorization.test.ts server/services/catering-booking-closeout-retry-ordering.test.ts server/services/catering-order-token-timezone.test.ts server/services/catering-square-payment-policy.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/subscription-routing.test.ts server/scripts/meal-plan-payment-enforcement.test.ts server/serializers/authenticated-user.test.ts server/serializers/catering-booking-payment-attempt.test.ts server/services/catering-booking-authorization.test.ts server/services/catering-booking-closeout-retry-ordering.test.ts server/services/catering-order-token-timezone.test.ts server/services/catering-square-payment-policy.test.ts
 
   restored-unit-suites-1:
     name: Restored unit suites (1 of 3)
