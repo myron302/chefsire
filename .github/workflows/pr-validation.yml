@@ -358,6 +358,10 @@ jobs:
           # and applied ops SQL, so it needs no other database variable.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/owner-path-500-sweep.postgres.test.ts
+      - name: The cook-together and duets pages render what their real APIs answer, on the production-shaped schema
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs client/src/components/cook-together-duets.contract.postgres.test.tsx
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
