@@ -98,6 +98,7 @@ work down this queue, re-verifying each one before pressing the button:
 | #1550 | typecheck baseline 3068 → 1067 (docs) | green, Codex clean 2026-11-30 | a merge |
 | #1541 | silent-skip checker | green but on an old base; owner `…T9vcsr8u` is live today and deliberately not merging on a stale base | its owner |
 | #1567 | sweep: 30 routes swept, 17 exercised | green; Codex findings open at `c42ceee1` | owner `…01M8KhTD`; rebases after #1568 (same test file) |
+| **#1570** | all 91 direct `node --test` steps now go through `run-ci-batch.mjs`; ffmpeg installed so the one condition-1 exception goes away instead of being carried | opened this run, CI running. **Owner `…01M8KhTB`** (row written after the push, so a record, not a lock) | CI, Codex, then a merge |
 | #1560 | `/following-feed` | superseded by #1558 + #1568 | close once #1568 lands |
 | #1557, #1564 | record PRs | `dirty`, overtaken by later findings | fold anything still true into this file, then close |
 
