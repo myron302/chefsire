@@ -20355,9 +20355,25 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
       };
     });
 
+    // THE SEVENTEENTH ROUTE OF THIS CLASS, found by sweeping the parameterised GETs rather than by reading
+    // them. #1548 cleared a withheld `originalDrinkSlug` from `GET /challenges/:slug` and from the join route,
+    // and this route spread the same row a third time: the submissions themselves were gated (#1546), and the
+    // challenge sitting above them named the paid drink to every anonymous caller. Same judgement, same
+    // viewer, same rule as `GET /challenges/:slug` -- the reference is cleared and the challenge kept.
+    const submissionsOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const submissionsOriginalWithheld = submissionsOriginal
+      ? (await withheldPremiumSlugsForViewer([submissionsOriginal], viewerId)).has(submissionsOriginal)
+      : false;
+
     return res.json({
       ok: true,
-      challenge: { ...challenge, isActive: challengeIsActiveNow(challenge) },
+      challenge: {
+        ...challenge,
+        originalDrinkSlug: submissionsOriginalWithheld ? null : challenge.originalDrinkSlug,
+        isActive: challengeIsActiveNow(challenge),
+      },
       count: submissions.length,
       limit,
       offset,

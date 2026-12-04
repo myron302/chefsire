@@ -1399,15 +1399,20 @@ if (!PG_URL) {
     );
     try {
       for (const [label, as] of nonEntitled) {
-        for (const path of ["/challenges", `/challenges/${challengeSlug}`]) {
+        // The third reader of the row, `/submissions`, was found on 2026-12-04 by sweeping the parameterised
+        // routes: it spread `...challenge` above its (already gated) submissions, so the paid slug sat in the
+        // header of a list that had correctly dropped it from the body.
+        for (const path of ["/challenges", `/challenges/${challengeSlug}`, `/challenges/${challengeSlug}/submissions`]) {
           const r = await get(path, as);
           assert.equal(r.status, 200, `${label} ${path}: ${r.text}`);
           assert.ok(r.text.includes(challengeSlug), `${label}: ${path} must still carry the challenge itself`);
           assert.ok(!r.text.includes(refParent()), `${label}: ${path} named the withheld premium drink`);
         }
       }
-      const buyer = await get(`/challenges/${challengeSlug}`, "buyer");
-      assert.ok(buyer.text.includes(refParent()), "a buyer is entitled to it and must still see the reference");
+      for (const path of [`/challenges/${challengeSlug}`, `/challenges/${challengeSlug}/submissions`]) {
+        const buyer = await get(path, "buyer");
+        assert.ok(buyer.text.includes(refParent()), `a buyer is entitled to it and must still see the reference on ${path}`);
+      }
     } finally {
       await local.query(`DELETE FROM drink_challenges WHERE slug = $1`, [challengeSlug]);
     }
