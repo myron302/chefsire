@@ -18285,6 +18285,55 @@ async function scanVisibleRecipeRows<T>(options: {
   return { rows, withheld, exhausted };
 }
 
+/**
+ * Remixes OTHER creators made of the viewer's own recipes, for the viewer's notifications and activity feed.
+ *
+ * Codex's P2 on #1560, the fifteenth route of the paid-content class and the sixteenth beside it. Both
+ * `/notifications` and `/creator/:userId/activity` start from the viewer's own recipes -- which is why the
+ * first sweep exempted `/notifications` as "self-scoped" -- and then select every recipe whose
+ * `remixedFromSlug` points at one of them. Those children belong to OTHER creators, and each was serialized
+ * as `route: /drinks/recipe/<child slug>` with its name in the message, unjudged. So a creator who sold a remix
+ * of your drink in a premium collection handed you its slug for free. Being the parent's author is not an
+ * entitlement to the child.
+ *
+ * A withheld child is DROPPED, not blanked: the slug is the secret (Greptile's P1 on #1530), and a notification
+ * reading "someone remixed your drink into ___" says that a paid remix exists, which is not ours to say.
+ *
+ * Scanned, not filtered after the LIMIT: the old `.limit(250)` then a JS filter would let 250 withheld remixes
+ * bury every visible one -- the `/trending` and `/following-feed` burial shape. `desc(id)` is the total order
+ * successive OFFSET blocks need.
+ */
+async function loadVisibleRemixesOfRecipes(recipeSlugs: string[], since: Date, viewerUserId: string) {
+  if (!db || recipeSlugs.length === 0) return [];
+  const { rows } = await scanVisibleRecipeRows({
+    readBlock: (blockOffset, blockSize) => db!
+      .select({
+        id: drinkRecipes.id,
+        slug: drinkRecipes.slug,
+        name: drinkRecipes.name,
+        remixedFromSlug: drinkRecipes.remixedFromSlug,
+        createdAt: drinkRecipes.createdAt,
+        actorUserId: drinkRecipes.userId,
+        actorUsername: users.username,
+      })
+      .from(drinkRecipes)
+      .leftJoin(users, eq(users.id, drinkRecipes.userId))
+      .where(
+        and(
+          inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
+          gt(drinkRecipes.createdAt, since),
+        ),
+      )
+      .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+      .limit(blockSize)
+      .offset(blockOffset),
+    pageSize: 250,
+    viewerUserId,
+    slugOf: (row) => row.slug,
+  });
+  return rows;
+}
+
 async function resolveCollectionWithItems(
   collection: typeof drinkCollections.$inferSelect,
   viewerUserId?: string | null,
@@ -23679,25 +23728,7 @@ r.get("/notifications", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;
@@ -23989,25 +24020,7 @@ r.get("/creator/:userId/activity", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;

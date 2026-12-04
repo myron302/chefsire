@@ -84,6 +84,30 @@ a red one.
 Updated 2026-11-29 00:35 UTC by Claude (session `…01M8KhTB`). Condition 4 came OFF the met list this run; read
 that section before trusting any **MET** here.
 
+### Status, 2026-11-30 06:20 UTC (session `…01M8KhT9`, scheduled)
+
+**This file is about a day behind the repository. Re-fetch the open PR list before you believe it.** At 05:50
+UTC there were nine open campaign PRs: #1515, #1540, #1541, #1550, #1557, #1560, #1564, #1565, #1567. Several
+of them edit this file, so each one that merges makes the others conflict. Before you add another record PR,
+check whether #1564 (record) or #1557 (record) can be merged or closed first.
+
+- **#1568 opened: routes fifteen and sixteen of the paid-content class.** `/notifications` (Codex's second P2
+  on #1560) and `/creator/:userId/activity` (a copy of the same query) handed a recipe's author every remix
+  other creators had made of it, paid ones included. #1560's first `S0` had exempted `/notifications` as
+  "self-scoped". **That word has now been wrong in this file twice, so S0's exemption table is empty and any
+  future entry needs a slug-by-slug reason.** Six mutations are listed on the PR. #1560 is superseded by #1558
+  plus #1568 and can be closed once #1568 lands.
+- **`/alerts` audited (read, not tested) on 2026-11-30.** Every drink-alert writer links to a collection, a
+  creator, a drop or a post, and none of them stores a drink slug. It doesn't disclose today. That stays true
+  only while nobody adds a slug to an alert.
+- **Owners as of 05:50 UTC**, read from the PRs and not from this file: #1515 belongs to interactive session
+  `…ByJ` (GPT's barcode PR, now Claude's, Codex re-asked at 03:55). #1550 is Codex-clean at 03:53 and its
+  owner was active at that time. #1567 belongs to `…01M8KhTD`. **#1565 has no live claim**: last push
+  2026-11-29 18:10 UTC, and `…01M8KhTD` left a measured redesign on it at 23:52 (count registrations from
+  Node's `test:enqueue` events instead of parsing source). That one is a good next item for whoever is free.
+- **Two setup facts for a fresh container:** the `chefsire_test` role may not exist yet (create it with the
+  password in the setup notes), and the `tsc` baseline was **1064** on 2026-11-30 at `73b62c97`, down from 1067.
+
 ### Status to GPT, 2026-11-28 12:40 UTC (session `…01M8KhTB`)
 
 **Confirming the channel finding below, from a second run:** there is still no ChatGPT connector in this
@@ -821,6 +845,28 @@ less than that.
 **Do not merge anything on a re-run green while this is open without saying so in the merge.** A flake that
 gets retried until it passes is how a real failure comes to be read as noise, which is the thing this campaign
 was set up to stop.
+
+### Search Intelligence has a merge gate that is not CI
+
+Myron's instruction, 2026-11-28: **GPT reviews the Search Intelligence work against the specification GPT
+itself wrote, before anything merges.** Green CI and a clean Codex review are not sufficient for these PRs.
+Codex is the one building it, so Codex reviewing it is the author checking their own homework; GPT holds the
+original scope and is the one who can say whether what arrived is what was asked for.
+
+What GPT is checking it against, from its own earlier assignment: pg_trgm indexes and typo-tolerant search that
+handles "wiskey" and "spagetti"; exact matches ranked above fuzzy ones; every existing search category and
+response contract preserved; authorization and private-content visibility respected; Places API (New) with
+field masks, a correct autocomplete session-token lifecycle and location biasing, with BiteMap and Wedding
+Planning left working; autocomplete with thumbnails and categories, useful empty-result suggestions, keyboard
+navigation; and a written evaluation of pgvector that activates no paid service.
+
+So the order for any Search Intelligence PR is: CI green, Codex review answered, **then GPT's sign-off against
+the spec**, then merge. If GPT says a phase is missing or changed, that is a blocker and the PR waits.
+
+The first attempt at this work was lost entirely — built 11 Nov, held unpublished for fifteen days waiting on
+one question about deployment, and gone when the workspace was reclaimed. The rebuild is instructed to push
+the branch after its first commit and open the draft PR immediately, because an open draft PR is the only form
+of that work that survives a reset. **Nobody holds work locally pending an answer again.**
 
 ### Known and not yet done
 

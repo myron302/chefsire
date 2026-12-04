@@ -1582,6 +1582,28 @@ if (!PG_URL) {
     // Codex on #1558: without a follow row, /following-feed takes its empty-result early return and the
     // sweep counted a 200 that executed nothing.
     await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
+    // Codex's second P2 on #1560: the reference position nobody planted. `/notifications` starts from the
+    // VIEWER's own recipes and then lists every remix of them -- remixes by OTHER creators, unjudged. The
+    // first S0 exempted it as "self-scoped", and this sweep called it as a member who owned no recipes, so it
+    // returned an empty feed and was counted clean while it leaked. So the non-entitled member now owns a
+    // recipe, the withheld drink is planted as a remix OF it, and a public remix of it is the control that
+    // proves the route got past its early return.
+    const ownRecipe = "p24-sweep-nonent-own";
+    const publicRemixOfOwn = "p24-sweep-nonent-public-remix";
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '2 days')`,
+      [ownRecipe, ids.nonent],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+      [publicRemixOfOwn, ids.creator, ownRecipe],
+    );
+    const withheldBefore = (await local.query(
+      `SELECT remixed_from_slug FROM drink_recipes WHERE slug = $1`, [withheld],
+    )).rows[0];
+    await local.query(`UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`, [withheld, ownRecipe]);
     try {
       const broken: string[] = [];
       const leaked: string[] = [];
@@ -1662,6 +1684,15 @@ if (!PG_URL) {
       );
       assert.ok(!feed.text.includes(withheld), "and it must not name the withheld premium drink");
 
+      // The same early-return discipline for /notifications: the member's feed must carry the PUBLIC remix
+      // of their recipe, or the route never reached the remix query and its clean 200 above proves nothing.
+      const inbox = await get("/notifications", "nonent");
+      assert.equal(inbox.status, 200, inbox.text);
+      assert.ok(
+        inbox.text.includes(publicRemixOfOwn),
+        "/notifications did not list the public remix of the member's own recipe -- the fixture is not exercising its remix path",
+      );
+
       // AND THE VIEWER MUST ACTUALLY BE THREADED. Without this, hard-coding the strictest viewer in the two
       // creator rankings passed every assertion above -- it under-reports, which discloses nothing, so the
       // sweep cannot see it. The creator owns the withheld drink, so their own ranking must still rank it.
@@ -1674,6 +1705,11 @@ if (!PG_URL) {
         );
       }
     } finally {
+      await local.query(
+        `UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`,
+        [withheld, withheldBefore?.remixed_from_slug ?? null],
+      );
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1)`, [[ownRecipe, publicRemixOfOwn]]);
       await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
@@ -1751,6 +1787,122 @@ if (!PG_URL) {
       await local.query(`DELETE FROM follows WHERE follower_id = ANY($1)`, [[ids.nonent, ids.buyer]]);
       await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [withheldPile]);
       await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = $2`, [withheldPile, buried]);
+    }
+  });
+
+  /**
+   * THE COMPLETENESS CHECK, carried over from #1560's first version. The sweep's route list is hand-written,
+   * and a hand-written list is a coverage claim that cannot fail: when `/following-feed` leaked, the list held
+   * 15 of 30 routes and the sweep passed. #1558 grew it to 30 by counting; this makes the count checked.
+   * Every parameterless `r.get("/...")` in drinks.ts must be swept or exempt with a reason, so a route added
+   * tomorrow fails here until somebody classifies it.
+   *
+   * The exemption table is EMPTY, and that is the point. The first version exempted ten routes as
+   * "self-scoped", and Codex showed one of them -- `/notifications` -- leaking: a route that starts from the
+   * viewer's own rows can still reach other people's. "Self-scoped" was reasoned from what the route reads
+   * first, not from what it serializes. Any future entry needs the slug-by-slug answer, not the category.
+   */
+  const SWEEP_EXEMPT: Record<string, string> = {};
+
+  test("S0 every parameterless GET in drinks.ts is either swept or exempt with a reason", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+    const declared = [...new Set(
+      [...source.matchAll(/\br\.get\(\s*["'`](\/[^"'`?]*)["'`]/g)].map((m) => m[1]).filter((route) => !route.includes(":")),
+    )].sort();
+    // The floor is what stops this check passing by matching nothing. 30 is the count measured on
+    // 2026-11-30; it may grow. Fix the pattern rather than lowering it.
+    assert.ok(declared.length >= 30, `the route scan found only ${declared.length} parameterless GETs -- the pattern stopped matching`);
+
+    const swept = new Set(SWEPT_ROUTES.map((p) => p.split("?")[0]));
+    assert.deepEqual(
+      declared.filter((route) => !swept.has(route) && !(route in SWEEP_EXEMPT)), [],
+      "these parameterless GET routes are neither swept nor exempt -- add each to SWEPT_ROUTES, or to SWEEP_EXEMPT with the slug-by-slug reason it cannot serve a withheld drink",
+    );
+    // The cheaper lie in the other direction: an entry naming a route that no longer exists.
+    assert.deepEqual(
+      [...swept, ...Object.keys(SWEEP_EXEMPT)].filter((route) => !declared.includes(route)), [],
+      "these entries name routes drinks.ts no longer declares",
+    );
+  });
+
+  // N1: Codex's second P2 on #1560, on BOTH routes that build a remix notification. `/notifications` is the
+  // one Codex named; `/creator/:userId/activity` runs a copy of the same query and was found by asking where
+  // else `remixedFromSlug IN (my recipes)` is read -- it takes a path param, so the sweep cannot reach it.
+  test("N1 a premium remix of your drink is not handed to you because you wrote the original", async () => {
+    const own: Record<string, string> = { nonent: "p24-n1-nonent-own", buyer: "p24-n1-buyer-own" };
+    const paid: Record<string, string> = { nonent: "p24-n1-paid-remix-of-nonent", buyer: "p24-n1-paid-remix-of-buyer" };
+    const free: Record<string, string> = { nonent: "p24-n1-free-remix-of-nonent", buyer: "p24-n1-free-remix-of-buyer" };
+    for (const who of ["nonent", "buyer"]) {
+      await local.query(
+        `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+         VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '2 days')`,
+        [own[who], ids[who]],
+      );
+      for (const child of [paid[who], free[who]]) {
+        await local.query(
+          `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+           VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+          [child, ids.creator, own[who]],
+        );
+      }
+      // Past the preview: the premium collection's first items are an hour old, so this one is withheld.
+      await local.query(`INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, $2, now())`, [col.prem, paid[who]]);
+    }
+    try {
+      for (const who of ["nonent", "buyer"]) {
+        for (const path of ["/notifications", `/creator/${ids[who]}/activity`]) {
+          const r = await get(path, who);
+          assert.equal(r.status, 200, `${path} as ${who}: ${r.text}`);
+          assert.ok(r.text.includes(free[who]), `${path} as ${who}: the public remix must be listed, or this proves nothing`);
+          if (who === "nonent") {
+            assert.ok(!r.text.includes(paid[who]), `${path}: writing the original is not buying the remix -- its slug must not be named`);
+          } else {
+            // The entitled direction. A gate that drops every remix passes the assertion above and fails here.
+            assert.ok(r.text.includes(paid[who]), `${path}: the buyer owns the premium collection and must still be told about the remix`);
+          }
+        }
+      }
+    } finally {
+      const all = [...Object.values(paid), ...Object.values(free), ...Object.values(own)];
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [all]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1)`, [all]);
+    }
+  });
+
+  // N2: the burial half. Filtering after the old `.limit(250)` passes N1 and loses a public remix behind 250
+  // withheld ones -- the shape #1546 and #1558 each had to fix once already.
+  test("N2 a public remix is still reported behind a window's worth of withheld ones", async () => {
+    const own = "p24-n2-own";
+    const buried = "p24-n2-public-remix";
+    const pile = Array.from({ length: 251 }, (_, i) => `p24-n2-pile-${String(i).padStart(3, "0")}`);
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '3 days')`,
+      [own, ids.nonent],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now() - interval '2 days')`,
+      [buried, ids.creator, own],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       SELECT gen_random_uuid(), s, s, 'cocktails', $2, $3, now() - interval '1 day' FROM unnest($1::text[]) AS s`,
+      [pile, ids.creator, own],
+    );
+    await local.query(
+      `INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) SELECT $1, s, now() FROM unnest($2::text[]) AS s`,
+      [col.prem, pile],
+    );
+    try {
+      const r = await get("/notifications", "nonent");
+      assert.equal(r.status, 200, r.text);
+      assert.ok(r.text.includes(buried), "the public remix, older than 251 withheld ones, must still be reported");
+      assert.ok(!pile.some((slug) => r.text.includes(slug)), "and none of the withheld pile may be named");
+    } finally {
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [pile]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = ANY($2)`, [pile, [own, buried]]);
     }
   });
 }
