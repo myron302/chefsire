@@ -36,7 +36,7 @@ jobs:
       - name: No unresolved names anywhere in the project (tsc TS2304/TS2552), and the gate itself shown able to fail
         run: |
           node server/scripts/run-ci-batch.mjs server/scripts/check-unresolved-names.test.mjs
-          node server/scripts/check-unresolved-names.mjs -p . -p scripts
+          node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts
       - name: The creator page renders its membership offer for a signed-in non-member
         run: node server/scripts/run-ci-batch.mjs client/src/pages/drinks/creator-public.membership-render.test.tsx
       - name: Test Marketplace checkout and private file isolation

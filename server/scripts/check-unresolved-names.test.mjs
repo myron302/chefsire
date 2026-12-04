@@ -43,14 +43,14 @@ test("an unimported TYPE fails as well, on purpose", () => {
 test("other type errors do NOT fail it -- the gate is the unresolved-name family only", () => {
   const r = project({ "ok.ts": "export const n: number = 'not a number';\n" });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /1 diagnostic\(s\), 0 unresolved name\(s\)/);
+  assert.match(r.out, /1 semantic diagnostic\(s\), 0 unresolved name\(s\)/);
 });
 
 test("an unused local (TS6133) is a code diagnostic, not a config error, and does not fail it", () => {
   const r = project({ "ok.ts": "export function f() { const unused = 1; return 2; }\n" },
     { compilerOptions: { strict: true, noEmit: true, noUnusedLocals: true, target: "es2022", module: "esnext", moduleResolution: "bundler", skipLibCheck: true, types: [] }, include: ["*.ts"] });
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /1 diagnostic\(s\), 0 unresolved name\(s\)/);
+  assert.match(r.out, /1 semantic diagnostic\(s\), 0 unresolved name\(s\)/);
 });
 
 test("a clean project passes", () => {
@@ -79,7 +79,7 @@ test("a reference-only project, which tsc -p checks nothing in, is refused -- Co
   const out = `${run.stdout}${run.stderr}`;
   rmSync(dir, { recursive: true, force: true });
   assert.equal(run.status, 2, out);
-  assert.match(out, /contains no source file tsc would check/);
+  assert.match(out, /contains no source file the compiler would check/);
 });
 
 test("every -p is checked: a missing name in the SECOND project still fails it", () => {
@@ -95,4 +95,19 @@ test("every -p is checked: a missing name in the SECOND project still fails it",
   rmSync(dir, { recursive: true, force: true });
   assert.equal(run.status, 1, out);
   assert.match(out, /prestart\.ts:1:\d+\s+TS2304\s+Cannot find name 'startServerNow'/);
+});
+
+test("a syntax error elsewhere does not hide a missing name -- Codex's third P2 on #1577", () => {
+  // Codex's reproduction: tsc skips semantic diagnostics for the whole project when any file fails to parse, so
+  // the CLI-based gate reported one diagnostic and zero unresolved names. A file that does not parse is refused.
+  const r = project({ "x.ts": "export const x = missingProductionName;\nexport const y = ;\n" });
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /syntax error/);
+});
+
+test("noCheck in the tsconfig is overridden, not obeyed -- Codex's fourth P2 on #1577", () => {
+  const r = project({ "x.ts": "export const x = missingProductionName;\n" },
+    { compilerOptions: { ...OPTIONS, noCheck: true }, include: ["*.ts"] });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /Cannot find name 'missingProductionName'/);
 });
