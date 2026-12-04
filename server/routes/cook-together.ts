@@ -39,7 +39,7 @@ router.get("/active", optionalAuth, async (req, res) => {
         cts.*,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
@@ -112,9 +112,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
       SELECT
         cts.*,
         r.title as "recipe.title",
-        r.description as "recipe.description",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         r.ingredients as "recipe.ingredients",
         r.instructions as "recipe.instructions",
         u.id as "host.id",

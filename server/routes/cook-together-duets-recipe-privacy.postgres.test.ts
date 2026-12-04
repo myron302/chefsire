@@ -27,11 +27,16 @@ if (!PG_URL) {
     DROP TABLE IF EXISTS users, recipes, clubs, club_memberships, follows, likes, notifications, recipe_duets, cook_together_sessions, cook_together_participants CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.recipes, "recipes")};
-    ALTER TABLE recipes ADD COLUMN prep_time integer, ADD COLUMN description text;
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
-    -- The duet routes read/write these two tables in a shape the Drizzle schema does not declare (generic likes, followed_id); build what they expect.
-    CREATE TABLE follows (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), follower_id varchar NOT NULL, followed_id varchar NOT NULL);
+    ${ddl(schema.follows, "follows")};
+    -- KNOWN PRODUCTION DEFECT, kept visible on purpose: the duet like/unlike routes write likes(user_id, target_type, target_id), and the real
+    -- likes table (Drizzle and 0000_add_core_social_tables.sql) is post-only: (user_id, post_id). So liking a duet fails in production.
+    -- This fixture still builds the shape the routes expect, so the PRIVACY rules on those routes stay tested; fixing the routes needs a
+    -- duet-likes table, which is a schema decision (docs/ops/launch-campaign.md). Until 2026-12-04 this fixture also gave recipes a
+    -- prep_time and description and follows a followed_id, none of which production has, and those three are why /duets/feed and
+    -- /cook-together/active and /:sessionId passed here while answering 500 in production. Do not bend a fixture to fit a route again:
+    -- the database this suite builds is the claim it makes about production.
     CREATE TABLE likes (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, target_type text NOT NULL, target_id varchar NOT NULL, created_at timestamp DEFAULT now());
     ${ddl(schema.notifications, "notifications")};
     ${phase2Tables}
@@ -199,7 +204,7 @@ if (!PG_URL) {
   });
 
   test("duet reads: lists by recipe, user, feed and trending hide restricted recipes from people who cannot read them", async () => {
-    await local.query(`INSERT INTO follows (follower_id, followed_id) VALUES ($1, $2)`, [ids.fan, ids.owner]);
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.fan, ids.owner]);
     for (const who of ["anon", "outsider", "fan"]) {
       const byRecipe = await call("GET", `/api/duets/recipe/${recipe.private}`, who);
       assert.equal(byRecipe.status, 200);

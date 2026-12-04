@@ -114,7 +114,7 @@ router.get("/feed", requireAuth, async (req, res) => {
       JOIN recipes r ON rd.original_recipe_id = r.id
       JOIN users u ON rd.duet_user_id = u.id
       JOIN users ou ON rd.original_user_id = ou.id
-      JOIN follows f ON rd.duet_user_id = f.followed_id
+      JOIN follows f ON rd.duet_user_id = f.following_id -- was f.followed_id, a column follows has never had: every call answered 500
       WHERE f.follower_id = ${userId}
         AND rd.is_public = true
         AND ${recipeVisibleToViewer(sql`rd.original_recipe_id`, userId)}
