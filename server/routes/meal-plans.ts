@@ -535,6 +535,11 @@ router.post("/meal-plans/:id/purchase", requireAuth, async (req: Request, res: R
     }
 
     if (plan.status !== "published") {
+      // A plan the caller may not see at all (lib/meal-plan-access.ts "none") answers exactly as a missing id does; only its creator and
+      // holders of an entitlement learn that it exists and is not for sale.
+      const access = decideMealPlanAccess({ status: plan.status, creatorId: plan.creatorId, viewerId: req.user!.id,
+        hasEntitlement: await viewerHoldsMealPlanEntitlement(req.user!.id, plan.id) });
+      if (access === "none") return res.status(404).json({ message: "Meal plan not found" });
       return res.status(400).json({ message: "Meal plan is not available for purchase" });
     }
 
