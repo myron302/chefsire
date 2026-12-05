@@ -187,6 +187,13 @@ if (!PG_URL) {
     await insert("catering_booking_staff_assignments", { booking_id: booking.id, worker_name: "Fixture crew member", role: "chef", created_by: member });
     await insert("catering_booking_equipment", { booking_id: booking.id, name: "Fixture private chafing dish", source_type: "provider_owned", visibility: "provider_private", created_by: member });
     await insert("catering_booking_equipment", { booking_id: booking.id, name: "Fixture shared folding tables", source_type: "rental", visibility: "shared", shared_at: new Date(), created_by: member });
+    // The other three provider-only stores (Codex, #1588): access details' private notes, the closeout record's notes, and the closeout
+    // checklist with its per-item note; plus a completed milestone. Each is required in the provider's view and forbidden in the
+    // customer's, and the customer's payload must not carry the provider-only KEYS at all, populated or not.
+    await insert("catering_booking_access_details", { booking_id: booking.id, parking_instructions: "Fixture parking instructions", provider_private_notes: "Fixture access private note", updated_by: member });
+    await insert("catering_booking_execution_milestones", { booking_id: booking.id, milestone_key: "crew_confirmed", completed_at: new Date(), completed_by: member });
+    await insert("catering_booking_closeout", { booking_id: booking.id, provider_notes: "Fixture closeout private note", updated_by: member });
+    await insert("catering_booking_closeout_items", { booking_id: booking.id, item_key: "equipment_return_confirmed", state: "completed", provider_note: "Fixture checklist private note", resolved_at: new Date(), resolved_by: member });
     const message = await fetch(base() + `/api/catering/bookings/${booking.id}/messages`, {
       method: "POST", headers: { ...testAuthHeader(other), "content-type": "application/json" }, body: JSON.stringify({ text: "Fixture booking message" }),
     });
@@ -439,7 +446,7 @@ if (!PG_URL) {
   // exact; every "never" is a fixture string that does exist on the booking, so it cannot pass by the record being missing.
   test("B1 a catering booking's reads: the customer sees the shared records and none of the provider's private ones; a stranger sees nothing", { timeout: 5 * 60_000 }, async () => {
     const b = `/api/catering/bookings/${f.booking}`;
-    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "Fixture crew member", "Fixture private chafing dish", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
+    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture access private note", "Fixture closeout private note", "Fixture checklist private note", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
     type Party = { path: string; status: number; shows?: string[]; never?: string[] };
     const customer: Party[] = [
       { path: b, status: 200, shows: ["Fixture booking event"] },
@@ -465,9 +472,26 @@ if (!PG_URL) {
     // "never" strings are proven to exist on this booking and to reach the one person allowed them.
     for (const p of [
       { path: `${b}/workspace`, status: 200, shows: ["Fixture private task", "Fixture shared task", "Fixture provider-only note"] },
-      { path: `${b}/execution`, status: 200, shows: ["Fixture private timeline item", "Fixture shared timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture shared folding tables"] },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture private timeline item", "Fixture shared timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture shared folding tables", "Fixture access private note", "crew_confirmed"] },
+      { path: `${b}/closeout`, status: 200, shows: ["Fixture closeout private note", "Fixture checklist private note", "equipment_return_confirmed"] },
       { path: `${b}/files`, status: 200, shows: ["fixture-provider-document.pdf", "fixture-shared-document.pdf"] },
     ]) check("provider", p, await get(p.path, member));
+
+    // Provider-only KEYS, absent from the customer's payload whether or not anything is in them (Codex, #1588): the milestone board and
+    // the closeout checklist are emitted as allowlisted boards even with no rows, so a leak of either matches no fixture string. The
+    // provider's payload is checked for the same keys, so this cannot pass because the keys were renamed.
+    for (const [path, keys] of [[`${b}/execution`, ["staff", "milestones", "readiness.milestones"]], [`${b}/closeout`, ["checklist", "providerReview"]]] as const) {
+      const views = { provider: await get(path, member), customer: await get(path, other) };
+      for (const [as, r] of Object.entries(views)) {
+        if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
+        const json = JSON.parse(r.text);
+        for (const key of keys) {
+          const present = key.split(".").reduce<any>((o, k) => (o != null && typeof o === "object" && k in o ? o[k] : undefined), json) !== undefined;
+          if (as === "provider" && !present) wrong.push(`${path} as provider: no ${key} -- the key check below would be vacuous`);
+          if (as === "customer" && present) wrong.push(`${path} as customer: DISCLOSED key ${key}`);
+        }
+      }
+    }
 
     // The presence check answers a subset of the ids asked: both for the provider, only the shared one for the customer.
     const active = `${b}/files/active?ids=${f.sharedFile},${f.providerFile}`;
