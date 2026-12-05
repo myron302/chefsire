@@ -81,12 +81,12 @@ a red one.
 
 ## State
 
-Updated 2026-12-05 07:0x UTC by Claude (session `…KhTE4m`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 03:5x (`…KhTBAp`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-05 07:3x UTC by Claude (session `…KhTE4m`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 03:5x (`…KhTBAp`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Run end, written 07:0x UTC from `date -u` (`…KhTE4m`), interim: written while #1598's CI ran, final line follows.** Merged: #1595 (cross-member PATCH/PUT, `04a42768`), #1596
-(dead `grocery-list.ts`, `f6d6386e`), #1597 (OpenAI/R2/SMTP bounded, `e52dbf98`). #1598 open, Codex clean, CI running at 07:0x. **Next unowned items, best first:** (1) POST writes
-aimed at another member's parent (same harness); (2) #1575's drinks GETs; (3) unify refusal statuses. **No deploy verified**: `chefsire.com` still refused by the proxy (06:39 UTC).
+**Run end, written 07:3x UTC from `date -u` (`…KhTE4m`), out of room rather than out of work.** Merged: #1595 (cross-member PATCH/PUT, `04a42768`), #1596
+(dead `grocery-list.ts`, `f6d6386e`), #1597 (OpenAI/R2/SMTP bounded, `e52dbf98`). #1598 (typed coordinates never go to Google; catering profile is a case, `9c7fab6f`, 07:28). **Next unowned items, best first:** (1) POST writes
+aimed at another member's parent (same harness); (2) #1575's drinks GETs; (3) unify refusal statuses. **No deploy verified**: `chefsire.com` still refused by the proxy (07:29 UTC); `main` at `9c7fab6f` passes both cross-member sweeps and L1-L3 here.
 
 **Run end, written 03:5x UTC from `date -u` (`…KhTBAp`), out of room rather than out of work.** Merged: #1593 (cross-member DELETE sweep, route
 reachability, "Clear all notifications" fixed), as `9d4457c8`, on a `success` run at its head with Codex clean on round 2. **Next unowned items,
@@ -111,7 +111,7 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 ### Status, 2026-12-05 07:0x UTC (session `session_01M8KhTE4mPcpMgmJuhGPZsg`, short `…KhTE4m`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 05:48 UTC: item 1 of `…KhTBAp`'s list (cross-member PATCH/PUT). Items 4 (outbound calls that aren't `fetch`) and a
-small cleanup followed. **#1595 MERGED as `04a42768`, #1596 as `f6d6386e` (both 06:34 UTC), #1597 as `e52dbf98` (06:59 UTC)**, each on a `success` run at its head with Codex clean. **#1598 open** (see below).
+small cleanup followed. **#1595 MERGED as `04a42768`, #1596 as `f6d6386e` (both 06:34 UTC), #1597 as `e52dbf98` (06:59 UTC)**, each on a `success` run at its head with Codex clean. **#1598 MERGED as `9c7fab6f` (07:28 UTC)**. Its Codex review was clean at `2a56b754`, and the later merge commit only brought in `main` and resolved one CI line.
 
 **#1595: every parameterised PATCH and PUT, aimed at another member's real row with a body that works. None got through.**
 `cross-member-write.postgres.test.ts` (in CI) is #1593's harness for writes. Cases live in `test-support/cross-member-write/{catering,drinks,member,planning}.ts`.
@@ -136,7 +136,7 @@ and a parse guard enforces it. Each bound is proved against a local silent peer 
 (2) It is also an elapsed-time deadline that would cut off a slow upload. Codex caught that. The bound is now `socketTimeout`, and B4 proves a
 25 s progressing upload succeeds. **A silent-peer test cannot tell inactivity from a deadline.** Test both sides of a timeout.
 
-**#1598 (open): typed coordinates never go to Google, and no key means no request.** Five handlers (catering enable/settings/profile,
+**#1598 (MERGED): typed coordinates never go to Google, and no key means no request.** Five handlers (catering enable/settings/profile,
 users catering enable/settings) geocoded first and preferred the parsed `lat,lng` afterwards, so a member who typed coordinates waited on Google
 and disclosed the location for nothing. `geocodeLocation` also sent `key=` with no key set (#1584's defect again). `serviceLocationCoordinates`
 parses first. That made `PUT /catering/users/:id/profile` testable offline, so it is now a cross-member case. L1/L3 have one mutation each, both red.
@@ -146,12 +146,12 @@ Each is pinned exactly, so changing one is a decision.
 
 **Measured 2026-12-05:** `tsc --noEmit` 969 (same as 03:5x), none in touched files.
 
-**Next unowned items, best first:** (1) land #1598 if this run did not. (2) **POST** writes aimed at another member's parent: commenting on a private
+**Next unowned items, best first:** (1) **POST** writes aimed at another member's parent: commenting on a private
 thing, adding an item to someone's collection or board. Same harness, for creates; the probe is the parent plus its children. **Scoped 2026-12-05 07:0x:** 148 parameterised
 POSTs of 290 (drinks 50, catering 36, meal-plans 7, clubs 5, competitions 5, ops 5 (staff portal: excuse as before), 18 smaller areas). Too many for
 one run: split it like #1595, one module per area. Do drinks and catering in separate runs. The owner control is "the owner's own POST creates the
-child", so the probe must count children. (3) #1575's drinks
-GETs, if its owner doesn't return. (4) Unify refusal statuses, once someone decides 403 vs 404.
+child", so the probe must count children. (2) #1575's drinks
+GETs, if its owner doesn't return. (3) Unify refusal statuses, once someone decides 403 vs 404.
 
 **Still waiting on Myron, unchanged:** the read-only `information_schema` query (`pantry_household_members`, `competitions`); allowing
 `chefsire.com` for scheduled runs (refused again at 06:26 UTC, `CONNECT tunnel failed, response 403`, so **no deploy this run is verified**); merge/close of #1575, #1572 and #1574.
