@@ -29,17 +29,17 @@ export function openAIClient(apiKey: string, options: { baseURL?: string } = {})
 }
 
 /**
- * `requestTimeout` is socket INACTIVITY, not total time, so a large upload that keeps moving is never cut off; only silence is. The SDK
- * retries a timeout as transient (three attempts by default), so the member's worst case is attempts x timeout: capped at two, 40 s.
- * `throwOnRequestTimeout` is required: without it this SDK version only LOGS that the timeout passed and keeps waiting (found by B2,
- * which hung; a configured-looking timeout that does nothing is the worst kind).
+ * `socketTimeout` is socket INACTIVITY: a large upload that keeps moving is never cut off, only silence is. Not `requestTimeout`, which in
+ * this SDK version is an elapsed-time deadline (and only logs, unless `throwOnRequestTimeout` is set) -- it would abort a slow but
+ * progressing multipart part at the deadline, and again on every retry (Codex, #1597; B4 is that case). The SDK retries a timeout as
+ * transient (three attempts by default), so the member's worst case on a silent peer is attempts x silence: capped at two, 40 s.
  */
 export const S3_CONNECTION_TIMEOUT_MS = 5_000;
-export const S3_REQUEST_TIMEOUT_MS = 20_000;
+export const S3_SOCKET_TIMEOUT_MS = 20_000;
 export const S3_MAX_ATTEMPTS = 2;
 
 export function s3Client(config: Omit<S3ClientConfig, "requestHandler" | "maxAttempts">): S3Client {
-  return new S3Client({ ...config, maxAttempts: S3_MAX_ATTEMPTS, requestHandler: { connectionTimeout: S3_CONNECTION_TIMEOUT_MS, requestTimeout: S3_REQUEST_TIMEOUT_MS, throwOnRequestTimeout: true } });
+  return new S3Client({ ...config, maxAttempts: S3_MAX_ATTEMPTS, requestHandler: { connectionTimeout: S3_CONNECTION_TIMEOUT_MS, socketTimeout: S3_SOCKET_TIMEOUT_MS } });
 }
 
 export const SMTP_TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000 } as const;
