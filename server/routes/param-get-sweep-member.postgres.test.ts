@@ -192,7 +192,9 @@ if (!PG_URL) {
       await insert("catering_booking_execution_timeline", { booking_id: id, title: "Fixture shared timeline item", visibility: "shared", created_at: hoursAgo(3), completed_at: hoursAgo(2), completed_by: member, shared_at: hoursAgo(1), sort_order: 1, created_by: member });
       // Shared equipment is back; the private item is still out. Only the private one is outstanding.
       await insert("catering_booking_equipment", { booking_id: id, name: "Fixture shared folding tables", source_type: "rental", status: "returned", visibility: "shared", shared_at: new Date(), created_by: member });
-      await insert("catering_booking_access_details", { booking_id: id, parking_instructions: "Fixture parking instructions", updated_by: member, ...(withPrivate ? { provider_private_notes: "Fixture access private note" } : {}) });
+      // Access is CONFIRMED with no shared instruction at all, so the customer's venue_access signal is needs_attention on both twins;
+      // the private booking's only instruction-like text is the provider's private note, which must not count (Codex, #1588 round 4).
+      await insert("catering_booking_access_details", { booking_id: id, access_confirmed: true, updated_by: member, ...(withPrivate ? { provider_private_notes: "Fixture access private note" } : {}) });
       if (withPrivate) {
         await insert("catering_booking_tasks", { booking_id: id, title: "Fixture private task", visibility: "provider", sort_order: 0, created_by: member });
         // An incomplete private BLOCKER: it must not turn any signal the customer sees.
@@ -622,6 +624,13 @@ if (!PG_URL) {
           const r = await get(path, id);
           if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
           views[`${as}/${which}`] = pick(path, JSON.parse(r.text));
+        }
+      }
+      // The access fixture is chosen so a private note counted as an instruction would move this signal to ready; it must not.
+      if (section === "execution") {
+        for (const which of ["private", "twin"]) {
+          const signal = (views[`customer/${which}`] as any)?.readiness?.signals?.find((item: any) => item.signal === "venue_access");
+          if (signal?.state !== "needs_attention") wrong.push(`execution as customer (${which}): venue_access is ${signal?.state}, expected needs_attention`);
         }
       }
       if (JSON.stringify(views["customer/private"]) !== JSON.stringify(views["customer/twin"])) {
