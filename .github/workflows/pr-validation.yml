@@ -29,6 +29,16 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci
+      # tsc reported 90 "Cannot find name" diagnostics for eight months and nothing read them; each value among
+      # them was a ReferenceError -- creating or following a campaign 500'd (#1576) and the creator page threw
+      # while rendering its membership offer. The full typecheck cannot gate CI yet (about a thousand other
+      # errors), so this gates the one family that is a crash rather than a typing question, by signature.
+      - name: No unresolved names anywhere in the project (tsc TS2304/TS2552), and the gate itself shown able to fail
+        run: |
+          node server/scripts/run-ci-batch.mjs server/scripts/check-unresolved-names.test.mjs
+          node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts
+      - name: The creator page renders its membership offer for a signed-in non-member
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/drinks/creator-public.membership-render.test.tsx
       - name: Test Marketplace checkout and private file isolation
         run: node --import tsx --test client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
@@ -338,6 +348,45 @@ jobs:
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
           DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/club-challenges-authz.postgres.test.ts server/routes/clubs-private-access.postgres.test.ts server/routes/cook-together-duets-recipe-privacy.postgres.test.ts server/routes/query-result-shape.postgres.test.ts server/routes/marketplace-seller-analytics-authz.postgres.test.ts server/routes/meal-plan-access.postgres.test.ts server/routes/recipe-visibility.postgres.test.ts server/routes/reviews-recipe-privacy.postgres.test.ts server/routes/search-autocomplete-recipe-privacy.postgres.test.ts
+      - name: Condition 4, marketplace half -- a paid file's location reaches nobody but its seller, through any GET
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-paid-file-sweep.postgres.test.ts
+      - name: Every parameterless GET the app serves, as a signed-in member, on the production-shaped schema -- no unexplained 5xx
+        env:
+          # Builds its own database from the drizzle-kit push template (shared with the catering suites) plus the historical
+          # and applied ops SQL, so it needs no other database variable.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/owner-path-500-sweep.postgres.test.ts
+      - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
+        env:
+          # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/param-get-sweep-member.postgres.test.ts
+      - name: Every write the app serves -- anonymous callers refused unless named public, and no empty body answered 5xx
+        env:
+          # Builds its own production-shaped database, like the two GET sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
+      - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-delete.postgres.test.ts
+      - name: Every parameterised PATCH and PUT, aimed at another member's real row with a working body -- refused and touching nothing, and the owner's own call with that body does change it
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-write.postgres.test.ts
+      - name: Every route the app registers is reached by a request for it -- no middleware or earlier route answers first
+        env:
+          # Builds its own production-shaped database; the staff portal routes are requested with a real staff session.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/live-route-reachability.postgres.test.ts
+      - name: The cook-together and duets pages render what their real APIs answer, on the production-shaped schema
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs client/src/components/cook-together-duets.contract.postgres.test.tsx
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -492,7 +541,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 9 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/live-route-shadowing.test.ts server/routes/lookup-upstream-timeout.test.ts server/lib/outbound-fetch-timeout.test.ts server/lib/outbound-clients.test.ts server/routes/service-location-coordinates.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
       - name: Remaining unit suites restored to CI, batch 10 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
