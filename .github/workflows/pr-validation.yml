@@ -363,6 +363,11 @@ jobs:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/param-get-sweep-member.postgres.test.ts
+      - name: Every write the app serves -- anonymous callers refused unless named public, and no empty body answered 5xx
+        env:
+          # Builds its own production-shaped database, like the two GET sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
       - name: The cook-together and duets pages render what their real APIs answer, on the production-shaped schema
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -521,7 +526,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 9 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/lookup-upstream-timeout.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
       - name: Remaining unit suites restored to CI, batch 10 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
