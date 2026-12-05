@@ -40,19 +40,29 @@ function join(prefix: string, part: string) {
  * dropped: an opaque layer is listed as "<path> <original name>/<arity>" for the caller to classify.
  */
 export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; unresolved: string[]; opaque: string[] } {
+  const { paths, unresolved, opaque } = enumerateMethod(stack, "get", prefix);
+  return { gets: paths, unresolved, opaque };
+}
+
+/**
+ * The same walk for any one HTTP method (lower case, as Express keys `route.methods`): every path that method is served on, plus the
+ * same unresolved and opaque reports. `.all()` serves every method, so it counts for each. Used by the write-path sweep for post, put,
+ * patch and delete; enumerateGets is this with "get".
+ */
+export function enumerateMethod(stack: Layer[], method: string, prefix = ""): { paths: string[]; unresolved: string[]; opaque: string[] } {
   const gets: string[] = [];
   const unresolved: string[] = [];
   const opaque: string[] = [];
   for (const layer of stack) {
     if (layer.route) {
       // `.all()` registers { _all: true }, and it serves GET too (Codex, #1580).
-      if (!layer.route.methods.get && !layer.route.methods._all) continue;
+      if (!layer.route.methods[method] && !layer.route.methods._all) continue;
       const paths = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
       for (const p of paths) {
         // A route's own trailing slash is kept: under Router({ strict: true }) "/x/" is NOT reachable as "/x", and without strict
         // routing "/x/" answers either way, so keeping it is always the URL the route serves (Codex, #1580).
         if (typeof p === "string" && !hasPattern(p)) gets.push(join(prefix, p) + (p.length > 1 && p.endsWith("/") ? "/" : ""));
-        else unresolved.push(`${prefix} GET ${String(p)} (a pattern, not a URL)`);
+        else unresolved.push(`${prefix} ${method.toUpperCase()} ${String(p)} (a pattern, not a URL)`);
       }
     } else if (layer.name === "mounted_app") {
       // `use(path, express())`: a whole sub-application. Its routes live on the sub-app's own router, which this walk does not open.
@@ -63,8 +73,8 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
         unresolved.push(`${prefix} router mounted at a non-literal path ${String(layer.__mount)}`);
         continue;
       }
-      const nested = enumerateGets(layer.handle.stack, join(prefix, layer.__mount));
-      gets.push(...nested.gets);
+      const nested = enumerateMethod(layer.handle.stack, method, join(prefix, layer.__mount));
+      gets.push(...nested.paths);
       unresolved.push(...nested.unresolved);
       opaque.push(...nested.opaque);
     } else {
@@ -74,7 +84,7 @@ export function enumerateGets(stack: Layer[], prefix = ""): { gets: string[]; un
       opaque.push(`${where || "/"} ${fn?.name || "<anonymous>"}/${fn?.length ?? "?"}`);
     }
   }
-  return { gets, unresolved, opaque };
+  return { paths: gets, unresolved, opaque };
 }
 
 const isParameterless = (p: string) => !p.includes(":") && !hasPattern(p);

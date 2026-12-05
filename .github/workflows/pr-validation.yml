@@ -363,6 +363,11 @@ jobs:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/param-get-sweep-member.postgres.test.ts
+      - name: Every write the app serves -- anonymous callers refused unless named public, and no empty body answered 5xx
+        env:
+          # Builds its own production-shaped database, like the two GET sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
       - name: The cook-together and duets pages render what their real APIs answer, on the production-shaped schema
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
