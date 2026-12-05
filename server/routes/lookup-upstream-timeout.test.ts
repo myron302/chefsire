@@ -65,3 +65,29 @@ test("T2 an upstream that answers inside the bound is used: the bound does not c
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("T3 a timeout is not remembered: the next scan of the same barcode asks the upstream again and gets the product", async () => {
+  const held: Array<import("node:http").ServerResponse> = [];
+  let calls = 0;
+  // Hangs on the first request, answers the second: an upstream that was slow for a moment.
+  const flaky = createServer((_req, res) => {
+    calls += 1;
+    if (calls === 1) { held.push(res); return; }
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ status: 1, product: { product_name: "Fixture soup" } }));
+  });
+  const upstream = await listen(flaky);
+  const { server, base } = await appWith(upstream, 300);
+  try {
+    const first = await fetch(`${base}/api/lookup/0099999999999`, { signal: AbortSignal.timeout(5_000) });
+    assert.equal(await first.text(), "null", "the first scan timed out");
+    const second = await fetch(`${base}/api/lookup/0099999999999`, { signal: AbortSignal.timeout(5_000) });
+    assert.equal((await second.json())?.name, "Fixture soup", "the second scan was answered from a cached timeout instead of asking again");
+    assert.equal(calls, 2);
+  } finally {
+    for (const res of held) res.destroy();
+    flaky.closeAllConnections();
+    await new Promise<void>((resolve) => flaky.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
