@@ -205,6 +205,9 @@ r.patch("/:id", requireAuth, async (req, res) => {
       caption: z.string().optional(),
     });
     const body = schema.parse(req.body);
+    // Nothing to change is the caller's mistake, not a server fault: Drizzle throws "No values to set" on an empty SET, which answered
+    // 500 (write-path sweep). Refused before the UPDATE, and before ownership, so it discloses nothing about the post either.
+    if (Object.keys(body).length === 0) return res.status(400).json({ message: "Nothing to update" });
 
     // Ownership is the UPDATE predicate: a post that is not the caller's matches nothing, and a post that
     // does not exist is answered exactly the same way, so a foreign post's existence is not disclosed.

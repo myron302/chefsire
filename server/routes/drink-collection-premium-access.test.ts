@@ -62,7 +62,7 @@ if (!PG_URL) {
   // `custom_drinks` matches neither prefix and had to be named: `DROP TABLE users CASCADE` removes its
   // foreign key but not the table, so it survived with a dangling reference and the CREATE below failed with
   // "already exists" the first time /custom-drinks/public was brought into the sweep.
-  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "custom_drinks", "notifications", "users"].join(", ")} CASCADE`);
+  await local.query(`DROP TABLE IF EXISTS ${[...owned, "follows", "follow_requests", "user_drink_stats", "custom_drinks", "notifications", "users"].join(", ")} CASCADE`);
   await local.query(`
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.drinkRecipes, "drink_recipes")};
@@ -87,6 +87,19 @@ if (!PG_URL) {
     -- /whats-new reads the viewer's follows. Without this table the route answered 500 for every signed-in
     -- viewer, so test K's audit of it was asserting against an error body.
     ${ddl(schema.follows, "follows")};
+    -- Three tables the parameterised sweep (P1) needed, for the same reason as every table above: without
+    -- them /creators/:userId/follow-status, /custom-drinks/saved/:userId and /user-drink-stats/:userId
+    -- answered 500, and the sweep REPORTS a 500 rather than counting it clean.
+    ${ddl(schema.followRequests, "follow_requests")};
+    ${ddl(schema.drinkSaves, "drink_saves")};
+    ${ddl(schema.userDrinkStats, "user_drink_stats")};
+    -- And two more for the custom-drink routes P1 now calls: without them /custom-drinks/:id, /photos and
+    -- /liked answered 500.
+    ${ddl(schema.drinkPhotos, "drink_photos")};
+    ${ddl(schema.drinkLikes, "drink_likes")};
+    -- The C sweep calls the campaign routes, and six of them read this migration-created table (the lazy
+    -- collections schema does not build it). Without it the campaign page answered its own creator 500.
+    ${ddl(schema.creatorCampaignExperiments, "creator_campaign_experiments")};
   `);
 
   const { default: drinksRouter } = await import("./drinks");
@@ -1488,6 +1501,66 @@ if (!PG_URL) {
     "/roadmap/feed",
   ];
 
+  // WHICH OF THOSE ENTRIES CAN FAIL AT ALL. Measured, not judged -- and the measurement is the point.
+  //
+  // A clean 200 is evidence only if the withheld slug could have been in that response. #1558 is the proof:
+  // `/following-feed` answered `{ items: [] }` and was counted clean for a whole PR while it leaked, because
+  // the fixture never reached the code that leaked. So "the sweep covers N routes" says nothing until each
+  // route is shown to REACH the planted slug.
+  //
+  // The positive control is the drink's OWNER. The creator is entitled to their own premium drink, so on any
+  // route whose data path actually reaches one of the reference positions planted below, the creator's
+  // response names the slug. Where it does, the anonymous and non-entitled answers being clean is the gate
+  // working -- the slug was reachable and was judged. Where even the owner's answer does not name it, the
+  // route never reached the slug in this fixture, and its clean sweep proves nothing either way.
+  //
+  // Measured on 2026-11-30 at 36701074 (all 30 routes called as the creator, slug present or not, and each
+  // owner-scoped entry then mutated -- see below):
+  //   15 reach it AND a mutation of their gate fails the sweep  -- SWEPT_AND_EXERCISED
+  //    2 reach it for the owner only, and prove no gate           -- SWEPT_OWNER_SCOPE_ONLY
+  //   13 do not reach it at all                                   -- SWEPT_NOT_EXERCISED
+  // So the sweep covers 30 routes and EXERCISES 15. All three lists are asserted exactly, in both directions, so
+  // a fixture change that stops a route reaching the slug fails here (an exercised entry going vacuous is
+  // precisely the #1558 failure), and a route that starts reaching it fails here too, with an instruction to
+  // move it -- the tripwire shape #1548 used, so the second list can never silently understate coverage.
+  const SWEPT_AND_EXERCISED = [
+    "/challenges", "/remixes", "/most-remixed", "/whats-new",
+    "/search?q=p24", "/community-search?q=p24", "/collections/explore", "/collections/featured",
+    "/bundles/explore", "/creators/leaderboard", "/creators/trending", "/trending",
+    "/trending/by-category?sourceCategoryRoute=/drinks/cocktails", "/recommended",
+    // Viewer-scoped to the owner, and the scope IS the protection: its activity is built from the viewer's
+    // own recipes, so dropping `eq(drinkRecipes.userId, ...)` fails this sweep on `/notifications (nonent)`.
+    // Measured, not reasoned.
+    "/notifications",
+  ] as const;
+  // The owner's answer names the slug, but that proves only that the route works for its owner. Codex on
+  // #1567, and reproduced: these select only the REQUESTING user's collections / bundles, and the
+  // non-entitled member owns none, so their clean answer is empty for a reason that has nothing to do with
+  // entitlement. Dropping the ownership predicate (a WHERE of `true`) leaves the sweep GREEN on both,
+  // because `resolveCollectionWithItems` still withholds premium items downstream -- defence in depth, but
+  // it means neither the scope nor the gate is shown load-bearing BY THESE ENTRIES.
+  // Exercising them needs a fixture where the non-entitled member owns a collection carrying a gated
+  // reference. Kept as their own category so they are not counted as evidence.
+  const SWEPT_OWNER_SCOPE_ONLY = ["/bundles/mine", "/collections/mine"] as const;
+  // Swept, answered, and proving NOTHING about this slug in this fixture. Not a skip list: every entry is
+  // still called and still asserted clean, and still has to answer. It is the honest statement of where the
+  // sweep is blind, so nobody reads "30 routes" as 30 routes' worth of evidence.
+  const SWEPT_NOT_EXERCISED: Record<string, string> = {
+    "/following-feed": "the owner follows nobody. Exercised instead by the follower assertion in S, which requires the feed to carry the public child",
+    "/admin/checkout-attribution-summary": "refuses all three viewers (401/403/403); no admin viewer in this suite, so its payload is never seen. Codex question 3 on #1558, unanswered",
+    "/custom-drinks/public": "reads custom_drinks, and no reference position planted here is a custom drink",
+    "/creator-posts/feed": "the fixture plants no creator post",
+    "/drops/feed": "the fixture plants no drop",
+    "/roadmap/feed": "the fixture plants no roadmap entry",
+    "/alerts": "the owner has no alerts in this fixture",
+    "/collaborations/mine": "the fixture plants no collaboration",
+    "/collections/purchased": "the owner has purchased nothing (owning is not purchasing)",
+    "/collections/wishlist": "the owner wishlists nothing, and the route excludes collections the viewer owns",
+    "/gifts": "the fixture plants no gift",
+    "/memberships/mine": "the fixture plants no membership",
+    "/orders": "the owner has placed no order",
+  };
+
   test("S the withheld slug appears in no parameterless GET, from any reference position", async () => {
     const withheld = slugsOf("prem")[2];
     const child = "p24-sweep-child";
@@ -1522,6 +1595,28 @@ if (!PG_URL) {
     // Codex on #1558: without a follow row, /following-feed takes its empty-result early return and the
     // sweep counted a 200 that executed nothing.
     await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2)`, [ids.nonent, ids.creator]);
+    // Codex's second P2 on #1560: the reference position nobody planted. `/notifications` starts from the
+    // VIEWER's own recipes and then lists every remix of them -- remixes by OTHER creators, unjudged. The
+    // first S0 exempted it as "self-scoped", and this sweep called it as a member who owned no recipes, so it
+    // returned an empty feed and was counted clean while it leaked. So the non-entitled member now owns a
+    // recipe, the withheld drink is planted as a remix OF it, and a public remix of it is the control that
+    // proves the route got past its early return.
+    const ownRecipe = "p24-sweep-nonent-own";
+    const publicRemixOfOwn = "p24-sweep-nonent-public-remix";
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '2 days')`,
+      [ownRecipe, ids.nonent],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+      [publicRemixOfOwn, ids.creator, ownRecipe],
+    );
+    const withheldBefore = (await local.query(
+      `SELECT remixed_from_slug FROM drink_recipes WHERE slug = $1`, [withheld],
+    )).rows[0];
+    await local.query(`UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`, [withheld, ownRecipe]);
     try {
       const broken: string[] = [];
       const leaked: string[] = [];
@@ -1542,6 +1637,34 @@ if (!PG_URL) {
       }
       assert.deepEqual(broken, [], "a swept route answered neither 200 nor a refusal -- the sweep proves nothing about it");
       assert.deepEqual(leaked, [], "these routes named the withheld premium drink");
+
+      // WHICH ENTRIES COULD HAVE FAILED. See SWEPT_AND_EXERCISED: the owner is the positive control, so a
+      // route whose owner-view names the slug reached it, and its clean answers above are evidence. Both
+      // lists are asserted EXACTLY, because either direction of drift is a lie about coverage.
+      assert.deepEqual(
+        [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY, ...Object.keys(SWEPT_NOT_EXERCISED)].sort(),
+        [...SWEPT_ROUTES].sort(),
+        "every swept route must be classified exactly once",
+      );
+      const reaches: string[] = [];
+      for (const path of SWEPT_ROUTES) {
+        const owner = await get(path, "creator");
+        if (owner.status === 200 && owner.text.includes(withheld)) reaches.push(path);
+      }
+      const nowVacuous = [...SWEPT_AND_EXERCISED, ...SWEPT_OWNER_SCOPE_ONLY].filter((path) => !reaches.includes(path));
+      assert.deepEqual(
+        nowVacuous,
+        [],
+        "these routes no longer reach the planted slug even for its owner, so their clean sweep above proves " +
+          "nothing -- the #1558 failure. Fix the fixture so they reach it again; do not move them to SWEPT_NOT_EXERCISED to make this pass",
+      );
+      const nowExercised = Object.keys(SWEPT_NOT_EXERCISED).filter((path) => reaches.includes(path));
+      assert.deepEqual(
+        nowExercised,
+        [],
+        "these routes now reach the planted slug -- good. Move them from SWEPT_NOT_EXERCISED to SWEPT_AND_EXERCISED " +
+          "so the record of what the sweep proves stays true",
+      );
       // A floor on what was actually exercised, so the sweep cannot quietly degrade into all-refusals and
       // still pass. 30 routes x 2 viewers = 60 calls. The admin route refuses both (2) and ELEVEN
       // viewer-scoped routes refuse the anonymous half (11), so 13 refusals and 47 real 200s.
@@ -1574,6 +1697,15 @@ if (!PG_URL) {
       );
       assert.ok(!feed.text.includes(withheld), "and it must not name the withheld premium drink");
 
+      // The same early-return discipline for /notifications: the member's feed must carry the PUBLIC remix
+      // of their recipe, or the route never reached the remix query and its clean 200 above proves nothing.
+      const inbox = await get("/notifications", "nonent");
+      assert.equal(inbox.status, 200, inbox.text);
+      assert.ok(
+        inbox.text.includes(publicRemixOfOwn),
+        "/notifications did not list the public remix of the member's own recipe -- the fixture is not exercising its remix path",
+      );
+
       // AND THE VIEWER MUST ACTUALLY BE THREADED. Without this, hard-coding the strictest viewer in the two
       // creator rankings passed every assertion above -- it under-reports, which discloses nothing, so the
       // sweep cannot see it. The creator owns the withheld drink, so their own ranking must still rank it.
@@ -1586,6 +1718,11 @@ if (!PG_URL) {
         );
       }
     } finally {
+      await local.query(
+        `UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`,
+        [withheld, withheldBefore?.remixed_from_slug ?? null],
+      );
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1)`, [[ownRecipe, publicRemixOfOwn]]);
       await local.query(`DELETE FROM follows WHERE follower_id = $1`, [ids.nonent]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
@@ -1663,6 +1800,721 @@ if (!PG_URL) {
       await local.query(`DELETE FROM follows WHERE follower_id = ANY($1)`, [[ids.nonent, ids.buyer]]);
       await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [withheldPile]);
       await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = $2`, [withheldPile, buried]);
+    }
+  });
+
+  /**
+   * THE COMPLETENESS CHECK, carried over from #1560's first version. The sweep's route list is hand-written,
+   * and a hand-written list is a coverage claim that cannot fail: when `/following-feed` leaked, the list held
+   * 15 of 30 routes and the sweep passed. #1558 grew it to 30 by counting; this makes the count checked.
+   * Every parameterless `r.get("/...")` in drinks.ts must be swept or exempt with a reason, so a route added
+   * tomorrow fails here until somebody classifies it.
+   *
+   * The exemption table is EMPTY, and that is the point. The first version exempted ten routes as
+   * "self-scoped", and Codex showed one of them -- `/notifications` -- leaking: a route that starts from the
+   * viewer's own rows can still reach other people's. "Self-scoped" was reasoned from what the route reads
+   * first, not from what it serializes. Any future entry needs the slug-by-slug answer, not the category.
+   */
+  const SWEEP_EXEMPT: Record<string, string> = {};
+
+  test("S0 every parameterless GET in drinks.ts is either swept or exempt with a reason", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+    const declared = [...new Set(
+      [...source.matchAll(/\br\.get\(\s*["'`](\/[^"'`?]*)["'`]/g)].map((m) => m[1]).filter((route) => !route.includes(":")),
+    )].sort();
+    // The floor is what stops this check passing by matching nothing. 30 is the count measured on
+    // 2026-11-30; it may grow. Fix the pattern rather than lowering it.
+    assert.ok(declared.length >= 30, `the route scan found only ${declared.length} parameterless GETs -- the pattern stopped matching`);
+
+    const swept = new Set(SWEPT_ROUTES.map((p) => p.split("?")[0]));
+    assert.deepEqual(
+      declared.filter((route) => !swept.has(route) && !(route in SWEEP_EXEMPT)), [],
+      "these parameterless GET routes are neither swept nor exempt -- add each to SWEPT_ROUTES, or to SWEEP_EXEMPT with the slug-by-slug reason it cannot serve a withheld drink",
+    );
+    // The cheaper lie in the other direction: an entry naming a route that no longer exists.
+    assert.deepEqual(
+      [...swept, ...Object.keys(SWEEP_EXEMPT)].filter((route) => !declared.includes(route)), [],
+      "these entries name routes drinks.ts no longer declares",
+    );
+  });
+
+  // N1: Codex's second P2 on #1560, on BOTH routes that build a remix notification. `/notifications` is the
+  // one Codex named; `/creator/:userId/activity` runs a copy of the same query and was found by asking where
+  // else `remixedFromSlug IN (my recipes)` is read -- it takes a path param, so the sweep cannot reach it.
+  test("N1 a premium remix of your drink is not handed to you because you wrote the original", async () => {
+    const own: Record<string, string> = { nonent: "p24-n1-nonent-own", buyer: "p24-n1-buyer-own" };
+    const paid: Record<string, string> = { nonent: "p24-n1-paid-remix-of-nonent", buyer: "p24-n1-paid-remix-of-buyer" };
+    const free: Record<string, string> = { nonent: "p24-n1-free-remix-of-nonent", buyer: "p24-n1-free-remix-of-buyer" };
+    for (const who of ["nonent", "buyer"]) {
+      await local.query(
+        `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+         VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '2 days')`,
+        [own[who], ids[who]],
+      );
+      for (const child of [paid[who], free[who]]) {
+        await local.query(
+          `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+           VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+          [child, ids.creator, own[who]],
+        );
+      }
+      // Past the preview: the premium collection's first items are an hour old, so this one is withheld.
+      await local.query(`INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, $2, now())`, [col.prem, paid[who]]);
+    }
+    try {
+      for (const who of ["nonent", "buyer"]) {
+        for (const path of ["/notifications", `/creator/${ids[who]}/activity`]) {
+          const r = await get(path, who);
+          assert.equal(r.status, 200, `${path} as ${who}: ${r.text}`);
+          assert.ok(r.text.includes(free[who]), `${path} as ${who}: the public remix must be listed, or this proves nothing`);
+          if (who === "nonent") {
+            assert.ok(!r.text.includes(paid[who]), `${path}: writing the original is not buying the remix -- its slug must not be named`);
+          } else {
+            // The entitled direction. A gate that drops every remix passes the assertion above and fails here.
+            assert.ok(r.text.includes(paid[who]), `${path}: the buyer owns the premium collection and must still be told about the remix`);
+          }
+        }
+      }
+    } finally {
+      const all = [...Object.values(paid), ...Object.values(free), ...Object.values(own)];
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [all]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1)`, [all]);
+    }
+  });
+
+  // N2: the burial half. Filtering after the old `.limit(250)` passes N1 and loses a public remix behind 250
+  // withheld ones -- the shape #1546 and #1558 each had to fix once already.
+  test("N2 a public remix is still reported behind a window's worth of withheld ones", async () => {
+    const own = "p24-n2-own";
+    const buried = "p24-n2-public-remix";
+    const pile = Array.from({ length: 251 }, (_, i) => `p24-n2-pile-${String(i).padStart(3, "0")}`);
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, now() - interval '3 days')`,
+      [own, ids.nonent],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now() - interval '2 days')`,
+      [buried, ids.creator, own],
+    );
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at)
+       SELECT gen_random_uuid(), s, s, 'cocktails', $2, $3, now() - interval '1 day' FROM unnest($1::text[]) AS s`,
+      [pile, ids.creator, own],
+    );
+    await local.query(
+      `INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) SELECT $1, s, now() FROM unnest($2::text[]) AS s`,
+      [col.prem, pile],
+    );
+    try {
+      const r = await get("/notifications", "nonent");
+      assert.equal(r.status, 200, r.text);
+      assert.ok(r.text.includes(buried), "the public remix, older than 251 withheld ones, must still be reported");
+      assert.ok(!pile.some((slug) => r.text.includes(slug)), "and none of the withheld pile may be named");
+    } finally {
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = ANY($1)`, [pile]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = ANY($1) OR slug = ANY($2)`, [pile, [own, buried]]);
+    }
+  });
+
+
+  // ---- P1: the PARAMETERISED half of the sweep ---------------------------------------------------------------
+  //
+  // S covers every parameterless GET. Condition 4 could not be stamped while the 35 routes taking a `:param` had
+  // no sweep at all. This is that sweep, built to the rule the record settled after #1558: "a sweep entry is
+  // worth having only if it demonstrably exercises the route's disclosure path". So every route is in exactly
+  // one of two lists, and the lists are checked against drinks.ts in both directions:
+  //
+  //   EXERCISED      -- the CONTROL viewer (the creator, or a buyer) is shown the withheld slug. That proves the
+  //                     fixture reaches a reference position in this response, so the anonymous and non-entitled
+  //                     answers being clean is the gate working, not the route being empty. The control also
+  //                     catches a gate that withholds from everyone, which a disclosure-only test cannot see.
+  //   NOT_EXERCISED  -- named with the reason. Still called and asserted clean where the path can be filled, and
+  //                     a TRIPWIRE: the day its control starts seeing the slug, it fails and says to move it.
+  //
+  // Its first run found the SEVENTEENTH route of this class: /challenges/:slug/submissions returned the whole
+  // challenge row, `originalDrinkSlug` unjudged, to anonymous callers -- the field #1548 cleared on three other
+  // routes. It also found three routes answering 500 because the harness lacked their tables (built above).
+  type P1Entry = { path: (f: P1Fixture) => string; control: string };
+  type P1Fixture = {
+    challenge: string; freeParent: string; child: string;
+    // Rows for the routes that used to be uncallable. Each one points at the withheld drink's world as closely
+    // as its schema allows: the drop links the premium collection AND the challenge built on the withheld
+    // drink, the gift and both checkout sessions target the premium collection and bundle.
+    drop: string; gift: string; collectionCheckout: string; bundleCheckout: string; customDrink: string;
+  };
+
+  const P1_EXERCISED: Record<string, P1Entry> = {
+    "/challenges/:slug": { path: (f) => `/challenges/${f.challenge}`, control: "creator" },
+    "/challenges/:slug/submissions": { path: (f) => `/challenges/${f.challenge}/submissions`, control: "creator" },
+    "/remixes/:slug": { path: (f) => `/remixes/${f.freeParent}`, control: "creator" },
+    "/remix-chain/:slug": { path: (f) => `/remix-chain/${f.child}`, control: "creator" },
+    "/user/:slug": { path: (f) => `/user/${f.child}`, control: "creator" },
+    "/creator/:userId": { path: () => `/creator/${ids.creator}`, control: "creator" },
+    "/creator/:userId/activity": { path: () => `/creator/${ids.creator}/activity`, control: "creator" },
+    // The buyer is the control on these four, which is the stronger form: entitled by PURCHASE, not ownership.
+    "/creators/:userId": { path: () => `/creators/${ids.creator}`, control: "buyer" },
+    "/collections/public/:userId": { path: () => `/collections/public/${ids.creator}`, control: "buyer" },
+    "/bundles/public/:userId": { path: () => `/bundles/public/${ids.creator}`, control: "buyer" },
+    "/bundles/:id": { path: () => `/bundles/${bundleId}`, control: "buyer" },
+    "/collections/:id": { path: () => `/collections/${col.prem}`, control: "buyer" },
+  };
+
+  // Every entry is CALLED: there is no "uncallable" category any more. Reasons are what was measured, not a
+  // category: "self-scoped" was wrong about /notifications and is not used here.
+  const P1_NOT_EXERCISED: Record<string, { path: (f: P1Fixture) => string; reason: string }> = {
+    "/drops/creator/:userId": { path: () => `/drops/creator/${ids.creator}`, reason: "creator_drops stores no drink slug; owner sees no slug here (measured)" },
+    "/roadmap/creator/:userId": { path: () => `/roadmap/creator/${ids.creator}`, reason: "creator_roadmap_items stores no drink slug; owner sees none (measured)" },
+    "/creator-posts/creator/:userId": { path: () => `/creator-posts/creator/${ids.creator}`, reason: "creator_posts stores no drink slug; owner sees none (measured)" },
+    "/creator/:userId/badges": { path: () => `/creator/${ids.creator}/badges`, reason: "badges are counts and labels; owner sees no slug (measured)" },
+    "/creators/:userId/follow-status": { path: () => `/creators/${ids.creator}/follow-status`, reason: "a boolean follow state" },
+    "/creators/:userId/membership/status": { path: () => `/creators/${ids.creator}/membership/status`, reason: "membership plan and status; owner sees no slug (measured)" },
+    "/collections/:id/wishlist-status": { path: () => `/collections/${col.prem}/wishlist-status`, reason: "a boolean wishlist state" },
+    "/collections/:id/reviews": { path: () => `/collections/${col.prem}/reviews`, reason: "review rows carry no drink slug in this fixture" },
+    "/collections/:id/ownership": { path: () => `/collections/${col.prem}/ownership`, reason: "ownership flags; owner sees no slug (measured)" },
+    "/bundles/:id/ownership": { path: () => `/bundles/${bundleId}/ownership`, reason: "ownership flags; owner sees no slug (measured)" },
+    "/custom-drinks/user/:userId": { path: () => `/custom-drinks/user/${ids.creator}`, reason: "custom_drinks is a separate entity with no recipe slug; the fixture has none" },
+    "/custom-drinks/saved/:userId": { path: () => `/custom-drinks/saved/${ids.creator}`, reason: "saved custom drinks; the fixture saves none" },
+    "/user-drink-stats/:userId": { path: () => `/user-drink-stats/${ids.creator}`, reason: "aggregate stats; owner sees no slug (measured)" },
+    // These ten were `path: null` -- uncallable -- until 2026-12-04, with reasons from READING the routes.
+    // Each now has a row, is called, and the owner/buyer half is measured. None of them reaches the withheld
+    // slug for anyone, including the drop that links the challenge built on it.
+    "/drops/:id": { path: (f) => `/drops/${f.drop}`, reason: "serializes linkedCollection as id/name/access/route and no items; linking the withheld drink's challenge reaches no slug (measured)" },
+    "/drops/:id/rsvp-status": { path: (f) => `/drops/${f.drop}/rsvp-status`, reason: "a boolean RSVP state (measured)" },
+    "/drops/:id/rsvps": { path: (f) => `/drops/${f.drop}/rsvps`, reason: "the creator's RSVP list: users, not drinks (measured)" },
+    "/gifts/:token": { path: (f) => `/gifts/${f.gift}`, reason: "a gift for the premium collection returns its name and id, no items (measured)" },
+    "/bundles/checkout-sessions/:sessionId/status": { path: (f) => `/bundles/checkout-sessions/${f.bundleCheckout}/status`, reason: "the session's own purchaser sees bundle-level status, no items (measured)" },
+    "/collections/checkout-sessions/:sessionId/status": { path: (f) => `/collections/checkout-sessions/${f.collectionCheckout}/status`, reason: "the session's own purchaser sees collection-level status, no items (measured)" },
+    "/custom-drinks/:id": { path: (f) => `/custom-drinks/${f.customDrink}`, reason: "custom_drinks has no recipe slug column (measured)" },
+    "/custom-drinks/:id/photos": { path: (f) => `/custom-drinks/${f.customDrink}/photos`, reason: "photo rows for a custom drink (measured)" },
+    "/custom-drinks/:id/liked": { path: (f) => `/custom-drinks/${f.customDrink}/liked`, reason: "a boolean like state (measured)" },
+    "/custom-drinks/:id/saved": { path: (f) => `/custom-drinks/${f.customDrink}/saved`, reason: "a boolean save state (measured)" },
+  };
+
+  test("P0 every parameterised GET in drinks.ts is classified, exercised or not, and nothing is classified twice", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const source = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+    const declared = [...new Set(
+      [...source.matchAll(/\br\.get\(\s*["'`](\/[^"'`?]*)["'`]/g)].map((m) => m[1]).filter((route) => route.includes(":")),
+    )].sort();
+    // 35 measured on 2026-12-04. A floor so a broken pattern cannot pass by matching nothing; it may only grow.
+    assert.ok(declared.length >= 35, `the route scan found only ${declared.length} parameterised GETs -- the pattern stopped matching`);
+    const classified = [...Object.keys(P1_EXERCISED), ...Object.keys(P1_NOT_EXERCISED)];
+    assert.deepEqual(classified.filter((r, i) => classified.indexOf(r) !== i), [], "a route is in both lists");
+    assert.deepEqual(declared.filter((r) => !classified.includes(r)), [],
+      "these parameterised GETs are unclassified -- put each in P1_EXERCISED with a fixture that reaches it, or in P1_NOT_EXERCISED with the measured reason");
+    assert.deepEqual(classified.filter((r) => !declared.includes(r)), [], "these entries name routes drinks.ts no longer declares");
+  });
+
+  test("P1 the withheld slug appears in no parameterised GET, and each exercised route still shows it to its control", async () => {
+    const withheld = slugsOf("prem")[2];
+    const f: P1Fixture = {
+      challenge: "p24-psweep-challenge", freeParent: slugsOf("free")[0], child: "p24-psweep-child",
+      drop: "", gift: "p24-psweep-gift", collectionCheckout: "", bundleCheckout: "", customDrink: "",
+    };
+    // Reference positions: the withheld drink is a remix OF a public drink (so /remixes of the parent lists
+    // it), the parent OF a public drink (so /remix-chain and /user of the child name it), a challenge's original
+    // and a submission (the challenge routes), plus views so rankings include it.
+    const parentBefore = (await local.query(`SELECT remixed_from_slug FROM drink_recipes WHERE slug = $1`, [withheld])).rows[0]?.remixed_from_slug ?? null;
+    await local.query(`UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`, [withheld, f.freeParent]);
+    await local.query(
+      `INSERT INTO drink_recipes (id, slug, name, category, user_id, remixed_from_slug, created_at) VALUES (gen_random_uuid(), $1, $1, 'cocktails', $2, $3, now())`,
+      [f.child, ids.creator, withheld],
+    );
+    await local.query(`INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, $2, now() - interval '2 days')`, [col.free, f.child]);
+    await local.query(
+      `INSERT INTO drink_challenges (slug, title, description, original_drink_slug, starts_at, ends_at, is_active)
+       SELECT $1, 'c', 'c', $2, now() - interval '1 day', now() + interval '30 days', true
+       WHERE NOT EXISTS (SELECT 1 FROM drink_challenges WHERE slug = $1)`,
+      [f.challenge, withheld],
+    );
+    await local.query(
+      `INSERT INTO drink_challenge_submissions (challenge_id, user_id, drink_slug) SELECT id, $2, $3 FROM drink_challenges WHERE slug = $1`,
+      [f.challenge, ids.creator, withheld],
+    );
+    for (let i = 0; i < 5; i += 1) {
+      await local.query(`INSERT INTO drink_events (slug, event_type, created_at) VALUES ($1, 'view', now() - interval '1 hour')`, [withheld]);
+    }
+    const challengeId = (await local.query(`SELECT id FROM drink_challenges WHERE slug = $1`, [f.challenge])).rows[0].id;
+    f.drop = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, linked_collection_id, linked_challenge_id)
+       VALUES ($1, 'p24 drop', now() - interval '1 hour', $2, $3) RETURNING id`,
+      [ids.creator, col.prem, challengeId],
+    )).rows[0].id;
+    // The purchaser is `nonent` so the status routes answer 200 to a viewer who is not entitled to the drink.
+    f.collectionCheckout = (await local.query(
+      `INSERT INTO drink_collection_checkout_sessions (user_id, collection_id, amount_cents, provider_reference_id, status)
+       VALUES ($1, $2, 500, 'p24-psweep-ref-c', 'pending') RETURNING id`,
+      [ids.nonent, col.prem],
+    )).rows[0].id;
+    f.bundleCheckout = (await local.query(
+      `INSERT INTO drink_bundle_checkout_sessions (user_id, bundle_id, amount_cents, provider_reference_id, status)
+       VALUES ($1, $2, 900, 'p24-psweep-ref-b', 'pending') RETURNING id`,
+      [ids.nonent, bundleId],
+    )).rows[0].id;
+    await local.query(
+      `INSERT INTO drink_gifts (purchaser_user_id, target_type, target_id, checkout_session_id, gift_code, status)
+       VALUES ($1, 'collection', $2, $3, $4, 'completed')`,
+      [ids.buyer, col.prem, f.collectionCheckout, f.gift],
+    );
+    f.customDrink = (await local.query(
+      `INSERT INTO custom_drinks (user_id, name, category, ingredients, calories, protein, carbs, fiber, fat, is_public)
+       VALUES ($1, 'p24 custom', 'smoothies', '[]'::jsonb, 1, 1, 1, 1, 1, true) RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    try {
+      const leaked: string[] = [];
+      const broken: string[] = [];
+      const notReached: string[] = [];
+      const nowReached: string[] = [];
+      const call = async (route: string, path: string, as: string | undefined) => {
+        const r = await get(path, as);
+        if (r.status >= 500 || r.status === 0) broken.push(`${route} (${as ?? "anon"}) -> ${r.status}`);
+        return r;
+      };
+      for (const [route, entry] of Object.entries(P1_EXERCISED)) {
+        const path = entry.path(f);
+        for (const as of [undefined, "nonent"]) {
+          const r = await call(route, path, as);
+          if (r.text.includes(withheld)) leaked.push(`${route} (${as ?? "anon"})`);
+        }
+        const control = await call(route, path, entry.control);
+        if (control.status !== 200 || !control.text.includes(withheld)) notReached.push(`${route} (${entry.control} -> ${control.status})`);
+      }
+      for (const [route, entry] of Object.entries(P1_NOT_EXERCISED)) {
+        const path = entry.path(f);
+        for (const as of [undefined, "nonent"]) {
+          const r = await call(route, path, as);
+          if (r.text.includes(withheld)) leaked.push(`${route} (${as ?? "anon"})`);
+        }
+        // The tripwire asks the viewer most likely to be shown the drink: the creator, and the buyer too.
+        for (const as of ["creator", "buyer"]) {
+          const owner = await call(route, path, as);
+          if (owner.text.includes(withheld)) nowReached.push(`${route} (${as})`);
+        }
+      }
+      assert.deepEqual(broken, [], "these routes answered 5xx -- the sweep proves nothing about them until they answer");
+      assert.deepEqual(leaked, [], "these routes named the withheld premium drink to a viewer not entitled to it");
+      assert.deepEqual(notReached, [],
+        "these EXERCISED routes no longer show the withheld drink to their entitled control. Either the gate now hides it " +
+        "from the people who paid (a broken feature), or the fixture stopped reaching the route -- fix whichever it is; do " +
+        "not move the route to P1_NOT_EXERCISED to make this pass");
+      assert.deepEqual(nowReached, [],
+        "the fixture now reaches these NOT_EXERCISED routes -- move each to P1_EXERCISED with a control, so the list does not understate coverage");
+    } finally {
+      await local.query(`DELETE FROM custom_drinks WHERE id = $1`, [f.customDrink]);
+      await local.query(`DELETE FROM drink_gifts WHERE gift_code = $1`, [f.gift]);
+      await local.query(`DELETE FROM drink_collection_checkout_sessions WHERE id = $1`, [f.collectionCheckout]);
+      await local.query(`DELETE FROM drink_bundle_checkout_sessions WHERE id = $1`, [f.bundleCheckout]);
+      await local.query(`DELETE FROM creator_drops WHERE id = $1`, [f.drop]);
+      await local.query(`UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`, [withheld, parentBefore]);
+      await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
+      await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
+      await local.query(`DELETE FROM drink_challenges WHERE slug = $1`, [f.challenge]);
+      await local.query(`DELETE FROM drink_collection_items WHERE drink_slug = $1`, [f.child]);
+      await local.query(`DELETE FROM drink_recipes WHERE slug = $1`, [f.child]);
+    }
+  });
+
+  // ---- C: the 53 GETs on this router that no sweep above could see ------------------------------------------
+  //
+  // S0 and P0 enumerate routes by reading drinks.ts's SOURCE TEXT. But drinks.ts also hands its router to
+  // `registerCampaignRoutes`, `registerDashboardRoutes`, `registerPlaybookRoutes` and `registerRolloutRoutes`
+  // (server/routes/drinks/*.ts), and those register 53 more GETs under the same /api/drinks prefix. "Every GET
+  // in drinks.ts is classified" was true and was not the claim anybody read it as: the router serves 118 GETs,
+  // and until this section the sweeps could name 65 of them. Found 2026-12-04 by asking which files call
+  // `r.get` on this router rather than which routes drinks.ts declares.
+  //
+  // Most of the 53 are `requireAuth` creator dashboards that select by `req.user.id`. Five are `optionalAuth`,
+  // and one of those -- GET /campaigns/:slug -- serializes a campaign's linked collections, drops, challenges and
+  // posts: three of which can point at a challenge built on a paid drink, the row that has leaked
+  // `originalDrinkSlug` on four routes already. So the fixture is a public campaign linking every target type
+  // that can carry the withheld drink's world, and the sweep calls all 53.
+  const SUBROUTER_FILES = ["campaign-routes.ts", "dashboard-routes.ts", "playbook-routes.ts", "rollout-routes.ts"];
+  type CFixture = { campaignId: string; campaignSlug: string; challenge: string; drop: string; post: string };
+  const C_ROUTES: Record<string, (f: CFixture) => string> = {
+    // campaign-routes.ts
+    "/campaigns": () => "/campaigns",
+    "/campaigns/creator/:userId": () => `/campaigns/creator/${ids.creator}`,
+    "/campaigns/featured": () => "/campaigns/featured",
+    "/creator-dashboard/pinned-campaign": () => "/creator-dashboard/pinned-campaign",
+    "/creator-dashboard/pinned-campaign-analytics": () => "/creator-dashboard/pinned-campaign-analytics",
+    // dashboard-routes.ts
+    "/creator-dashboard/campaign-analytics": () => "/creator-dashboard/campaign-analytics",
+    "/creator-dashboard/campaign-funnel-bottlenecks": () => "/creator-dashboard/campaign-funnel-bottlenecks",
+    "/creator-dashboard/campaign-experiment-library": () => "/creator-dashboard/campaign-experiment-library",
+    "/creator-dashboard/campaign-fix-matching": () => "/creator-dashboard/campaign-fix-matching",
+    "/creator-dashboard/campaign-rollout-analytics": () => "/creator-dashboard/campaign-rollout-analytics",
+    "/creator-dashboard/campaign-rollout-advisor": () => "/creator-dashboard/campaign-rollout-advisor",
+    "/creator-dashboard/campaign-timing-advisor": () => "/creator-dashboard/campaign-timing-advisor",
+    "/creator-dashboard/campaign-launch-readiness": () => "/creator-dashboard/campaign-launch-readiness",
+    "/creator-dashboard/campaign-unlock-alerts": () => "/creator-dashboard/campaign-unlock-alerts",
+    "/creator-dashboard/campaign-surface-attribution": () => "/creator-dashboard/campaign-surface-attribution",
+    "/creator-dashboard/campaign-benchmarks": () => "/creator-dashboard/campaign-benchmarks",
+    "/creator-dashboard/campaign-audience-fit": () => "/creator-dashboard/campaign-audience-fit",
+    "/creator-dashboard/campaign-weekly-digest": () => "/creator-dashboard/campaign-weekly-digest",
+    "/creator-dashboard/campaign-health": () => "/creator-dashboard/campaign-health",
+    "/creator-dashboard/campaign-recovery-plans": () => "/creator-dashboard/campaign-recovery-plans",
+    "/creator-dashboard/campaign-recommendations": () => "/creator-dashboard/campaign-recommendations",
+    "/creator-dashboard/campaign-lifecycle-suggestions": () => "/creator-dashboard/campaign-lifecycle-suggestions",
+    "/creator-dashboard/campaign-action-center": () => "/creator-dashboard/campaign-action-center",
+    "/creator-dashboard/campaign-retrospectives": () => "/creator-dashboard/campaign-retrospectives",
+    "/creator-dashboard/drop-analytics": () => "/creator-dashboard/drop-analytics",
+    "/creator-dashboard/sales": () => "/creator-dashboard/sales",
+    "/creator-dashboard/orders": () => "/creator-dashboard/orders",
+    "/creator-dashboard/finance": () => "/creator-dashboard/finance",
+    "/creator-dashboard/membership": () => "/creator-dashboard/membership",
+    "/creator-dashboard/conversions": () => "/creator-dashboard/conversions",
+    "/creator-dashboard/promotions": () => "/creator-dashboard/promotions",
+    // playbook-routes.ts
+    "/creator-dashboard/campaign-playbook-profiles": () => "/creator-dashboard/campaign-playbook-profiles",
+    "/creator-dashboard/campaign-playbook-lineage": () => "/creator-dashboard/campaign-playbook-lineage",
+    "/creator-dashboard/campaign-playbook-fit": () => "/creator-dashboard/campaign-playbook-fit",
+    "/creator-dashboard/campaign-playbook-outcomes": () => "/creator-dashboard/campaign-playbook-outcomes",
+    "/creator-dashboard/campaign-playbook-effectiveness": () => "/creator-dashboard/campaign-playbook-effectiveness",
+    "/creator-dashboard/campaign-playbook-drift": () => "/creator-dashboard/campaign-playbook-drift",
+    "/campaigns/:id/playbook-fit": (f) => `/campaigns/${f.campaignId}/playbook-fit`,
+    "/campaigns/:id/playbook-onboarding": (f) => `/campaigns/${f.campaignId}/playbook-onboarding`,
+    "/campaigns/:id/playbook-drift": (f) => `/campaigns/${f.campaignId}/playbook-drift`,
+    // rollout-routes.ts
+    "/campaigns/:id/rollout": (f) => `/campaigns/${f.campaignId}/rollout`,
+    "/campaigns/:id/rollout-timeline": (f) => `/campaigns/${f.campaignId}/rollout-timeline`,
+    "/campaigns/:id/stage-recaps": (f) => `/campaigns/${f.campaignId}/stage-recaps`,
+    "/creator-dashboard/campaign-rollout-timeline": () => "/creator-dashboard/campaign-rollout-timeline",
+    "/creator-dashboard/campaign-stage-recaps": () => "/creator-dashboard/campaign-stage-recaps",
+    "/campaigns/:id/experiments": (f) => `/campaigns/${f.campaignId}/experiments`,
+    "/campaigns/following": () => "/campaigns/following",
+    "/campaigns/:id/follow-status": (f) => `/campaigns/${f.campaignId}/follow-status`,
+    "/campaigns/:id/variants": (f) => `/campaigns/${f.campaignId}/variants`,
+    "/campaigns/:id/goals": (f) => `/campaigns/${f.campaignId}/goals`,
+    "/campaigns/:id/retrospective": (f) => `/campaigns/${f.campaignId}/retrospective`,
+    "/campaigns/:slug": (f) => `/campaigns/${f.campaignSlug}`,
+    "/campaign-templates": () => "/campaign-templates",
+  };
+
+  // Routes that correctly answer their own creator with something other than 200 in this fixture, each with the
+  // body measured on 2026-12-04. Everything else must answer the creator 200, which is what proves C1 ran it.
+  const C_OWNER_NOT_200: Record<string, string> = {
+    "/campaigns/:id/retrospective": "400: Retrospectives are only available after a campaign has ended or been archived.",
+    "/campaigns/:id/playbook-drift": "404: Campaign does not have an applied playbook.",
+  };
+
+  test("C0 every GET the four subrouters register on this router is swept, and the list names nothing they no longer declare", async () => {
+    const { readFile } = await import("node:fs/promises");
+    // Which files to read is itself checked: every `registerXRoutes(r, ...)` drinks.ts calls must be one of
+    // SUBROUTER_FILES, so a fifth subrouter added tomorrow fails here instead of joining the 53 nobody saw.
+    const drinksSource = await readFile(new URL("./drinks.ts", import.meta.url), "utf8");
+    const registrations = [...drinksSource.matchAll(/^\s*register(\w+)Routes\(\s*r\b/gm)].map((m) => m[1]);
+    const imported = [...drinksSource.matchAll(/import\s*\{\s*register(\w+)Routes\s*\}\s*from\s*["']\.\/drinks\/([\w-]+)["']/g)]
+      .map((m) => [m[1], `${m[2]}.ts`] as const);
+    assert.ok(registrations.length >= 4, `found only ${registrations.length} subrouter registrations -- the pattern stopped matching`);
+    assert.deepEqual(
+      registrations.map((name) => imported.find(([n]) => n === name)?.[1] ?? `register${name}Routes (no ./drinks/ import found)`).sort(),
+      [...SUBROUTER_FILES].sort(),
+      "drinks.ts registers a subrouter this sweep does not read -- add its file to SUBROUTER_FILES and its GETs to C_ROUTES",
+    );
+    const declared: string[] = [];
+    for (const file of SUBROUTER_FILES) {
+      const source = await readFile(new URL(`./drinks/${file}`, import.meta.url), "utf8");
+      declared.push(...[...source.matchAll(/\br\.get\(\s*["'`](\/[^"'`?]*)["'`]/g)].map((m) => m[1]));
+    }
+    // The other half of how sixteen names went missing: a subrouter takes what it needs from `ctx`, which is
+    // `any`, so destructuring a key the context never sets is not a type error -- it is `undefined`, and a
+    // ReferenceError's quieter twin. Checked from source: every name a subrouter destructures must be a key
+    // getDrinksRouteContext() returns. (The names it never destructured at all are what tsc's "Cannot find
+    // name" reports; that is guarded where tsc runs, not here.)
+    const ctxBody = /function getDrinksRouteContext\(\) \{\s*return \{([\s\S]*?)\n  \};\n\}/.exec(drinksSource)?.[1] ?? "";
+    const ctxKeys = new Set([...ctxBody.matchAll(/^\s+([A-Za-z_$][\w$]*),\s*$/gm)].map((m) => m[1]));
+    assert.ok(ctxKeys.size >= 140, `read only ${ctxKeys.size} keys from getDrinksRouteContext -- the pattern stopped matching`);
+    for (const file of SUBROUTER_FILES) {
+      const source = await readFile(new URL(`./drinks/${file}`, import.meta.url), "utf8");
+      const body = /const \{([\s\S]*?)\} = ctx\b/.exec(source)?.[1];
+      assert.ok(body, `${file}: could not find its \`const { ... } = ctx\` -- the pattern stopped matching`);
+      const names = [...body.matchAll(/^\s+([A-Za-z_$][\w$]*),?\s*$/gm)].map((m) => m[1]);
+      assert.ok(names.length >= 10, `${file}: read only ${names.length} destructured names`);
+      assert.deepEqual(names.filter((n) => !ctxKeys.has(n)), [], `${file} destructures names getDrinksRouteContext() never sets -- each is undefined at runtime`);
+    }
+
+    // 53 measured on 2026-12-04. A floor so a broken pattern cannot pass by matching nothing; it may only grow.
+    assert.ok(declared.length >= 53, `the scan found only ${declared.length} subrouter GETs -- the pattern stopped matching`);
+    assert.deepEqual(declared.filter((r, i) => declared.indexOf(r) !== i), [], "a subrouter GET is declared twice");
+    assert.deepEqual(declared.filter((r) => !(r in C_ROUTES)).sort(), [], "these subrouter GETs are not swept -- add each to C_ROUTES");
+    assert.deepEqual(Object.keys(C_ROUTES).filter((r) => !declared.includes(r)).sort(), [], "these C_ROUTES entries name routes no subrouter declares");
+  });
+
+  test("C1 the withheld slug appears in none of the 53, and the campaign really carries the withheld drink's world", async () => {
+    const withheld = slugsOf("prem")[2];
+    const f: CFixture = { campaignId: "", campaignSlug: "p24-csweep-campaign", challenge: "p24-csweep-challenge", drop: "", post: "" };
+    await local.query(
+      `INSERT INTO drink_challenges (slug, title, description, original_drink_slug, starts_at, ends_at, is_active)
+       VALUES ($1, 'csweep challenge', 'c', $2, now() - interval '1 day', now() + interval '30 days', true)`,
+      [f.challenge, withheld],
+    );
+    const challengeId = (await local.query(`SELECT id FROM drink_challenges WHERE slug = $1`, [f.challenge])).rows[0].id;
+    await local.query(
+      `INSERT INTO drink_challenge_submissions (challenge_id, user_id, drink_slug) VALUES ($1, $2, $3)`,
+      [challengeId, ids.creator, withheld],
+    );
+    f.drop = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, linked_collection_id, linked_challenge_id)
+       VALUES ($1, 'p24 csweep drop', now() - interval '1 hour', $2, $3) RETURNING id`,
+      [ids.creator, col.prem, challengeId],
+    )).rows[0].id;
+    f.post = (await local.query(
+      `INSERT INTO creator_posts (creator_user_id, title, body, linked_collection_id, linked_challenge_id)
+       VALUES ($1, 'p24 csweep post', 'b', $2, $3) RETURNING id`,
+      [ids.creator, col.prem, challengeId],
+    )).rows[0].id;
+    f.campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active, starts_at, ends_at)
+       VALUES ($1, $2, 'p24 csweep campaign', 'public', true, now() - interval '1 day', now() + interval '30 days') RETURNING id`,
+      [ids.creator, f.campaignSlug],
+    )).rows[0].id;
+    for (const [i, [targetType, targetId]] of ([
+      ["collection", col.prem], ["drop", f.drop], ["challenge", challengeId], ["post", f.post],
+    ] as const).entries()) {
+      await local.query(
+        `INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, $2, $3, $4)`,
+        [f.campaignId, targetType, targetId, i],
+      );
+    }
+    try {
+      const leaked: string[] = [];
+      const broken: string[] = [];
+      const ownerRefused: string[] = [];
+      const nowReached: string[] = [];
+      let answered = 0;
+      for (const [route, path] of Object.entries(C_ROUTES)) {
+        for (const as of [undefined, "nonent", "creator", "buyer"]) {
+          const r = await get(path(f), as);
+          const who = `${route} (${as ?? "anon"})`;
+          // A 5xx is REPORTED for every viewer, the owner included. That is the half that matters most here:
+          // each ReferenceError this section found fired only on the path a campaign's own creator takes, so a
+          // sweep that asked only the anonymous and non-entitled viewers -- which is all S and P1 ask -- would
+          // have passed over every one of them.
+          if (r.status >= 500 || r.status === 0) { broken.push(`${who} -> ${r.status} ${r.text.slice(0, 160)}`); continue; }
+          if (r.status === 200) answered += 1;
+          if (r.text.includes(withheld)) (as === "creator" || as === "buyer" ? nowReached : leaked).push(who);
+          if (as === "creator" && r.status !== 200 && !(route in C_OWNER_NOT_200)) ownerRefused.push(`${who} -> ${r.status} ${r.text.slice(0, 160)}`);
+        }
+      }
+      assert.deepEqual(broken, [], "these routes answered 5xx -- the sweep proves nothing about them, and a member taking that path gets an error page");
+      assert.deepEqual(leaked, [], "these routes named the withheld premium drink to a viewer not entitled to it");
+      // Every route must actually RUN for its owner, or its clean answers above are the #1558 failure again.
+      assert.deepEqual(ownerRefused, [], "these routes did not answer their own creator 200 -- the fixture is not reaching them, or the route is broken");
+      assert.deepEqual(nowReached, [],
+        "the fixture now reaches the withheld drink through these routes for an entitled viewer -- the subrouters serialized no drink slug for " +
+          "anyone when this sweep was written, so a slug appearing is new: give the route a non-entitled assertion of its own, as P1_EXERCISED does");
+      // MEASURED 2026-12-04: 53 routes x 4 viewers = 212 calls, and 142 answer 200. Anonymous gets 401 on the
+      // 48 requireAuth routes; the two other members get 404 from the 10 `/campaigns/:id/...` owner routes; the
+      // creator gets the two C_OWNER_NOT_200 answers. 212 - 48 - 20 - 2 = 142. The first version of this line
+      // said 150 from arithmetic and failed on its own floor, which is the floor doing its job. Observed, and
+      // it may only grow.
+      assert.ok(answered >= 142, `only ${answered} of 212 calls answered 200 -- the sweep is exercising less than it used to`);
+
+      // THE POPULATED-RESPONSE CHECK, the #1558 discipline. The one route here whose payload could carry the
+      // withheld drink's world is the campaign page: it serializes a linked collection, drop, challenge and
+      // post, and the drop, the challenge and the post all point at the challenge built on the withheld drink.
+      // Its clean answer is evidence only if every one of those serializers actually ran for the anonymous
+      // viewer. Without this, a mutation that spreads the whole challenge row into the campaign's linked
+      // challenges passes the sweep whenever the link insert is missing.
+      const page = await get(`/campaigns/${f.campaignSlug}`);
+      assert.equal(page.status, 200, page.text);
+      // Asked per SERIALIZER, not of the page text. The first version checked `page.text.includes(slug)` and
+      // a mutation proved it vacuous: with the challenge link removed from the fixture, the challenge's slug
+      // still reached the page through the drop's and the post's own `linkedChallenge`, so the check passed
+      // while the campaign-challenges serializer it was meant to prove had run on nothing.
+      const linked = page.json?.linkedContent ?? {};
+      for (const [list, key, marker] of [
+        ["collections", "id", col.prem], ["drops", "id", f.drop], ["challenges", "slug", f.challenge], ["posts", "id", f.post],
+      ] as const) {
+        assert.ok(
+          (linked[list] ?? []).some((item: any) => item?.[key] === marker),
+          `the anonymous campaign page's linkedContent.${list} does not carry the fixture's entry -- that serializer ran on nothing, so its clean sweep proves nothing`,
+        );
+      }
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE id = $1`, [f.campaignId]);
+      await local.query(`DELETE FROM creator_posts WHERE id = $1`, [f.post]);
+      await local.query(`DELETE FROM creator_drops WHERE id = $1`, [f.drop]);
+      await local.query(`DELETE FROM drink_challenge_submissions WHERE challenge_id = $1`, [challengeId]);
+      await local.query(`DELETE FROM drink_challenges WHERE id = $1`, [challengeId]);
+    }
+  });
+
+  // C2: the three writes a member or creator actually makes on campaigns, each of which called a name nobody
+  // handed the subrouter. C1 sweeps GETs; these are the journeys behind them. Before the fix: creating a
+  // campaign 500'd on `validateCreatorCampaignLinks`, editing one on the same, and following one on
+  // `resolveCreatorCampaignSurface` -- for every member, on every campaign, since 2026-03-23.
+  test("C2 a creator can create and edit a campaign, and a member can follow it", async () => {
+    const send = async (method: string, path: string, as: string, body: unknown) => {
+      const res = await fetch(`${base()}${path}`, {
+        method,
+        headers: { "content-type": "application/json", ...testAuthHeader(ids[as]) },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text();
+      let json: any = null;
+      try { json = JSON.parse(text); } catch { /* non-json */ }
+      return { status: res.status, text, json };
+    };
+    const slug = "p24-c2-campaign";
+    let campaignId = "";
+    try {
+      const created = await send("POST", "/campaigns", "creator", {
+        slug, name: "c2 campaign", visibility: "public",
+        links: [{ targetType: "collection", targetId: col.prem, sortOrder: 0 }],
+      });
+      assert.ok(created.status >= 200 && created.status < 300, `create: ${created.status} ${created.text}`);
+      campaignId = (await local.query(`SELECT id FROM creator_campaigns WHERE slug = $1`, [slug])).rows[0]?.id ?? "";
+      assert.ok(campaignId, "the campaign row was not written");
+      assert.equal(
+        (await local.query(`SELECT count(*)::int AS n FROM creator_campaign_links WHERE campaign_id = $1`, [campaignId])).rows[0].n, 1,
+        "the link the creator asked for was not written",
+      );
+
+      const edited = await send("PATCH", `/campaigns/${campaignId}`, "creator", {
+        slug, name: "c2 campaign renamed", visibility: "public", links: [],
+      });
+      assert.ok(edited.status >= 200 && edited.status < 300, `edit: ${edited.status} ${edited.text}`);
+      assert.equal((await local.query(`SELECT name FROM creator_campaigns WHERE id = $1`, [campaignId])).rows[0].name, "c2 campaign renamed");
+
+      const followed = await send("POST", `/campaigns/${campaignId}/follow`, "nonent", {});
+      assert.ok(followed.status >= 200 && followed.status < 300, `follow: ${followed.status} ${followed.text}`);
+      assert.equal(
+        (await local.query(`SELECT count(*)::int AS n FROM creator_campaign_follows WHERE campaign_id = $1 AND user_id = $2`, [campaignId, ids.nonent])).rows[0].n, 1,
+        "the follow was not written",
+      );
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE slug = $1`, [slug]);
+    }
+  });
+
+  // C3 and C4 are Codex's two P2s on #1576. Wiring the missing names did not only restore features; it let two
+  // handlers run that had never run, and each had a defect nobody could have seen while it threw first.
+  const sendAs = async (method: string, path: string, as: string, body: unknown) => {
+    const res = await fetch(`${base()}${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...testAuthHeader(ids[as]) },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* non-json */ }
+    return { status: res.status, text, json };
+  };
+
+  test("C3 cloning a campaign that links a post does not publish a '(Draft)' copy of it", async () => {
+    const slug = "p24-c3-source";
+    const postId = (await local.query(
+      `INSERT INTO creator_posts (creator_user_id, title, body, visibility) VALUES ($1, 'c3 public post', 'b', 'public') RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active) VALUES ($1, $2, 'c3 source', 'public', true) RETURNING id`,
+      [ids.creator, slug],
+    )).rows[0].id;
+    await local.query(`INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, 'post', $2, 0)`, [campaignId, postId]);
+    const counts = async () => (await local.query(
+      `SELECT (SELECT count(*)::int FROM creator_campaigns WHERE creator_user_id = $1) AS campaigns,
+              (SELECT count(*)::int FROM creator_posts WHERE creator_user_id = $1) AS posts`, [ids.creator],
+    )).rows[0];
+    try {
+      const before = await counts();
+      // The default copies linked drafts. Refused, and refused before anything is written.
+      const refused = await sendAs("POST", `/campaigns/${campaignId}/clone`, "creator", { newSlug: "p24-c3-copy-a" });
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json?.code, "LINKED_DRAFTS_WOULD_PUBLISH");
+      assert.deepEqual(await counts(), before, "a refused clone must leave no campaign and no post behind");
+      const feed = await get("/creator-posts/feed");
+      assert.equal(feed.status, 200, feed.text);
+      assert.ok(!feed.text.includes("(Draft)"), "a '(Draft)' post reached the public feed");
+
+      // Without linked drafts, cloning still works -- the feature is not switched off, only the publishing copy.
+      const cloned = await sendAs("POST", `/campaigns/${campaignId}/clone`, "creator", { newSlug: "p24-c3-copy-b", copyLinkedDrafts: false });
+      assert.equal(cloned.status, 201, cloned.text);
+      const after = await counts();
+      assert.equal(after.campaigns, before.campaigns + 1, "the clone was not written");
+      assert.equal(after.posts, before.posts, "a clone without linked drafts must not copy the post");
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c3-%'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_posts WHERE creator_user_id = $1 AND title LIKE 'c3 %'`, [ids.creator]);
+    }
+  });
+
+  test("C4 delaying the follower unlock cannot move it past the public unlock", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const followersAt = new Date(Date.now() + day);
+    const publicAt = new Date(Date.now() + 2.5 * day);
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active, starts_at, rollout_mode, starts_with_audience,
+                                      unlock_followers_at, unlock_public_at, is_rollout_active)
+       VALUES ($1, 'p24-c4', 'c4', 'public', true, now() - interval '1 hour', 'members_first', 'members', $2, $3, true) RETURNING id`,
+      [ids.creator, followersAt, publicAt],
+    )).rows[0].id;
+    const followers = async () => new Date((await local.query(`SELECT unlock_followers_at FROM creator_campaigns WHERE id = $1`, [campaignId])).rows[0].unlock_followers_at).getTime();
+    try {
+      // 1 day + 48h = 3 days, past the public unlock at 2.5 days: refused, nothing moved.
+      const crossing = await sendAs("POST", `/campaigns/${campaignId}/unlock-controls/delay`, "creator", { hours: 48 });
+      assert.equal(crossing.status, 409, crossing.text);
+      assert.equal(crossing.json?.code, "UNLOCK_DELAY_CROSSES_NEXT_STAGE");
+      assert.equal(await followers(), followersAt.getTime(), "a refused delay must not move the unlock");
+      // 1 day + 24h = 2 days, still before the public unlock: allowed, and it moves.
+      const ok = await sendAs("POST", `/campaigns/${campaignId}/unlock-controls/delay`, "creator", { hours: 24 });
+      assert.equal(ok.status, 200, ok.text);
+      assert.ok(await followers() > followersAt.getTime(), "the allowed delay did not move the follower unlock");
+      assert.ok(await followers() <= publicAt.getTime(), "the follower unlock must still come before the public one");
+    } finally {
+      await local.query(`DELETE FROM creator_campaigns WHERE id = $1`, [campaignId]);
+    }
+  });
+
+  // C5, Codex's third P2 on #1576. A template is a JSON snapshot: a drop it copies can link a collection that has
+  // since become member-only, which a public drop may not link. That check ran after the campaign row was written,
+  // so each attempt left an inactive campaign behind and answered 500.
+  test("C5 a template whose drop no longer validates is refused, and leaves nothing behind", async () => {
+    const colId = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c5 col', 'x', true, 'public', false, 0) RETURNING id`, [ids.creator],
+    )).rows[0].id;
+    const dropId = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, visibility, linked_collection_id)
+       VALUES ($1, 'c5 drop', now() + interval '2 days', 'public', $2) RETURNING id`, [ids.creator, colId],
+    )).rows[0].id;
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active) VALUES ($1, 'p24-c5-source', 'c5 source', 'public', true) RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    await local.query(`INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, 'drop', $2, 0)`, [campaignId, dropId]);
+    const counts = async () => (await local.query(
+      `SELECT (SELECT count(*)::int FROM creator_campaigns WHERE creator_user_id = $1) AS campaigns,
+              (SELECT count(*)::int FROM creator_drops WHERE creator_user_id = $1) AS drops`, [ids.creator],
+    )).rows[0];
+    try {
+      const saved = await sendAs("POST", `/campaigns/${campaignId}/save-template`, "creator", { templateName: "c5 template" });
+      assert.ok(saved.status >= 200 && saved.status < 300, `save-template: ${saved.status} ${saved.text}`);
+      const templateId = (await local.query(`SELECT id FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c5 template'`, [ids.creator])).rows[0]?.id;
+      assert.ok(templateId, "the template was not written");
+
+      // The snapshot goes stale: the collection becomes member-only, which a public drop may not link.
+      await local.query(`UPDATE drink_collections SET access_type = 'membership_only', is_premium = true WHERE id = $1`, [colId]);
+      const before = await counts();
+      const refused = await sendAs("POST", `/campaign-templates/${templateId}/create-campaign`, "creator", { newSlug: "p24-c5-from-template" });
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json?.code, "LINKED_DRAFT_NO_LONGER_VALID");
+      assert.deepEqual(await counts(), before, "a refused instantiation must leave no campaign and no drop behind");
+
+      // Without linked drafts the same template still makes a campaign.
+      const ok = await sendAs("POST", `/campaign-templates/${templateId}/create-campaign`, "creator", { newSlug: "p24-c5-from-template", copyLinkedDrafts: false });
+      assert.ok(ok.status >= 200 && ok.status < 300, `create without drafts: ${ok.status} ${ok.text}`);
+      assert.equal((await counts()).campaigns, before.campaigns + 1);
+    } finally {
+      await local.query(`DELETE FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c5 template'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c5-%'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c5 drop%'`, [ids.creator]);
+      await local.query(`DELETE FROM drink_collections WHERE id = $1`, [colId]);
     }
   });
 }

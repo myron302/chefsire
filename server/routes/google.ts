@@ -1,6 +1,8 @@
 // server/routes/google.ts
 import { Router } from "express";
 import fetch from "node-fetch";
+import { outboundSignal, pipeUpstreamBody } from "../lib/outbound-timeout";
+import { parseCoordinates } from "../services/catering-geo";
 
 export const googleRouter = Router();
 
@@ -40,17 +42,32 @@ googleRouter.get("/maps-script", (_req, res) => {
 // GEOCODE HELPER
 // -------------------------
 export async function geocodeLocation(near: string) {
+  // Refused before any request: without a key, Google answers REQUEST_DENIED after a round trip that told it what was searched for
+  // (the same fix as /:placeId/details, #1584).
+  if (!GOOGLE_KEY) throw new Error("geocode unavailable: GOOGLE_MAPS_API_KEY is not set");
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
   u.searchParams.set("address", near);
   u.searchParams.set("key", GOOGLE_KEY);
 
-  const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+  const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
   const j: any = await r.json();
 
   if (j.status !== "OK") throw new Error(`geocode failed: ${j.status}`);
   const c = j?.results?.[0]?.geometry?.location;
   if (!c) throw new Error("No results from geocoding");
   return { lat: c.lat, lng: c.lng };
+}
+
+/**
+ * A member's service location as coordinates: "lat,lng" is used as given, and only anything else is sent to Google. Null when neither
+ * works. Five catering/profile handlers used to geocode FIRST and then prefer the parsed coordinates, so a member who typed coordinates
+ * still waited on (and was disclosed to) Google for an answer that was thrown away.
+ */
+export async function serviceLocationCoordinates(location: string, geocode: typeof geocodeLocation = geocodeLocation): Promise<{ latitude: number; longitude: number } | null> {
+  const parsed = parseCoordinates(location);
+  if (parsed) return parsed;
+  const geocoded = await geocode(location).catch(() => null);
+  return geocoded && { latitude: geocoded.lat, longitude: geocoded.lng };
 }
 
 // -------------------------
@@ -102,7 +119,7 @@ googleRouter.get("/search", async (req, res) => {
     u.searchParams.set("radius", "4000");
     u.searchParams.set("location", `${lat},${lng}`);
 
-    const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+    const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
     const j: any = await r.json();
 
     if (j.status !== "OK" && j.status !== "ZERO_RESULTS") {
@@ -128,6 +145,11 @@ googleRouter.get("/search", async (req, res) => {
 // -------------------------
 googleRouter.get("/:placeId/details", async (req, res) => {
   try {
+    // Same refusal as /search and /maps-script. Without it, an unset key sent the request to Google with `key=`, so the answer depended
+    // on whether Google was reachable (500 offline, 502 REQUEST_DENIED online) -- found by the parameterised sweep (#1584).
+    if (!GOOGLE_KEY) {
+      return sendJson(res, 500, { error: "missing_key", message: "GOOGLE_MAPS_API_KEY not visible" });
+    }
     const placeId = req.params.placeId;
     const reviewsLimit = Math.min(10, Number(req.query.reviewsLimit) || 5);
 
@@ -139,7 +161,7 @@ googleRouter.get("/:placeId/details", async (req, res) => {
       "place_id,name,formatted_address,geometry,rating,user_ratings_total,price_level,website,url,formatted_phone_number,reviews,types"
     );
 
-    const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+    const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
     const j: any = await r.json();
     if (j.status !== "OK") {
       return sendJson(res, 502, { error: "google_api_error", status: j.status, message: j.error_message });
@@ -190,12 +212,12 @@ googleRouter.get("/photo", async (req, res) => {
     u.searchParams.set("photo_reference", ref);
     u.searchParams.set("maxwidth", "800");
 
-    const r = await fetch(u.toString(), { redirect: "follow" as any });
+    const r = await fetch(u.toString(), { redirect: "follow" as any, signal: outboundSignal() });
     if (!r.ok) return res.status(404).send("no_photo");
 
     res.set("Content-Type", r.headers.get("content-type") || "image/jpeg");
     res.set("Cache-Control", "public, max-age=86400");
-    return r.body?.pipe(res);
+    return pipeUpstreamBody(r.body, res);
   } catch {
     return res.status(404).send("no_photo");
   }
@@ -215,12 +237,12 @@ googleRouter.get("/staticmap", async (req, res) => {
     if (center) u.searchParams.set("center", center);
     if (markers) u.searchParams.append("markers", markers);
 
-    const r = await fetch(u.toString());
+    const r = await fetch(u.toString(), { signal: outboundSignal() });
     if (!r.ok) return res.status(404).send("no_map");
 
     res.set("Content-Type", r.headers.get("content-type") || "image/png");
     res.set("Cache-Control", "public, max-age=86400");
-    return r.body?.pipe(res);
+    return pipeUpstreamBody(r.body, res);
   } catch {
     return res.status(404).send("no_map");
   }

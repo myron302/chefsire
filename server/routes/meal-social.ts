@@ -5,6 +5,7 @@ import { requireAuth, optionalAuth } from "../middleware";
 import { asyncHandler } from "../middleware/error-handler";
 import { mealPlanReviewEntitlementPredicate } from "../lib/meal-plan-entitlement.js";
 import { createRetryableInit, initGuard } from "../lib/retryable-init.js";
+import { createMealPlanWeekSharesTable } from "./meal-planner-week/schema.js";
 
 const router = Router();
 const SHARED_WEEK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
@@ -102,6 +103,8 @@ async function createMealSocialTables(): Promise<void> {
       updated_at TIMESTAMP DEFAULT NOW()
     );
   `);
+  // The shared-week routes below read this; see createMealPlanWeekSharesTable for why it is created here as well.
+  await createMealPlanWeekSharesTable();
 }
 
 /**
