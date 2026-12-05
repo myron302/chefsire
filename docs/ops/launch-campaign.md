@@ -147,7 +147,10 @@ Each is pinned exactly, so changing one is a decision.
 **Measured 2026-12-05:** `tsc --noEmit` 969 (same as 03:5x), none in touched files.
 
 **Next unowned items, best first:** (1) land #1598 if this run did not. (2) **POST** writes aimed at another member's parent: commenting on a private
-thing, adding an item to someone's collection or board. Same harness, for creates; the probe is the parent plus its children. (3) #1575's drinks
+thing, adding an item to someone's collection or board. Same harness, for creates; the probe is the parent plus its children. **Scoped 2026-12-05 07:0x:** 148 parameterised
+POSTs of 290 (drinks 50, catering 36, meal-plans 7, clubs 5, competitions 5, ops 5 (staff portal: excuse as before), 18 smaller areas). Too many for
+one run: split it like #1595, one module per area. Do drinks and catering in separate runs. The owner control is "the owner's own POST creates the
+child", so the probe must count children. (3) #1575's drinks
 GETs, if its owner doesn't return. (4) Unify refusal statuses, once someone decides 403 vs 404.
 
 **Still waiting on Myron, unchanged:** the read-only `information_schema` query (`pantry_household_members`, `competitions`); allowing
