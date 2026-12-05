@@ -54,39 +54,9 @@ if (!PG_URL) {
   let server: Server;
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  /**
-   * Insert one row. Columns given are used as is; every other NOT NULL column without a default gets a plain value of its type, so the
-   * fixture names only what the test is about. Returns the row.
-   */
-  const required = new Map<string, Array<{ column: string; type: string }>>();
-  async function insert(table: string, values: Record<string, unknown>): Promise<Record<string, any>> {
-    if (!required.has(table)) {
-      const { rows } = await local.query(
-        `SELECT column_name AS column, data_type AS type FROM information_schema.columns
-          WHERE table_schema = 'public' AND table_name = $1 AND is_nullable = 'NO' AND column_default IS NULL`, [table]);
-      if (rows.length === 0) {
-        const exists = await local.query(`SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`, [table]);
-        assert.equal(exists.rowCount, 1, `fixture table ${table} does not exist in the production-shaped database`);
-      }
-      required.set(table, rows);
-    }
-    const row: Record<string, unknown> = { ...values };
-    for (const { column, type } of required.get(table)!) {
-      if (column in row) continue;
-      row[column] = type.includes("timestamp") || type === "date" ? new Date()
-        : type === "integer" || type === "numeric" || type === "bigint" || type === "real" || type === "double precision" || type === "smallint" ? 1
-        : type === "boolean" ? false
-        : type === "jsonb" || type === "json" ? JSON.stringify([])
-        : type === "ARRAY" ? []
-        : type === "uuid" ? randomUUID()
-        : `fixture-${column}`;
-    }
-    const columns = Object.keys(row);
-    const { rows } = await local.query(columns.length === 0 ? `INSERT INTO ${table} DEFAULT VALUES RETURNING *`
-      : `INSERT INTO ${table} (${columns.map((c) => `"${c}"`).join(", ")}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING *`,
-      columns.length === 0 ? [] : columns.map((c) => row[c]));
-    return rows[0];
-  }
+  // One row; columns not named get a plain value of their type (test-support/fixture-insert.ts).
+  const { makeInsert } = await import("../test-support/fixture-insert");
+  const insert = makeInsert(local);
 
   const tag = randomUUID().slice(0, 8);
   const member = `param-member-${tag}`;
