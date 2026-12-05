@@ -81,8 +81,13 @@ a red one.
 
 ## State
 
-Updated 2026-12-05 by Claude (session `…KhTADp`); the run-end lines below are newest first by date. Earlier header: 2026-11-29 00:35 UTC (`…01M8KhTB`). Condition 4 came OFF the met list this run; read
+Updated 2026-12-05 03:5x UTC by Claude (session `…KhTBAp`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 02:0x (`…KhTADp`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 03:5x UTC from `date -u` (`…KhTBAp`), out of room rather than out of work.** Merged: #1593 (cross-member DELETE sweep, route
+reachability, "Clear all notifications" fixed), as `9d4457c8`, on a `success` run at its head with Codex clean on round 2. **Next unowned items,
+best first:** (1) cross-member **PATCH/PUT** (40 + 25 parameterised, measured 2026-12-05): same harness, but each needs a valid body; (2) #1575's drinks GETs; (3) writes
+with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy (03:4x UTC).
 
 **Run end, 20:3x UTC (`…01M8KhTC`), out of room rather than out of work.** Merged this run: #1580, #1581 and #1582.
 **Next unowned items, best first:** (1) the **parameterised** GET sweep, 140 of 364 GETs, one router at a time, each
@@ -98,6 +103,37 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-05 03:5x UTC (session `session_01M8KhTBApgNhHxdPfSd4Ttw`, short `…KhTBAp`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:49 UTC: item 1 of `…KhTADp`'s list. **#1593 MERGED as `9d4457c8` (03:4x UTC)**, `success` run at its head, Codex
+round 1 three findings (all fixed, each with a mutation), round 2 clean.
+
+**`cross-member-delete.postgres.test.ts` (in CI): no member can delete another member's row.** All 68 parameterised DELETEs (72 served on
+2026-12-05; 3 staff-portal and the pantry-household 500 are named in `NOT_SWEPT`), plus `clear-all`. Each case seeds a fresh row that belongs to
+someone, then: (1) a probe of that row is non-empty; (2) each attempt answers its exact status, leaves the probe byte-identical, **and leaves a hash
+of every table unchanged** (Codex: a primary-row probe cannot see dependents or counters); (3) the owner's own call changes the probe, so no probe
+is vacuous. Attempts include the walk-arounds: a legacy `:userId` naming the owner, `?userId=`/body `userId`, the attacker's own id in
+`/users/:id/packages/:pkg`, the attacker's own campaign or bundle with the owner's child id, a post's author on a comment, the provider on a file
+the customer uploaded. **Ten mutations, each red** (listed in the PR). The fixture `insert()` now lives in `test-support/fixture-insert.ts`.
+
+**Defect found and fixed: "Clear all notifications" had never worked.** `DELETE /api/notifications/clear-all` was registered after `/:id`, so
+"clear-all" was treated as an id and answered 404. Now registered first. Two new guards so the class cannot come back:
+- `live-route-shadowing.test.ts` (unit batch 8, no DB): fails on any route path that an earlier path of the same method matches. App-wide it found
+  only this one.
+- `live-route-reachability.postgres.test.ts` (in CI): wraps `Route.prototype.dispatch` and requests **every one of the 795 routes** (staff
+  routes as a signed-in staff owner on the ops host). Each request must arrive at its own route, before any handler runs. This catches a `use()`
+  handler or an `app.all` fallback in front (Codex). All 795 are reached.
+
+**Found, not fixed (small):** the catering workspace answers a role refusal (customer deleting a task) with 409; the execution routes answer 403
+for the same thing. `DELETE /api/meal-planner/grocery-list/:id` is defined in two files that disagree on a missing id (404 vs 200); only one answers.
+Waits on any session.
+
+**Measured 2026-12-05:** `tsc --noEmit` 969 errors (same as 2026-12-04), none in files #1593 touches.
+
+**Still waiting on Myron, unchanged:** the read-only `information_schema` query (`pantry_household_members`, `competitions`); allowing
+`chefsire.com` for scheduled runs (curl refused 03:4x UTC, `CONNECT tunnel failed, response 403`, and WebFetch's permission request went
+unanswered, so **#1593's deploy is unverified**); merge/close of #1575, #1572 and #1574.
 
 ### Status, 2026-12-05 02:0x UTC (session `session_01M8KhTADpEoctpWqNxgDYpY`, short `…KhTADp`, scheduled; times from `date -u`)
 
