@@ -117,7 +117,10 @@ small cleanup followed. **#1595 MERGED as `04a42768`, #1596 as `f6d6386e` (both 
 `cross-member-write.postgres.test.ts` (in CI) is #1593's harness for writes. Cases live in `test-support/cross-member-write/{catering,drinks,member,planning}.ts`.
 - **X0:** all 65 parameterised PATCH/PUT served on 2026-12-05 (40 + 25) are a case or named with why. Two are named: the staff-portal group edit and
   the public store view counter. (A third, catering profile, becomes a case in #1598.)
-- **X1, for each case:** every attempt answers its exact status, leaves the probe and a hash of every table unchanged. **The owner's own
+- **X1, for each case:** every attempt answers its exact status and leaves the probe unchanged. It also leaves a hash of every table unchanged,
+  **except** six attempts that write the ATTACKER's own row and declare it with `touches` (Codex, #1599): `users` ×4 (catering settings ×2, catering
+  profile, `PUT /users/:me`) and `catering_availability_settings` and `_weekly_rules` ×1 each. For those six, only the owner's probed row is proven
+  unchanged, not the rest of that table. **The owner's own
   call with the same body must then change the row.** Without that, a 400 on a bad body looks exactly like a refusal.
 - **Walk-arounds tried:** the owner's id in `:userId`, the attacker's own parent with the owner's child, owner fields in the body, the
   booking customer on deposit terms (403 for every body), the second party (reviewer, club owner, buyer, collection creator), and the
