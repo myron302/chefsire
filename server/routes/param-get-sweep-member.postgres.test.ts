@@ -39,6 +39,13 @@ if (!PG_URL) {
   local.on("error", () => undefined);
 
   process.env.DATABASE_URL ||= "postgres://u:p@param-sweep.invalid/none";
+  // Booking files are written to private storage by the app's own upload route; a throw-away root, outside every public directory,
+  // set before the app (and so private-storage.ts, which fixes its root at import) is loaded.
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const privateRoot = mkdtempSync(join(tmpdir(), "param-sweep-private-"));
+  process.env.PRIVATE_STORAGE_DIR = privateRoot;
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
@@ -164,6 +171,66 @@ if (!PG_URL) {
     await insert("catering_reviews", { provider_id: member, reviewer_id: other, rating: 5, body: "Fixture catering review" });
     await insert("catering_availability_settings", { provider_id: member, accepting_bookings: true, timezone: "America/Chicago", minimum_lead_days: 9 });
 
+    // A confirmed catering booking: the member is the provider and the other member the customer. Each record the booking routes read
+    // exists twice where it has a visibility, once provider-private and once shared, so B1 can prove the customer gets the one and
+    // never the other. Rows are inserted in production's shape; messages and files go through the app's own write routes, because
+    // those create the conversation thread and the stored object the reads depend on.
+    //
+    // It is seeded TWICE: `booking` with its private records, and `twinBooking` with the same shared records and none of the private
+    // ones. B2 requires the customer's view of the two to be identical -- every count, total and readiness signal -- which catches a
+    // private record leaking into a shared aggregate however it is worded (Codex, #1588 round 3), and requires the provider's to differ.
+    const eventDate = new Date(Date.now() + 30 * 86400_000);
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000);
+    async function seedBooking(withPrivate: boolean) {
+      const inquiry = await insert("catering_inquiries", { customer_id: other, chef_id: member, event_date: eventDate, message: withPrivate ? "Fixture inquiry message" : "Twin inquiry message", status: "accepted" });
+      const booking = await insert("catering_bookings", { inquiry_id: inquiry.id, provider_id: member, customer_id: other, event_date: eventDate.toISOString().slice(0, 10), event_type: "Fixture booking event", status: "confirmed", agreed_price: "1000.00", currency: "USD" });
+      const id = booking.id as string;
+      await insert("catering_booking_details", { booking_id: id, venue_name: "Fixture venue hall", customer_notes: "Fixture customer note", ...(withPrivate ? { provider_notes: "Fixture provider-only note" } : {}) });
+      await insert("catering_booking_tasks", { booking_id: id, title: "Fixture shared task", visibility: "shared", sort_order: 1, created_by: member });
+      // The shared timeline item was created and COMPLETED while private, then shared: its completion instant is from the private era,
+      // so the customer is told it is complete but not when (cateringSharedEraInstant).
+      await insert("catering_booking_execution_timeline", { booking_id: id, title: "Fixture shared timeline item", visibility: "shared", created_at: hoursAgo(3), completed_at: hoursAgo(2), completed_by: member, shared_at: hoursAgo(1), sort_order: 1, created_by: member });
+      // Shared equipment is back; the private item is still out. Only the private one is outstanding.
+      await insert("catering_booking_equipment", { booking_id: id, name: "Fixture shared folding tables", source_type: "rental", status: "returned", visibility: "shared", shared_at: new Date(), created_by: member });
+      // Access is CONFIRMED with no shared instruction at all, so the customer's venue_access signal is needs_attention on both twins;
+      // the private booking's only instruction-like text is the provider's private note, which must not count (Codex, #1588 round 4).
+      await insert("catering_booking_access_details", { booking_id: id, access_confirmed: true, updated_by: member, ...(withPrivate ? { provider_private_notes: "Fixture access private note" } : {}) });
+      if (withPrivate) {
+        await insert("catering_booking_tasks", { booking_id: id, title: "Fixture private task", visibility: "provider", sort_order: 0, created_by: member });
+        // An incomplete private BLOCKER: it must not turn any signal the customer sees.
+        await insert("catering_booking_execution_timeline", { booking_id: id, title: "Fixture private timeline item", visibility: "provider_private", is_blocker: true, sort_order: 0, created_by: member });
+        // Crew is provider-only and not even queried for a customer; equipment has both visibilities, like the timeline.
+        await insert("catering_booking_staff_assignments", { booking_id: id, worker_name: "Fixture crew member", role: "chef", created_by: member });
+        await insert("catering_booking_equipment", { booking_id: id, name: "Fixture private chafing dish", source_type: "provider_owned", status: "planned", visibility: "provider_private", created_by: member });
+        // The other provider-only stores (Codex, #1588): the closeout record's notes and the checklist with its per-item note, plus a
+        // completed milestone. Each is required in the provider's view and forbidden in the customer's.
+        await insert("catering_booking_execution_milestones", { booking_id: id, milestone_key: "crew_confirmed", completed_at: new Date(), completed_by: member });
+        await insert("catering_booking_closeout", { booking_id: id, provider_notes: "Fixture closeout private note", updated_by: member });
+        await insert("catering_booking_closeout_items", { booking_id: id, item_key: "equipment_return_confirmed", state: "completed", provider_note: "Fixture checklist private note", resolved_at: new Date(), resolved_by: member });
+      }
+      const message = await fetch(base() + `/api/catering/bookings/${id}/messages`, {
+        method: "POST", headers: { ...testAuthHeader(other), "content-type": "application/json" }, body: JSON.stringify({ text: "Fixture booking message" }),
+      });
+      assert.ok(message.ok, `sending a booking message: ${message.status} ${await message.clone().text()}`);
+      const files: Record<string, string> = {};
+      for (const visibility of withPrivate ? ["shared", "provider"] as const : ["shared"] as const) {
+        const form = new FormData();
+        form.set("visibility", visibility);
+        form.set("file", new Blob([`%PDF-1.4\nFixture ${visibility} file body\n%%EOF\n`], { type: "application/pdf" }), `fixture-${visibility}-document.pdf`);
+        const upload = await fetch(base() + `/api/catering/bookings/${id}/files`, { method: "POST", headers: testAuthHeader(member), body: form });
+        assert.ok(upload.ok, `uploading a ${visibility} booking file: ${upload.status} ${await upload.clone().text()}`);
+        const body = await upload.json();
+        files[visibility] = body.file?.id ?? body.id;
+        assert.match(files[visibility] ?? "", /^[0-9a-f-]{36}$/, `the upload answered no file id: ${JSON.stringify(body)}`);
+      }
+      return { id, files };
+    }
+    const seeded = await seedBooking(true);
+    f.booking = seeded.id;
+    f.sharedFile = seeded.files.shared;
+    f.providerFile = seeded.files.provider;
+    f.twinBooking = (await seedBooking(false)).id;
+
     // Tables production creates at runtime: made the way the app makes them, through its own routes.
     const share = await fetch(base() + "/api/meal-planner/week/share-metadata", {
       method: "POST", headers: { ...testAuthHeader(member), "content-type": "application/json" }, body: JSON.stringify({ visibility: "public" }),
@@ -187,6 +254,7 @@ if (!PG_URL) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await local.end();
     await scratch.drop();
+    rmSync(privateRoot, { recursive: true, force: true });
   });
 
   async function get(path: string, as: string | null) {
@@ -282,7 +350,19 @@ if (!PG_URL) {
     "/api/catering/providers/:providerId/reviews": { url: () => `/api/catering/providers/${f.member}/reviews`, as: "other", shows: () => "Fixture catering review" },
     "/api/catering/users/:id/availability": { url: () => `/api/catering/users/${f.member}/availability`, shows: () => "America/Chicago" },
     "/api/catering/users/:id/packages": { url: () => `/api/catering/users/${f.member}/packages`, shows: () => "Fixture package" },
-    "/api/follows/status/:targetId": { url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
+    // Catering's booking-scoped reads, as the booking's PROVIDER (who may see everything on it). B1 calls them as the customer and as a
+    // stranger. Until this, none of these ten had an HTTP caller in any suite.
+    "/api/catering/bookings/:id": { url: () => `/api/catering/bookings/${f.booking}`, shows: () => "Fixture booking event" },
+    "/api/catering/bookings/:id/workspace": { url: () => `/api/catering/bookings/${f.booking}/workspace`, shows: () => "Fixture private task" },
+    "/api/catering/bookings/:id/messages": { url: () => `/api/catering/bookings/${f.booking}/messages`, shows: () => "Fixture booking message" },
+    "/api/catering/bookings/:id/files": { url: () => `/api/catering/bookings/${f.booking}/files`, shows: () => "fixture-provider-document.pdf" },
+    "/api/catering/bookings/:id/files/active": { url: () => `/api/catering/bookings/${f.booking}/files/active?ids=${f.sharedFile},${f.providerFile}`, why: "answers the subset of the ids asked that the caller may see, so everything it can show is in the URL; B1 asserts that subset exactly for each party" },
+    "/api/catering/bookings/:id/files/:fileId/download": { url: () => `/api/catering/bookings/${f.booking}/files/${f.providerFile}/download`, shows: () => "Fixture provider file body" },
+    "/api/catering/bookings/:id/execution": { url: () => `/api/catering/bookings/${f.booking}/execution`, shows: () => "Fixture crew member" },
+    "/api/catering/bookings/:id/closeout": { url: () => `/api/catering/bookings/${f.booking}/closeout`, shows: () => "fixture-shared-document.pdf" },
+    "/api/catering/users/:id/inquiries": { url: () => `/api/catering/users/${f.member}/inquiries`, shows: () => "Fixture inquiry message" },
+    "/api/catering/users/:id/status": { url: () => `/api/catering/users/${f.member}/status`, shows: () => "Fixture Town" },
+    "/api/follows/status/:targetId":{ url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
   };
 
   const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;
@@ -351,18 +431,6 @@ if (!PG_URL) {
     "/api/catering/bookings/:id/billing/payment-attempts/:attemptId": "HTTP: async-failure-http, auth-db-outage",
     "/api/ops/admin/members/:id": "HTTP: admin-members, account-deactivation (staff portal; needs a staff session)",
     "/api/ops/admin/members/:id/closure-preview": "HTTP: admin-members",
-    // GAP: no HTTP caller found. A booking needs the catering harness's whole fixture (inquiry, offer, acceptance); the next step is a
-    // booking-scoped sweep built on catering-square-harness. Recorded in docs/ops/launch-campaign.md.
-    "/api/catering/bookings/:id": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/workspace": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/messages": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files/active": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/files/:fileId/download": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/bookings/:id/execution": "NOT CALLED over HTTP; catering-booking-execution-authorization reads its source (2026-12-04)",
-    "/api/catering/bookings/:id/closeout": "NOT CALLED over HTTP; the closeout suites read its source (2026-12-04)",
-    "/api/catering/users/:id/inquiries": "NOT CALLED by any suite (2026-12-04)",
-    "/api/catering/users/:id/status": "NOT CALLED by any suite (2026-12-04)",
   };
 
   test("P0 every parameterised GET the live app serves is called here, or accounted for by name", () => {
@@ -393,6 +461,186 @@ if (!PG_URL) {
       else if (call.shows && !r.text.includes(call.shows())) wrong.push(`${route} -> ${r.status} without ${call.shows()}: ${r.text.replace(/\s+/g, " ").slice(0, 200)}`);
     }
     assert.deepEqual(wrong, [], "the owner could not reach their own object, or reached it and it was empty");
+  });
+
+  // A booking has two parties, and what one may see the other may not: P1 proves the provider reaches everything, so B1 proves the
+  // customer reaches the shared half and NONE of the provider-private half, and that a stranger learns nothing at all. Every status is
+  // exact; every "never" is a fixture string that does exist on the booking, so it cannot pass by the record being missing.
+  test("B1 a catering booking's reads: the customer sees the shared records and none of the provider's private ones; a stranger sees nothing", { timeout: 5 * 60_000 }, async () => {
+    const b = `/api/catering/bookings/${f.booking}`;
+    const privateText = ["Fixture private task", "Fixture provider-only note", "Fixture private timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture access private note", "Fixture closeout private note", "Fixture checklist private note", "fixture-provider-document.pdf", "Fixture provider file body", f.providerFile];
+    type Party = { path: string; status: number; shows?: string[]; never?: string[] };
+    const customer: Party[] = [
+      { path: b, status: 200, shows: ["Fixture booking event"] },
+      { path: `${b}/workspace`, status: 200, shows: ["Fixture shared task", "Fixture customer note", "Fixture venue hall"], never: privateText },
+      { path: `${b}/messages`, status: 200, shows: ["Fixture booking message"] },
+      { path: `${b}/files`, status: 200, shows: ["fixture-shared-document.pdf", f.sharedFile], never: privateText },
+      { path: `${b}/files/${f.sharedFile}/download`, status: 200, shows: ["Fixture shared file body"] },
+      { path: `${b}/files/${f.providerFile}/download`, status: 404, never: privateText },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture shared timeline item", "Fixture shared folding tables"], never: privateText },
+      { path: `${b}/closeout`, status: 200, shows: ["fixture-shared-document.pdf"], never: privateText },
+      // Received inquiries and the catering status are the PROVIDER's own pages; the customer is anyone else for them.
+      { path: `/api/catering/users/${f.member}/inquiries`, status: 403, never: ["Fixture inquiry message"] },
+      { path: `/api/catering/users/${f.member}/status`, status: 403, never: ["Fixture Town"] },
+    ];
+    const wrong: string[] = [];
+    const check = (as: string, p: Party, r: { status: number; text: string }) => {
+      if (r.status !== p.status) wrong.push(`${p.path} as ${as} -> ${r.status}, expected ${p.status}: ${r.text.replace(/\s+/g, " ").slice(0, 160)}`);
+      for (const s of p.shows ?? []) if (!r.text.includes(s)) wrong.push(`${p.path} as ${as}: missing ${s}`);
+      for (const s of p.never ?? []) if (r.text.includes(s)) wrong.push(`${p.path} as ${as}: DISCLOSED ${s}`);
+    };
+    for (const p of customer) check("customer", p, await get(p.path, other));
+    // P1 asks the provider for one string per route; the records with a private half are asked for in full, so the customer's
+    // "never" strings are proven to exist on this booking and to reach the one person allowed them.
+    for (const p of [
+      { path: `${b}/workspace`, status: 200, shows: ["Fixture private task", "Fixture shared task", "Fixture provider-only note"] },
+      { path: `${b}/execution`, status: 200, shows: ["Fixture private timeline item", "Fixture shared timeline item", "Fixture crew member", "Fixture private chafing dish", "Fixture shared folding tables", "Fixture access private note", "crew_confirmed"] },
+      { path: `${b}/closeout`, status: 200, shows: ["Fixture closeout private note", "Fixture checklist private note", "equipment_return_confirmed"] },
+      { path: `${b}/files`, status: 200, shows: ["fixture-provider-document.pdf", "fixture-shared-document.pdf"] },
+    ]) check("provider", p, await get(p.path, member));
+
+    // Provider-only STRUCTURE, absent from the customer's payload whether or not any fixture string is in it (Codex, #1588, two rounds).
+    // Strings cannot see these: the milestone board and the closeout checklist are emitted even with no rows; positions and timestamps
+    // on shared records (which reveal private ordering and private-era activity) are numbers and dates; and the provider-only readiness
+    // signals have fixed wording. Each probe must find its thing in the PROVIDER's payload, so none can pass because a key was renamed.
+    // A probe marked customerOnly has no reliable provider positive (a blocker appears only in the blocked state); its signal probe
+    // alongside it is the positive control.
+    const at = (json: any, path: string) => path.split(".").reduce<any>((o, k) => (o != null && typeof o === "object" && k in o ? o[k] : undefined), json);
+    const has = (path: string) => (json: any) => at(json, path) !== undefined;
+    const anyItemHas = (list: string, key: string) => (json: any) => (at(json, list) ?? []).some((item: any) => item != null && key in item);
+    const anySignal = (list: string, signal: string) => (json: any) => (at(json, list) ?? []).some((item: any) => item?.signal === signal);
+    type Probe = { name: string; present: (json: any) => boolean; customerOnly?: boolean };
+    const PROBES: Array<[string, Probe[]]> = [
+      [`${b}/execution`, [
+        { name: "staff", present: has("staff") },
+        { name: "milestones", present: has("milestones") },
+        { name: "readiness.milestones", present: has("readiness.milestones") },
+        { name: "timeline[].sortOrder", present: anyItemHas("timeline", "sortOrder") },
+        { name: "timeline[].updatedAt", present: anyItemHas("timeline", "updatedAt") },
+        { name: "timeline[].createdAt", present: anyItemHas("timeline", "createdAt") },
+        { name: "equipment[].createdAt", present: anyItemHas("equipment", "createdAt") },
+        { name: "access.updatedAt", present: has("access.updatedAt") },
+        { name: "access.providerPrivateNotes", present: has("access.providerPrivateNotes") },
+        // The shared item was completed while still private: the provider gets the instant, the customer only the fact.
+        { name: "timeline[].completedAt from the private era", present: (json: any) => (json.timeline ?? []).some((item: any) => item.completed === true && item.completedAt != null) },
+        { name: "readiness.signals[staffing]", present: anySignal("readiness.signals", "staffing") },
+        { name: "readiness.blockers[staffing]", present: anySignal("readiness.blockers", "staffing"), customerOnly: true },
+      ]],
+      [`${b}/closeout`, [
+        { name: "checklist", present: has("checklist") },
+        { name: "providerReview", present: has("providerReview") },
+        { name: "closeout.updatedAt", present: has("closeout.updatedAt") },
+        { name: "closeout.providerNotes", present: has("closeout.providerNotes") },
+        { name: "readiness.signals[checklist]", present: anySignal("readiness.signals", "checklist") },
+        { name: "readiness.blockers[checklist]", present: anySignal("readiness.blockers", "checklist"), customerOnly: true },
+      ]],
+    ];
+    for (const [path, probes] of PROBES) {
+      const views = { provider: await get(path, member), customer: await get(path, other) };
+      for (const [as, r] of Object.entries(views)) {
+        if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
+        const json = JSON.parse(r.text);
+        // The customer's shared records must exist for "none of them carries X" to mean anything, and the completed one must say so.
+        if (as === "customer" && path.endsWith("/execution") && !((json.timeline ?? []).some((item: any) => item.completed === true) && (json.equipment?.length ?? 0) > 0)) wrong.push(`${path} as customer: no completed shared timeline item, or no shared equipment, to inspect`);
+        for (const probe of probes) {
+          const present = probe.present(json);
+          if (as === "provider" && !present && !probe.customerOnly) wrong.push(`${path} as provider: no ${probe.name} -- the customer check would be vacuous`);
+          if (as === "customer" && present) wrong.push(`${path} as customer: DISCLOSED ${probe.name}`);
+        }
+      }
+    }
+
+    // Fields that are SERVER-ONLY, for both parties (Codex, #1588 round 3): the serializers leave them out, so a route that bypassed its
+    // serializer would hand them over with no fixture string to notice. Each list they live in must be non-empty here, or "no item
+    // carries X" means nothing.
+    const SERVER_ONLY: Array<[string, string, string]> = [
+      [b, "booking", "cancellationReason"],
+      [`${b}/messages`, "messages[]", "threadId"],
+      [`${b}/workspace`, "activity[]", "actorUserId"],
+      [`${b}/files`, "files[]", "storageKey"],
+      [`${b}/files`, "files[]", "storageProvider"],
+    ];
+    for (const [as, id] of [["provider", member], ["customer", other]] as const) {
+      for (const [path, where, key] of SERVER_ONLY) {
+        const r = await get(path, id);
+        if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
+        const json = JSON.parse(r.text);
+        const items = where.endsWith("[]") ? (json[where.slice(0, -2)] ?? []) : [json[where]];
+        if (items.length === 0 || items.some((item: any) => item == null)) { wrong.push(`${path} as ${as}: no ${where} to inspect for ${key}`); continue; }
+        if (items.some((item: any) => key in item)) wrong.push(`${path} as ${as}: DISCLOSED server-only ${where}.${key}`);
+      }
+    }
+
+    // Counts are disclosures too: the workspace summary counts files with the actor's own visibility filter, so the customer is told 1
+    // (the shared file) and never 2. And no party is ever handed the private storage location of a file, only the download route.
+    const storageKeys = (await local.query(`SELECT storage_key FROM catering_booking_files WHERE booking_id = $1`, [f.booking])).rows.map((row) => String(row.storage_key));
+    assert.equal(storageKeys.length, 2, "both uploads are stored");
+    for (const [as, id, files] of [["provider", member, 2], ["customer", other, 1]] as const) {
+      const ws = await get(`${b}/workspace`, id);
+      const count = ws.status === 200 ? JSON.parse(ws.text).summary?.activeFileCount : undefined;
+      if (count !== files) wrong.push(`${b}/workspace as ${as}: summary.activeFileCount ${count}, expected ${files}`);
+      for (const path of [`${b}/files`, `${b}/workspace`, `${b}/closeout`]) {
+        const r = await get(path, id);
+        for (const key of storageKeys) if (r.text.includes(key)) wrong.push(`${path} as ${as}: DISCLOSED a storage key`);
+      }
+    }
+
+    // The presence check answers a subset of the ids asked: both for the provider, only the shared one for the customer.
+    const active = `${b}/files/active?ids=${f.sharedFile},${f.providerFile}`;
+    for (const [as, id, expected] of [["provider", member, [f.sharedFile, f.providerFile].sort()], ["customer", other, [f.sharedFile]]] as const) {
+      const r = await get(active, id);
+      if (r.status !== 200) { wrong.push(`${active} as ${as} -> ${r.status}`); continue; }
+      const got = [...(JSON.parse(r.text).active ?? [])].sort();
+      if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${active} as ${as}: active ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+    }
+
+    // A stranger is told the booking does not exist -- the same 404 an unknown id gets -- and nothing on it; anonymous is refused.
+    const everything = [...privateText, "Fixture booking event", "Fixture shared task", "Fixture customer note", "Fixture booking message", "fixture-shared-document.pdf", "Fixture shared file body", "Fixture shared timeline item", f.sharedFile];
+    const bookingPaths = [b, `${b}/workspace`, `${b}/messages`, `${b}/files`, active, `${b}/files/${f.sharedFile}/download`, `${b}/files/${f.providerFile}/download`, `${b}/execution`, `${b}/closeout`];
+    for (const path of bookingPaths) {
+      check("stranger", { path, status: 404, never: everything }, await get(path, f.stranger));
+      check("anonymous", { path, status: 401, never: everything }, await get(path, null));
+    }
+    for (const path of [`/api/catering/users/${f.member}/inquiries`, `/api/catering/users/${f.member}/status`]) {
+      check("stranger", { path, status: 403, never: ["Fixture inquiry message", "Fixture Town"] }, await get(path, f.stranger));
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  // The customer's view must not depend on the provider's private records AT ALL: the twin booking has the same shared records and none
+  // of the private ones, so every aggregate the customer is given -- readiness signals and blockers, file and unread counts, activity
+  // totals -- must be identical between the two. The provider's must differ, or the private records were not doing anything.
+  test("B2 the customer's aggregates are identical with and without the provider's private records; the provider's are not", async () => {
+    const wrong: string[] = [];
+    const pick = (path: string, json: any) => path.endsWith("/workspace")
+      ? { summary: json.summary, activityTotal: json.activityPagination?.total, tasks: json.tasks?.length }
+      : path.endsWith("/execution") ? { readiness: json.readiness, timeline: json.timeline?.length, equipment: json.equipment?.length }
+      : { readiness: json.readiness, documents: json.documents?.length, eventServiceOccurred: json.eventServiceOccurred };
+    for (const section of ["workspace", "execution", "closeout"]) {
+      const views: Record<string, unknown> = {};
+      for (const [as, id] of [["provider", member], ["customer", other]] as const) {
+        for (const [which, bookingId] of [["private", f.booking], ["twin", f.twinBooking]] as const) {
+          const path = `/api/catering/bookings/${bookingId}/${section}`;
+          const r = await get(path, id);
+          if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
+          views[`${as}/${which}`] = pick(path, JSON.parse(r.text));
+        }
+      }
+      // The access fixture is chosen so a private note counted as an instruction would move this signal to ready; it must not.
+      if (section === "execution") {
+        for (const which of ["private", "twin"]) {
+          const signal = (views[`customer/${which}`] as any)?.readiness?.signals?.find((item: any) => item.signal === "venue_access");
+          if (signal?.state !== "needs_attention") wrong.push(`execution as customer (${which}): venue_access is ${signal?.state}, expected needs_attention`);
+        }
+      }
+      if (JSON.stringify(views["customer/private"]) !== JSON.stringify(views["customer/twin"])) {
+        wrong.push(`${section}: the customer's aggregates change with the provider's private records: ${JSON.stringify(views["customer/private"])} vs ${JSON.stringify(views["customer/twin"])}`);
+      }
+      if (JSON.stringify(views["provider/private"]) === JSON.stringify(views["provider/twin"])) {
+        wrong.push(`${section}: the provider's aggregates do not change with the private records either, so the customer comparison proves nothing`);
+      }
+    }
+    assert.deepEqual(wrong, []);
   });
 
   test("P2 nobody else gets a 5xx from these routes either: the other member, a stranger and an anonymous caller", { timeout: 10 * 60_000 }, async () => {
