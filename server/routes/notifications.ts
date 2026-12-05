@@ -101,6 +101,25 @@ router.put("/mark-all-read", requireAuth, async (req, res) => {
   }
 });
 
+// DELETE /api/notifications/clear-all - Clear all notifications
+//
+// Registered BEFORE "/:id". It was after it, so Express handed "clear-all" to the single delete as an id, which found
+// no such notification and answered 404: the page's "Clear all" button never cleared anything. Found by the
+// cross-member DELETE sweep; live-route-shadowing.test.ts now fails on any route an earlier one makes unreachable.
+router.delete("/clear-all", requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.id;
+
+    await db
+      .delete(notifications)
+      .where(eq(notifications.userId, userId));
+
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
 // DELETE /api/notifications/:id - Delete notification
 router.delete("/:id", requireAuth, async (req, res) => {
   try {
@@ -115,21 +134,6 @@ router.delete("/:id", requireAuth, async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: "Notification not found" });
     }
-
-    return res.json({ success: true });
-  } catch (error: any) {
-    return res.status(500).json({ error: error.message });
-  }
-});
-
-// DELETE /api/notifications/clear-all - Clear all notifications
-router.delete("/clear-all", requireAuth, async (req, res) => {
-  try {
-    const userId = req.user!.id;
-
-    await db
-      .delete(notifications)
-      .where(eq(notifications.userId, userId));
 
     return res.json({ success: true });
   } catch (error: any) {
