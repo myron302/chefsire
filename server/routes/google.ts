@@ -1,7 +1,7 @@
 // server/routes/google.ts
 import { Router } from "express";
 import fetch from "node-fetch";
-import { outboundSignal } from "../lib/outbound-timeout";
+import { outboundSignal, pipeUpstreamBody } from "../lib/outbound-timeout";
 
 export const googleRouter = Router();
 
@@ -201,7 +201,7 @@ googleRouter.get("/photo", async (req, res) => {
 
     res.set("Content-Type", r.headers.get("content-type") || "image/jpeg");
     res.set("Cache-Control", "public, max-age=86400");
-    return r.body?.pipe(res);
+    return pipeUpstreamBody(r.body, res);
   } catch {
     return res.status(404).send("no_photo");
   }
@@ -226,7 +226,7 @@ googleRouter.get("/staticmap", async (req, res) => {
 
     res.set("Content-Type", r.headers.get("content-type") || "image/png");
     res.set("Cache-Control", "public, max-age=86400");
-    return r.body?.pipe(res);
+    return pipeUpstreamBody(r.body, res);
   } catch {
     return res.status(404).send("no_map");
   }
