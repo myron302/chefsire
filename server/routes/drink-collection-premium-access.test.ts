@@ -93,6 +93,10 @@ if (!PG_URL) {
     ${ddl(schema.followRequests, "follow_requests")};
     ${ddl(schema.drinkSaves, "drink_saves")};
     ${ddl(schema.userDrinkStats, "user_drink_stats")};
+    -- And two more for the custom-drink routes P1 now calls: without them /custom-drinks/:id, /photos and
+    -- /liked answered 500.
+    ${ddl(schema.drinkPhotos, "drink_photos")};
+    ${ddl(schema.drinkLikes, "drink_likes")};
     -- The C sweep calls the campaign routes, and six of them read this migration-created table (the lazy
     -- collections schema does not build it). Without it the campaign page answered its own creator 500.
     ${ddl(schema.creatorCampaignExperiments, "creator_campaign_experiments")};
@@ -1934,7 +1938,13 @@ if (!PG_URL) {
   // challenge row, `originalDrinkSlug` unjudged, to anonymous callers -- the field #1548 cleared on three other
   // routes. It also found three routes answering 500 because the harness lacked their tables (built above).
   type P1Entry = { path: (f: P1Fixture) => string; control: string };
-  type P1Fixture = { challenge: string; freeParent: string; child: string };
+  type P1Fixture = {
+    challenge: string; freeParent: string; child: string;
+    // Rows for the routes that used to be uncallable. Each one points at the withheld drink's world as closely
+    // as its schema allows: the drop links the premium collection AND the challenge built on the withheld
+    // drink, the gift and both checkout sessions target the premium collection and bundle.
+    drop: string; gift: string; collectionCheckout: string; bundleCheckout: string; customDrink: string;
+  };
 
   const P1_EXERCISED: Record<string, P1Entry> = {
     "/challenges/:slug": { path: (f) => `/challenges/${f.challenge}`, control: "creator" },
@@ -1952,9 +1962,9 @@ if (!PG_URL) {
     "/collections/:id": { path: () => `/collections/${col.prem}`, control: "buyer" },
   };
 
-  // `path` null = not called: the fixture builds no row to fill the parameter with. Reasons are what was
-  // measured or read, not a category: "self-scoped" was wrong about /notifications and is not used here.
-  const P1_NOT_EXERCISED: Record<string, { path: (() => string) | null; reason: string }> = {
+  // Every entry is CALLED: there is no "uncallable" category any more. Reasons are what was measured, not a
+  // category: "self-scoped" was wrong about /notifications and is not used here.
+  const P1_NOT_EXERCISED: Record<string, { path: (f: P1Fixture) => string; reason: string }> = {
     "/drops/creator/:userId": { path: () => `/drops/creator/${ids.creator}`, reason: "creator_drops stores no drink slug; owner sees no slug here (measured)" },
     "/roadmap/creator/:userId": { path: () => `/roadmap/creator/${ids.creator}`, reason: "creator_roadmap_items stores no drink slug; owner sees none (measured)" },
     "/creator-posts/creator/:userId": { path: () => `/creator-posts/creator/${ids.creator}`, reason: "creator_posts stores no drink slug; owner sees none (measured)" },
@@ -1968,16 +1978,19 @@ if (!PG_URL) {
     "/custom-drinks/user/:userId": { path: () => `/custom-drinks/user/${ids.creator}`, reason: "custom_drinks is a separate entity with no recipe slug; the fixture has none" },
     "/custom-drinks/saved/:userId": { path: () => `/custom-drinks/saved/${ids.creator}`, reason: "saved custom drinks; the fixture saves none" },
     "/user-drink-stats/:userId": { path: () => `/user-drink-stats/${ids.creator}`, reason: "aggregate stats; owner sees no slug (measured)" },
-    "/drops/:id": { path: null, reason: "needs a creator_drops row, which the fixture does not build" },
-    "/drops/:id/rsvp-status": { path: null, reason: "needs a creator_drops row" },
-    "/drops/:id/rsvps": { path: null, reason: "needs a creator_drops row" },
-    "/gifts/:token": { path: null, reason: "needs a gift token; gifts are not in this fixture" },
-    "/bundles/checkout-sessions/:sessionId/status": { path: null, reason: "needs a checkout session" },
-    "/collections/checkout-sessions/:sessionId/status": { path: null, reason: "needs a checkout session" },
-    "/custom-drinks/:id": { path: null, reason: "needs a custom_drinks row" },
-    "/custom-drinks/:id/photos": { path: null, reason: "needs a custom_drinks row" },
-    "/custom-drinks/:id/liked": { path: null, reason: "needs a custom_drinks row" },
-    "/custom-drinks/:id/saved": { path: null, reason: "needs a custom_drinks row" },
+    // These ten were `path: null` -- uncallable -- until 2026-12-04, with reasons from READING the routes.
+    // Each now has a row, is called, and the owner/buyer half is measured. None of them reaches the withheld
+    // slug for anyone, including the drop that links the challenge built on it.
+    "/drops/:id": { path: (f) => `/drops/${f.drop}`, reason: "serializes linkedCollection as id/name/access/route and no items; linking the withheld drink's challenge reaches no slug (measured)" },
+    "/drops/:id/rsvp-status": { path: (f) => `/drops/${f.drop}/rsvp-status`, reason: "a boolean RSVP state (measured)" },
+    "/drops/:id/rsvps": { path: (f) => `/drops/${f.drop}/rsvps`, reason: "the creator's RSVP list: users, not drinks (measured)" },
+    "/gifts/:token": { path: (f) => `/gifts/${f.gift}`, reason: "a gift for the premium collection returns its name and id, no items (measured)" },
+    "/bundles/checkout-sessions/:sessionId/status": { path: (f) => `/bundles/checkout-sessions/${f.bundleCheckout}/status`, reason: "the session's own purchaser sees bundle-level status, no items (measured)" },
+    "/collections/checkout-sessions/:sessionId/status": { path: (f) => `/collections/checkout-sessions/${f.collectionCheckout}/status`, reason: "the session's own purchaser sees collection-level status, no items (measured)" },
+    "/custom-drinks/:id": { path: (f) => `/custom-drinks/${f.customDrink}`, reason: "custom_drinks has no recipe slug column (measured)" },
+    "/custom-drinks/:id/photos": { path: (f) => `/custom-drinks/${f.customDrink}/photos`, reason: "photo rows for a custom drink (measured)" },
+    "/custom-drinks/:id/liked": { path: (f) => `/custom-drinks/${f.customDrink}/liked`, reason: "a boolean like state (measured)" },
+    "/custom-drinks/:id/saved": { path: (f) => `/custom-drinks/${f.customDrink}/saved`, reason: "a boolean save state (measured)" },
   };
 
   test("P0 every parameterised GET in drinks.ts is classified, exercised or not, and nothing is classified twice", async () => {
@@ -1997,7 +2010,10 @@ if (!PG_URL) {
 
   test("P1 the withheld slug appears in no parameterised GET, and each exercised route still shows it to its control", async () => {
     const withheld = slugsOf("prem")[2];
-    const f: P1Fixture = { challenge: "p24-psweep-challenge", freeParent: slugsOf("free")[0], child: "p24-psweep-child" };
+    const f: P1Fixture = {
+      challenge: "p24-psweep-challenge", freeParent: slugsOf("free")[0], child: "p24-psweep-child",
+      drop: "", gift: "p24-psweep-gift", collectionCheckout: "", bundleCheckout: "", customDrink: "",
+    };
     // Reference positions: the withheld drink is a remix OF a public drink (so /remixes of the parent lists
     // it), the parent OF a public drink (so /remix-chain and /user of the child name it), a challenge's original
     // and a submission (the challenge routes), plus views so rankings include it.
@@ -2021,6 +2037,33 @@ if (!PG_URL) {
     for (let i = 0; i < 5; i += 1) {
       await local.query(`INSERT INTO drink_events (slug, event_type, created_at) VALUES ($1, 'view', now() - interval '1 hour')`, [withheld]);
     }
+    const challengeId = (await local.query(`SELECT id FROM drink_challenges WHERE slug = $1`, [f.challenge])).rows[0].id;
+    f.drop = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, linked_collection_id, linked_challenge_id)
+       VALUES ($1, 'p24 drop', now() - interval '1 hour', $2, $3) RETURNING id`,
+      [ids.creator, col.prem, challengeId],
+    )).rows[0].id;
+    // The purchaser is `nonent` so the status routes answer 200 to a viewer who is not entitled to the drink.
+    f.collectionCheckout = (await local.query(
+      `INSERT INTO drink_collection_checkout_sessions (user_id, collection_id, amount_cents, provider_reference_id, status)
+       VALUES ($1, $2, 500, 'p24-psweep-ref-c', 'pending') RETURNING id`,
+      [ids.nonent, col.prem],
+    )).rows[0].id;
+    f.bundleCheckout = (await local.query(
+      `INSERT INTO drink_bundle_checkout_sessions (user_id, bundle_id, amount_cents, provider_reference_id, status)
+       VALUES ($1, $2, 900, 'p24-psweep-ref-b', 'pending') RETURNING id`,
+      [ids.nonent, bundleId],
+    )).rows[0].id;
+    await local.query(
+      `INSERT INTO drink_gifts (purchaser_user_id, target_type, target_id, checkout_session_id, gift_code, status)
+       VALUES ($1, 'collection', $2, $3, $4, 'completed')`,
+      [ids.buyer, col.prem, f.collectionCheckout, f.gift],
+    );
+    f.customDrink = (await local.query(
+      `INSERT INTO custom_drinks (user_id, name, category, ingredients, calories, protein, carbs, fiber, fat, is_public)
+       VALUES ($1, 'p24 custom', 'smoothies', '[]'::jsonb, 1, 1, 1, 1, 1, true) RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
     try {
       const leaked: string[] = [];
       const broken: string[] = [];
@@ -2041,14 +2084,16 @@ if (!PG_URL) {
         if (control.status !== 200 || !control.text.includes(withheld)) notReached.push(`${route} (${entry.control} -> ${control.status})`);
       }
       for (const [route, entry] of Object.entries(P1_NOT_EXERCISED)) {
-        if (!entry.path) continue;
-        const path = entry.path();
+        const path = entry.path(f);
         for (const as of [undefined, "nonent"]) {
           const r = await call(route, path, as);
           if (r.text.includes(withheld)) leaked.push(`${route} (${as ?? "anon"})`);
         }
-        const owner = await call(route, path, "creator");
-        if (owner.text.includes(withheld)) nowReached.push(route);
+        // The tripwire asks the viewer most likely to be shown the drink: the creator, and the buyer too.
+        for (const as of ["creator", "buyer"]) {
+          const owner = await call(route, path, as);
+          if (owner.text.includes(withheld)) nowReached.push(`${route} (${as})`);
+        }
       }
       assert.deepEqual(broken, [], "these routes answered 5xx -- the sweep proves nothing about them until they answer");
       assert.deepEqual(leaked, [], "these routes named the withheld premium drink to a viewer not entitled to it");
@@ -2059,6 +2104,11 @@ if (!PG_URL) {
       assert.deepEqual(nowReached, [],
         "the fixture now reaches these NOT_EXERCISED routes -- move each to P1_EXERCISED with a control, so the list does not understate coverage");
     } finally {
+      await local.query(`DELETE FROM custom_drinks WHERE id = $1`, [f.customDrink]);
+      await local.query(`DELETE FROM drink_gifts WHERE gift_code = $1`, [f.gift]);
+      await local.query(`DELETE FROM drink_collection_checkout_sessions WHERE id = $1`, [f.collectionCheckout]);
+      await local.query(`DELETE FROM drink_bundle_checkout_sessions WHERE id = $1`, [f.bundleCheckout]);
+      await local.query(`DELETE FROM creator_drops WHERE id = $1`, [f.drop]);
       await local.query(`UPDATE drink_recipes SET remixed_from_slug = $2 WHERE slug = $1`, [withheld, parentBefore]);
       await local.query(`DELETE FROM drink_events WHERE slug = $1`, [withheld]);
       await local.query(`DELETE FROM drink_challenge_submissions WHERE drink_slug = $1`, [withheld]);
