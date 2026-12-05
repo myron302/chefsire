@@ -124,6 +124,20 @@ if (!PG_URL) {
     }
   });
 
+  test("buying a plan you cannot see answers exactly as buying a missing one; only its creator and entitlement holders learn it is not for sale", async () => {
+    // It answered 400 "not available for purchase" to anyone, so a draft's id was confirmed to exist (found by the cross-member POST sweep).
+    const missing = await call("POST", "/api/meal-plans/does-not-exist/purchase", "stranger");
+    assert.equal(missing.status, 404);
+    for (const [key, who] of [["draft", "stranger"], ["draft", "legacy"], ["unpublished", "stranger"]] as const) {
+      const r = await call("POST", `/api/meal-plans/${plan[key]}/purchase`, who);
+      assert.equal(r.status, 404, `${who} buying ${key}`);
+      assert.deepEqual(r.json, missing.json, `${who} buying ${key}`);
+    }
+    // The control: the same answer is NOT 404 for those who can see the plan, so the 404 above is the visibility rule, not a broken route.
+    assert.equal((await call("POST", `/api/meal-plans/${plan.draft}/purchase`, "creator")).status, 400);
+    assert.equal((await call("POST", `/api/meal-plans/${plan.unpublished}/purchase`, "buyer")).status, 400);
+  });
+
   test("alternate endpoints do not expose draft plans", async () => {
     for (const who of ["anon", "stranger"]) {
       assert.equal((await call("GET", `/api/meal-plans/${plan.draft}/comments`, who)).status, 404);
