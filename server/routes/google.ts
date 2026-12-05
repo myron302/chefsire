@@ -1,6 +1,7 @@
 // server/routes/google.ts
 import { Router } from "express";
 import fetch from "node-fetch";
+import { outboundSignal } from "../lib/outbound-timeout";
 
 export const googleRouter = Router();
 
@@ -44,7 +45,7 @@ export async function geocodeLocation(near: string) {
   u.searchParams.set("address", near);
   u.searchParams.set("key", GOOGLE_KEY);
 
-  const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+  const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
   const j: any = await r.json();
 
   if (j.status !== "OK") throw new Error(`geocode failed: ${j.status}`);
@@ -102,7 +103,7 @@ googleRouter.get("/search", async (req, res) => {
     u.searchParams.set("radius", "4000");
     u.searchParams.set("location", `${lat},${lng}`);
 
-    const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+    const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
     const j: any = await r.json();
 
     if (j.status !== "OK" && j.status !== "ZERO_RESULTS") {
@@ -144,7 +145,7 @@ googleRouter.get("/:placeId/details", async (req, res) => {
       "place_id,name,formatted_address,geometry,rating,user_ratings_total,price_level,website,url,formatted_phone_number,reviews,types"
     );
 
-    const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+    const r = await fetch(u.toString(), { headers: { "User-Agent": UA }, signal: outboundSignal() });
     const j: any = await r.json();
     if (j.status !== "OK") {
       return sendJson(res, 502, { error: "google_api_error", status: j.status, message: j.error_message });
@@ -195,7 +196,7 @@ googleRouter.get("/photo", async (req, res) => {
     u.searchParams.set("photo_reference", ref);
     u.searchParams.set("maxwidth", "800");
 
-    const r = await fetch(u.toString(), { redirect: "follow" as any });
+    const r = await fetch(u.toString(), { redirect: "follow" as any, signal: outboundSignal() });
     if (!r.ok) return res.status(404).send("no_photo");
 
     res.set("Content-Type", r.headers.get("content-type") || "image/jpeg");
@@ -220,7 +221,7 @@ googleRouter.get("/staticmap", async (req, res) => {
     if (center) u.searchParams.set("center", center);
     if (markers) u.searchParams.append("markers", markers);
 
-    const r = await fetch(u.toString());
+    const r = await fetch(u.toString(), { signal: outboundSignal() });
     if (!r.ok) return res.status(404).send("no_map");
 
     res.set("Content-Type", r.headers.get("content-type") || "image/png");
