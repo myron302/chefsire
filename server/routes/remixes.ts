@@ -444,6 +444,17 @@ async function setEngagement(
   const { id } = req.params;
   const userId = req.user!.id;
 
+  // Liking or saving is a read of the remix: one the caller cannot see is indistinguishable from a missing one. Same rule as the read
+  // routes above -- public (or the caller's own) and both recipes visible to the caller (a private club's recipe is not).
+  if (action === "add") {
+    const [target] = await db.select().from(recipeRemixes).where(eq(recipeRemixes.id, id)).limit(1);
+    const visibleRecipes = target ? await filterVisibleRecipeIds([target.originalRecipeId, target.remixedRecipeId], userId) : new Set<string>();
+    if (!target || (!target.isPublic && target.userId !== userId)
+      || !visibleRecipes.has(target.originalRecipeId) || !visibleRecipes.has(target.remixedRecipeId)) {
+      return res.status(404).json({ error: "Remix not found" });
+    }
+  }
+
   // The lock-first protocol and the counter arithmetic live in one place, shared with the
   // account-deletion purge, so both sides of the race provably serialize on the same remix row.
   const result = await db.transaction(async (tx: typeof db) =>
