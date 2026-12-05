@@ -66,6 +66,9 @@ router.post("/meal-planner/events", optionalAuth, async (req: Request, res: Resp
     }
 
     if (sharedWeekToken) {
+      // meal_plan_week_shares is created at runtime; meal-social's initializer creates it (single-flight, then cached), so a fresh
+      // database answers an unknown token 404 here instead of failing into the 202 below and dropping the event.
+      await ensureMealSocialSchema();
       const shareResult = await db.execute(sql`SELECT user_id, visibility FROM meal_plan_week_shares WHERE public_share_token = ${sharedWeekToken} LIMIT 1`);
       const share = (shareResult as any).rows?.[0];
       if (!share || share.visibility !== "public") return res.status(404).json({ message: "Shared week not found" });
@@ -759,6 +762,8 @@ router.get("/analytics", requireAuth, async (req: Request, res: Response) => {
     const weekStart = sql`date_trunc('week', NOW())`;
 
     await ensureMealPlannerEventsSchema();
+    // The totals below read meal_plan_week_shares and shared_week_saves, both created at runtime by meal-social's initializer.
+    await ensureMealSocialSchema();
 
     const [totalsResult, trendsResult, topPlansResult, topSharedWeeksResult, daily, salesTopPlans, eventTotalsResult, mostViewedPlanResult, mostCopiedWeekResult, highestConvertingPlanResult] = await Promise.all([
       db.execute(sql`
