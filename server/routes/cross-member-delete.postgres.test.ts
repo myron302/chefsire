@@ -83,9 +83,11 @@ if (!PG_URL) {
   const rows = (sql: string, ...params: unknown[]) => async () => JSON.stringify((await local.query(sql, params)).rows);
   const byId = (table: string, id: unknown) => rows(`SELECT * FROM ${table} WHERE id = $1`, id);
 
-  type Attempt = { as: Exclude<Who, "owner">; url?: string; body?: unknown; status: number; why?: string };
+  type Attempt = { as: Who; url?: string; body?: unknown; status: number; why?: string };
   type Seeded = { url: string; body?: unknown; probe: () => Promise<string>; attempts: Attempt[]; owner?: Who };
-  type Case = { seed: () => Promise<Seeded>; ownerStatus?: number; ownerKeeps?: string; path?: string };
+  // A key is the route as the walk prints it; a second case on the same route adds " #what it is" after it.
+  type Case = { seed: () => Promise<Seeded>; ownerStatus?: number; ownerKeeps?: string };
+  const routeOf = (key: string) => key.split(" #")[0];
 
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
@@ -125,6 +127,15 @@ if (!PG_URL) {
   /** An execution/task row on the owner's booking, with a whole-second version the client would echo back. */
   const bookingRow = async (table: string, values: Record<string, unknown>) => insert(table, { booking_id: f.booking, created_by: U.owner, updated_at: nowMs(), ...values });
   const version = (row: Record<string, any>) => ({ expectedUpdatedAt: new Date(row.updated_at).toISOString() });
+  async function uploadBookingFile(as: Who) {
+    const form = new FormData();
+    form.set("visibility", "shared");
+    form.set("file", new Blob([`%PDF-1.4\nFixture\n%%EOF\n`], { type: "application/pdf" }), `fixture-${as}.pdf`);
+    const up = await fetch(base() + `/api/catering/bookings/${f.booking}/files`, { method: "POST", headers: testAuthHeader(U[as]), body: form });
+    const body = await up.json();
+    assert.ok(up.ok, `uploading a booking file as ${as}: ${up.status} ${JSON.stringify(body)}`);
+    return (body.file?.id ?? body.id) as string;
+  }
   /** The other member's attempts at an owned row: the same URL, exact status. */
   const other = (status: number, extra: Attempt[] = []): Attempt[] => [{ as: "other", status }, ...extra];
 
@@ -133,7 +144,7 @@ if (!PG_URL) {
     "/api/posts/:id": { seed: async () => { const id = await post(U.owner); return { url: `/api/posts/${id}`, probe: byId("posts", id), attempts: other(404) }; } },
     "/api/posts/comments/:id": { seed: async () => {
       const c = await insert("comments", { post_id: await post(U.creator), user_id: U.owner, content: "fixture comment" });
-      return { url: `/api/posts/comments/${c.id}`, probe: byId("comments", c.id), attempts: other(404) };
+      return { url: `/api/posts/comments/${c.id}`, probe: byId("comments", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the POST's author does not own a comment on it" }]) };
     } },
     "/api/posts/likes/:postId": { seed: async () => {
       const p = await post(U.creator); await insert("likes", { user_id: U.owner, post_id: p });
@@ -362,16 +373,17 @@ if (!PG_URL) {
       ] };
     } },
     "/api/catering/bookings/:id/files/:fileId": { ownerStatus: 204, seed: async () => {
-      const form = new FormData();
-      form.set("visibility", "shared");
-      form.set("file", new Blob([`%PDF-1.4\nFixture\n%%EOF\n`], { type: "application/pdf" }), "fixture-shared.pdf");
-      const up = await fetch(base() + `/api/catering/bookings/${f.booking}/files`, { method: "POST", headers: testAuthHeader(U.owner), body: form });
-      const body = await up.json();
-      assert.ok(up.ok, `uploading a booking file: ${up.status} ${JSON.stringify(body)}`);
-      const id = body.file?.id ?? body.id;
+      const id = await uploadBookingFile("owner");
       // A tombstone, not a hard delete: the probe watches deleted_at.
       return { url: `/api/catering/bookings/${f.booking}/files/${id}`, probe: rows(`SELECT id, deleted_at, deleted_by FROM catering_booking_files WHERE id = $1`, id), attempts: [
         { as: "other", status: 404, why: "a stranger" }, { as: "customer", status: 403, why: "the customer sees the shared file and did not upload it" },
+      ] };
+    } },
+    // The same route the other way round: a file the CUSTOMER uploaded, which the provider -- who runs the booking -- may not delete.
+    "/api/catering/bookings/:id/files/:fileId #the customer's upload": { ownerStatus: 204, seed: async () => {
+      const id = await uploadBookingFile("customer");
+      return { owner: "customer", url: `/api/catering/bookings/${f.booking}/files/${id}`, probe: rows(`SELECT id, deleted_at, deleted_by FROM catering_booking_files WHERE id = $1`, id), attempts: [
+        { as: "other", status: 404, why: "a stranger" }, { as: "owner", status: 403, why: "the provider runs the booking and did not upload it" },
       ] };
     } },
 
@@ -484,7 +496,7 @@ if (!PG_URL) {
     // 72 measured on 2026-12-05 (73 DELETE paths; clear-all is the one without a parameter, and is a case anyway). A floor so a broken walk
     // cannot pass by finding nothing.
     assert.ok(served.length >= 72, `only ${served.length} parameterised DELETEs found -- the walk stopped seeing routers`);
-    const here = Object.keys(CASES);
+    const here = [...new Set(Object.keys(CASES).map(routeOf))];
     const named = Object.keys(NOT_SWEPT);
     assert.deepEqual(here.filter((r) => named.includes(r)), [], "a route is both a case and excused");
     assert.deepEqual(served.filter((r) => !here.includes(r) && !named.includes(r)), [], "a parameterised DELETE nobody aims at another member's row -- add a case");
