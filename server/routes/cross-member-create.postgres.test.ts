@@ -20,7 +20,7 @@
  *  3. the entitled party's call with the same body answers its listed status and the probe CHANGES.
  *
  * X0 fails if a parameterised POST is served that is neither a case, nor named in a module's notSwept with the reason, nor under a prefix
- * in DEFERRED (drinks and catering, whose cases are later runs; each prefix's count is pinned so a new route there is noticed).
+ * in DEFERRED (catering, whose cases are a later run; each prefix's count is pinned so a new route there is noticed).
  * The cases live in test-support/cross-member-create/*.ts; this file owns the database, the app and the checks.
  *
  * XCREATE_ONLY=<module> runs one module's cases while writing them. It makes X0 fail, so it cannot pass CI.
@@ -63,6 +63,8 @@ if (!PG_URL) {
   const { makeInsert } = await import("../test-support/fixture-insert");
   const MODULES: CaseModule[] = [
     (await import("../test-support/cross-member-create/content")).default,
+    (await import("../test-support/cross-member-create/drinks-campaigns")).default,
+    (await import("../test-support/cross-member-create/drinks-commerce")).default,
     (await import("../test-support/cross-member-create/people")).default,
     (await import("../test-support/cross-member-create/social")).default,
   ];
@@ -127,7 +129,6 @@ if (!PG_URL) {
   };
   // Areas whose POST cases are later runs of the campaign, each pinned to the count served on 2026-12-05 so a route added there is seen.
   const DEFERRED: Record<string, { count: number; why: string }> = {
-    "/api/drinks/": { count: 50, why: "drinks: the campaign record's next slice, one run of its own" },
     "/api/catering/": { count: 36, why: "catering: a slice of its own after drinks" },
   };
   const routeOf = (key: string) => key.split(" #")[0];
