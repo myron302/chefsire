@@ -9,7 +9,8 @@
  * This walks the LIVE router (test-support/live-route-walk.ts, in registration order, which is Express's dispatch order) for each method,
  * and fails on any path an earlier path of the same method matches, using the path-to-regexp Express itself uses. A shadow that is
  * deliberate (the earlier handler calls next() for that URL) has to be named in DELIBERATE with why. No database: the app is loaded, not
- * served.
+ * served. Path overlap is all this sees; live-route-reachability.postgres.test.ts sends a request to every route, so a middleware that
+ * answers first counts too.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -22,6 +23,7 @@ import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 // Express 4's own matcher (path-to-regexp 0.1), so "matches" means what it means to the router.
 const pathToRegexp = createRequire(import.meta.url)("path-to-regexp") as (path: string, keys: unknown[], options: Record<string, boolean>) => RegExp;
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
+
 
 /** Every [method, later path, earlier path that takes its requests]. A later path's own params become a literal segment. */
 function shadows(stack: Layer[]) {
@@ -72,3 +74,4 @@ test("H1 no route of the live app is unreachable behind an earlier route of the 
   assert.deepEqual(found.filter((s) => !DELIBERATE[s]), [], "a route that can never be reached: register the more specific path first");
   assert.deepEqual(Object.keys(DELIBERATE).filter((s) => !found.includes(s)), [], "DELIBERATE names a shadow that no longer exists");
 });
+

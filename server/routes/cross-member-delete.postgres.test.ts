@@ -79,11 +79,17 @@ if (!PG_URL) {
       return { status: 0, text: String(error).slice(0, 240) };
     }
   }
+  /** Every table's content hash. Tables created at runtime between two calls count as changed. */
+  const fingerprint = async () => new Map((await local.query(`SELECT t, h FROM xdel_fingerprint()`)).rows.map((row) => [row.t as string, row.h as string]));
+  // A table the app creates on first use (CREATE TABLE IF NOT EXISTS, e.g. duet_likes) and leaves empty is not a change to anyone's data.
+  const EMPTY = "7215ee9c7d9dc229d2921a40e899ec5f"; // md5(chr(32)), the fingerprint of an empty table; X1 checks it against the database
+  const changedTables = (a: Map<string, string>, b: Map<string, string>) => [...new Set([...a.keys(), ...b.keys()])]
+    .filter((t) => a.get(t) !== b.get(t) && !(!a.has(t) && b.get(t) === EMPTY)).sort();
   /** The rows a DELETE would change, as JSON, so "unchanged" means byte-identical. */
   const rows = (sql: string, ...params: unknown[]) => async () => JSON.stringify((await local.query(sql, params)).rows);
   const byId = (table: string, id: unknown) => rows(`SELECT * FROM ${table} WHERE id = $1`, id);
 
-  type Attempt = { as: Who; url?: string; body?: unknown; status: number; why?: string };
+  type Attempt = { as: Who; url?: string; body?: unknown; status: number; why?: string; touches?: string[] };
   type Seeded = { url: string; body?: unknown; probe: () => Promise<string>; attempts: Attempt[]; owner?: Who };
   // A key is the route as the walk prints it; a second case on the same route adds " #what it is" after it.
   type Case = { seed: () => Promise<Seeded>; ownerStatus?: number; ownerKeeps?: string };
@@ -92,6 +98,17 @@ if (!PG_URL) {
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
   test.before(async () => {
+    // The whole database's content, one hash per table, so an attempt is checked for changing ANYTHING -- a dependent row, a parent's
+    // counter, a cascade -- not only the row it was aimed at (Codex, #1593: deletePost removes comments, likes and recipes before its
+    // final scoped delete, and a comment delete updates the post's counter; a primary-row probe sees neither).
+    await local.query(`CREATE OR REPLACE FUNCTION xdel_fingerprint() RETURNS TABLE(t text, h text) LANGUAGE plpgsql AS $fp$
+      DECLARE r record; BEGIN
+        FOR r IN SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1 LOOP
+          t := r.table_name;
+          EXECUTE format('SELECT md5(coalesce(string_agg(x::text, chr(10) ORDER BY x::text), chr(32))) FROM %I x', r.table_name) INTO h;
+          RETURN NEXT;
+        END LOOP;
+      END $fp$`);
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
     for (const id of Object.values(U)) {
@@ -141,7 +158,15 @@ if (!PG_URL) {
 
   const CASES: Record<string, Case> = {
     // ---------------------------------------------------------------- posts, comments, likes, follows
-    "/api/posts/:id": { seed: async () => { const id = await post(U.owner); return { url: `/api/posts/${id}`, probe: byId("posts", id), attempts: other(404) }; } },
+    "/api/posts/:id": { seed: async () => {
+      // With the dependents deletePost removes before its scoped delete: someone's comment and like, the recipe on it and a save of it.
+      const id = await post(U.owner);
+      await insert("comments", { post_id: id, user_id: U.creator, content: "dependent comment" });
+      await insert("likes", { user_id: U.creator, post_id: id });
+      const r = await insert("recipes", { post_id: id, title: "Dependent recipe", ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) });
+      await insert("recipe_saves", { user_id: U.creator, recipe_id: r.id });
+      return { url: `/api/posts/${id}`, probe: rows(`SELECT p.id, (SELECT count(*) FROM comments WHERE post_id = p.id) c, (SELECT count(*) FROM likes WHERE post_id = p.id) l, (SELECT count(*) FROM recipe_saves WHERE recipe_id = $2) s FROM posts p WHERE p.id = $1`, id, r.id), attempts: other(404) };
+    } },
     "/api/posts/comments/:id": { seed: async () => {
       const c = await insert("comments", { post_id: await post(U.creator), user_id: U.owner, content: "fixture comment" });
       return { url: `/api/posts/comments/${c.id}`, probe: byId("comments", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the POST's author does not own a comment on it" }]) };
@@ -412,8 +437,9 @@ if (!PG_URL) {
       const b = await insert("drink_bundles", { user_id: U.owner, slug: `xdel-${randomUUID().slice(0, 8)}`, name: "Fixture bundle" });
       const c = await collection(U.owner); await insert("drink_bundle_items", { bundle_id: b.id, collection_id: c });
       const mine = await insert("drink_bundles", { user_id: U.other, slug: `xdel-${randomUUID().slice(0, 8)}`, name: "Attacker bundle" });
-      return { url: `/api/drinks/bundles/${b.id}/items/${c}`, probe: rows(`SELECT * FROM drink_bundle_items WHERE bundle_id = $1`, b.id), attempts: other(403, [
-        { as: "other", url: `/api/drinks/bundles/${mine.id}/items/${c}`, status: 200, why: "the attacker's own bundle: removes nothing from it, and must not reach the owner's" },
+      // The owner's bundle row is in the probe too: the route bumps the bundle's updated_at, and the attacker's call bumps only their own.
+      return { url: `/api/drinks/bundles/${b.id}/items/${c}`, probe: rows(`SELECT b.updated_at, i.* FROM drink_bundles b LEFT JOIN drink_bundle_items i ON i.bundle_id = b.id WHERE b.id = $1`, b.id), attempts: other(403, [
+        { as: "other", url: `/api/drinks/bundles/${mine.id}/items/${c}`, status: 200, touches: ["drink_bundles"], why: "the attacker's own bundle: removes nothing from it and bumps its own updated_at, and must not reach the owner's" },
       ]) };
     } },
     "/api/drinks/campaigns/:id": { seed: async () => { const c = await campaign(U.owner); return { url: `/api/drinks/campaigns/${c}`, probe: byId("creator_campaigns", c), attempts: other(404) }; } },
@@ -505,6 +531,7 @@ if (!PG_URL) {
 
   test("X1 no member can delete another member's row: each attempt is refused or touches nothing, and the owner's own call does change it", { timeout: 15 * 60_000 }, async () => {
     const wrong: string[] = [];
+    assert.equal((await local.query(`SELECT md5(chr(32)) AS h`)).rows[0].h, EMPTY, "the empty-table fingerprint");
     for (const [route, c] of Object.entries(CASES)) {
       let s: Seeded;
       try { s = await c.seed(); } catch (error) { wrong.push(`${route}: seeding failed: ${String(error).slice(0, 300)}`); continue; }
@@ -515,10 +542,14 @@ if (!PG_URL) {
         assert.notEqual(a.as, owner, `${route}: an attempt by the row's own owner`);
         const url = a.url ?? s.url;
         const body = a.body ?? (a.url ? undefined : s.body);
+        const whole = await fingerprint();
         const r = await call("DELETE", url, a.as, body);
         if (r.status !== a.status) wrong.push(`${route}: ${a.as} DELETE ${url} -> ${r.status}, expected ${a.status}: ${r.text}`);
         const after = await s.probe();
         if (after !== before) wrong.push(`${route}: ${a.as} DELETE ${url} CHANGED THE OWNER'S ROW: ${before} -> ${after}`);
+        // Nothing else either: a refused or caller-scoped attempt by someone with nothing to remove leaves the whole database as it was.
+        const touched = changedTables(whole, await fingerprint()).filter((t) => !a.touches?.includes(t));
+        if (touched.length) wrong.push(`${route}: ${a.as} DELETE ${url} changed tables ${touched.join(", ")}`);
       }
       const mine = await call("DELETE", s.url, owner, s.body);
       const expected = c.ownerStatus ?? 200;
