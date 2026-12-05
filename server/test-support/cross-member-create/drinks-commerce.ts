@@ -198,6 +198,27 @@ const mod: CaseModule = {
         ]) };
       }, ownerStatus: 201 },
 
+      "POST /api/drinks/drops/:id/rsvp #a hidden campaign named in the body": { seed: async () => {
+        // The drop is public and upcoming, so RSVPing is anyone's (the attacker's own RSVP row is the declared touch). The body may name a
+        // campaign to attribute the RSVP to, and the route wrote rsvp_after_variant / rsvp_after_campaign_surface events to ANY campaign id
+        // it was given (Codex, #1604): here a followers-only campaign that only a follower (U.owner) can see. Its creator is U.staff, a
+        // creator nobody else in this module follows or is a member of (U.other is U.creator's member above, which would see U.creator's).
+        const has = await local.query(`SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2`, [U.owner, U.staff]);
+        if (!has.rowCount) await insert("follows", { follower_id: U.owner, following_id: U.staff });
+        const c = (await insert("creator_campaigns", { creator_user_id: U.staff, slug: `xc-attr-${tag()}`, name: "Followers-only campaign", visibility: "followers", is_active: true })).id as string;
+        const v = (await insert("creator_campaign_cta_variants", { campaign_id: c, label: "A", cta_text: "RSVP", is_active: true })).id as string;
+        const d = await drop(U.staff, {});
+        const body = { campaignId: c, variantId: v, surface: "following_feed" };
+        const probe = rows(`SELECT
+            (SELECT json_agg(s ORDER BY s.id) FROM creator_campaign_surface_events s WHERE s.campaign_id = $1) AS surface,
+            (SELECT json_agg(e ORDER BY e.id) FROM creator_campaign_variant_events e WHERE e.campaign_id = $1) AS variant_events,
+            (SELECT row_to_json(x) FROM creator_campaigns x WHERE x.id = $1) AS campaign`, c);
+        return { url: `/api/drinks/drops/${d.id}/rsvp`, body, probe, attempts: [
+          { as: "other", status: 201, touches: ["creator_drop_rsvps"], why: "the RSVP to a public drop is the attacker's own; the hidden campaign gets nothing" },
+          { as: "customer", body: { campaignId: c, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"], why: "the campaign alone, no variant: the surface event is refused too" },
+        ] };
+      }, ownerStatus: 201 },
+
       // ---------------------------------------------------------------- gifts: a claimed gift is its recipient's
       "POST /api/drinks/gifts/:token/claim": { seed: async () => {
         // The creator bought the owner a gift and the owner claimed it. An UNCLAIMED gift's code is a bearer token by design: whoever the
@@ -235,6 +256,10 @@ const mod: CaseModule = {
       } },
     };
   },
+  // The three create-checkout entries below say "before the bundle/collection/plan is read". That holds on a WARM process: each route first
+  // awaits ensureDrinkCollectionsSchema(), which on a cold process runs DDL and data normalisation (drink_collections.access_type,
+  // promotion discount types; drinks.ts ~2293 and ~2494) across every row, not only this parent's, and the same for every caller. That is
+  // schema upkeep, not the caller acting on the parent, and it runs identically for the owner and a stranger (Codex, #1604).
   notSwept: {
     "POST /api/drinks/bundles/:id/create-checkout": "503 SQUARE_NOT_CONFIGURED for every caller, the bundle's creator included, before the bundle is read "
       + "(routes/drinks.ts:25805, getSquareConfigError); past it the next step is Square, which no test may reach. The private-bundle refusal that "
