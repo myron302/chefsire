@@ -114,7 +114,10 @@ export function createLookupRouter(options: { baseUrl?: string; timeoutMs?: numb
       cache.set(barcode, { data: candidate, expiry: now + TTL_MS });
       res.json(candidate);
     } catch (error) {
-      cache.set(barcode, { data: null, expiry: now + 5 * 60 * 1000 });
+      // A definite failure (an error status, a body that is not JSON) is remembered as "not found" for five minutes. A TIMEOUT is not:
+      // it says nothing about the barcode, only that the upstream was slow just now, so the next scan asks again (Codex, #1590).
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      if (!timedOut) cache.set(barcode, { data: null, expiry: now + 5 * 60 * 1000 });
       res.json(null);
     }
   });
