@@ -378,6 +378,16 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-write.postgres.test.ts
+      - name: Every parameterised POST outside drinks and catering, aimed at another member's real parent with a working body -- refused and touching nothing, and the entitled party's own call does create
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-create.postgres.test.ts
+      - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/remix-engagement-visibility.postgres.test.ts
       - name: Every route the app registers is reached by a request for it -- no middleware or earlier route answers first
         env:
           # Builds its own production-shaped database; the staff portal routes are requested with a real staff session.
