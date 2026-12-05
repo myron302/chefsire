@@ -21985,7 +21985,9 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
       ? (await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1))[0]
       : undefined;
     let attributable = false;
-    if (linkedCampaign) {
+    // ...and it must be the DROP's creator's campaign: an RSVP to creator A's drop is not a result of creator B's campaign, even a public
+    // one (validateCreatorCampaignLinks holds a campaign's linked drops to its own creator the same way; Codex, #1604).
+    if (linkedCampaign && linkedCampaign.creatorUserId === access.drop.creatorUserId) {
       const [followedCreatorIds, memberCreatorIds] = await Promise.all([
         loadFollowedCreatorIdsForUser(req.user!.id),
         loadActiveMembershipCreatorIdsForUser(req.user!.id),

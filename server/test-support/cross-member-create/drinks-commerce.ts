@@ -208,14 +208,21 @@ const mod: CaseModule = {
         const c = (await insert("creator_campaigns", { creator_user_id: U.staff, slug: `xc-attr-${tag()}`, name: "Followers-only campaign", visibility: "followers", is_active: true })).id as string;
         const v = (await insert("creator_campaign_cta_variants", { campaign_id: c, label: "A", cta_text: "RSVP", is_active: true })).id as string;
         const d = await drop(U.staff, {});
+        // A PUBLIC campaign of another creator's, with a variant: visible to everyone, but not the drop's creator's (Codex, #1604 round 2).
+        const elsewhere = (await insert("creator_campaigns", { creator_user_id: U.creator, slug: `xc-attr-${tag()}`, name: "Someone else's public campaign", visibility: "public", is_active: true })).id as string;
+        const elsewhereVariant = (await insert("creator_campaign_cta_variants", { campaign_id: elsewhere, label: "B", cta_text: "RSVP", is_active: true })).id as string;
         const body = { campaignId: c, variantId: v, surface: "following_feed" };
         const probe = rows(`SELECT
             (SELECT json_agg(s ORDER BY s.id) FROM creator_campaign_surface_events s WHERE s.campaign_id = $1) AS surface,
             (SELECT json_agg(e ORDER BY e.id) FROM creator_campaign_variant_events e WHERE e.campaign_id = $1) AS variant_events,
-            (SELECT row_to_json(x) FROM creator_campaigns x WHERE x.id = $1) AS campaign`, c);
+            (SELECT row_to_json(x) FROM creator_campaigns x WHERE x.id = $1) AS campaign,
+            (SELECT json_agg(s ORDER BY s.id) FROM creator_campaign_surface_events s WHERE s.campaign_id = $2) AS elsewhere_surface,
+            (SELECT json_agg(e ORDER BY e.id) FROM creator_campaign_variant_events e WHERE e.campaign_id = $2) AS elsewhere_variant_events`, c, elsewhere);
         return { url: `/api/drinks/drops/${d.id}/rsvp`, body, probe, attempts: [
           { as: "other", status: 201, touches: ["creator_drop_rsvps"], why: "the RSVP to a public drop is the attacker's own; the hidden campaign gets nothing" },
           { as: "customer", body: { campaignId: c, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"], why: "the campaign alone, no variant: the surface event is refused too" },
+          { as: "other", body: { campaignId: elsewhere, variantId: elsewhereVariant, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"],
+            why: "a campaign everyone can see, but another creator's: an RSVP to this drop is not that campaign's result" },
         ] };
       }, ownerStatus: 201 },
 
