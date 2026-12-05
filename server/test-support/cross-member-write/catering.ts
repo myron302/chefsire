@@ -35,6 +35,16 @@ const mod: CaseModule = {
           { as: "customer", status: 403, why: "the owner's customer is no one special here" },
         ]) };
       } },
+      // A "lat,lng" location is used as given and never sent to Google (serviceLocationCoordinates), so the owner's call works offline.
+      "PUT /api/catering/users/:id/profile": { seed: async () => {
+        const body = { displayName: `Chef ${randomUUID().slice(0, 6)}`, specialty: "Fixture cuisine", location: "41.7637,-72.6851", radius: 25, bio: "A fixture bio that is comfortably longer than twenty characters.", enabled: true };
+        const probe = rows(`SELECT id, display_name, specialty, catering_enabled, catering_location, catering_latitude, catering_longitude, catering_radius, catering_bio FROM users WHERE id = $1`, U.owner);
+        return { url: `/api/catering/users/${U.owner}/profile`, body, probe, attempts: other(403, [
+          { as: "customer", status: 403, why: "the owner's customer is no one special here" },
+          { as: "other", url: `/api/catering/users/${U.other}/profile`, body: { ...body, id: U.owner, userId: U.owner }, status: 200, touches: ["users"],
+            why: "the attacker's own id in the path writes only the attacker's own row; the strict-enough schema drops an owner id in the body" },
+        ]) };
+      } },
       "PUT /api/users/:id/catering/settings": { seed: async () => {
         await local.query(`UPDATE users SET catering_bio = 'Fixture bio', catering_available = true WHERE id = $1`, [U.owner]);
         const body = { bio: `Rewritten bio ${randomUUID().slice(0, 6)}`, available: false };
@@ -226,7 +236,6 @@ const mod: CaseModule = {
     };
   },
   notSwept: {
-    "PUT /api/catering/users/:id/profile": "the owner's valid call always geocodes its location through Google (server/routes/catering.ts:135, geocodeLocation runs before parseCoordinates), an outbound request this localhost-only suite must not make; a stubbable geocoder seam would make it a case (the 403 for another member is the first line of the handler)",
   },
 };
 export default mod;
