@@ -526,6 +526,20 @@ if (!PG_URL) {
       }
     }
 
+    // Counts are disclosures too: the workspace summary counts files with the actor's own visibility filter, so the customer is told 1
+    // (the shared file) and never 2. And no party is ever handed the private storage location of a file, only the download route.
+    const storageKeys = (await local.query(`SELECT storage_key FROM catering_booking_files WHERE booking_id = $1`, [f.booking])).rows.map((row) => String(row.storage_key));
+    assert.equal(storageKeys.length, 2, "both uploads are stored");
+    for (const [as, id, files] of [["provider", member, 2], ["customer", other, 1]] as const) {
+      const ws = await get(`${b}/workspace`, id);
+      const count = ws.status === 200 ? JSON.parse(ws.text).summary?.activeFileCount : undefined;
+      if (count !== files) wrong.push(`${b}/workspace as ${as}: summary.activeFileCount ${count}, expected ${files}`);
+      for (const path of [`${b}/files`, `${b}/workspace`, `${b}/closeout`]) {
+        const r = await get(path, id);
+        for (const key of storageKeys) if (r.text.includes(key)) wrong.push(`${path} as ${as}: DISCLOSED a storage key`);
+      }
+    }
+
     // The presence check answers a subset of the ids asked: both for the provider, only the shared one for the customer.
     const active = `${b}/files/active?ids=${f.sharedFile},${f.providerFile}`;
     for (const [as, id, expected] of [["provider", member, [f.sharedFile, f.providerFile].sort()], ["customer", other, [f.sharedFile]]] as const) {
