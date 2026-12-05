@@ -1,6 +1,7 @@
 // server/routes/meal-nutrition-ai.ts
 import { Router, type Request, type Response } from "express";
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { openAIClient } from "../lib/outbound-clients";
 import { requireAuth } from "../middleware";
 
 const router = Router();
@@ -24,7 +25,7 @@ function getOpenAI(): OpenAI | null {
     console.warn("[meal-nutrition-ai] OPENAI_API_KEY is missing — using fallback data");
     return null;
   }
-  return new OpenAI({ apiKey: key.trim() });
+  return openAIClient(key.trim());
 }
 
 // POST /api/meal-planner/ai/nutrition-lookup
