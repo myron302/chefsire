@@ -2,6 +2,7 @@
 import { Router } from "express";
 import fetch from "node-fetch";
 import { outboundSignal, pipeUpstreamBody } from "../lib/outbound-timeout";
+import { parseCoordinates } from "../services/catering-geo";
 
 export const googleRouter = Router();
 
@@ -41,6 +42,9 @@ googleRouter.get("/maps-script", (_req, res) => {
 // GEOCODE HELPER
 // -------------------------
 export async function geocodeLocation(near: string) {
+  // Refused before any request: without a key, Google answers REQUEST_DENIED after a round trip that told it what was searched for
+  // (the same fix as /:placeId/details, #1584).
+  if (!GOOGLE_KEY) throw new Error("geocode unavailable: GOOGLE_MAPS_API_KEY is not set");
   const u = new URL("https://maps.googleapis.com/maps/api/geocode/json");
   u.searchParams.set("address", near);
   u.searchParams.set("key", GOOGLE_KEY);
@@ -52,6 +56,18 @@ export async function geocodeLocation(near: string) {
   const c = j?.results?.[0]?.geometry?.location;
   if (!c) throw new Error("No results from geocoding");
   return { lat: c.lat, lng: c.lng };
+}
+
+/**
+ * A member's service location as coordinates: "lat,lng" is used as given, and only anything else is sent to Google. Null when neither
+ * works. Five catering/profile handlers used to geocode FIRST and then prefer the parsed coordinates, so a member who typed coordinates
+ * still waited on (and was disclosed to) Google for an answer that was thrown away.
+ */
+export async function serviceLocationCoordinates(location: string, geocode: typeof geocodeLocation = geocodeLocation): Promise<{ latitude: number; longitude: number } | null> {
+  const parsed = parseCoordinates(location);
+  if (parsed) return parsed;
+  const geocoded = await geocode(location).catch(() => null);
+  return geocoded && { latitude: geocoded.lat, longitude: geocoded.lng };
 }
 
 // -------------------------
