@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { eq, and, or, inArray, sql } from "drizzle-orm";
 import { familyMembers, allergenProfiles, recipeAllergens, userSubstitutionPreferences, productAllergens, recipes, pantryItems } from "../../shared/schema.js";
 import { requireAuth } from "../middleware/index";
+import { classifyLocalRecipeRefs } from "../lib/recipe-visibility.js";
 
 const router = express.Router();
 
@@ -505,6 +506,11 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
   try {
     const userId = req.user!.id;
     const { recipeId } = req.params;
+
+    // The answer is derived from the recipe's allergens, so a local recipe the caller cannot see (a private club's) is a missing one.
+    if ((await classifyLocalRecipeRefs([recipeId], userId)).get(recipeId) === "hidden") {
+      return res.status(404).json({ message: "Recipe not found" });
+    }
 
     // Get all family members
     const members = await db

@@ -242,10 +242,12 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
     const { duetId } = req.params;
 
     // The duet must exist and its recipe must be readable by this user NOW, for liking and unliking alike. A duet that does not
-    // exist or whose recipe is restricted is one plain 404: no like row, no counter change, no notification.
+    // exist or whose recipe is restricted is one plain 404: no like row, no counter change, no notification. So is an unlisted duet
+    // (is_public = false) to anyone but its author: no read route shows one to anybody else, so nobody else may act on it.
     const target = await db.execute(sql`
       SELECT rd.id FROM recipe_duets rd
       WHERE rd.id = ${duetId}
+        AND (rd.is_public = true OR rd.duet_user_id = ${userId})
         AND ${recipeVisibleToViewer(sql`rd.original_recipe_id`, userId)}
     `);
     if (target.rows.length === 0) {
