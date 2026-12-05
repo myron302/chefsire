@@ -27,6 +27,12 @@ export async function createMealPlanWeekSharesTable(): Promise<void> {
 }
 
 /**
+ * The shares table on its own, single-flight and retried like the rest. For a reader that needs ONLY this table (the planner event
+ * endpoint's token lookup), so an unrelated failure in a larger initializer cannot fail it -- Codex on #1602.
+ */
+export const mealPlanWeekSharesInit = createRetryableInit({ name: "meal-plan-week-shares", run: createMealPlanWeekSharesTable });
+
+/**
  * Single-flight, and a failed attempt is retried after a bounded backoff instead of being cached for the life of the process
  * (see lib/retryable-init.ts). Every statement below is idempotent.
  */

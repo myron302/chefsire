@@ -21,6 +21,7 @@ import {
   toIsoDateString,
 } from "./meal-plans/utils.js";
 import { ensureMealSocialSchema, getMealPlanSocialStats } from "./meal-social.js";
+import { mealPlanWeekSharesInit } from "./meal-planner-week/schema.js";
 import { MEAL_PLANNER_EVENT_TYPES, ensureMealPlannerEventsSchema, recordMealPlannerEvent } from "./meal-planner-events.js";
 import {
   FREE_MEAL_PLAN_ACQUISITION_STATUS,
@@ -66,9 +67,10 @@ router.post("/meal-planner/events", optionalAuth, async (req: Request, res: Resp
     }
 
     if (sharedWeekToken) {
-      // meal_plan_week_shares is created at runtime; meal-social's initializer creates it (single-flight, then cached), so a fresh
-      // database answers an unknown token 404 here instead of failing into the 202 below and dropping the event.
-      await ensureMealSocialSchema();
+      // meal_plan_week_shares is created at runtime. Its own narrow initializer (single-flight, then cached), not meal-social's whole
+      // schema: a fresh database answers an unknown token 404 here instead of failing into the 202 below and dropping the event, and an
+      // unrelated social DDL failure cannot drop it either (Codex, #1602).
+      await mealPlanWeekSharesInit.ensure();
       const shareResult = await db.execute(sql`SELECT user_id, visibility FROM meal_plan_week_shares WHERE public_share_token = ${sharedWeekToken} LIMIT 1`);
       const share = (shareResult as any).rows?.[0];
       if (!share || share.visibility !== "public") return res.status(404).json({ message: "Shared week not found" });
@@ -762,8 +764,10 @@ router.get("/analytics", requireAuth, async (req: Request, res: Response) => {
     const weekStart = sql`date_trunc('week', NOW())`;
 
     await ensureMealPlannerEventsSchema();
-    // The totals below read meal_plan_week_shares and shared_week_saves, both created at runtime by meal-social's initializer.
-    await ensureMealSocialSchema();
+    // The totals below read meal_plan_week_shares and shared_week_saves, both created at runtime by meal-social's initializer. Best
+    // effort: on a fresh database it creates them; if it fails while the tables already exist, the reads below still work, so its
+    // failure must not become this route's (Codex, #1602). If the tables are missing AND it failed, the reads fail as they always did.
+    await ensureMealSocialSchema().catch(() => undefined);
 
     const [totalsResult, trendsResult, topPlansResult, topSharedWeeksResult, daily, salesTopPlans, eventTotalsResult, mostViewedPlanResult, mostCopiedWeekResult, highestConvertingPlanResult] = await Promise.all([
       db.execute(sql`

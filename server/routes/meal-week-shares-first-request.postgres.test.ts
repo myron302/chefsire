@@ -32,9 +32,16 @@ if (!PG_URL) {
   process.env.DATABASE_URL ||= "postgres://u:p@weekshares.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
-  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+  // failSocialDdl: meal-social's own DDL (its first statement) is refused, as an unrelated DDL failure would be -- Codex on #1602.
+  let failSocialDdl = false;
+  const textOf = (q: any) => (typeof q === "string" ? q : q?.text ?? "");
+  (pool as any).query = (q: any, params?: any[]) => {
+    if (failSocialDdl && /CREATE TABLE IF NOT EXISTS meal_plan_likes/.test(textOf(q))) return Promise.reject(new Error("injected: meal-social DDL refused"));
+    return typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q);
+  };
   const { default: app } = await import("../app");
   const { mealSocialSchema } = await import("./meal-social");
+  const { mealPlanWeekSharesInit: mealPlanWeekShares } = await import("./meal-planner-week/schema");
   let server: Server;
   const USER = `weekshares-${process.pid}`;
 
@@ -47,7 +54,7 @@ if (!PG_URL) {
   };
   const tableExists = async () => (await local.query(`SELECT to_regclass('public.meal_plan_week_shares') IS NOT NULL AS ok`)).rows[0].ok as boolean;
   // A fresh database for each test: the table gone AND meal-social's initializer forgotten, since it caches its success.
-  const dropIt = async () => { await local.query(`DROP TABLE IF EXISTS meal_plan_week_shares CASCADE`); mealSocialSchema.resetForTests(); };
+  const dropIt = async () => { await local.query(`DROP TABLE IF EXISTS meal_plan_week_shares CASCADE`); mealSocialSchema.resetForTests(); mealPlanWeekShares.resetForTests(); };
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -79,5 +86,24 @@ if (!PG_URL) {
     assert.equal(await tableExists(), false, "precondition: the table does not exist");
     const r = await call("GET", "/api/meal-planner/week/shared/no-such-week-token/comments");
     assert.equal(r.status, 404, r.text);
+  });
+
+  test("an unrelated meal-social DDL failure does not break the event or analytics when the tables they read already exist", async () => {
+    // The shares table and meal-social's tables exist (the previous cases created them); only meal-social's DDL now fails.
+    await call("GET", "/api/meal-planner/week/shared/no-such-week-token/comments");
+    assert.equal(await tableExists(), true, "precondition: the table exists");
+    await local.query(`INSERT INTO meal_plan_week_shares (user_id, week_anchor, visibility, public_share_token) VALUES ($1, '2026-11-30', 'public', 'healthy-week-token')`, [USER]);
+    mealSocialSchema.resetForTests();
+    mealPlanWeekShares.resetForTests();
+    failSocialDdl = true;
+    try {
+      const event = await call("POST", "/api/meal-planner/events", { eventType: "shared_week_view", sharedWeekToken: "healthy-week-token" });
+      assert.equal(event.status, 200, `the event is recorded: ${event.text}`);
+      const analytics = await call("GET", "/api/analytics");
+      assert.equal(analytics.status, 200, `analytics answers: ${analytics.text}`);
+      assert.ok(mealSocialSchema.stats().consecutiveFailures >= 1, "the injected DDL failure really did happen, so the 200s above held despite it");
+    } finally {
+      failSocialDdl = false;
+    }
   });
 }
