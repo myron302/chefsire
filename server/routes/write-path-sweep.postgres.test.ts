@@ -10,9 +10,11 @@
  *     A new write registered without `requireAuth` fails here until someone decides, in writing, that it is meant to be public.
  *  M1 a signed-in member who sends an empty body never gets a 5xx: a malformed request is the caller's mistake and is answered 4xx.
  *     Every exception is named in KNOWN_5XX with its reason, matched exactly, so the list can only shrink.
+ *  M2 a write aimed at ids that exist nowhere never claims success, except the idempotent ones named in SUCCEEDS_ON_MISSING.
  *
  * Its first run found eight writes that answered 500 to an empty body (adaptive planner x3, direct messages x2, payments x2, editing a
- * post); they are fixed in the same change, and are why server/lib/parse-request-body.ts exists.
+ * post); they are fixed in the same change, and are why server/lib/parse-request-body.ts exists. M2 found four more that answered 200
+ * with an empty object for a row that does not exist (meal-planner accept/dismiss/complete/consume), also fixed.
  *
  * Each route is called by its OWN fresh member, so a write that signs out, closes or blocks its caller cannot change what the next route
  * sees. The route list is read from the live Express router (test-support/live-route-walk.ts), as the GET sweeps read it.
@@ -113,6 +115,25 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   "POST /api/pantry/household/sync": { status: 500, why: "OPEN SCHEMA QUESTION: pantry_household_members has joined_at in Drizzle and (almost certainly) created_at in production; the route reads created_at" },
   "POST /api/pantry/household/resolve-duplicates": { status: 500, why: "same" },
   "DELETE /api/pantry/household/members/:userId": { status: 500, why: "same" },
+};
+
+/**
+ * Writes that answer a member 2xx although every id in the URL exists nowhere, each with why that is honest. Matched exactly in M2.
+ * Anything else that does is claiming to have changed a thing that is not there: four meal-planner writes answered 200 with an empty
+ * object for a missing row until this sweep (fixed in the same change).
+ */
+const SUCCEEDS_ON_MISSING: Record<string, string> = {
+  "POST /api/allergies/check-barcode/:barcode": "a check, not a write: is this barcode safe for the member's family (a fresh member has none)",
+  "POST /api/allergies/check-recipe/:recipeId": "the same check for a recipe; with no family members there is nothing to check against",
+  "POST /api/cook-together/:sessionId/leave": "leaving is idempotent: not being in the session is the outcome asked for",
+  "POST /api/stores/drops/:dropId/click": "anonymous counter (PUBLIC_WRITES)",
+  "PATCH /api/stores/:id/increment-view": "anonymous counter (PUBLIC_WRITES)",
+  "DELETE /api/follows/:targetId": "unfollow is idempotent and answers the resulting state, {status: none}",
+  "DELETE /api/drinks/campaigns/:id/follow": "unfollow is idempotent and answers isFollowing: false",
+  "DELETE /api/drinks/collections/:id/wishlist": "removing from a wishlist is idempotent and answers isWishlisted: false",
+  "DELETE /api/meal-planner/campaigns/saved/:campaignId": "un-saving is idempotent",
+  "DELETE /api/meal-planner/grocery-list/:id": "an owner-scoped DELETE; a second delete of the same item is the same outcome",
+  "DELETE /api/recipes/:id/save": "un-saving is idempotent; answers ok: false when there was nothing to remove",
 };
 
 // Write paths the walk cannot turn into a URL (Express patterns), each with what is done about it; see S0.
@@ -217,6 +238,19 @@ if (!PG_URL) {
     }
     assert.deepEqual(Object.keys(KNOWN_5XX).filter((r) => !results.has(r)), [], "KNOWN_5XX names a write the app no longer serves");
     assert.deepEqual(wrong, [], "a malformed request answered 5xx: it is the caller's mistake, so it is a 4xx");
+  });
+
+  test("M2 no write claims success on an id that exists nowhere, except the idempotent ones named", () => {
+    const wrong: string[] = [];
+    for (const route of writes) {
+      if (!route.includes(":")) continue;
+      const { member } = results.get(route)!;
+      const ok = member.status >= 200 && member.status < 300;
+      if (ok && !SUCCEEDS_ON_MISSING[route]) wrong.push(`${route} -> ${member.status} for ids that do not exist: ${member.text}`);
+      if (!ok && SUCCEEDS_ON_MISSING[route]) wrong.push(`${route} -> ${member.status}, listed as succeeding on a missing id -- delete its entry`);
+    }
+    assert.deepEqual(Object.keys(SUCCEEDS_ON_MISSING).filter((r) => !results.has(r)), [], "SUCCEEDS_ON_MISSING names a write the app no longer serves");
+    assert.deepEqual(wrong, [], "a write answered success for a row that is not there: answer 404");
   });
 
   test("S1 no request registered or removed a write route after the walk", () => {
