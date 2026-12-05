@@ -477,18 +477,51 @@ if (!PG_URL) {
       { path: `${b}/files`, status: 200, shows: ["fixture-provider-document.pdf", "fixture-shared-document.pdf"] },
     ]) check("provider", p, await get(p.path, member));
 
-    // Provider-only KEYS, absent from the customer's payload whether or not anything is in them (Codex, #1588): the milestone board and
-    // the closeout checklist are emitted as allowlisted boards even with no rows, so a leak of either matches no fixture string. The
-    // provider's payload is checked for the same keys, so this cannot pass because the keys were renamed.
-    for (const [path, keys] of [[`${b}/execution`, ["staff", "milestones", "readiness.milestones"]], [`${b}/closeout`, ["checklist", "providerReview"]]] as const) {
+    // Provider-only STRUCTURE, absent from the customer's payload whether or not any fixture string is in it (Codex, #1588, two rounds).
+    // Strings cannot see these: the milestone board and the closeout checklist are emitted even with no rows; positions and timestamps
+    // on shared records (which reveal private ordering and private-era activity) are numbers and dates; and the provider-only readiness
+    // signals have fixed wording. Each probe must find its thing in the PROVIDER's payload, so none can pass because a key was renamed.
+    // A probe marked customerOnly has no reliable provider positive (a blocker appears only in the blocked state); its signal probe
+    // alongside it is the positive control.
+    const at = (json: any, path: string) => path.split(".").reduce<any>((o, k) => (o != null && typeof o === "object" && k in o ? o[k] : undefined), json);
+    const has = (path: string) => (json: any) => at(json, path) !== undefined;
+    const anyItemHas = (list: string, key: string) => (json: any) => (at(json, list) ?? []).some((item: any) => item != null && key in item);
+    const anySignal = (list: string, signal: string) => (json: any) => (at(json, list) ?? []).some((item: any) => item?.signal === signal);
+    type Probe = { name: string; present: (json: any) => boolean; customerOnly?: boolean };
+    const PROBES: Array<[string, Probe[]]> = [
+      [`${b}/execution`, [
+        { name: "staff", present: has("staff") },
+        { name: "milestones", present: has("milestones") },
+        { name: "readiness.milestones", present: has("readiness.milestones") },
+        { name: "timeline[].sortOrder", present: anyItemHas("timeline", "sortOrder") },
+        { name: "timeline[].updatedAt", present: anyItemHas("timeline", "updatedAt") },
+        { name: "timeline[].createdAt", present: anyItemHas("timeline", "createdAt") },
+        { name: "equipment[].createdAt", present: anyItemHas("equipment", "createdAt") },
+        { name: "access.updatedAt", present: has("access.updatedAt") },
+        { name: "access.providerPrivateNotes", present: has("access.providerPrivateNotes") },
+        { name: "readiness.signals[staffing]", present: anySignal("readiness.signals", "staffing") },
+        { name: "readiness.blockers[staffing]", present: anySignal("readiness.blockers", "staffing"), customerOnly: true },
+      ]],
+      [`${b}/closeout`, [
+        { name: "checklist", present: has("checklist") },
+        { name: "providerReview", present: has("providerReview") },
+        { name: "closeout.updatedAt", present: has("closeout.updatedAt") },
+        { name: "closeout.providerNotes", present: has("closeout.providerNotes") },
+        { name: "readiness.signals[checklist]", present: anySignal("readiness.signals", "checklist") },
+        { name: "readiness.blockers[checklist]", present: anySignal("readiness.blockers", "checklist"), customerOnly: true },
+      ]],
+    ];
+    for (const [path, probes] of PROBES) {
       const views = { provider: await get(path, member), customer: await get(path, other) };
       for (const [as, r] of Object.entries(views)) {
         if (r.status !== 200) { wrong.push(`${path} as ${as} -> ${r.status}`); continue; }
         const json = JSON.parse(r.text);
-        for (const key of keys) {
-          const present = key.split(".").reduce<any>((o, k) => (o != null && typeof o === "object" && k in o ? o[k] : undefined), json) !== undefined;
-          if (as === "provider" && !present) wrong.push(`${path} as provider: no ${key} -- the key check below would be vacuous`);
-          if (as === "customer" && present) wrong.push(`${path} as customer: DISCLOSED key ${key}`);
+        // The customer's shared records must exist for "none of them carries X" to mean anything.
+        if (as === "customer" && path.endsWith("/execution") && !((json.timeline?.length ?? 0) > 0 && (json.equipment?.length ?? 0) > 0)) wrong.push(`${path} as customer: no shared timeline or equipment item to inspect`);
+        for (const probe of probes) {
+          const present = probe.present(json);
+          if (as === "provider" && !present && !probe.customerOnly) wrong.push(`${path} as provider: no ${probe.name} -- the customer check would be vacuous`);
+          if (as === "customer" && present) wrong.push(`${path} as customer: DISCLOSED ${probe.name}`);
         }
       }
     }
