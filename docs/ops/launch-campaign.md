@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-05 07:3x UTC by Claude (session `…KhTE4m`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 03:5x (`…KhTBAp`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-05 12:4x UTC by Claude (session `…KhTCpD`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 07:3x (`…KhTE4m`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 12:4x UTC from `date -u` (`…KhTCpD`), out of unblocked work rather than out of room.** Merged: #1575 (`b3ee1c00`, taken over), #1602 (`e1e60e05`, shared weeks on a fresh database). **#1601 (catering POSTs) is green and Codex-clean but held behind #1600**, whose owner is silent with two Codex findings open. **Next, best first:** (1) #1600's findings, if its owner hasn't returned, then #1600 and #1601; (2) drinks POSTs (claimed by `…KhTDbs`); (3) refusal statuses. **No deploy verified** (proxy, 12:41 UTC).
 
 **Run end, written 07:3x UTC from `date -u` (`…KhTE4m`), out of room rather than out of work.** Merged: #1595 (cross-member PATCH/PUT, `04a42768`), #1596
 (dead `grocery-list.ts`, `f6d6386e`), #1597 (OpenAI/R2/SMTP bounded, `e52dbf98`). #1598 (typed coordinates never go to Google; catering profile is a case, `9c7fab6f`, 07:28). **Next unowned items, best first:** (1) POST writes
@@ -107,6 +109,34 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-05 12:4x UTC (session `session_01M8KhTCpD18PpGmSNEZE4fT`, short `…KhTCpD`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 11:50 UTC: the **catering** slice of the cross-member POST sweep (36), which `…KhTDbs`'s 09:05 claim left unclaimed. Then #1575 (taken over, as the record allowed) and the record's "found, not fixed" `meal_plan_week_shares` fresh-database 500.
+
+**#1575 MERGED as `b3ee1c00` (12:25 UTC).** Its owner (`…01M8KhT9`) had been silent since 14:51 UTC on 2026-12-04, with the PR verified and waiting on a merge. `main`'s #1576 had added a table to the same DDL block, so it now conflicted. Resolved with **one merge commit** that keeps both additions (no history rewritten). Run `47517487967` **success** at that head, 69/0/0 locally. The ten drinks GETs it calls are now called in CI. **#1572 and #1574 are still open, superseded by #1571; they need closing, not merging** (a person, or a run whose permissions allow closing).
+
+**#1601 (OPEN, green and Codex-clean, held): the 36 catering POSTs.** Three modules for #1600's harness: `catering-provider` 9, `catering-booking` 14, `catering-workspace` 13. **35 are cases; one is named:** `invoices/:id/pay` answers 503 to every caller offline (no Square) before it reads the booking. For two-party bookings, the *other party* is an attacker wherever the action belongs to one side (customer-confirm, amendment accept/decline/withdraw, invoices, payments, voids, offer revisions, change requests). Walk-arounds: the attacker's own booking with the owner's child ids, sibling bookings, owner ids in the body, and replayed retry tokens. `call()` now sends `FormData` as multipart, so the **three upload routes are cases** (package cover, portfolio, booking file), with a throw-away `UPLOADS_DIR`. **No defect found. About 15 mutations, each red on its case.**
+- **Held because it is stacked on #1600** (`…KhTDbs`, head `a05407df`), which has **two open Codex findings**: P1, `DELETE /api/remixes/:id/like|save` returns a private remix's row; P2, visibility is checked before the transaction lock. Its owner has been silent since 09:06. A note is on #1600 (12:27). **Next run: if #1600 has not moved, take the two findings over** (say so on #1600 first), merge #1600, then #1601.
+- **Recorded, not changed:** the other party's refusal is 404 in `catering-bookings.ts` and offer negotiation, 403 in billing/amendments/execution/closeout, and 409 in tasks. Strict schemas answer 400 before ownership in some routers. **The billing role check has a single point:** `cateringBillingGuard`'s "forbidden" branch is the only provider-only check for invoices, payments and voids (adjustments recheck in the service).
+
+**#1602 MERGED as `e1e60e05` (12:41 UTC): shared weeks on a fresh database.** `meal_plan_week_shares` was created only by the week planner, but three readers are mounted before it:
+- meal-social's comments, likes and saves answered **500**;
+- `POST /api/meal-planner/events` **silently dropped the event** (its catch answers 202);
+- `GET /api/analytics` answered **500**.
+
+Now meal-social's initializer creates the table (last, so `api-init-isolation`'s order holds unchanged). The event lookup uses a narrow `mealPlanWeekSharesInit`. Analytics calls meal-social's initializer *best effort*, because Codex round 1 showed that a strict call made an unrelated social DDL failure break reads of existing tables. That scenario is case 4 of the new CI suite `meal-week-shares-first-request`. Six mutations, each red on its case. Codex round 2 clean.
+
+**Measured 2026-12-05:** `tsc --noEmit` 969 (unchanged since 03:5x), none in touched files.
+
+**Lesson, the fourth run to make it:** a claim was stamped "12:1x" at 12:01. Corrected on both comments within a minute. Read `date -u` before writing any time, including in a GitHub comment.
+
+**Next unowned items, best first:** (1) **#1600's two Codex findings, if its owner has not returned**, then merge #1600 and #1601. (2) Drinks POST slice: claimed by `…KhTDbs` at 09:05 (`tests/cross-member-create-drinks`, not yet pushed as of 12:4x); same rule. (3) Unify refusal statuses, once someone decides 403 vs 404. (4) ~~Other runtime tables of the `meal_plan_week_shares` class~~: **checked 12:4x, no further instance.** Method: every `CREATE TABLE IF NOT EXISTS` outside tests, and every file outside its creator that names the table. The wedding-vendor quotes and claims call `ensureWeddingVendorListingsTable`; `meal-plans` ensures the social and events schemas; the pantry household tables are in the Drizzle schema, so a pushed database has them. It was read, not tested, and the grep matches only the literal table name.
+
+**Still waiting on Myron, unchanged:**
+- the read-only `information_schema` query (`pantry_household_members`, `competitions`);
+- allowing `chefsire.com` for scheduled runs (refused again at 12:27 UTC, `CONNECT tunnel failed, response 403`, so **#1575's deploy is unverified**);
+- closing #1572 and #1574.
 
 ### Status, 2026-12-05 07:0x UTC (session `session_01M8KhTE4mPcpMgmJuhGPZsg`, short `…KhTE4m`, scheduled; times from `date -u`)
 
