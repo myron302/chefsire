@@ -445,20 +445,18 @@ async function setEngagement(
   const userId = req.user!.id;
 
   // Liking or saving is a read of the remix: one the caller cannot see is indistinguishable from a missing one. Same rule as the read
-  // routes above -- public (or the caller's own) and both recipes visible to the caller (a private club's recipe is not).
-  if (action === "add") {
-    const [target] = await db.select().from(recipeRemixes).where(eq(recipeRemixes.id, id)).limit(1);
-    const visibleRecipes = target ? await filterVisibleRecipeIds([target.originalRecipeId, target.remixedRecipeId], userId) : new Set<string>();
-    if (!target || (!target.isPublic && target.userId !== userId)
-      || !visibleRecipes.has(target.originalRecipeId) || !visibleRecipes.has(target.remixedRecipeId)) {
-      return res.status(404).json({ error: "Remix not found" });
-    }
-  }
+  // routes above -- public (or the caller's own) and both recipes visible to the caller (a private club's recipe is not). It is checked
+  // INSIDE the transaction on the locked row, so a remix made private while this request waited for the lock is seen as private.
+  const visible = async (remix: any, tx: any) => {
+    if (!remix.isPublic && remix.userId !== userId) return false;
+    const readable = await filterVisibleRecipeIds([remix.originalRecipeId, remix.remixedRecipeId], userId, tx);
+    return readable.has(remix.originalRecipeId) && readable.has(remix.remixedRecipeId);
+  };
 
   // The lock-first protocol and the counter arithmetic live in one place, shared with the
   // account-deletion purge, so both sides of the race provably serialize on the same remix row.
   const result = await db.transaction(async (tx: typeof db) =>
-    applyRemixEngagement(tx as any, { remixId: id, userId, kind, action })
+    applyRemixEngagement(tx as any, { remixId: id, userId, kind, action, visible })
   );
 
   if (result.status === "actor-missing") {
@@ -467,8 +465,15 @@ async function setEngagement(
     return res.status(401).json({ error: "Unauthorized", code: "ACCOUNT_DELETED" });
   }
 
-  if (result.status === "remix-missing") {
+  if (result.status === "remix-missing" || result.status === "hidden") {
     return res.status(404).json({ error: "Remix not found" });
+  }
+
+  // Removing from a remix the caller can no longer see (Codex P1 on #1600). If nothing of theirs was there, it is a remix they never
+  // engaged with and must look exactly like a missing one; if their row was removed, say so, but never return the remix or its counters.
+  if (result.hidden) {
+    if (!result.changed) return res.status(404).json({ error: "Remix not found" });
+    return res.json(kind === "like" ? { liked: false } : { saved: false });
   }
 
   // `{ remix }` is the shape both endpoints already returned, so existing callers are unaffected.
