@@ -29,6 +29,7 @@ const unverified = { id: "u-1", email: "pending@example.test", emailVerifiedAt: 
 const app = express();
 app.set("trust proxy", 1);
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use("/api", authRouter);
 const server = http.createServer(app);
@@ -39,8 +40,8 @@ console.error = () => {};
 test.after(() => { console.error = realError; server.close(); server.closeAllConnections?.(); });
 
 let ip = 1;
-const resend = async () => {
-  const r = await fetch(`${base}/api/auth/resend-verification`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `10.9.${ip >> 8}.${ip++ & 255}` }, body: JSON.stringify({ email: "pending@example.test" }) });
+const resend = async (checkoutReturn?: string) => {
+  const r = await fetch(`${base}/api/auth/resend-verification`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `10.9.${ip >> 8}.${ip++ & 255}` }, body: JSON.stringify({ email: "pending@example.test", checkoutReturn }) });
   const text = await r.text();
   let json: any; try { json = JSON.parse(text); } catch { /* not json */ }
   return { status: r.status, text, json, retryAfter: r.headers.get("retry-after") };
@@ -195,5 +196,57 @@ test("signup: the account already exists when the token write fails, so the 201 
   } finally {
     (storage as any).findByEmail = originalFind;
     (storage as any).createUser = originalCreate;
+  }
+});
+
+test("signup and resend send the return value to the verification mail service", async (t) => {
+  const next = "/checkout?productId=product-id&quantity=2";
+  const sentNext: unknown[] = [];
+  (db as any).delete = () => chain();
+  (db as any).insert = () => chain();
+  t.mock.method(AuthService, "sendVerificationEmail", async (_email, _token, _base, continuation) => {
+    sentNext.push(continuation);
+  });
+  assert.equal((await resend(next)).status, 200);
+  t.mock.method(storage, "findByEmail", async () => undefined);
+  t.mock.method(storage, "createUser", async () => ({ id: "u-new" } as any));
+  const signup = await fetch(`${base}/api/auth/signup`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": "10.77.0.8" },
+    body: JSON.stringify({ firstName: "A", lastName: "B", username: "newbie", email: "new@example.test", password: "correct-horse-1", checkoutReturn: next }),
+  });
+  assert.equal(signup.status, 201);
+  assert.deepEqual(sentNext, [next, next]);
+});
+
+test("verification return survives the real password form and successful POST, without cookies or tab storage", async (t) => {
+  const next = "/checkout?productId=product-id&quantity=2";
+  const token = "a".repeat(64);
+  const verify = t.mock.method(AuthService, "verifyEmailToken", async () => ({ success: true }));
+  const path = `${base}/api/auth/verify-email`;
+  const sampleIp = "10.77.0.12";
+  const entry = await fetch(`${path}?${new URLSearchParams({ token, next })}`, { headers: { "x-forwarded-for": sampleIp } });
+  assert.equal(entry.status, 200);
+  assert.match(await entry.text(), /name="next" value="\/checkout\?productId=product-id&amp;quantity=2"/);
+  assert.equal(verify.mock.callCount(), 0, "the GET must not redeem the token");
+
+  const post = (next: string, password: string, ip: string) => fetch(path, {
+    method: "POST", redirect: "manual",
+    headers: { "x-forwarded-for": ip },
+    body: new URLSearchParams({ token, password, next }),
+  });
+  const failedPassword = await post(next, "short", sampleIp);
+  assert.equal(failedPassword.status, 400);
+  assert.match(await failedPassword.text(), /name="next" value="\/checkout\?productId=product-id&amp;quantity=2"/);
+  const completed = await post(next, "correct-horse-1", sampleIp);
+  assert.equal(completed.status, 303);
+  const location = new URL(completed.headers.get("location")!, base);
+  assert.equal(location.pathname, "/verify/success");
+  assert.deepEqual([...location.searchParams], [["next", next]]);
+  assert.equal(verify.mock.callCount(), 1);
+  for (const [i, destination] of ["", "/feed", "/checkout?productId=product-id&quantity=101", "/checkout?productId=product-id&quantity=2&quantity=3"].entries()) {
+    const result = await post(destination, "correct-horse-1", `10.77.1.${i + 1}`);
+    assert.equal(result.status, 303);
+    assert.equal(result.headers.get("location"), "/verify/success");
   }
 });
