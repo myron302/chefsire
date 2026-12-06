@@ -1,6 +1,7 @@
 // server/routes/auth.ts - WITH MAILER (won't crash if email fails)
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { looksLikePhone, normalizePhone } from "../../shared/phone";
+import { verificationCheckoutReturn } from "../../shared/verification-checkout-return";
 import { withNutritionEntitlement } from "../lib/nutrition-entitlement";
 import { signInBlock } from "../lib/account-status";
 import bcrypt from "bcryptjs";
@@ -180,7 +181,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     });
 
     // Create and send verification email
-    const result = await AuthService.createAndSendVerification(newUser.id, email);
+    const result = await AuthService.createAndSendVerification(newUser.id, email, undefined, req.body?.checkoutReturn);
 
     if (result.success) {
       res.status(201).json({
@@ -306,7 +307,7 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
 
 const VERIFY_TOKEN_SHAPE = /^[a-f0-9]{64}$/;
 
-function verifyEmailPage(token: string, error?: string): string {
+function verifyEmailPage(token: string, next: string | undefined, error?: string): string {
   // `token` is validated as 64 hex characters before it reaches here; `error` is a fixed server string.
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Verify your email</title></head>
@@ -316,6 +317,7 @@ function verifyEmailPage(token: string, error?: string): string {
 ${error ? `<p role="alert" style="color:#b00020">${error}</p>` : ""}
 <form method="POST" action="/api/auth/verify-email">
 <input type="hidden" name="token" value="${token}">
+${next ? `<input type="hidden" name="next" value="${next.replaceAll("&", "&amp;")}">` : ""}
 <label>Password<br><input type="password" name="password" minlength="6" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
 <button type="submit" style="padding:.5rem 1rem">Verify email</button>
 </form></body></html>`;
@@ -333,7 +335,7 @@ router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
     return res.status(400).send("Invalid verification link");
   }
   res.set("Cache-Control", "no-store");
-  res.type("html").send(verifyEmailPage(token));
+  res.type("html").send(verifyEmailPage(token, verificationCheckoutReturn(req.query.next)));
 });
 
 /**
@@ -343,6 +345,7 @@ router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
 router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
   try {
     const { token, password } = req.body ?? {};
+    const next = verificationCheckoutReturn(req.body?.next);
 
     if (typeof token !== "string" || !VERIFY_TOKEN_SHAPE.test(token)) {
       return res.status(400).send("Invalid verification link");
@@ -352,7 +355,7 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
       return res
         .status(400)
         .type("html")
-        .send(verifyEmailPage(token, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
+        .send(verifyEmailPage(token, next, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
     }
 
     const result = await AuthService.verifyEmailToken(token, password);
@@ -361,7 +364,7 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
       return res.status(400).send(result.error);
     }
 
-    res.redirect(303, "/verify/success");
+    res.redirect(303, next ? `/verify/success?${new URLSearchParams({ next })}` : "/verify/success");
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
       // The token is only consumed inside the database transaction, so an unreachable database leaves it unused and the link still works.
@@ -416,7 +419,7 @@ router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
     }
 
     // Create and send verification email
-    const result = await AuthService.createAndSendVerification(user.id, email);
+    const result = await AuthService.createAndSendVerification(user.id, email, undefined, req.body?.checkoutReturn);
 
     if (result.success) {
       res.json({ message: "Verification email sent" });
