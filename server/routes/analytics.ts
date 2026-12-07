@@ -110,7 +110,7 @@ router.get("/nutrition-trends", requireAuth, async (req, res) => {
         total_fiber
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -181,7 +181,7 @@ router.get("/category-breakdown", requireAuth, async (req, res) => {
         favorite_category
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
         AND recipes_by_category IS NOT NULL
       ORDER BY date DESC
       LIMIT 1
@@ -221,7 +221,7 @@ router.get("/cost-analysis", requireAuth, async (req, res) => {
         total_recipes_made
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -259,7 +259,7 @@ router.get("/time-insights", requireAuth, async (req, res) => {
         total_recipes_made
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -271,7 +271,7 @@ router.get("/time-insights", requireAuth, async (req, res) => {
         COUNT(*) as frequency
       FROM recipe_timing_log
       WHERE user_id = ${userId}
-        AND made_at >= CURRENT_DATE - INTERVAL '${days} days'
+        AND made_at >= CURRENT_DATE - make_interval(days => ${days}::int)
       GROUP BY time_of_day, day_of_week
       ORDER BY frequency DESC
     `);

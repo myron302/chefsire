@@ -1482,13 +1482,21 @@ export class DrizzleStorage implements IStorage {
       );
     }
 
+    const rank = enabled && query ? (() => {
+      // A listing can be an exact match by seller even if its title is unrelated.
+      // Within a match tier, prefer a matching listing title over the seller name alone.
+      const [bestNameRank, ...nameScores] = trigramOrder([products.name, users.username, users.displayName], query);
+      const [titleRank, ...titleScores] = trigramOrder([products.name], query);
+      return [bestNameRank, titleRank, ...nameScores, ...titleScores];
+    })() : [];
+
     const result = await db
       .select({ product: products, seller: users })
       .from(products)
       .innerJoin(users, eq(products.sellerId, users.id))
       // @ts-expect-error drizzle typing
       .where(and(...conditions))
-      .orderBy(...(enabled && query ? trigramOrder([products.name], query) : []), desc(products.createdAt), ...(enabled ? [products.id] : []))
+      .orderBy(...rank, desc(products.createdAt), ...(enabled ? [products.id] : []))
       .offset(offset)
       .limit(limit);
 

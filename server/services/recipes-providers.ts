@@ -1,3 +1,4 @@
+import { outboundSignal } from "../lib/outbound-timeout";
 // server/services/recipes-providers.ts
 export type NormalizedRecipe = {
   id: string;
@@ -41,7 +42,7 @@ export async function fetchSpoonacularRecipes(req: SearchReq): Promise<Normalize
   params.set("apiKey", SPOON_KEY);
 
   const url = `https://api.spoonacular.com/recipes/complexSearch?${params.toString()}`;
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: outboundSignal() });
   if (!r.ok) return [];
 
   const json = await r.json();
@@ -80,7 +81,7 @@ export async function fetchEdamamRecipes(req: SearchReq): Promise<NormalizedReci
   params.set("to", String(to));
 
   const url = `https://api.edamam.com/api/recipes/v2?${params.toString()}`;
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: outboundSignal() });
   if (!r.ok) return [];
 
   const json = await r.json();

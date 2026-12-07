@@ -29,6 +29,16 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci
+      # tsc reported 90 "Cannot find name" diagnostics for eight months and nothing read them; each value among
+      # them was a ReferenceError -- creating or following a campaign 500'd (#1576) and the creator page threw
+      # while rendering its membership offer. The full typecheck cannot gate CI yet (about a thousand other
+      # errors), so this gates the one family that is a crash rather than a typing question, by signature.
+      - name: No unresolved names anywhere in the project (tsc TS2304/TS2552), and the gate itself shown able to fail
+        run: |
+          node server/scripts/run-ci-batch.mjs server/scripts/check-unresolved-names.test.mjs
+          node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts
+      - name: The creator page renders its membership offer for a signed-in non-member
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/drinks/creator-public.membership-render.test.tsx
       - name: Test Marketplace checkout and private file isolation
         run: node --import tsx --test client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
@@ -57,6 +67,12 @@ jobs:
         run: node --import tsx --test server/lib/wedding-square-sandbox-card-setup-transport.test.ts
       - name: Test real-provider smoke gate without making provider calls
         run: node --import tsx --test server/scripts/wedding-square-sandbox-provider-smoke.test.ts
+      # The batch runner's own guards, and the one that matters runs the predicate over EVERY test file this
+      # workflow names. Three versions of it were green against fixtures and wrong about real suites; the
+      # third rejected ten of them and turned two postgres jobs red. A suite added later with an unrecognised
+      # registration style fails HERE, in its own PR, naming itself -- not thirty minutes into a postgres job.
+      - name: The batch runner's registration predicate, against every suite CI names
+        run: node --import tsx --test server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts
       - name: Test Square sandbox webhook signal drain
         run: node --import tsx --test server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
@@ -187,7 +203,12 @@ jobs:
   wedding-square-postgres-migration-tests:
     name: Wedding Square PostgreSQL migration and Drizzle parity
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 was enough while 123 of this job's tests were skipping. Supplying TEST_DATABASE_URL to the six
+    # restored batches turns 148 passing tests into 755, and this job already used about 12 of its 15 minutes
+    # -- so the fix for the silent skip would have traded it for a timeout. Batches 1, 4 and 6 alone take five
+    # minutes locally with the variable set. 30 gives room without hiding a hang: the schema-push job next door
+    # has 45 for a single 18-minute test, and a job that finishes early costs nothing.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -275,27 +296,122 @@ jobs:
       - name: Suites restored to CI, batch 1 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/db/db-outage.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/db/db-outage.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
       - name: Suites restored to CI, batch 2 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/lib/square-failure-surface.postgres.test.ts server/lib/square-legacy-reconciliation.postgres.test.ts server/lib/square-legacy-shared-merchant.postgres.test.ts server/lib/square-merchant-lock.postgres.test.ts server/lib/square-merchant-revocation-history.postgres.test.ts server/lib/square-mixed-version-reconnect.postgres.test.ts server/lib/square-partial-credentials.postgres.test.ts server/lib/square-partial-residue.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/lib/square-failure-surface.postgres.test.ts server/lib/square-legacy-reconciliation.postgres.test.ts server/lib/square-legacy-shared-merchant.postgres.test.ts server/lib/square-merchant-lock.postgres.test.ts server/lib/square-merchant-revocation-history.postgres.test.ts server/lib/square-mixed-version-reconnect.postgres.test.ts server/lib/square-partial-credentials.postgres.test.ts server/lib/square-partial-residue.postgres.test.ts
       - name: Suites restored to CI, batch 3 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/lib/square-plaintext-enforcement.postgres.test.ts server/lib/square-revoke-confirmation.postgres.test.ts server/lib/square-revoke-failure-unconfirmed.postgres.test.ts server/lib/square-schema-parity.postgres.test.ts server/lib/square-sealed-readability.postgres.test.ts server/lib/square-token-migration-dry-run.postgres.test.ts server/lib/square-verification-destructive-ordering.postgres.test.ts server/lib/square-verification-ordering.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/lib/square-plaintext-enforcement.postgres.test.ts server/lib/square-revoke-confirmation.postgres.test.ts server/lib/square-revoke-failure-unconfirmed.postgres.test.ts server/lib/square-schema-parity.postgres.test.ts server/lib/square-sealed-readability.postgres.test.ts server/lib/square-token-migration-dry-run.postgres.test.ts server/lib/square-verification-destructive-ordering.postgres.test.ts server/lib/square-verification-ordering.postgres.test.ts
       - name: Suites restored to CI, batch 4 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/migrations/atomic-marketplace-checkout.postgres.test.ts server/migrations/checkout-atomicity-migration.postgres.test.ts server/migrations/marketplace-payment-fulfillment.postgres.test.ts server/migrations/meal-plan-payment-fail-closed.postgres.test.ts server/migrations/payout-integrity-migration.postgres.test.ts server/migrations/square-oauth-transactions.postgres.test.ts server/migrations/wedding-trial.postgres.test.ts server/routes/auth-lookup-exhaustion.postgres.test.ts server/routes/account-deletion-authorization.test.ts server/routes/google-oauth-csrf.test.ts server/routes/google-oauth-concurrency.test.ts server/routes/google-oauth-exhaustion.test.ts server/routes/google-oauth-pending-logout.test.ts server/routes/subscription-read-state.test.ts server/routes/auth-db-outage.postgres.test.ts server/routes/catering-square-payments-http.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/migrations/atomic-marketplace-checkout.postgres.test.ts server/migrations/checkout-atomicity-migration.postgres.test.ts server/migrations/marketplace-payment-fulfillment.postgres.test.ts server/migrations/meal-plan-payment-fail-closed.postgres.test.ts server/migrations/payout-integrity-migration.postgres.test.ts server/migrations/square-oauth-transactions.postgres.test.ts server/migrations/wedding-trial.postgres.test.ts server/routes/auth-lookup-exhaustion.postgres.test.ts server/routes/account-deletion-authorization.test.ts server/routes/google-oauth-csrf.test.ts server/routes/google-oauth-concurrency.test.ts server/routes/google-oauth-exhaustion.test.ts server/routes/google-oauth-pending-logout.test.ts server/routes/subscription-read-state.test.ts server/routes/auth-db-outage.postgres.test.ts server/routes/catering-square-payments-http.postgres.test.ts
       - name: Suites restored to CI, batch 5 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/club-challenges-authz.postgres.test.ts server/routes/clubs-private-access.postgres.test.ts server/routes/cook-together-duets-recipe-privacy.postgres.test.ts server/routes/query-result-shape.postgres.test.ts server/routes/marketplace-seller-analytics-authz.postgres.test.ts server/routes/meal-plan-access.postgres.test.ts server/routes/recipe-visibility.postgres.test.ts server/routes/reviews-recipe-privacy.postgres.test.ts server/routes/search-autocomplete-recipe-privacy.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/club-challenges-authz.postgres.test.ts server/routes/clubs-private-access.postgres.test.ts server/routes/cook-together-duets-recipe-privacy.postgres.test.ts server/routes/query-result-shape.postgres.test.ts server/routes/marketplace-seller-analytics-authz.postgres.test.ts server/routes/meal-plan-access.postgres.test.ts server/routes/recipe-visibility.postgres.test.ts server/routes/reviews-recipe-privacy.postgres.test.ts server/routes/search-autocomplete-recipe-privacy.postgres.test.ts
+      - name: Condition 4, marketplace half -- a paid file's location reaches nobody but its seller, through any GET
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-paid-file-sweep.postgres.test.ts
+      - name: Every parameterless GET the app serves, as a signed-in member, on the production-shaped schema -- no unexplained 5xx
+        env:
+          # Builds its own database from the drizzle-kit push template (shared with the catering suites) plus the historical
+          # and applied ops SQL, so it needs no other database variable.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/owner-path-500-sweep.postgres.test.ts
+      - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
+        env:
+          # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/param-get-sweep-member.postgres.test.ts
+      - name: Every write the app serves -- anonymous callers refused unless named public, and no empty body answered 5xx
+        env:
+          # Builds its own production-shaped database, like the two GET sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
+      - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-delete.postgres.test.ts
+      - name: Every parameterised PATCH and PUT, aimed at another member's real row with a working body -- refused and touching nothing, and the owner's own call with that body does change it
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-write.postgres.test.ts
+      - name: Every parameterised POST outside drinks and catering, aimed at another member's real parent with a working body -- refused and touching nothing, and the entitled party's own call does create
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-create.postgres.test.ts
+      - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/remix-engagement-visibility.postgres.test.ts
+      - name: Every route the app registers is reached by a request for it -- no middleware or earlier route answers first
+        env:
+          # Builds its own production-shaped database; the staff portal routes are requested with a real staff session.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/live-route-reachability.postgres.test.ts
+      - name: The cook-together and duets pages render what their real APIs answer, on the production-shaped schema
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs client/src/components/cook-together-duets.contract.postgres.test.tsx
+      - name: A shared week's routes work as the first request on a fresh database -- every reader creates meal_plan_week_shares, not only the week planner
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/meal-week-shares-first-request.postgres.test.ts
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node --import tsx --test --test-concurrency=1 server/routes/suggestions-recipe-privacy.postgres.test.ts server/routes/wedding-registry-links.postgres.test.ts server/scripts/migration-runner.postgres.test.ts server/scripts/migration-safety.postgres.test.ts server/services/catering-square-payments.postgres.test.ts server/services/catering-square-schema.postgres.test.ts
+          # These three names, because the suites in these batches read different ones and this job supplied
+          # only WEDDING_SQUARE_TEST_DATABASE_URL and CS_TEST_PG_URL. Without TEST_DATABASE_URL, 123 of the
+          # 271 tests across these six batches registered SKIPPED placeholders and node exited 0 -- batch 1
+          # ran 1 test and skipped 36. With it, the six batches run 755 tests and skip none. Set per step
+          # rather than at job scope: that is the blast radius actually measured.
+          TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+          DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/suggestions-recipe-privacy.postgres.test.ts server/routes/wedding-registry-links.postgres.test.ts server/scripts/migration-runner.postgres.test.ts server/scripts/migration-safety.postgres.test.ts server/services/catering-square-payments.postgres.test.ts server/services/catering-square-schema.postgres.test.ts
       - name: High-risk unit suites restored to CI, batch 1 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -439,7 +555,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 9 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/competitions-actor-identity.test.ts server/routes/competitions-private-visibility.test.ts server/routes/competitions-route-shadowing.test.ts server/routes/competitions-vote-participant-id.test.ts server/routes/cors-http.test.ts server/routes/custom-drink-mass-assignment.test.ts server/routes/custom-drink-nonenumeration.test.ts server/routes/custom-drink-visibility.test.ts server/routes/drinks-creator-follow.test.ts server/routes/import-url-ssrf.test.ts server/routes/legacy-user-creation.test.ts server/routes/live-route-shadowing.test.ts server/routes/lookup-upstream-timeout.test.ts server/lib/outbound-fetch-timeout.test.ts server/lib/outbound-clients.test.ts server/routes/service-location-coordinates.test.ts server/routes/planner-remix-mass-assignment.test.ts server/routes/posts-social-privacy.test.ts server/routes/remix-integrity.test.ts server/routes/resend-verification-outage.test.ts
       - name: Remaining unit suites restored to CI, batch 10 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -579,6 +695,17 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/drink-collection-premium-access.test.ts
+      - name: Collection promo code oracle
+        # Its own step rather than batched with the premium-access suite next door: this one DROPs and rebuilds
+        # users and the drink_* tables, and it deliberately exhausts a rate-limiter window. Both are the kind of
+        # shared state that turns a sibling suite red for reasons that have nothing to do with it.
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/collection-promo-oracle.postgres.test.ts
+      - name: User drink stats mass assignment
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/user-drink-stats-mass-assignment.postgres.test.ts
       - name: Drink builder create contract
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test

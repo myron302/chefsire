@@ -22,6 +22,11 @@ export type UnmanagedTableKind =
   | "historical_sql"
   /** Created at runtime by `CREATE TABLE IF NOT EXISTS` in a route/service module. */
   | "runtime_ddl"
+  /** Applied to production BY HAND from a docs/ops/*.sql file whose header says so. */
+  | "ops_sql"
+  /** Written in docs/ops but NOT applied to production: its header forbids applying it without the owner's approval. Listed so the
+   *  coverage guard can see it; a suite that builds a production-shaped database must NOT create these. */
+  | "unapplied_draft"
   /** Present in the live database but created by nothing in this repository. */
   | "external";
 
@@ -43,6 +48,7 @@ export const UNMANAGED_TABLES: Readonly<Record<string, UnmanagedTable>> = {
   ...group(["households", "household_members"], "historical_sql", "server/drizzle/20260106_household_pantry.sql"),
   ...group(["meal_plan_comments", "meal_plan_creator_profiles", "meal_plan_likes", "meal_plan_saves", "shared_week_comments", "shared_week_likes",
     "shared_week_saves"], "runtime_ddl", "server/drizzle/20260604_meal_planner_social_foundation.sql + server/routes/meal-social.ts"),
+  duet_likes: entry("runtime_ddl", "server/routes/duets/schema.ts"),
   meal_plan_week_shares: entry("runtime_ddl", "server/routes/meal-planner-week/schema.ts"),
   meal_planner_analytics_events: entry("runtime_ddl", "server/migrations/20260624_meal_planner_analytics_events.sql + server/routes/meal-planner-events.ts"),
   pantry_household_invites: entry("runtime_ddl", "server/routes/pantry/household-schema.ts"),
@@ -55,4 +61,14 @@ export const UNMANAGED_TABLES: Readonly<Record<string, UnmanagedTable>> = {
   wedding_vendor_claims: entry("runtime_ddl", "server/routes/wedding-vendor-claims.ts"),
   wedding_vendor_reports: entry("runtime_ddl", "server/routes/wedding-vendor-claims.ts"),
   wedding_vendor_imports: entry("runtime_ddl", "server/lib/wedding-vendor-import.ts"),
+  // docs/ops: hand-applied SQL. Until 2026-12-04 the coverage guard did not scan docs/, so these thirteen were neither declared nor
+  // registered. nutrition_intro_trials has a pgTable in shared/schema/domains/ops-wedding.ts, but it is not exported from shared/schema.ts,
+  // so drizzle-kit does not see it and it is not "declared".
+  nutrition_intro_trials: entry("ops_sql", "docs/ops/2026-11-09-nutrition-intro-trials.sql"),
+  ...group(["staff_groups", "staff_group_permissions", "staff_group_members"], "ops_sql", "docs/ops/2026-11-09-staff-groups.sql"),
+  admin_audit_log: entry("audit_evidence", "docs/ops/2026-11-09-staff-groups.sql (append-only trigger: docs/ops/2026-11-10-account-status.sql)", "no"),
+  ...group(["staff_users", "staff_sessions", "staff_recovery_codes", "staff_invites", "staff_user_groups"], "ops_sql", "docs/ops/2026-11-10-staff-portal.sql"),
+  account_status: entry("ops_sql", "docs/ops/2026-11-10-account-status.sql"),
+  account_closure_media_cleanup: entry("unapplied_draft", "docs/ops/2026-11-10-account-closure-media-outbox.sql (owner approval required)", "no"),
+  closure_media_candidates: entry("unapplied_draft", "docs/ops/2026-11-10-closure-media-candidates.sql (owner approval required)", "no"),
 };

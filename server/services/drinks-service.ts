@@ -1,3 +1,4 @@
+import { outboundSignal } from "../lib/outbound-timeout";
 // server/services/drinks-service.ts
 // Cocktails via TheCocktailDB (free JSON API). No key needed for the /v1/1 endpoints.
 
@@ -57,14 +58,14 @@ function parseDrink(d: any): DrinkItem {
 }
 
 export async function lookupDrink(sourceId: string): Promise<DrinkItem | null> {
-  const r = await fetch(`${API}/lookup.php?i=${encodeURIComponent(sourceId)}`);
+  const r = await fetch(`${API}/lookup.php?i=${encodeURIComponent(sourceId)}`, { signal: outboundSignal() });
   const j = await r.json();
   const m = Array.isArray(j?.drinks) ? j.drinks[0] : null;
   return m ? parseDrink(m) : null;
 }
 
 export async function randomDrink(): Promise<DrinkItem | null> {
-  const r = await fetch(`${API}/random.php`);
+  const r = await fetch(`${API}/random.php`, { signal: outboundSignal() });
   const j = await r.json();
   const m = Array.isArray(j?.drinks) ? j.drinks[0] : null;
   return m ? parseDrink(m) : null;
@@ -72,10 +73,10 @@ export async function randomDrink(): Promise<DrinkItem | null> {
 
 export async function listMeta() {
   const [cats, glasses, alcoholics, ingredients] = await Promise.all([
-    fetch(`${API}/list.php?c=list`).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strCategory).filter(Boolean)),
-    fetch(`${API}/list.php?g=list`).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strGlass).filter(Boolean)),
-    fetch(`${API}/list.php?a=list`).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strAlcoholic).filter(Boolean)),
-    fetch(`${API}/list.php?i=list`).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strIngredient1).filter(Boolean)),
+    fetch(`${API}/list.php?c=list`, { signal: outboundSignal() }).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strCategory).filter(Boolean)),
+    fetch(`${API}/list.php?g=list`, { signal: outboundSignal() }).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strGlass).filter(Boolean)),
+    fetch(`${API}/list.php?a=list`, { signal: outboundSignal() }).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strAlcoholic).filter(Boolean)),
+    fetch(`${API}/list.php?i=list`, { signal: outboundSignal() }).then(r => r.json()).then(j => (j?.drinks || []).map((x: any) => x.strIngredient1).filter(Boolean)),
   ]);
 
   const alcoholicOrdered = Array.from(new Set(alcoholics)).sort((a, b) => {
@@ -125,7 +126,7 @@ export async function searchDrinks(
     return { results: [], total: 0, params };
   }
 
-  const r = await fetch(url);
+  const r = await fetch(url, { signal: outboundSignal() });
   const j = await r.json();
   list = Array.isArray(j?.drinks) ? j.drinks : [];
 

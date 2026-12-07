@@ -1,5 +1,5 @@
 // server/routes/drinks.ts
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type Response, type RequestHandler } from "express";
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
@@ -106,7 +106,7 @@ import {
 import { z } from "zod";
 import { customDrinkOwnerPatchSchema, toCustomDrinkOwnerPatch } from "../../shared/custom-drink-mutations";
 import { parseTrackedEventBody, resolveEngagementUserId } from "./engagement-events";
-import { optionalAuth, requireAuth } from "../middleware";
+import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
@@ -290,6 +290,29 @@ function getDrinksRouteContext() {
     creatorDropEvents,
     creatorDropRsvps,
     creatorMemberships,
+    // Sixteen names the four subrouters in ./drinks/ have called since #903 (2026-03-23) moved their routes
+    // out of this file, and nothing ever handed them. `ctx` is typed `any`, so tsc reported each as "Cannot
+    // find name" in the subrouter and nobody read it, and at runtime each was a ReferenceError inside a
+    // try/catch -- a 500 on 24 routes (a seventeenth, `campaignActionSnoozeSchema`, WAS handed over and simply
+    // never destructured), among them creating a campaign, editing one, following one, and the
+    // campaign page itself for its own creator. Found 2026-12-04 by the C sweep in
+    // drink-collection-premium-access.test.ts, which calls every GET the subrouters register.
+    assertCampaignSupportsUnlockControls,
+    campaignActionStateUpdateSchema,
+    campaignTemplateActionBodySchema,
+    deriveCreatorCampaignRollout,
+    drinkCollectionPurchases,
+    getCreatorCampaignState,
+    getCreatorDropStatus,
+    instantiateCampaignFromTemplate,
+    loadCreatorCampaignActionCandidate,
+    notifications,
+    replaceCreatorCampaignLinks,
+    requireOwnedCreatorCampaign,
+    resolveCreatorCampaignSurface,
+    shiftCampaignUnlocksForResume,
+    upsertCreatorCampaignActionState,
+    validateCreatorCampaignLinks,
   };
 }
 
@@ -309,14 +332,14 @@ type CreatorDropStatus = "upcoming" | "live" | "archived";
 type CreatorRoadmapItemType = "collection" | "promo" | "challenge" | "member_drop" | "update" | "roadmap";
 type CreatorRoadmapVisibility = "public" | "followers" | "members";
 type CreatorRoadmapStatus = "upcoming" | "live" | "archived";
-type CreatorCampaignVisibility = "public" | "followers" | "members";
+export type CreatorCampaignVisibility = "public" | "followers" | "members";
 type CreatorCampaignAudienceSegment = CreatorCampaignVisibility;
 type CreatorCampaignAudienceFitConfidence = "high" | "medium" | "low" | "none";
-type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
-type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
+export type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
+export type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
 type CreatorCampaignState = "upcoming" | "active" | "past";
-type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
-type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
+export type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
+export type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
 type CreatorCampaignPlaybookCtaDirection = "follow" | "rsvp" | "membership" | "purchase" | "drop" | "mixed";
 type CreatorCampaignPlaybookOnboardingItemStatus = "todo" | "ready" | "complete" | "warning";
 type CreatorCampaignRolloutState =
@@ -344,7 +367,7 @@ type CreatorCampaignRolloutTimelineEventType =
   | "readiness_warning"
   | "readiness_blocked"
   | "important_drop_went_live";
-type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
+export type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
 type CreatorCampaignVariantEventType = "view_variant" | "click_variant_cta" | "follow_after_variant" | "rsvp_after_variant";
 type CreatorCampaignExperimentType =
   | "strengthen_cta"
@@ -436,7 +459,7 @@ type CreatorDropRecord = typeof creatorDrops.$inferSelect;
 type CreatorDropRsvpRecord = typeof creatorDropRsvps.$inferSelect;
 type CreatorPostRecord = typeof creatorPosts.$inferSelect;
 type CreatorRoadmapRecord = typeof creatorRoadmapItems.$inferSelect;
-type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
+export type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
 type CreatorCampaignTemplateRecord = typeof creatorCampaignTemplates.$inferSelect;
 type CreatorCampaignPlaybookProfileRecord = typeof creatorCampaignPlaybookProfiles.$inferSelect;
 type CreatorCampaignLinkRecord = typeof creatorCampaignLinks.$inferSelect;
@@ -455,7 +478,7 @@ type CreatorMembershipRecord = typeof creatorMemberships.$inferSelect;
 type CreatorMembershipCheckoutSessionRecord = typeof creatorMembershipCheckoutSessions.$inferSelect;
 type CreatorCampaignPlaybookFitLabel = "strong_match" | "partial_match" | "weak_match";
 type CreatorCampaignPlaybookFitRecommendation = "apply_as_is" | "apply_with_adjustments" | "loose_inspiration";
-type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
+export type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
 type CreatorCampaignPlaybookDriftSeverity = "aligned" | "watch" | "drifted" | "misaligned";
 type CreatorCampaignPlaybookRealignAction = "realign_campaign" | "update_playbook" | "keep_new_direction";
 type CreatorCampaignPlaybookDerivedFromType = "playbook" | "campaign";
@@ -751,7 +774,24 @@ async function resolveDrinkDetailsBySlug(slug: string): Promise<DrinkDetails | n
   };
 }
 
-async function resolveDrinkDetailsMapBySlugs(slugs: string[]): Promise<Map<string, DrinkDetails>> {
+/**
+ * Hydrates slugs, and clears a withheld remix PARENT reference while keeping the row.
+ *
+ * Codex on #1547, and it is the third place the same hole has turned up: this helper carries
+ * `remixedFromSlug` on everything it hydrates, so a perfectly public recipe can name a withheld premium
+ * parent. #1546 cleared it in the challenge-submissions route, which fixed one of the FOUR callers. The rule
+ * belongs here instead -- a gate copied per route is the thing the single boundary exists to avoid, and the
+ * copy had already missed `/collections` hydration and `/recommended`.
+ *
+ * `viewerUserId` is optional and defaults to ANONYMOUS, which is deliberate: a caller that forgets to pass a
+ * viewer gets the strictest answer, so the failure mode is an entitled viewer missing a lineage link they
+ * could have seen -- never an anonymous caller learning a premium slug. The gate query only runs when some
+ * hydrated row actually names a parent.
+ */
+async function resolveDrinkDetailsMapBySlugs(
+  slugs: string[],
+  viewerUserId?: string | null,
+): Promise<Map<string, DrinkDetails>> {
   const uniqueSlugs = [...new Set(slugs.filter(Boolean))];
   if (uniqueSlugs.length === 0) return new Map();
 
@@ -802,6 +842,18 @@ async function resolveDrinkDetailsMapBySlugs(slugs: string[]): Promise<Map<strin
       category: recipe.category,
       subcategory: recipe.subcategory ?? null,
     });
+  }
+
+  const parentSlugs = [...detailsBySlug.values()]
+    .map((details) => details.remixedFromSlug)
+    .filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+  if (parentSlugs.length > 0) {
+    const withheldParents = await withheldPremiumSlugsForViewer(parentSlugs, viewerUserId ?? null);
+    for (const [slug, details] of detailsBySlug) {
+      if (details.remixedFromSlug && withheldParents.has(details.remixedFromSlug)) {
+        detailsBySlug.set(slug, { ...details, remixedFromSlug: null });
+      }
+    }
   }
 
   return detailsBySlug;
@@ -4322,11 +4374,16 @@ async function validateCreatorCampaignLinks(creatorUserId: string, links: Array<
   }
 }
 
-async function replaceCreatorCampaignLinks(campaignId: string, links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>) {
-  if (!db) throw new Error("Database unavailable");
-  await db.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
+async function replaceCreatorCampaignLinks(
+  campaignId: string,
+  links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>,
+  // The executor: `db`, or the transaction instantiateCampaignFromTemplate runs in.
+  exec: any = db,
+) {
+  if (!exec) throw new Error("Database unavailable");
+  await exec.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
   if (!links.length) return;
-  await db.insert(creatorCampaignLinks).values(
+  await exec.insert(creatorCampaignLinks).values(
     links.map((link) => insertCreatorCampaignLinkSchema.parse({
       campaignId,
       targetType: link.targetType,
@@ -6763,14 +6820,54 @@ async function instantiateCampaignFromTemplate(input: {
 
   const resetDates = input.resetDates ?? input.blueprint.defaults.resetDates;
   const copyLinkedDrafts = input.copyLinkedDrafts ?? input.blueprint.defaults.copyLinkedDrafts;
+  // Codex's P2 on #1576. "Linked drafts" are copied with their ORIGINAL visibility, and creator posts and
+  // roadmap items have no draft or unpublished state (drops do: `isPublished: false`). So copying a public post
+  // published a duplicate titled "(Draft)" to the post feeds the moment a creator cloned a campaign. Refused
+  // BEFORE anything is written, so a refusal leaves no half-made campaign behind. Cloning without linked drafts,
+  // or a blueprint whose drafts are only drops, still works.
+  if (copyLinkedDrafts && (input.blueprint.linkedDrafts.posts.length > 0 || input.blueprint.linkedDrafts.roadmap.length > 0)) {
+    const error = new Error(
+      "This campaign links posts or roadmap items, and copying them would publish them immediately: they have no draft state yet. Clone it without linked drafts (copyLinkedDrafts: false) instead.",
+    );
+    (error as any).status = 409;
+    (error as any).code = "LINKED_DRAFTS_WOULD_PUBLISH";
+    throw error;
+  }
   const copyCtaVariants = input.copyCtaVariants ?? input.blueprint.defaults.copyCtaVariants;
+  // Codex's third P2 on #1576: a template is a JSON snapshot, so a drop it copies can point at a collection that
+  // has since been deleted or made member-only. That check used to run INSIDE the copy loop, after the campaign and
+  // any earlier drops were already written, so a failure left an inactive campaign and orphan drops behind on every
+  // retry. Every linked draft is now validated before anything is written, and the writes below are one
+  // transaction, so a failure of any other kind rolls the whole instantiation back.
+  if (copyLinkedDrafts) {
+    for (const drop of input.blueprint.linkedDrafts.drops) {
+      try {
+        await validateCreatorDropLinkedEntities({
+          creatorUserId: input.creatorUserId,
+          visibility: drop.visibility,
+          dropType: drop.dropType,
+          linkedCollectionId: drop.linkedCollectionId,
+          linkedChallengeId: drop.linkedChallengeId,
+          linkedPromotionId: drop.linkedPromotionId,
+        });
+      } catch (cause) {
+        const error = new Error(
+          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+        );
+        (error as any).status = 409;
+        (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
+        throw error;
+      }
+    }
+  }
 
   const baseName = input.newName?.trim() || `${input.blueprint.campaign.name} Draft`;
   const slug = await ensureUniqueCreatorCampaignSlug(
     input.newSlug?.trim() || baseName,
   );
 
-  const insertedCampaignRows = await db.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
+  return db.transaction(async (tx) => {
+  const insertedCampaignRows = await tx.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
     creatorUserId: input.creatorUserId,
     slug,
     name: baseName,
@@ -6807,7 +6904,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedChallengeId: drop.linkedChallengeId,
         linkedPromotionId: drop.linkedPromotionId,
       });
-      const inserted = await db.insert(creatorDrops).values(insertCreatorDropSchema.parse({
+      const inserted = await tx.insert(creatorDrops).values(insertCreatorDropSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${drop.title} (Draft)`,
         description: drop.description,
@@ -6832,7 +6929,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: post.linkedCollectionId,
         linkedChallengeId: post.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorPosts).values({
+      const inserted = await tx.insert(creatorPosts).values({
         creatorUserId: input.creatorUserId,
         title: `${post.title} (Draft)`,
         body: post.body,
@@ -6855,7 +6952,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: item.linkedCollectionId,
         linkedChallengeId: item.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
+      const inserted = await tx.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${item.title} (Draft)`,
         description: item.description,
@@ -6873,13 +6970,13 @@ async function instantiateCampaignFromTemplate(input: {
     }
   }
 
-  await replaceCreatorCampaignLinks(campaign.id, nextLinks);
+  await replaceCreatorCampaignLinks(campaign.id, nextLinks, tx);
 
   if (copyCtaVariants) {
     const variants = input.blueprint.variants.slice(0, 6);
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index];
-      await db.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
+      await tx.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
         campaignId: campaign.id,
         label: variant.label,
         headline: variant.headline,
@@ -6892,6 +6989,7 @@ async function instantiateCampaignFromTemplate(input: {
   }
 
   return campaign;
+  });
 }
 function creatorRoadmapAudienceLabel(item: Pick<CreatorRoadmapRecord, "creatorUserId" | "visibility">, viewerId?: string | null) {
   if (viewerId && item.creatorUserId === viewerId) return "You";
@@ -15894,31 +15992,72 @@ async function loadCollectionPromotionForCode(collectionId: string, code: string
   return rows[0] ?? null;
 }
 
-async function resolveValidPromotionPricing(collection: typeof drinkCollections.$inferSelect, code: string) {
+/**
+ * The four answers this used to give were distinguishable, and that made every caller of it an oracle:
+ *
+ *   404  no such code for this collection
+ *   403  the code exists, but belongs to a DIFFERENT creator   <- discloses another creator's data
+ *   400  the code exists here, but is inactive / expired / fully redeemed
+ *   200  the code exists here, is live, and is worth this much
+ *
+ * So trying codes told you which ones existed, platform-wide, and what they were worth. `apply-promo` served
+ * that to anonymous callers for free and with no side effects; `create-checkout` served it to any signed-in
+ * member. Fixing one route would have left the other.
+ *
+ * `viewerOwnsCollection` is the entitlement, and it is the whole of the rule. **The creator is entitled to
+ * know about their own promotions** -- "this code expired" is the answer that makes support possible, and
+ * withholding it from the person who created the code protects nothing. **Everybody else gets ONE answer**
+ * for every failure, so no attempt is distinguishable from any other.
+ *
+ * The default is `false`. A caller that forgets to pass it gets the strict answer, which under-informs rather
+ * than discloses -- and the suite asserts the owner's half precisely because a strict default is otherwise
+ * invisible to a test that only checks for leakage.
+ */
+const PROMO_OPAQUE_FAILURE = "Promotion code not found for this collection.";
+
+function promoFailure(status: number, ownerMessage: string, viewerOwnsCollection: boolean) {
+  const error = new Error(viewerOwnsCollection ? ownerMessage : PROMO_OPAQUE_FAILURE);
+  (error as any).status = viewerOwnsCollection ? status : 404;
+  return error;
+}
+
+async function resolveValidPromotionPricing(
+  collection: typeof drinkCollections.$inferSelect,
+  code: string,
+  viewerOwnsCollection = false,
+) {
   const promotion = await loadCollectionPromotionForCode(collection.id, code);
   if (!promotion) {
-    const error = new Error("Promotion code not found for this collection.");
+    throw promoFailure(404, PROMO_OPAQUE_FAILURE, viewerOwnsCollection);
+  }
+
+  if (promotion.creatorUserId !== collection.userId) {
+    // CROSS-TENANT, and it is opaque to EVERYONE -- the owner included, which is the one place the owner
+    // exception does not apply.
+    //
+    // Codex's P2 on #1555, and it was right. This leg used to pass `viewerOwnsCollection` like the others,
+    // which made both statuses 404 but left the MESSAGES different: an owner saw "Promotion is not valid for
+    // this collection" where an absent code said "not found". That is the cross-tenant existence oracle
+    // intact for owners -- the code resolved, so it exists, just not here -- and it is the worst of the four
+    // legs because it is the only one that discloses another creator's data. The owner exception exists so a
+    // creator can be told about THEIR OWN promotions; a row whose `creatorUserId` is somebody else is not
+    // theirs, so the exception has nothing to grant.
+    //
+    // The O2b test that was supposed to catch this asserted the response did not contain the word "exists",
+    // which appears in neither message. It passed while the oracle was open: a vacuous assertion in the
+    // suite written to prove the oracle closed. It now asserts indistinguishability directly.
+    const error = new Error(PROMO_OPAQUE_FAILURE);
     (error as any).status = 404;
     throw error;
   }
 
-  if (promotion.creatorUserId !== collection.userId) {
-    const error = new Error("Promotion is not valid for this collection.");
-    (error as any).status = 403;
-    throw error;
-  }
-
   if (!isPromotionCurrentlyValid(promotion)) {
-    const error = new Error("Promotion code is inactive, expired, or fully redeemed.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion code is inactive, expired, or fully redeemed.", viewerOwnsCollection);
   }
 
   const pricing = serializePromotionPricing(promotion, Number(collection.priceCents ?? 0), squareConfig.currency ?? "USD");
   if (pricing.finalAmountCents <= 0 || pricing.discountAmountCents <= 0) {
-    const error = new Error("Promotion does not produce a valid discounted checkout amount.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion does not produce a valid discounted checkout amount.", viewerOwnsCollection);
   }
 
   return {
@@ -15964,7 +16103,10 @@ async function resolveCollectionPurchaseContextWithPromo(
   }
 
   const ownedCollectionIds = await loadOwnedCollectionIdsForUser(viewerUserId);
-  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode)).pricing : null;
+  // Same entitlement as the apply-promo route: this function already knows whether the viewer owns the
+  // collection, so a creator checking out their own gets the specific reason and a buyer gets the opaque one.
+  // Passing it here is what stops `create-checkout` from remaining the oracle that `apply-promo` stopped being.
+  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode, isOwner)).pricing : null;
 
   return {
     collection,
@@ -18212,6 +18354,55 @@ async function scanVisibleRecipeRows<T>(options: {
   return { rows, withheld, exhausted };
 }
 
+/**
+ * Remixes OTHER creators made of the viewer's own recipes, for the viewer's notifications and activity feed.
+ *
+ * Codex's P2 on #1560, the fifteenth route of the paid-content class and the sixteenth beside it. Both
+ * `/notifications` and `/creator/:userId/activity` start from the viewer's own recipes -- which is why the
+ * first sweep exempted `/notifications` as "self-scoped" -- and then select every recipe whose
+ * `remixedFromSlug` points at one of them. Those children belong to OTHER creators, and each was serialized
+ * as `route: /drinks/recipe/<child slug>` with its name in the message, unjudged. So a creator who sold a remix
+ * of your drink in a premium collection handed you its slug for free. Being the parent's author is not an
+ * entitlement to the child.
+ *
+ * A withheld child is DROPPED, not blanked: the slug is the secret (Greptile's P1 on #1530), and a notification
+ * reading "someone remixed your drink into ___" says that a paid remix exists, which is not ours to say.
+ *
+ * Scanned, not filtered after the LIMIT: the old `.limit(250)` then a JS filter would let 250 withheld remixes
+ * bury every visible one -- the `/trending` and `/following-feed` burial shape. `desc(id)` is the total order
+ * successive OFFSET blocks need.
+ */
+async function loadVisibleRemixesOfRecipes(recipeSlugs: string[], since: Date, viewerUserId: string) {
+  if (!db || recipeSlugs.length === 0) return [];
+  const { rows } = await scanVisibleRecipeRows({
+    readBlock: (blockOffset, blockSize) => db!
+      .select({
+        id: drinkRecipes.id,
+        slug: drinkRecipes.slug,
+        name: drinkRecipes.name,
+        remixedFromSlug: drinkRecipes.remixedFromSlug,
+        createdAt: drinkRecipes.createdAt,
+        actorUserId: drinkRecipes.userId,
+        actorUsername: users.username,
+      })
+      .from(drinkRecipes)
+      .leftJoin(users, eq(users.id, drinkRecipes.userId))
+      .where(
+        and(
+          inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
+          gt(drinkRecipes.createdAt, since),
+        ),
+      )
+      .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+      .limit(blockSize)
+      .offset(blockOffset),
+    pageSize: 250,
+    viewerUserId,
+    slugOf: (row) => row.slug,
+  });
+  return rows;
+}
+
 async function resolveCollectionWithItems(
   collection: typeof drinkCollections.$inferSelect,
   viewerUserId?: string | null,
@@ -18263,7 +18454,7 @@ async function resolveCollectionWithItems(
   const isLocked = normalizedCollection.accessType !== "public" && !isOwned;
   const visibleItemRows = isLocked ? itemRows.slice(0, LOCKED_COLLECTION_PREVIEW_LIMIT) : itemRows;
 
-  const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleItemRows.map((row) => row.drinkSlug));
+  const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleItemRows.map((row) => row.drinkSlug), viewerUserId);
 
   // A REFERENCE SLUG IS A SLUG. The item list above is bounded by entitlement; the parent each item was
   // remixed from is a DIFFERENT drink, and this serialized it twice -- once as `remixedFromSlug` and again
@@ -20048,7 +20239,9 @@ async function getTrendingDrinkCreators(limit = 25, viewerUserId: string | null 
 
 
 // `optionalAuth` so the ungated `originalDrinkSlug` each row carries can be judged against the viewer; see
-// the note on /challenges/:slug below.
+// the note on /challenges/:slug below. It is not decoration in the other direction either: without a viewer
+// every caller is anonymous, so a buyer would be refused the slug of the drink they bought. That is the
+// mistake #1546 made on POST /events, and its test caught it there.
 r.get("/challenges", optionalAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
@@ -20161,7 +20354,10 @@ r.get("/challenges/:slug", optionalAuth, async (req, res) => {
   }
 });
 
-r.get("/challenges/:slug/submissions", async (req, res) => {
+// `optionalAuth` is not decoration here: this route hydrates the full payload of every submitted drink, so it
+// needs to know who is asking. It had no auth middleware at all, and no entitlement gate, which is why one
+// member submitting a withheld premium slug published that drink to every anonymous caller. See the gate below.
+r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -20193,22 +20389,57 @@ r.get("/challenges/:slug/submissions", async (req, res) => {
       .limit(limit)
       .offset(offset);
 
-    const detailsBySlug = await resolveDrinkDetailsMapBySlugs(rows.map((row) => row.drinkSlug));
+    // The same gate the nine read routes of #1530 use, applied to the slugs a submission names. A withheld
+    // submission is DROPPED rather than blanked: Greptile's P1 on #1530 established that the slug is itself
+    // the secret -- it is what the recipe route takes -- so a row saying "someone submitted <premium slug>"
+    // discloses exactly what withholding the hydrated drink was meant to prevent.
+    //
+    // THE SAME CAVEAT AS #1530 APPLIES AND IS NOT CLOSED HERE: this filters after `limit`/`offset`, so a
+    // viewer entitled to nothing sees a short page rather than a wrong one, and a page of entirely withheld
+    // submissions is indistinguishable from a challenge nobody entered. That is a bound, not a leak, and
+    // closing it means expressing the gate as a SQL predicate -- a second copy of the rule, which is the
+    // thing the single boundary exists to avoid.
+    const viewerId = (req as any).user?.id ?? null;
+    // The challenge row rides along in this response too, and it carries `originalDrinkSlug` -- the reference
+    // #1548 cleared in `/challenges`, `/challenges/:slug` and `/join`, and missed here. Seventeenth route of the
+    // class, found by the parameterised sweep (P1) on its first run. Judged in the same call as the submissions.
+    const submissionsOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const withheldSubmissions = await withheldPremiumSlugsForViewer(
+      [...rows.map((row) => row.drinkSlug), ...(submissionsOriginal ? [submissionsOriginal] : [])],
+      viewerId,
+    );
+    const visibleRows = rows.filter((row) => !withheldSubmissions.has(row.drinkSlug));
 
-    const submissions = rows.map((row) => ({
-      id: row.id,
-      challengeId: row.challengeId,
-      userId: row.userId,
-      drinkSlug: row.drinkSlug,
-      createdAt: row.createdAt,
-      creatorUsername: row.username ?? null,
-      creatorAvatar: row.avatar ?? null,
-      drink: detailsBySlug.get(row.drinkSlug) ?? null,
-    }));
+    // Codex's P2 on #1546 was that a perfectly public submission could still name a withheld premium PARENT,
+    // and it was fixed here, in this one route. Codex on #1547 then found the same leak through two other
+    // callers of the same helper, so the clearing moved INTO `resolveDrinkDetailsMapBySlugs` and this route
+    // only has to say who is asking. The parent is cleared and the submission kept: the submission is not the
+    // thing being withheld, which is what /drink-remix-chain/:slug already does to a surviving node.
+    const detailsBySlug = await resolveDrinkDetailsMapBySlugs(visibleRows.map((row) => row.drinkSlug), viewerId);
+
+    const submissions = visibleRows.map((row) => {
+      const drink = detailsBySlug.get(row.drinkSlug) ?? null;
+      return {
+        id: row.id,
+        challengeId: row.challengeId,
+        userId: row.userId,
+        drinkSlug: row.drinkSlug,
+        createdAt: row.createdAt,
+        creatorUsername: row.username ?? null,
+        creatorAvatar: row.avatar ?? null,
+        drink,
+      };
+    });
 
     return res.json({
       ok: true,
-      challenge: { ...challenge, isActive: challengeIsActiveNow(challenge) },
+      challenge: {
+        ...challenge,
+        originalDrinkSlug: submissionsOriginal && withheldSubmissions.has(submissionsOriginal) ? null : challenge.originalDrinkSlug,
+        isActive: challengeIsActiveNow(challenge),
+      },
       count: submissions.length,
       limit,
       offset,
@@ -20263,6 +20494,17 @@ r.post("/challenges/:slug/join", requireAuth, async (req, res) => {
 
     const drink = await resolveDrinkDetailsBySlug(normalizedDrinkSlug);
     if (!drink) return res.status(404).json({ ok: false, error: "Drink not found" });
+
+    // The #1530 shape, found by auditing the write paths the record said nobody had audited: the challenge
+    // being active was checked and entitlement to the drink being filed under your name was not, so a member
+    // could enter another creator's paid drink into a public challenge. Here it was not merely untidy -- the
+    // submissions list hydrates what it names, so this write was the way to publish a withheld drink.
+    // `resolveDrinkDetailsBySlug` takes no viewer and judges nothing; the gate is the same one the read
+    // routes use, so a drink you may legitimately see -- canonical, your own, public, or one you bought --
+    // can still be submitted.
+    if ((await withheldPremiumSlugsForViewer([normalizedDrinkSlug], userId)).has(normalizedDrinkSlug)) {
+      return res.status(403).json({ ok: false, error: "Not authorized", code: "DRINK_NOT_AVAILABLE_TO_VIEWER" });
+    }
 
     const inserted = await db
       .insert(drinkChallengeSubmissions)
@@ -20829,8 +21071,16 @@ r.get("/user/:slug", optionalAuth, async (req, res) => {
   }
 });
 
-// Track canonical drink recipe events
-r.post("/events", async (req, res) => {
+// Track canonical drink recipe events.
+//
+// `optionalAuth` is new and is not only for the gate below. This route has always recorded
+// `userId: resolveEngagementUserId(req)`, and that helper reads `req.user.id` -- which nothing was ever
+// setting here, because the route had no auth middleware at all. So every row this route has ever written
+// carried a null user id, and the column has been silently useless. With the gate added that mattered twice
+// over: without a viewer, a buyer logging a view of the collection they bought would have been refused as
+// though they were anonymous. (`server/routes/pet-food.ts` has the same shape and the same dead column; not
+// touched here, because it has no premium gate to get wrong.)
+r.post("/events", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.status(503).json({ ok: false, error: "Database unavailable" });
@@ -20849,10 +21099,22 @@ r.post("/events", async (req, res) => {
       return res.status(404).json({ ok: false, error: "Unknown drink slug" });
     }
 
+    // Codex's P1 on #1546, and the most useful of the lot: `drink_events` is a FOURTH table that stores a
+    // caller-supplied slug, and the only check here was that the recipe exists. /trending,
+    // /trending/by-category and /recommended all group by this column with no restriction on which slugs they
+    // will accept, so posting a view event for a withheld premium slug put that drink's name, image and route
+    // on a public leaderboard. Gating the three readers is the fix that matters, and is below; this refuses
+    // the write for the same reason #1530 refused one -- it should not be possible to file activity against
+    // somebody else's paid work, and it keeps the table from accumulating rows the readers must then filter.
+    const eventUserId = resolveEngagementUserId(req);
+    if ((await withheldPremiumSlugsForViewer([slug], eventUserId)).has(slug)) {
+      return res.status(404).json({ ok: false, error: "Unknown drink slug" });
+    }
+
     await db.insert(drinkEvents).values({
       slug,
       eventType,
-      userId: resolveEngagementUserId(req),
+      userId: eventUserId,
     });
 
     return res.status(201).json({ ok: true });
@@ -20862,8 +21124,12 @@ r.post("/events", async (req, res) => {
   }
 });
 
-// Trending canonical drink recipes
-r.get("/trending", async (_req, res) => {
+// Trending canonical drink recipes.
+//
+// `optionalAuth` and the gate below are Codex's P1 on #1546. This route's slug set comes straight out of
+// `drink_events`, which any caller can write to, so without a viewer and a gate a withheld premium drink
+// posted there appeared on a public leaderboard, name and image and all.
+r.get("/trending", optionalAuth, async (req, res) => {
   try {
     if (!db) {
       return res.json({
@@ -20887,7 +21153,23 @@ r.get("/trending", async (_req, res) => {
       + (${groceryAddsSql} * 2)
     )`;
 
-    const rows = await db
+    /**
+     * Scanned, not filtered after the LIMIT -- Codex's P2 on #1546, and this route is the worst place in the
+     * repository for that shape rather than the usual bounded one.
+     *
+     * The nine list routes of #1530 filter a page and document that a viewer entitled to nothing gets a short
+     * page, which is defensible because their clients can ask for the next one. This route takes no `limit`
+     * and no `offset`, serves exactly ten, and `TrendingDrinks.tsx` makes ONE request and renders "No trending
+     * drinks yet" for an empty answer. So ten withheld drinks at the top of the leaderboard did not shorten
+     * the page, they EMPTIED it -- and the public drinks with real activity sitting immediately below became
+     * unreachable, with no next page to ask for. That is a functional hole, not a bound.
+     *
+     * `drinkEvents.slug` is appended to the ordering, and that is not decoration: blocks are read at
+     * successive offsets, so two slugs with identical scores could otherwise appear in two blocks or in none.
+     * The aggregate columns tie easily here -- a single view each is the common case.
+     */
+    const PAGE_SIZE = 10;
+    const readTrendingBlock = (blockOffset: number, blockSize: number) => db
       .select({
         slug: drinkEvents.slug,
         score: scoreSql,
@@ -20899,15 +21181,25 @@ r.get("/trending", async (_req, res) => {
       .from(drinkEvents)
       .where(gt(drinkEvents.createdAt, sevenDaysAgo))
       .groupBy(drinkEvents.slug)
-      .orderBy(desc(scoreSql), desc(views24hSql), desc(remixesSql), desc(groceryAddsSql), desc(views7dSql))
-      .limit(10);
+      .orderBy(desc(scoreSql), desc(views24hSql), desc(remixesSql), desc(groceryAddsSql), desc(views7dSql), asc(drinkEvents.slug))
+      .limit(blockSize)
+      .offset(blockOffset);
 
-    const resolved = await Promise.all(rows.map((row) => resolveDrinkDetailsBySlug(row.slug)));
+    // Gated BEFORE hydration, unlike the list routes of #1530, because here the hydration is the disclosure:
+    // `resolveDrinkDetailsBySlug` takes no viewer and judges nothing.
+    const { rows: visible } = await scanVisibleRecipeRows({
+      readBlock: readTrendingBlock,
+      pageSize: PAGE_SIZE,
+      slugOf: (row) => row.slug,
+      viewerUserId: (req as any).user?.id ?? null,
+    });
+
+    const resolved = await Promise.all(visible.map((row) => resolveDrinkDetailsBySlug(row.slug)));
 
     const items = resolved
       .map((item, index) => {
         if (!item) return null;
-        const row = rows[index];
+        const row = visible[index];
         return {
           slug: item.slug,
           name: item.name,
@@ -20939,8 +21231,8 @@ r.get("/trending", async (_req, res) => {
   }
 });
 
-// Trending canonical drinks scoped to a source category route
-r.get("/trending/by-category", async (req, res) => {
+// Trending canonical drinks scoped to a source category route. Same shape as /trending above, same gate.
+r.get("/trending/by-category", optionalAuth, async (req, res) => {
   try {
     const sourceCategoryRoute = typeof req.query?.sourceCategoryRoute === "string"
       ? req.query.sourceCategoryRoute.trim()
@@ -20983,12 +21275,15 @@ r.get("/trending/by-category", async (req, res) => {
       .groupBy(drinkEvents.slug)
       .orderBy(desc(hotScoreSql), desc(sql`sum(case when ${drinkEvents.createdAt} >= ${oneDayAgo} then 1 else 0 end)`), desc(sql`sum(case when ${drinkEvents.createdAt} >= ${sevenDaysAgo} then 1 else 0 end)`));
 
-    const resolved = await Promise.all(rows.map((row) => resolveDrinkDetailsBySlug(row.slug)));
+    const withheldCategoryTrending = await withheldPremiumSlugsForViewer(rows.map((row) => row.slug), (req as any).user?.id ?? null);
+    const visible = rows.filter((row) => !withheldCategoryTrending.has(row.slug));
+
+    const resolved = await Promise.all(visible.map((row) => resolveDrinkDetailsBySlug(row.slug)));
 
     const items = resolved
       .map((item, index) => {
         if (!item || item.sourceCategoryRoute !== sourceCategoryRoute) return null;
-        const row = rows[index];
+        const row = visible[index];
         return {
           slug: item.slug,
           name: item.name,
@@ -21015,8 +21310,11 @@ r.get("/trending/by-category", async (req, res) => {
   }
 });
 
-// Recommended canonical drinks based on recently viewed slugs
-r.get("/recommended", async (req, res) => {
+// Recommended canonical drinks based on recently viewed slugs.
+//
+// Third route with the /trending shape, found while fixing the two Codex named: its candidate set is also
+// `drink_events` grouped by slug with no restriction, and its `recent` slugs come straight from the caller.
+r.get("/recommended", optionalAuth, async (req, res) => {
   try {
     const { limit, offset } = parseLimitOffset(req.query as Record<string, unknown>, { limit: 8, maxLimit: 24 });
     const recentFromQuery = typeof req.query?.recent === "string" ? req.query.recent : "";
@@ -21026,7 +21324,7 @@ r.get("/recommended", async (req, res) => {
         ? req.body.recent
         : "";
 
-    const recentSlugs = (recentFromQuery || recentFromBody)
+    let recentSlugs = (recentFromQuery || recentFromBody)
       .split(",")
       .map((slug) => slug.trim())
       .filter(Boolean);
@@ -21073,7 +21371,7 @@ r.get("/recommended", async (req, res) => {
         .map((row) => [row.slug, row.userId])
     );
 
-    const rankedRows = rows
+    let rankedRows = rows
       .map((row) => {
         const creatorId = creatorBySlug.get(row.slug);
         const baseScore = Number(row.score ?? 0);
@@ -21089,10 +21387,21 @@ r.get("/recommended", async (req, res) => {
       })
       .sort((a, b) => b.rankScore - a.rankScore || Number(b.score ?? 0) - Number(a.score ?? 0) || Number(b.views7d ?? 0) - Number(a.views7d ?? 0));
 
+    // Both inputs are caller-reachable: `recentSlugs` is a query parameter and `rankedRows` comes from the
+    // events table. Judged against the signed-in viewer where there is one, falling back to the engagement id
+    // this route already resolves, so an anonymous caller gets the anonymous answer.
+    const recommendViewerId = (req as any).user?.id ?? viewerId ?? null;
+    const withheldRecommend = await withheldPremiumSlugsForViewer(
+      [...recentSlugs, ...rankedRows.map((row) => row.slug)],
+      recommendViewerId,
+    );
+    recentSlugs = recentSlugs.filter((slug) => !withheldRecommend.has(slug));
+    rankedRows = rankedRows.filter((row) => !withheldRecommend.has(row.slug));
+
     const detailsBySlug = await resolveDrinkDetailsMapBySlugs([
       ...recentSlugs,
       ...rankedRows.map((row) => row.slug),
-    ]);
+    ], recommendViewerId);
 
     const recentCategoryRoutes = new Set(
       recentSlugs
@@ -22782,29 +23091,68 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: 0, items: [] });
     }
 
-    const recipeRows = await db
-      .select({
-        id: drinkRecipes.id,
-        slug: drinkRecipes.slug,
-        name: drinkRecipes.name,
-        image: drinkRecipes.image,
-        createdAt: drinkRecipes.createdAt,
-        userId: drinkRecipes.userId,
-        creatorUsername: users.username,
-        creatorAvatar: users.avatar,
-        remixedFromSlug: drinkRecipes.remixedFromSlug,
-      })
-      .from(drinkRecipes)
-      .innerJoin(users, eq(drinkRecipes.userId, users.id))
-      .where(inArray(drinkRecipes.userId, followedCreatorIds))
-      .orderBy(desc(drinkRecipes.createdAt))
-      .limit(120);
+    // AND THE SECOND DEFECT IN THE SAME ROUTE, Codex's second P2 on #1558: the gate above was applied AFTER
+    // a `.limit(120)`, so a creator whose newest 120 drinks were all withheld gave their follower an empty
+    // feed while that creator's older public drinks sat one row past the window -- and `following.tsx` makes
+    // one unpaginated request, so the member was told "none of them have posted drinks yet." Filtering after
+    // the LIMIT turns a short page into the whole answer; it is the same shape as the `/trending` refill on
+    // #1546. So this scans rather than widening, through the helper the other gated routes already use.
+    //
+    // `desc(drinkRecipes.id)` is a tiebreaker the old query did not need and this one does: the helper reads
+    // successive blocks at successive OFFSETs, which requires a TOTAL order, and `createdAt` alone ties. A
+    // tie lets a row come back in two blocks or in none. The fixture's timestamps are distinct, so no test
+    // here covers that -- it is the helper's documented contract, not a measured claim.
+    const feedViewerId = viewerId;
+    const { rows: visibleRecipeRows, withheld: feedWithheld, exhausted: feedExhausted } = await scanVisibleRecipeRows({
+      // `readBlock` FIRST, deliberately. TypeScript infers this helper's row type from the first property it
+      // sees; with the callbacks above it, `row` arrives as `unknown` and this file gains five TS18046 errors.
+      // Every other call site puts it first for the same reason.
+      readBlock: (blockOffset, blockSize) => db!
+        .select({
+          id: drinkRecipes.id,
+          slug: drinkRecipes.slug,
+          name: drinkRecipes.name,
+          image: drinkRecipes.image,
+          createdAt: drinkRecipes.createdAt,
+          userId: drinkRecipes.userId,
+          creatorUsername: users.username,
+          creatorAvatar: users.avatar,
+          remixedFromSlug: drinkRecipes.remixedFromSlug,
+        })
+        .from(drinkRecipes)
+        .innerJoin(users, eq(drinkRecipes.userId, users.id))
+        .where(inArray(drinkRecipes.userId, followedCreatorIds))
+        .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+        .limit(blockSize)
+        .offset(blockOffset),
+      pageSize: 120,
+      viewerUserId: feedViewerId,
+      slugOf: (row) => row.slug,
+      alsoGate: (row) => [row.remixedFromSlug],
+    });
 
-    if (recipeRows.length === 0) {
-      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    // THE FOURTEENTH ROUTE OF THIS CLASS, and the first one found by a reviewer reading a TEST rather than a
+    // route. Codex on #1558: this query selects a followed creator's recipes with no entitlement filter and
+    // serializes both `slug` and `remixedFromSlug`, so a member who follows a creator saw that creator's
+    // withheld premium drinks in their feed. It had survived every sweep because the fixture never inserted a
+    // `follows` row, so the route took its empty-result early return above and the sweep recorded a 200 that
+    // had executed nothing -- a vacuous pass inside the tool built to find vacuous passes.
+    //
+    // Both the row and the reference are judged, which is the shape every gate in this file now uses: a
+    // withheld recipe is dropped (the scan above does that), and a surviving row's withheld parent is cleared
+    // rather than dropping the row -- the child is not the thing being withheld.
+    const gatedRecipeRows = visibleRecipeRows.map((row) => (
+      typeof row.remixedFromSlug === "string" && feedWithheld.has(row.remixedFromSlug)
+        ? { ...row, remixedFromSlug: null }
+        : row));
+
+    if (gatedRecipeRows.length === 0) {
+      // `exhausted` tells an empty feed apart from the scan's bound running out, the way the other gated
+      // routes report it. Nothing reads it yet -- same as everywhere else here.
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [], exhausted: feedExhausted });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    const recipeSlugs = gatedRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -22836,7 +23184,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = gatedRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;
@@ -23462,25 +23810,7 @@ r.get("/notifications", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;
@@ -23772,25 +24102,7 @@ r.get("/creator/:userId/activity", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;
@@ -28137,7 +28449,20 @@ r.get("/collections/:id/ownership", optionalAuth, async (req, res) => {
   }
 });
 
-r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
+// `requireAuth`, not `optionalAuth`, and the limiter -- see collectionPromoValidationLimiter.
+//
+// This route answers "does code X exist for this collection, and what is it worth?" for free and with no side
+// effects. Under `optionalAuth` that was an UNAUTHENTICATED enumeration oracle against any public premium
+// collection, with four distinguishable answers: 404 not found, 403 belongs to another creator, 400 inactive
+// or expired or fully redeemed, and 200 with the discount.
+//
+// A session is the right gate because a promo can only ever be REDEEMED by one: both
+// `/collections/:id/create-checkout` and `/collections/:id/purchase` are `requireAuth`. Validating a price
+// for a purchase you cannot make was strictly wider than the thing it serves.
+//
+// It is abuse and revenue leakage rather than a done-condition 4 disclosure -- the pricing it returns is
+// derived from a price that is already public, and it returns no items and no slugs.
+r.post("/collections/:id/apply-promo", collectionPromoValidationLimiter, requireAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
     await ensureDrinkCollectionsSchema();
@@ -28160,7 +28485,7 @@ r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid promotion code", details: parsed.error.flatten() });
     }
 
-    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code);
+    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code, Boolean(isOwner));
     return res.json({
       ok: true,
       collectionId: collection.id,
@@ -28270,7 +28595,30 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
   }
 });
 
-r.post("/collections/:id/create-checkout", requireAuth, async (req, res) => {
+/**
+ * `collectionPromoValidationLimiter` is applied CONDITIONALLY here -- Codex's P2 on #1555, and it was the
+ * hole in the first version of that fix.
+ *
+ * Rate limiting `apply-promo` alone bounded nothing: this route is `requireAuth`, calls the same
+ * `resolveValidPromotionPricing`, and refuses an invalid `promoCode` before it inserts a session or calls
+ * Square -- so a signed-in caller who exhausted the `apply-promo` budget could simply carry on guessing here,
+ * and a live code produces a distinguishably different response. There is no enclosing limiter in
+ * `server/app.ts` or `server/routes/index.ts` either.
+ *
+ * It is conditional on a promo code being PRESENT because the budget is for promo guessing, not for buying:
+ * a member checking out a collection without a code must not be refused because somebody on their IP was
+ * guessing codes. The limiter instance is shared with `apply-promo` on purpose -- one budget across both
+ * doors, which is what makes it a bound rather than a speed bump.
+ */
+const promoBearingCheckoutLimiter: RequestHandler = (req, res, next) => {
+  const code = (req.body as { promoCode?: unknown } | undefined)?.promoCode;
+  if (typeof code === "string" && code.trim().length > 0) {
+    return collectionPromoValidationLimiter(req, res, next);
+  }
+  return next();
+};
+
+r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimiter, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 
@@ -29087,13 +29435,51 @@ r.get("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * The ONLY field a client may set on this table.
+ *
+ * This route used to pass `req.body` straight into `storage.updateUserDrinkStats`, which does
+ * `.set({ ...updates })`. `resolveSelfUserId` pins the WHERE clause to the caller, and that is what made the
+ * hole easy to miss: **the WHERE selects the row, it does not protect the columns.** Measured, not reasoned --
+ * every line below is an observed response in
+ * `server/routes/user-drink-stats-mass-assignment.postgres.test.ts`:
+ *
+ *   - a member set themselves to `totalPoints: 999999`, `level: 99`, a 365-day streak and arbitrary
+ *     `badges` and `achievements`                                                     -> 200 OK
+ *   - a member overwrote `id`, the primary key, with a UUID of their choosing          -> 200 OK
+ *   - a member set `user_id` to another member's id. With a victim who already had a row this collided with
+ *     the UNIQUE index and raised a 500; with a victim who had NO row -- every member who has not used the
+ *     drinks feature yet -- it SUCCEEDED, rewriting the caller's row to carry the victim's id along with
+ *     whatever numbers the caller had just put in it                                   -> 200 OK
+ *
+ * So the UNIQUE index was doing the only protecting here, and it only protects members who already have a row.
+ *
+ * Every other column on `user_drink_stats` is derived by the server from recorded activity
+ * (`storage.recordDrinkMade` and the helpers around it), and the one legitimate client write sends exactly one
+ * field: `client/src/pages/drinks/detoxes` sends `{ activeCleanseProgramIds: [...] }`. So the allow-list is
+ * that single field, and it is `.strict()` on purpose -- a schema that merely STRIPPED unknown keys would
+ * apply the legal half of a mixed body and answer 200, which reads as success and teaches the caller nothing.
+ */
+const userDrinkStatsPatchSchema = z.object({
+  activeCleanseProgramIds: z.array(z.string().min(1).max(64)).max(32).optional(),
+}).strict();
+
 // Update user stats
 r.patch("/user-drink-stats/:userId", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
 
-    const updated = await storage.updateUserDrinkStats(userId, req.body);
+    const parsed = userDrinkStatsPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        ok: false,
+        error: "Only activeCleanseProgramIds may be set here; every other statistic is derived from recorded activity.",
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const updated = await storage.updateUserDrinkStats(userId, parsed.data);
     res.json({ ok: true, stats: updated });
   } catch (error: any) {
     console.error("Error updating stats:", error);
@@ -29106,10 +29492,14 @@ r.post("/user-drink-stats/:userId/badge", requireAuth, async (req, res) => {
   try {
     const userId = resolveSelfUserId(req, res, req.params.userId, { ok: false, error: "Not authorized" });
     if (!userId) return;
-    const { badge } = req.body;
-    
-    if (!badge) {
-      return res.status(400).json({ ok: false, error: "Badge name required" });
+    // `badge` was checked for truthiness only, so an object or a very long string went into the `badges`
+    // jsonb array as-is. Bounded to a plain string here. NOTE: this route still lets a member award
+    // themselves a badge, and no client calls it at all -- whether self-award is meant to be possible is a
+    // product question, not a bug fix, so it is raised on the PR rather than changed here.
+    const badge = typeof req.body?.badge === "string" ? req.body.badge.trim() : "";
+
+    if (!badge || badge.length > 64) {
+      return res.status(400).json({ ok: false, error: "Badge name required (a string of up to 64 characters)" });
     }
     
     await storage.addBadge(userId, badge);

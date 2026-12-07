@@ -121,6 +121,43 @@ test('real HTTP search routes use fuzzy matching and keep response contracts, fi
     assert.deepEqual(products.products.map((p: any) => p.name),['Whiskey','Bourbon Whiskey']);
     assert.equal(products.total,2);
     assert.equal((await get('/api/marketplace/products?query=wiskey&location=LA')).products.length,0);
+    const sellerFixtures = [
+      ['juniper-exact-seller', 'Juniper Grove', 'Stone Bowl', '2022-01-01'],
+      ['juniper-prefix-seller', 'Juniper Grove Pantry', 'Steel Plate', '2023-01-01'],
+      ['juniper-fuzzy-seller', 'Juniper Grov', 'Glass Pitcher', '2024-01-01'],
+      ['juniper-title-decoy', 'Oak Pantry', 'Juniper Grove Kit', '2025-01-01'],
+      ['saffronmarket', 'Copper Kitchen', 'Wood Spoon', '2022-01-01'],
+      ['saffronmarkets', 'Bronze Kitchen', 'Saffronmarket Bag', '2025-01-01'],
+    ];
+    const sellerIds: string[] = [];
+    try {
+      for (const [username, displayName, title, createdAt] of sellerFixtures) {
+        const { id } = (await local.query(
+          'INSERT INTO users(username,email,password,display_name) VALUES ($1,$2,$3,$4) RETURNING id',
+          [username, `${username}@test`, 'x', displayName]
+        )).rows[0];
+        sellerIds.push(id);
+        await local.query(
+          `INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location,created_at)
+           VALUES ($1,$2,'Shelf item',10,'ingredients',true,'NY',$3)`,
+          [id, title, createdAt]
+        );
+      }
+      const searchNames = async (query: string) => {
+        const result = await get(`/api/marketplace/products?query=${encodeURIComponent(query)}&category=ingredients&location=NY`);
+        return result.products.map((p: any) => p.name);
+      };
+      assert.deepEqual(await searchNames('Juniper Grove'),
+        ['Stone Bowl', 'Juniper Grove Kit', 'Steel Plate', 'Glass Pitcher'],
+        'an exact seller display name beats newer product and seller prefixes and fuzzy candidates');
+      assert.deepEqual(await searchNames('saffronmarket'), ['Wood Spoon', 'Saffronmarket Bag'],
+        'an exact seller username beats a newer product and username prefix');
+    } finally {
+      if (sellerIds.length) {
+        await local.query('DELETE FROM products WHERE seller_id = ANY($1::varchar[])', [sellerIds]);
+        await local.query('DELETE FROM users WHERE id = ANY($1::varchar[])', [sellerIds]);
+      }
+    }
     const recipes = await get('/api/recipes/search?q=spagetti&source=chefsire');
     assert.equal(recipes.ok,true);
     assert.ok(Array.isArray(recipes.items),'existing recipe route serializes results as items');

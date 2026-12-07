@@ -11,8 +11,7 @@ import { AccountStatusError, deactivateOwnAccount, isAccountHidden } from "../li
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { startNutritionTrialResponse } from "../lib/nutrition-entitlement";
-import { geocodeLocation } from "./google";
-import { parseCoordinates } from "../services/catering-geo";
+import { serviceLocationCoordinates } from "./google";
 import { serializePublicUser } from "../serializers/public-user";
 import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri } from "../lib/inline-avatar";
 import { effectiveMarketplaceTier, effectiveSubscriptionPresentation } from "../lib/subscription-security";
@@ -205,8 +204,7 @@ r.post("/:id/catering/enable", requireAuth, async (req, res) => {
       bio: z.string().optional(),
     });
     const body = schema.parse(req.body);
-    const geocoded = await geocodeLocation(body.location).catch(() => null);
-    const coordinates = parseCoordinates(body.location) ?? (geocoded && { latitude: geocoded.lat, longitude: geocoded.lng });
+    const coordinates = await serviceLocationCoordinates(body.location);
     if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
     const updated = await storage.enableCatering(
       req.params.id,
@@ -248,8 +246,7 @@ r.put("/:id/catering/settings", requireAuth, async (req, res) => {
     });
     const settings = schema.parse(req.body);
     if (settings.location !== undefined) {
-      const geocoded = await geocodeLocation(settings.location).catch(() => null);
-      const coordinates = parseCoordinates(settings.location) ?? (geocoded && { latitude: geocoded.lat, longitude: geocoded.lng });
+      const coordinates = await serviceLocationCoordinates(settings.location);
       if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
       (settings as typeof settings & { coordinates?: { latitude: number; longitude: number } }).coordinates = coordinates;
     }

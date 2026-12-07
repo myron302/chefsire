@@ -3,6 +3,7 @@ import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigra
 import { eq, desc, and, or, sql, ilike } from "drizzle-orm";
 import { recipes, posts, users, type Recipe, type InsertRecipe, type PostWithUser } from "@shared/schema";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
+import { outboundSignal } from "../lib/outbound-timeout";
 
 /**
  * RecipeService - Handles all recipe-related database operations
@@ -380,7 +381,7 @@ export class RecipeService {
   ): Promise<Recipe | null> {
     try {
       const url = `https://www.themealdb.com/api/json/v1/1/lookup.php?i=${mealId}`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: outboundSignal() });
 
       if (!response.ok) {
         console.error("MealDB API error:", response.status);

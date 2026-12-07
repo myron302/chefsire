@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { parseRequestBody } from "../lib/parse-request-body";
 import { db } from "../db";
 import { orders, users, commissions, products } from "../../shared/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -52,7 +53,9 @@ router.post("/create-payment", requireAuth, async (req, res) => {
       sourceId: z.string().optional(),
       verificationToken: z.string().optional(),
     }).strict();
-    const { orderId, sourceId, verificationToken } = schema.parse(req.body);
+    const input = parseRequestBody(schema, req.body, res, { ok: false });
+    if (!input) return;
+    const { orderId, sourceId, verificationToken } = input;
     const buyerId = req.user!.id;
 
     let [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
@@ -217,7 +220,9 @@ router.post("/refund", requireAuth, async (req, res) => {
       amount: z.number().optional(),
       reason: z.string().max(192).optional(),
     }).strict();
-    const { orderId, amount, reason } = schema.parse(req.body);
+    const input = parseRequestBody(schema, req.body, res, { ok: false });
+    if (!input) return;
+    const { orderId, amount, reason } = input;
     const userId = req.user!.id;
 
     let [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);

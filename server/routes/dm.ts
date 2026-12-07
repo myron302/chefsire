@@ -1,6 +1,7 @@
 // server/routes/dm.ts
 import { Router } from "express";
 import { z } from "zod";
+import { parseRequestBody } from "../lib/parse-request-body";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   lockMemberForContentWrite,
@@ -272,13 +273,12 @@ r.get("/threads/:id/messages", requireAuth, async (req, res) => {
 r.post("/threads", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
-  const body = z
-    .object({
-      participantIds: z.array(z.string()).min(1).max(99),
-      title: z.string().max(120).optional(),
-      isGroup: z.boolean().optional().default(false),
-    })
-    .parse(req.body);
+  const body = parseRequestBody(z.object({
+    participantIds: z.array(z.string()).min(1).max(99),
+    title: z.string().max(120).optional(),
+    isGroup: z.boolean().optional().default(false),
+  }), req.body, res);
+  if (!body) return;
 
   // A thread needs someone else in it. Said plainly here, so the participant lock below never has
   // to answer this case with "this account is no longer available".
@@ -351,14 +351,13 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
   const { id } = req.params;
-  const body = z
-    .object({
-      text: z.string().min(1).max(8000),
-      attachments: z
-        .array(z.object({ name: z.string(), url: z.string().url(), type: z.string().optional() }))
-        .optional(),
-    })
-    .parse(req.body);
+  const body = parseRequestBody(z.object({
+    text: z.string().min(1).max(8000),
+    attachments: z
+      .array(z.object({ name: z.string(), url: z.string().url(), type: z.string().optional() }))
+      .optional(),
+  }), req.body, res);
+  if (!body) return;
 
   const member = await db
     .select()
@@ -460,7 +459,8 @@ r.post("/threads/:id/read", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
   const { id } = req.params;
-  const body = z.object({ lastReadMessageId: z.string().optional() }).parse(req.body);
+  const body = parseRequestBody(z.object({ lastReadMessageId: z.string().optional() }), req.body, res);
+  if (!body) return;
 
   const member = await db
     .select()

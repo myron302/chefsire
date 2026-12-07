@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { type Router } from "express";
 import { z } from "zod";
+import type { CreatorCampaignPlaybookScorecardLabel, CreatorCampaignRolloutMode } from "../drinks";
 
 export function registerPlaybookRoutes(r: Router, ctx: any) {
   const {
