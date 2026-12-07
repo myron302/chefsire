@@ -34,7 +34,7 @@ test("the planner uses the same eligibility gate for the CTA and the POST", () =
   assert.match(planner, /const trialState = resolveNutritionTrialState\(sessionStatus, trialAccountId, trialLookup\)/);
   assert.match(planner, /const canStartNutritionTrial = trialState === "eligible" && !trialStarting/);
   assert.match(planner, /disabled=\{!canStartNutritionTrial\}\s+onClick=\{startNutritionTrial\}/);
-  assert.match(planner, /if \(!trialAccountId \|\| !canStartNutritionTrial\) return;[\s\S]*?fetch\(`\/api\/users\/\$\{trialAccountId\}\/nutrition\/trial`/);
+  assert.match(planner, /if \(!trialAccountId \|\| !canStartNutritionTrial \|\| !request \|\| request\.signal\.aborted\) return;[\s\S]*?fetch\(`\/api\/users\/\$\{trialAccountId\}\/nutrition\/trial`/);
 });
 
 test("failed or superseded eligibility lookups cannot expose a trial", () => {
@@ -45,7 +45,17 @@ test("failed or superseded eligibility lookups cannot expose a trial", () => {
   assert.match(read, /let eligible: boolean \| null = null/);
   assert.match(read, /if \(response.ok\)[\s\S]*?typeof data\?\.trial\?\.eligible === "boolean"/);
   assert.match(read, /if \(!request.signal.aborted\) setTrialLookup\(\{ accountId: trialAccountId, eligible \}\)/);
-  assert.match(read, /return \(\) => request.abort\(\)/);
+  assert.match(read, /return \(\) => \{\s+request\.abort\(\)/);
+});
+
+test("a trial consumed elsewhere removes the stale CTA, and account switches ignore late submits", () => {
+  const start = planner.indexOf("const startNutritionTrial");
+  const end = planner.indexOf("const handleAddMeal", start);
+  assert.ok(start > 0 && end > start);
+  const submit = planner.slice(start, end);
+  assert.match(submit, /signal: request\.signal/);
+  assert.match(submit, /if \(request\.signal\.aborted\) return;\s+if \(response.ok\)/);
+  assert.match(submit, /response\.status === 409 && data\?\.code === "NUTRITION_TRIAL_USED"[\s\S]*?eligible: false/);
 });
 
 test("the paywall describes checked states without promoting unavailable purchases", () => {

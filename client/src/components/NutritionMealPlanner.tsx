@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calendar, Plus, Target, TrendingUp, Clock, ChefHat, Star, Lock, Crown,
   ShoppingCart, CheckCircle, BarChart3, Download, Filter, Save,
@@ -309,6 +309,7 @@ const NutritionMealPlanner = () => {
   const trialAccountId = sessionStatus === "authenticated" ? user?.id : undefined;
   const [trialLookup, setTrialLookup] = useState<{ accountId: string; eligible: boolean | null } | null>(null);
   const [trialStarting, setTrialStarting] = useState(false);
+  const trialRequest = useRef<AbortController | null>(null);
   const trialState = resolveNutritionTrialState(sessionStatus, trialAccountId, trialLookup);
   const canStartNutritionTrial = trialState === "eligible" && !trialStarting;
   const [loading, setLoading] = useState(true);
@@ -880,9 +881,11 @@ const NutritionMealPlanner = () => {
 
   useEffect(() => {
     setTrialLookup(null);
+    setTrialStarting(false);
     if (!trialAccountId) return;
 
     const request = new AbortController();
+    trialRequest.current = request;
     const readTrialEligibility = async () => {
       let eligible: boolean | null = null;
       try {
@@ -900,7 +903,10 @@ const NutritionMealPlanner = () => {
       if (!request.signal.aborted) setTrialLookup({ accountId: trialAccountId, eligible });
     };
     void readTrialEligibility();
-    return () => request.abort();
+    return () => {
+      request.abort();
+      trialRequest.current = null;
+    };
   }, [trialAccountId]);
 
   const fetchUserData = async () => {
@@ -1101,7 +1107,8 @@ const NutritionMealPlanner = () => {
   };
 
   const startNutritionTrial = async () => {
-    if (!trialAccountId || !canStartNutritionTrial) return;
+    const request = trialRequest.current;
+    if (!trialAccountId || !canStartNutritionTrial || !request || request.signal.aborted) return;
 
     setTrialStarting(true);
     try {
@@ -1111,11 +1118,12 @@ const NutritionMealPlanner = () => {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
+        signal: request.signal,
       });
+      const data = await response.json();
+      if (request.signal.aborted) return;
 
       if (response.ok) {
-        const data = await response.json();
-
         // Update user context with new trial data
         updateUser({
           nutritionPremium: true,
@@ -1131,20 +1139,23 @@ const NutritionMealPlanner = () => {
           description: "🎉 30-day nutrition trial activated! Enjoy premium features.",
         });
       } else {
-        const error = await response.json();
+        if (response.status === 409 && data?.code === "NUTRITION_TRIAL_USED") {
+          setTrialLookup({ accountId: trialAccountId, eligible: false });
+        }
         toast({
           variant: "destructive",
-          description: error.message || "Failed to start trial",
+          description: data?.message || "Failed to start trial",
         });
       }
     } catch (error) {
+      if (request.signal.aborted) return;
       console.error('Error starting trial:', error);
       toast({
         variant: "destructive",
         description: "An error occurred. Please try again.",
       });
     } finally {
-      setTrialStarting(false);
+      if (!request.signal.aborted) setTrialStarting(false);
     }
   };
 
