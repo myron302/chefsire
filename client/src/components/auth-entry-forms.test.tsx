@@ -1,5 +1,5 @@
 import React from "react";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Router } from "wouter";
@@ -9,6 +9,8 @@ import { createSessionController } from "../lib/session-controller";
 import { AuthEntryGate } from "./auth-entry";
 import LoginPage from "../pages/auth/login";
 import SignupPage from "../pages/auth/signup";
+import VerifyEmailPage from "../pages/auth/verify-email";
+import VerifySuccessPage from "../pages/auth/verify-success";
 
 const json = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 const verifiedUser = { id: "1", email: "chef@example.test", specialty: null, cateringEnabled: false, cateringLocation: null, cateringLatitude: null, cateringLongitude: null, cateringRadius: null, cateringBio: null, cateringAvailable: false };
@@ -288,4 +290,129 @@ for (const page of ["login", "signup"] as const) {
       assert.equal(s.view.root.findAllByType("form").length, 0);
     } finally { await s.close(); }
   });
+}
+
+const checkoutReturn = "/checkout?productId=product-id&quantity=2";
+const staleReturn = "/checkout?productId=other-product&quantity=3";
+const nextSearch = (next?: string) => next ? "?" + new URLSearchParams({ next }) : "";
+const verificationEmailKey = "pendingVerificationEmail";
+const verificationSearchKey = "pendingVerificationSearch";
+
+function verificationPage(t: TestContext, path: string, seeds: Record<string, string> = {}) {
+  const storage = new Map(Object.entries(seeds));
+  const url = new URL(path, "https://chefsire.test");
+  const location = memoryLocation({ path, record: true });
+  const requests: Array<{ url: string; init: RequestInit }> = [];
+  const alerts: unknown[] = [];
+  const fetchMock = async (url: string, init: RequestInit) => {
+    requests.push({ url, init });
+    if (url === "/api/auth/signup") return json(201, { userId: "test-buyer" });
+    if (url === "/api/auth/resend-verification") return json(200);
+    throw new Error(`Unexpected request ${url}`);
+  };
+  const saved = new Map<string, PropertyDescriptor | undefined>();
+  for (const [key, value] of Object.entries({
+    React, window: { location: url }, fetch: fetchMock, alert: (value: unknown) => alerts.push(value),
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  let view: ReactTestRenderer | undefined;
+  t.after(() => {
+    try { act(() => view?.unmount()); } finally {
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+      }
+    }
+  });
+
+  return {
+    location, storage, requests, alerts,
+    render(component: React.ReactElement) {
+      act(() => { view = create(<Router hook={location.hook}>{component}</Router>); });
+      return view!;
+    },
+  };
+}
+
+for (const next of [checkoutReturn, undefined, "/feed"]) {
+  const expected = next === checkoutReturn ? checkoutReturn : undefined;
+  test(`signup submits only a valid checkout continuation (${next ?? "ordinary signup"})`, async (t) => {
+    const search = nextSearch(next);
+    const p = verificationPage(t, "/signup" + search);
+    // Deterministic inputs for the rendered test fixture's local arithmetic field.
+    const random = t.mock.method(Math, "random", () => 0.5);
+    const view = p.render(<SignupPage />);
+    random.mock.restore();
+    act(() => {
+      for (const [id, value] of Object.entries({
+        firstName: "Test", lastName: "Buyer", username: "test-buyer", email: "buyer@example.test",
+        password: "test-password", captcha: "10",
+      })) view.root.findByProps({ id }).props.onChange({ target: { value } });
+      view.root.findByProps({ id: "terms" }).props.onChange({ target: { checked: true } });
+    });
+    await act(async () => { await view.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    assert.deepEqual(p.alerts, []);
+    assert.deepEqual(p.requests.map(({ url }) => url), ["/api/auth/signup"]);
+    const { method, body } = p.requests[0].init;
+    assert.equal(method, "POST");
+    assert.ok(body instanceof FormData);
+    assert.equal(body.get("email"), "buyer@example.test");
+    assert.deepEqual(body.getAll("checkoutReturn"), expected ? [expected] : []);
+    assert.equal(p.location.history.at(-1), "/verify-email" + nextSearch(expected));
+    assert.equal(p.storage.get(verificationEmailKey), "buyer@example.test");
+  });
+
+  test(`resend submits only a valid checkout continuation (${next ?? "ordinary signup"})`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const p = verificationPage(t, "/verify-email" + nextSearch(next), { [verificationEmailKey]: "buyer@example.test" });
+    const view = p.render(<VerifyEmailPage />);
+    const resend = view.root.findAllByType("button").find((node) => node.children.includes("Resend Email"));
+    assert.ok(resend);
+    await act(async () => { await resend.props.onClick(); });
+    assert.deepEqual(p.alerts, []);
+    assert.deepEqual(p.requests.map(({ url }) => url), ["/api/auth/resend-verification"]);
+    const { method, body } = p.requests[0].init;
+    assert.equal(method, "POST");
+    assert.equal(typeof body, "string");
+    assert.deepEqual(JSON.parse(body as string), {
+      email: "buyer@example.test",
+      ...(expected ? { checkoutReturn: expected } : {}),
+    });
+  });
+}
+
+for (const [name, urlNext, savedNext, expected] of [
+  ["fresh tab", checkoutReturn, undefined, checkoutReturn],
+  ["conflicting tab storage", checkoutReturn, staleReturn, checkoutReturn],
+  ["legacy same-tab storage", undefined, checkoutReturn, checkoutReturn],
+  ["ordinary signup", undefined, undefined, undefined],
+] as const) {
+  for (const trigger of ["button", "countdown"] as const) {
+    test(`verification completion navigates and clears signup state: ${name} by ${trigger}`, (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const seeds: Record<string, string> = { unrelated: "keep" };
+      if (savedNext) seeds[verificationSearchKey] = nextSearch(savedNext);
+      if (name !== "fresh tab") seeds[verificationEmailKey] = "buyer@example.test";
+      const p = verificationPage(t, "/verify/success" + nextSearch(urlNext), seeds);
+      const view = p.render(<VerifySuccessPage />);
+      if (trigger === "button") act(() => { view.root.findByType("button").props.onClick(); });
+      else {
+        for (let second = 1; second <= 4; second++) {
+          act(() => t.mock.timers.tick(1000));
+          assert.equal(p.location.history.at(-1), "/verify/success" + nextSearch(urlNext));
+        }
+        act(() => t.mock.timers.tick(1000));
+      }
+      assert.deepEqual(p.location.history, ["/login" + nextSearch(expected)], "replace the completed verification page");
+      assert.deepEqual([...p.storage], [["unrelated", "keep"]]);
+      assert.deepEqual(p.requests, [], "completion never calls sign-in, checkout or payment");
+    });
+  }
 }
