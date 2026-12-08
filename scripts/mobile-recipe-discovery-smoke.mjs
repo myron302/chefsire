@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { chromium, devices, webkit } from "playwright";
+
+// CHE-8: public recipe discovery on a measured touch viewport. Never use identity or mutate production.
+const origin = "https://chefsire.com";
+const engine = process.env.QA_BROWSER ?? "chromium";
+assert.ok(engine === "chromium" || engine === "webkit", "Unsupported QA browser");
+const browser = await (engine === "webkit" ? webkit : chromium).launch();
+const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
+const blockedWrites = [];
+const layoutFailures = [];
+try {
+  await context.routeWebSocket("**/*", ws => ws.close());
+  await context.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) {
+      blockedWrites.push(request.method() + " " + url.pathname);
+      return route.abort();
+    }
+    // Do not let an allowed URL send the browser to another origin via an invisible redirect hop.
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15_000 });
+    if (response.status() >= 300 && response.status() < 400) return route.abort();
+    return route.fulfill({ response });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(12_000);
+  const checkURL = expected => {
+    const url = new URL(page.url());
+    assert.equal(url.origin, origin);
+    assert.ok(expected.includes(url.pathname), "Unexpected page " + url.pathname);
+  };
+  const measure = async (step, control) => {
+    await control.waitFor({ state: "visible" });
+    await control.scrollIntoViewIfNeeded();
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth, dpr: window.devicePixelRatio,
+      touch: navigator.maxTouchPoints,
+      coarse: window.matchMedia("(pointer: coarse)").matches,
+      document: document.documentElement.scrollWidth,
+      body: document.body?.scrollWidth ?? 0,
+    }));
+    const box = await control.boundingBox();
+    console.log(JSON.stringify({ engine, step, url: page.url(), ...dimensions, targetX: box?.x, targetWidth: box?.width }));
+    if (dimensions.viewport !== 390 || !dimensions.touch || !dimensions.coarse) {
+      layoutFailures.push(step + ": expected a 390 CSS px coarse touch viewport");
+    }
+    if (Math.max(dimensions.document, dimensions.body) > dimensions.viewport + 2) {
+      layoutFailures.push(step + ": unexpected page overflow");
+    }
+    if (!box || box.x < -1 || box.x + box.width > dimensions.viewport + 1) {
+      layoutFailures.push(step + ": horizontally clipped control");
+    }
+  };
+
+  const home = await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
+  assert.ok(home?.ok(), "Guest home request failed");
+  checkURL(["/", "/feed"]);
+  const nav = page.getByRole("navigation").getByRole("link", { name: "Recipes", exact: true });
+  await measure("home-recipe-nav", nav);
+  await nav.tap();
+
+  const field = page.getByRole("textbox", { name: "Search recipes", exact: true });
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  await measure("recipes-search-field", field);
+  checkURL(["/recipes"]);
+  await field.fill("Carrot Cake");
+  await measure("recipes-search-submit", search);
+  await search.tap();
+
+  const result = page.getByRole("heading", { level: 3, name: /^carrot cake$/i }).first();
+  await result.waitFor();
+  const article = result.locator("xpath=ancestor::*[.//button[normalize-space()='View Full Recipe']][1]");
+  const fullRecipe = article.getByRole("button", { name: "View Full Recipe", exact: true });
+  await measure("matching-result-full-recipe", fullRecipe);
+  await fullRecipe.tap();
+
+  const title = page.getByRole("heading", { level: 2, name: /^carrot cake$/i });
+  await measure("open-recipe-title", title);
+  const instructions = page.getByRole("heading", { level: 3, name: "Instructions:", exact: true });
+  await measure("recipe-instructions-heading", instructions);
+  const body = instructions.locator("..").locator("p");
+  await measure("recipe-instructions-text", body);
+  const words = (await body.innerText()).trim().split(/\s+/).length;
+  assert.ok(words >= 12, "Recipe instructions missing or too short");
+  console.log(JSON.stringify({ engine, recipe: "Carrot Cake", instructionsWordCount: words, writes: blockedWrites.length }));
+  assert.deepEqual(layoutFailures, [], "Guest recipe phone layout failed");
+} finally {
+  await browser.close();
+  assert.deepEqual(blockedWrites, [], "A page attempted a same-origin write; it was blocked");
+}
