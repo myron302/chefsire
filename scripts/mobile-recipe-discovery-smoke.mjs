@@ -10,6 +10,7 @@ const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorke
 const blockedWrites = [];
 const layoutFailures = [];
 let stopping = false;
+const recipeReads = [];
 try {
   await context.routeWebSocket("**/*", ws => ws.close());
   await context.route("**/*", async route => {
@@ -26,6 +27,9 @@ try {
       // Do not let an allowed URL send the browser to another origin via an invisible redirect hop.
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15_000 });
       if (response.status() >= 300 && response.status() < 400) return await route.abort();
+      if (url.pathname.startsWith("/api/recipes/")) {
+        recipeReads.push({ path: url.pathname, q: url.searchParams.get("q"), status: response.status() });
+      }
       return await route.fulfill({ response });
     } catch (error) {
       if (!stopping) throw error;
@@ -73,20 +77,20 @@ try {
   const search = page.getByRole("button", { name: "Search", exact: true });
   await measure("recipes-search-field", field);
   checkURL(["/recipes"]);
+  // The UI ignores another search while the initial random results are loading.
+  await page.getByRole("button", { name: "View Full Recipe", exact: true })
+    .first().waitFor({ state: "visible" });
+  const beforeSearch = recipeReads.length;
   await field.fill("Carrot Cake");
   await measure("recipes-search-submit", search);
-  const [resultResponse] = await Promise.all([
-    page.waitForResponse(response => {
-      const url = new URL(response.url());
-      return url.origin === origin && url.pathname === "/api/recipes/search"
-        && url.searchParams.get("q") === "Carrot Cake" && response.request().method() === "GET";
-    }),
-    search.tap(),
-  ]);
-  assert.ok(resultResponse.ok(), "Carrot Cake search request failed");
+  await search.tap();
 
   const result = page.getByRole("heading", { level: 3, name: /^carrot cake$/i }).first();
   await result.waitFor();
+  const completedReads = recipeReads.slice(beforeSearch);
+  assert.ok(completedReads.some(entry => entry.path === "/api/recipes/search"
+    && entry.q?.trim().toLowerCase() === "carrot cake" && entry.status >= 200 && entry.status < 300),
+  "No successful Carrot Cake GET observed: " + JSON.stringify(completedReads));
   const article = result.locator("xpath=ancestor::*[.//button[normalize-space()='View Full Recipe']][1]");
   const fullRecipe = article.getByRole("button", { name: "View Full Recipe", exact: true });
   await measure("matching-result-full-recipe", fullRecipe);
