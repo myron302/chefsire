@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
+import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
 
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
@@ -35,4 +35,16 @@ test("visible duplicate identity does not collapse different amounts, preparatio
     { ...base, id: "tag", allergenFlags: [] },
     { ...base, id: "amount", components: [{ ...base.components[0], amount: 1 }] },
   ]).map((row) => row.id), ["first", "ratio", "method", "context", "tag", "amount"]);
+});
+
+test("reviewed cook-input variants are bounded, and protected qualifiers are not stripped", () => {
+  assert.equal(cookIngredientFallback("all‑purpose flour"), "all purpose flour");
+  assert.equal(cookIngredientFallback("confectioner’s sugar"), "confectioners sugar");
+  assert.equal(cookIngredientFallback("bicarbonate of soda"), "baking soda");
+  for (const input of [
+    "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
+    "corn starch", "cornstarch", "chicken breast cooked", "tomatoes sun dried", "egg whites", "constructor", "__proto__",
+  ]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
 });
