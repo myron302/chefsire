@@ -67,9 +67,9 @@ function measured(row) {
 }
 
 function exactMeasures(entry, row) {
-  if (!Array.isArray(row.components) || row.components.length !== entry.components.length || !(Array.isArray(row.provenance) && row.provenance.some((s) => s?.reviewedPilotId === entry.id && s?.printedPage === entry.sourcePage))) return false;
+  if (text(row.ratio) || !Array.isArray(row.components) || row.components.length !== entry.components.length || !(Array.isArray(row.provenance) && row.provenance.some((s) => s?.reviewedPilotId === entry.id && s?.printedPage === entry.sourcePage))) return false;
   // Existing curated measurements may differ. Even matching ingredient labels
-  // don't prove this reviewed amount made it into the catalog.
+  // don't prove this reviewed amount made it into the catalog. Free-form ratio\n  // text can conflict with structured amounts and always needs review.
   if (!row.original || name(row.original.ingredient) !== name(entry.original.ingredient) ||
       row.original.amount !== entry.original.amount || unit(row.original.unit) !== entry.original.unit) return false;
   return entry.components.every((c) => row.components.some((d) => name(d.item ?? d.ingredient) === name(c.ingredient) &&
