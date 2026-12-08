@@ -82,8 +82,8 @@ test("disposable PostgreSQL proves read-only preview, full apply, no-op replay a
     await q("UPDATE public.substitutions SET ratio='' WHERE id='almond'");
 
     await q(`
-      CREATE FUNCTION public.che13_test_abort() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.id = 'almond' THEN RAISE EXCEPTION 'fixture failing second update'; END IF; RETURN NEW; END; $;
+      CREATE FUNCTION public.che13_test_abort() RETURNS trigger LANGUAGE plpgsql AS $che13_test$
+        BEGIN IF NEW.id = 'almond' THEN RAISE EXCEPTION 'fixture failing second update'; END IF; RETURN NEW; END; $che13_test$;
       CREATE TRIGGER che13_test_abort BEFORE UPDATE ON public.substitutions FOR EACH ROW EXECUTE FUNCTION public.che13_test_abort();
     `);
     await assert.rejects(apply(), /fixture failing second update/);
