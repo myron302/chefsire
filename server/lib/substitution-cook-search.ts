@@ -13,6 +13,27 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// Reviewed alternate spellings/plurals for catalog identities with direct results.
+// Keep this list bounded: do not stem or strip qualifiers across ingredients.
+const COOK_INPUT_ALIASES = new Map([
+  ["eggs", "egg"],
+  ["brown-sugar", "brown sugar"],
+  ["all-purpose flour", "all purpose flour"],
+  ["chicken breasts", "chicken breast"],
+  ["tomatoes", "tomato"],
+  ["scallions", "scallion"],
+  ["green onions", "green onion"],
+  ["bicarbonate of soda", "baking soda"],
+  ["confectioner's sugar", "confectioners sugar"],
+  ["confectioners' sugar", "confectioners sugar"],
+]);
+
+export function cookIngredientFallback(normalizedQuery: string): string {
+  // Bound punctuation folding to reviewed aliases; exact catalog lookup uses the original query.
+  const spelling = normalizedQuery.replace(/[\u2010\u2011]/g, "-").replace(/\u2019/g, "'");
+  return COOK_INPUT_ALIASES.get(spelling) ?? normalizedQuery;
+}
+
 export function escapeCookLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
