@@ -92,6 +92,22 @@ async function resolveIngredientLookup(
 
 const COOK_SECTION_LIMIT = 24;
 const COOK_SOURCE_WINDOW = 100;
+let cookDietCache: { expiresAt: number; options: string[] } | undefined;
+
+async function getCookDietOptions(dbClient: NonNullable<typeof db>): Promise<string[]> {
+  if (cookDietCache && cookDietCache.expiresAt > Date.now()) return cookDietCache.options;
+  const available = await dbClient.execute<{ tag: string }>(sql`
+    SELECT candidate.tag FROM (VALUES ${sql.join(COOK_DIET_TAGS.map((tag) => sql`(${tag}::text)`), sql`, `)}) AS candidate(tag)
+    WHERE EXISTS (
+      SELECT 1 FROM ${substitutions}
+      WHERE ${substitutions.dietTags} ? candidate.tag
+    )
+  `);
+  const found = new Set(available.rows.map((row) => row.tag));
+  const options = COOK_DIET_TAGS.filter((tag) => found.has(tag));
+  cookDietCache = { expiresAt: Date.now() + 60_000, options };
+  return options;
+}
 
 function cookRowWindow() {
   return {
@@ -111,7 +127,7 @@ function cookRowWindow() {
 }
 
 // This opt-in response leaves legacy consumers and pagination unchanged.
-async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res: Response) {
+export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res: Response) {
   if (typeof req.query.q !== "string" || req.query.q.length > COOK_QUERY_MAX) {
     return res.status(400).json({ error: "Enter an ingredient name up to 80 characters." });
   }
@@ -120,11 +136,11 @@ async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res
   const diet = parseCookDietTags(req.query.diet);
   if (!diet) return res.status(400).json({ error: "Unknown dietary tag." });
   const needle = "%" + escapeCookLike(query) + "%";
-  const baseName = sql`lower(btrim(${substitutionIngredients.ingredient}))`;
+  const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
   const direct = sql`${baseName} = ${query}`;
-  const directOrRelated = sql`${direct} OR ${substitutionIngredients.ingredient} ILIKE ${needle} OR ${substitutions.text} ILIKE ${needle}`;
+  const directOrRelated = sql`(${substitutionIngredients.ingredient} ILIKE ${needle} OR ${substitutions.text} ILIKE ${needle})`;
   const tagged = diet.length ? sql`${substitutions.dietTags} @> ${JSON.stringify(diet)}::jsonb` : undefined;
-  const hasAmount = sql`NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL`;
+  const hasAmount = sql`(NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL OR jsonb_path_exists(${substitutions.components}, '$[*] ? (@.amount != null && exists(@.amount))'))`;
   const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
   const imported = sql`${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb`;
   const group = (await dbClient
@@ -133,24 +149,43 @@ async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res
     .where(direct)
     .orderBy(substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
-  const loadRows = (where: ReturnType<typeof and>) => dbClient.select(cookRowWindow())
-    .from(substitutions)
-    .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
-    .where(where)
-    .orderBy(
-      sql`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`,
-      sql`CASE WHEN ${imported} THEN 1 ELSE 0 END`,
-      baseName, substitutions.text, substitutions.id
-    )
-    .limit(COOK_SOURCE_WINDOW);
+  const priority = sql<number>`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`;
+  const originPriority = sql<number>`CASE WHEN ${imported} THEN 1 ELSE 0 END`;
+  const sameFormulation = [
+    baseName, sql`lower(btrim(${substitutions.text}))`,
+    sql`lower(btrim(coalesce(${substitutions.context}, '')))`,
+    sql`lower(btrim(coalesce(${substitutions.ratio}, '')))`,
+    substitutions.components, substitutions.method,
+    sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.dietTags}) ORDER BY 1)`,
+    sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.allergenFlags}) ORDER BY 1)`,
+  ];
+  const loadRows = (where: ReturnType<typeof and>) => {
+    const candidates = dbClient.selectDistinctOn(sameFormulation, {
+      ...cookRowWindow(),
+      sourceSort: baseName.as("cook_source_sort"),
+      priority: priority.as("cook_priority"),
+      originPriority: originPriority.as("cook_origin_priority"),
+    })
+      .from(substitutions)
+      .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
+      .where(where)
+      // Collapse copies before the cap. Within identical formulations prefer the curated row.
+      .orderBy(...sameFormulation, priority, originPriority, substitutions.id)
+      .as("cook_display_candidates");
+    return dbClient.select({
+      id: candidates.id, ingredientId: candidates.ingredientId, ingredient: candidates.ingredient,
+      aliases: candidates.aliases, text: candidates.text, components: candidates.components,
+      method: candidates.method, ratio: candidates.ratio, context: candidates.context,
+      dietTags: candidates.dietTags, allergenFlags: candidates.allergenFlags, provenance: candidates.provenance,
+    }).from(candidates).orderBy(
+      candidates.priority, candidates.originPriority, candidates.sourceSort, candidates.text, candidates.id,
+    ).limit(COOK_SOURCE_WINDOW);
+  };
 
-  const [directRows, relatedRows, taggedRows] = await Promise.all([
+  const [directRows, relatedRows, supportedDietTags] = await Promise.all([
     loadRows(and(direct, tagged)),
     loadRows(and(sql`NOT (${direct})`, directOrRelated, tagged)),
-    dbClient.select({ tags: substitutions.dietTags }).from(substitutions)
-      .where(sql`${substitutions.dietTags} <> '[]'::jsonb`)
-      .groupBy(substitutions.dietTags)
-      .limit(100),
+    getCookDietOptions(dbClient),
   ]);
 
   let suggestion: string | null = null;
@@ -166,13 +201,12 @@ async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res
       suggestion = suggestCookIngredient(query, candidates.map((row) => String(row.ingredient)));
   }
 
-  const dietOptions = new Set(taggedRows.flatMap(({ tags }) => Array.isArray(tags) ? tags : []));
   return res.json({
     ingredient: group?.ingredient ?? null,
     direct: dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT),
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,
-    supportedDietTags: COOK_DIET_TAGS.filter((tag) => dietOptions.has(tag)),
+    supportedDietTags,
   });
 }
 
