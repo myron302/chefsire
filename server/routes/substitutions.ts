@@ -14,6 +14,11 @@ import {
   tierSubstitutions,
 } from "../lib/substitution-ranking.js";
 
+import {
+  COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
+  parseCookDietTags, normalizeCookIngredient, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+} from "../lib/substitution-cook-search.js";
+
 const router = Router();
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
@@ -85,6 +90,92 @@ async function resolveIngredientLookup(
   return upsertIngredientCache(cacheKey, rows[0] ?? null);
 }
 
+const COOK_SECTION_LIMIT = 24;
+const COOK_SOURCE_WINDOW = 100;
+
+function cookRowWindow() {
+  return {
+    id: substitutions.id,
+    ingredientId: substitutions.ingredientId,
+    ingredient: substitutionIngredients.ingredient,
+    aliases: substitutionIngredients.aliases,
+    text: substitutions.text,
+    components: substitutions.components,
+    method: substitutions.method,
+    ratio: substitutions.ratio,
+    context: substitutions.context,
+    dietTags: substitutions.dietTags,
+    allergenFlags: substitutions.allergenFlags,
+    provenance: substitutions.provenance,
+  };
+}
+
+// This opt-in response leaves legacy consumers and pagination unchanged.
+async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Request, res: Response) {
+  if (typeof req.query.q !== "string" || req.query.q.length > COOK_QUERY_MAX) {
+    return res.status(400).json({ error: "Enter an ingredient name up to 80 characters." });
+  }
+  const query = normalizeCookIngredient(req.query.q);
+  if (query.length < 2) return res.status(400).json({ error: "Enter at least two characters." });
+  const diet = parseCookDietTags(req.query.diet);
+  if (!diet) return res.status(400).json({ error: "Unknown dietary tag." });
+  const needle = "%" + escapeCookLike(query) + "%";
+  const baseName = sql`lower(btrim(${substitutionIngredients.ingredient}))`;
+  const direct = sql`${baseName} = ${query}`;
+  const directOrRelated = sql`${direct} OR ${substitutionIngredients.ingredient} ILIKE ${needle} OR ${substitutions.text} ILIKE ${needle}`;
+  const tagged = diet.length ? sql`${substitutions.dietTags} @> ${JSON.stringify(diet)}::jsonb` : undefined;
+  const hasAmount = sql`NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL`;
+  const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
+  const imported = sql`${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb`;
+  const group = (await dbClient
+    .select({ ingredient: substitutionIngredients.ingredient })
+    .from(substitutionIngredients)
+    .where(direct)
+    .orderBy(substitutionIngredients.ingredient, substitutionIngredients.id)
+    .limit(1))[0];
+  const loadRows = (where: ReturnType<typeof and>) => dbClient.select(cookRowWindow())
+    .from(substitutions)
+    .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
+    .where(where)
+    .orderBy(
+      sql`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`,
+      sql`CASE WHEN ${imported} THEN 1 ELSE 0 END`,
+      baseName, substitutions.text, substitutions.id
+    )
+    .limit(COOK_SOURCE_WINDOW);
+
+  const [directRows, relatedRows, taggedRows] = await Promise.all([
+    loadRows(and(direct, tagged)),
+    loadRows(and(sql`NOT (${direct})`, directOrRelated, tagged)),
+    dbClient.select({ tags: substitutions.dietTags }).from(substitutions)
+      .where(sql`${substitutions.dietTags} <> '[]'::jsonb`)
+      .groupBy(substitutions.dietTags)
+      .limit(100),
+  ]);
+
+  let suggestion: string | null = null;
+  if (!group && /^[a-z][a-z ]{4,39}$/.test(query)) {
+    const candidates = await dbClient.selectDistinct({ ingredient: baseName }).from(substitutionIngredients)
+      .where(and(
+        sql`${baseName} LIKE ${query.slice(0, 2) + "%"}`,
+        sql`char_length(${baseName}) BETWEEN ${query.length - 1} AND ${query.length + 1}`
+      ))
+      .orderBy(baseName)
+      .limit(COOK_SUGGESTION_CANDIDATES + 1);
+    if (candidates.length <= COOK_SUGGESTION_CANDIDATES)
+      suggestion = suggestCookIngredient(query, candidates.map((row) => String(row.ingredient)));
+  }
+
+  const dietOptions = new Set(taggedRows.flatMap(({ tags }) => Array.isArray(tags) ? tags : []));
+  return res.json({
+    ingredient: group?.ingredient ?? null,
+    direct: dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT),
+    related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
+    suggestion,
+    supportedDietTags: COOK_DIET_TAGS.filter((tag) => dietOptions.has(tag)),
+  });
+}
+
 /**
  * GET /api/substitutions
  *
@@ -106,6 +197,7 @@ router.get("/", async (req: Request, res: Response) => {
 
   const startedAt = process.hrtime.bigint();
   try {
+    if (req.query.view === "cook") return await findCookSwaps(db, req, res);
     const q = (req.query.q as string | undefined)?.trim();
     const ingredientFilter = (req.query.ingredient as string | undefined)?.trim();
     const normalizedIngredientFilter = normalizeIngredientLookup(ingredientFilter);
