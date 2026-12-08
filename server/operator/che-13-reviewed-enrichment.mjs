@@ -98,7 +98,7 @@ async function state(client, pilot) {
   });
 }
 const serialRows = (rows) => rows.map(({ identity, before, after }) => ({ identity, before, after }));
-const projection = (r) => ({ version: r.version, target: r.target, manifestSha: r.manifestSha, rows: r.rows });
+const projection = (r) => ({ version: r.version, target: r.target, manifestSha: r.manifestSha, kind: r.kind, status: r.status, changed: r.changed, rows: r.rows });
 const fingerprint = (r) => hash(stable(projection(r)));
 
 function makeReceipt(kind, target, rows, status, changed) {
