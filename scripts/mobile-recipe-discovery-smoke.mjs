@@ -55,8 +55,14 @@ try {
     }));
     const box = await control.boundingBox();
     console.log(JSON.stringify({ engine, step, url: page.url(), ...dimensions, targetX: box?.x, targetWidth: box?.width }));
-    if (dimensions.viewport !== 390 || !dimensions.touch || !dimensions.coarse) {
-      layoutFailures.push(step + ": expected a 390 CSS px coarse touch viewport");
+    // Linux WebKit's phone-emulation port dispatches Playwright taps and
+    // reports a coarse pointer, but does not expose physical touch point counts.
+    // The count stays visible in logs; never claim physical-device validation.
+    if (dimensions.viewport !== 390 || !dimensions.coarse) {
+      layoutFailures.push(step + ": expected a 390 CSS px coarse-pointer viewport");
+    }
+    if (engine === "chromium" && dimensions.touch < 1) {
+      layoutFailures.push(step + ": Chromium did not report touch points");
     }
     if (Math.max(dimensions.document, dimensions.body) > dimensions.viewport + 2) {
       layoutFailures.push(step + ": unexpected page overflow");
@@ -102,7 +108,8 @@ try {
   await measure("recipe-instructions-heading", instructions);
   const body = instructions.locator("..").locator("p");
   await measure("recipe-instructions-text", body);
-  const words = (await body.innerText()).trim().split(/\s+/).length;
+  const words = [...new Intl.Segmenter("en", { granularity: "word" }).segment(await body.innerText())]
+    .filter(segment => segment.isWordLike).length;
   assert.ok(words >= 12, "Recipe instructions missing or too short");
   console.log(JSON.stringify({ engine, recipe: "Carrot Cake", instructionsWordCount: words, writes: blockedWrites.length }));
   assert.deepEqual(layoutFailures, [], "Guest recipe phone layout failed");
