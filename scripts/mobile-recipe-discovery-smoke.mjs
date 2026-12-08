@@ -9,20 +9,28 @@ const browser = await (engine === "webkit" ? webkit : chromium).launch();
 const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
 const blockedWrites = [];
 const layoutFailures = [];
+let stopping = false;
 try {
   await context.routeWebSocket("**/*", ws => ws.close());
   await context.route("**/*", async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.origin !== origin) return route.abort();
-    if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) {
-      blockedWrites.push(request.method() + " " + url.pathname);
-      return route.abort();
+    try {
+      const request = route.request();
+      const url = new URL(request.url());
+      // A blob: URL can expose the page origin but is not an HTTPS endpoint.
+      if (url.protocol !== "https:" || url.origin !== origin) return await route.abort();
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) {
+        blockedWrites.push(request.method() + " " + url.pathname);
+        return await route.abort();
+      }
+      if (stopping) return await route.abort();
+      // Do not let an allowed URL send the browser to another origin via an invisible redirect hop.
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15_000 });
+      if (response.status() >= 300 && response.status() < 400) return await route.abort();
+      return await route.fulfill({ response });
+    } catch (error) {
+      if (!stopping) throw error;
+      // Closing can cancel an in-flight GET (e.g. optional reviews). Keep every guard installed.
     }
-    // Do not let an allowed URL send the browser to another origin via an invisible redirect hop.
-    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15_000 });
-    if (response.status() >= 300 && response.status() < 400) return route.abort();
-    return route.fulfill({ response });
   });
   const page = await context.newPage();
   page.setDefaultTimeout(12_000);
@@ -95,6 +103,7 @@ try {
   console.log(JSON.stringify({ engine, recipe: "Carrot Cake", instructionsWordCount: words, writes: blockedWrites.length }));
   assert.deepEqual(layoutFailures, [], "Guest recipe phone layout failed");
 } finally {
+  stopping = true;
   await browser.close();
   assert.deepEqual(blockedWrites, [], "A page attempted a same-origin write; it was blocked");
 }
