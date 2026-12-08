@@ -61,6 +61,21 @@ test("source aliases, near matches, duplicate identities, and inverse directions
   assert.equal(previewNewSubstitutionOptions(capture(row("Walnut liqueur")))[0].reason, "reviewed_canonical_source_not_found");
 });
 
+test("resolved capture aliases catch collisions in both directions without echoing them", () => {
+  const forward = previewNewSubstitutionOptions(capture(
+    row("Hazelnut liqueur", [option("Sweet flavour", ["Nut concentrate"])]),
+    row("Hazelnut extract", [], ["Nut concentrate"]),
+  ))[0];
+  assert.equal(forward.reason, "existing_or_near_directional_formulation");
+  assert.doesNotMatch(JSON.stringify(forward), /Nut concentrate/);
+  const reverse = previewNewSubstitutionOptions(capture(
+    row("Hazelnut liqueur", [], ["Frangelico"]),
+    row("Hazelnut extract", [option("Frangelico")]),
+  ))[0];
+  assert.equal(reverse.reason, "reverse_formulation_needs_direction_review");
+  assert.doesNotMatch(JSON.stringify(reverse), /Frangelico/);
+});
+
 test("incomplete and malformed capture cannot imply absence", () => {
   for (const sample of [
     null, [], { complete: true, scope, ingredients: [] },

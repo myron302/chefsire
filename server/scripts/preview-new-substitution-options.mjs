@@ -83,9 +83,12 @@ export function previewNewSubstitutionOptions(capture) {
       return hold(candidate, "source_identity_or_alias_needs_review");
     if (replacement.canonical.length > 1 || replacement.ambiguous.length)
       return hold(candidate, "replacement_identity_or_alias_needs_review");
-    if (source.canonical[0]?.options.some((option) => hasFormulation(option, candidate.replacement)))
+    // Canonical capture aliases suppress a candidate on collision, but never become approved or appear in output.
+    const sourceForCollision = { ...candidate.source, aliases: [...candidate.source.aliases, ...(source.canonical[0]?.aliases ?? [])] };
+    const replacementForCollision = { ...candidate.replacement, aliases: [...candidate.replacement.aliases, ...(replacement.canonical[0]?.aliases ?? [])] };
+    if (source.canonical[0]?.options.some((option) => hasFormulation(option, replacementForCollision)))
       return hold(candidate, "existing_or_near_directional_formulation");
-    if (replacement.canonical[0]?.options.some((option) => hasFormulation(option, candidate.source)))
+    if (replacement.canonical[0]?.options.some((option) => hasFormulation(option, sourceForCollision)))
       return hold(candidate, "reverse_formulation_needs_direction_review");
     if (!source.canonical.length) {
       if (candidate.sourceDisposition !== "allow_missing_canonical_proposal")
