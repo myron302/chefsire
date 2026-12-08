@@ -27,9 +27,9 @@ test("recommendation is directional and does not merge related originals", () =>
 });
 
 test("never picks a duplicate ingredient ID or duplicate matching row", () => {
-  const b = result(miso, [original("Miso", "j"), original("miso")], [sub("only", "soy sauce")]);
+  const b = result(miso, [original("ｍｉｓｏ", "j"), original("miso")], [sub("only", "soy sauce")]);
   assert.equal(b.action, "ambiguous-ingredient-ids");
-  assert.deepEqual(b.ingredientIds, ["i", "j"]);
+  assert.deepEqual(b.ingredientIds, ["i", "j"]);\n  assert.equal(result("worcestershire-to-hp-sauce", [original("worcestershire  sauce"), original("worcestershire sauce", "j")]).action, "ambiguous-ingredient-ids");
   assert.equal(result(miso, [original("Miso")], [sub("z", "soy sauce"), sub("a", "soy sauce")]).action, "ambiguous-existing-formulation");
 });
 
@@ -63,7 +63,7 @@ test("reports an exact, attributed replay as a stable no-op but rejects changed 
   const expected = result(miso, i, [replacement]);
   assert.equal(expected.action, "already-enriched");
   assert.deepEqual(result(miso, i, [replacement]), expected);
-  assert.equal(JSON.stringify(replacement), before);
+  assert.equal(JSON.stringify(replacement), before);\n  assert.equal(result(miso, i, [{ ...replacement, ratio: "1 tbsp soy sauce for 1 tbsp miso" }]).action,\n    "preserve-and-review-existing-measurements");
   assert.equal(result(miso, i, [{ ...replacement, components: [{ item: "soy sauce", amount: 2, unit: "tsp" }] }]).action,
     "preserve-and-review-existing-measurements");
   assert.equal(result(miso, i, [{ ...replacement, provenance: { reviewedPilotId: miso } }]).action,
