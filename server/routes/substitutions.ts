@@ -137,18 +137,20 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   if (!diet) return res.status(400).json({ error: "Unknown dietary tag." });
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
-  const direct = sql`${baseName} = ${query}`;
+  // Keep aliases explicit: stemming can conflate distinct cooking ingredients.
+  const fallback = query === "eggs" ? "egg" : query;
   const directOrRelated = sql`(${substitutionIngredients.ingredient} ILIKE ${needle} OR ${substitutions.text} ILIKE ${needle})`;
   const tagged = diet.length ? sql`${substitutions.dietTags} @> ${JSON.stringify(diet)}::jsonb` : undefined;
   const hasAmount = sql`(NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL OR jsonb_path_exists(${substitutions.components}, '$[*] ? (@.amount != null && exists(@.amount))'))`;
   const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
   const imported = sql`${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb`;
   const group = (await dbClient
-    .select({ ingredient: substitutionIngredients.ingredient })
+    .select({ ingredient: substitutionIngredients.ingredient, normalized: sql<string>`${baseName}` })
     .from(substitutionIngredients)
-    .where(direct)
-    .orderBy(substitutionIngredients.ingredient, substitutionIngredients.id)
+    .where(sql`${baseName} IN (${query}, ${fallback})`)
+    .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
+  const direct = sql`${baseName} = ${group?.normalized ?? query}`;
   const priority = sql<number>`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`;
   const originPriority = sql<number>`CASE WHEN ${imported} THEN 1 ELSE 0 END`;
   const sameFormulation = [

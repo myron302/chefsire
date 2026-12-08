@@ -28,7 +28,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     );
     INSERT INTO substitution_ingredients(id, ingredient) VALUES
       ('bm', 'Buttermilk'), ('bm-copy', 'buttermilk'), ('u', 'Butter'), ('m', 'Milk'), ('mi', 'Miso'),
-      ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg');
+      ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg'), ('eu', 'Eggs uncooked');
     INSERT INTO substitutions (id, ingredient_id, text, ratio, context, provenance)
       SELECT 'copy-' || n, 'bm-copy', 'AAA pending swap', '1:1', 'baking', '[{"source":"substitution_pairs.json"}]'
       FROM generate_series(1, 130) n;
@@ -47,6 +47,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('e1', 'e', 'Z applesauce', '["vegetarian","dairy-free"]'),
       ('e2', 'e', 'Z aquafaba', '["vegan"]'),
       ('related-untagged', 'm', 'egg wash', '[]'),
+      ('reverse-eggs', 'eu', 'egg (general)', '[]'),
       ('percent', 'm', '100% sample', '[]');
   `);
   const app = express();
@@ -85,4 +86,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(filtered.direct.map((row) => row.id), ["e1"], "tagged rows must be selected before candidate cap");
   assert.deepEqual(filtered.related, [], "the diet condition must apply to ingredient as well as substitution-text matches");
   assert.deepEqual((await lookup("100%")).related.map((row) => row.id), ["percent"], "literal LIKE metacharacters");
+  const plural = await lookup(" Eggs ");
+  const singular = await lookup("egg");
+  assert.equal(plural.ingredient, "Egg");
+  assert.ok(plural.direct.length > 0);
+  assert.deepEqual(plural.direct, singular.direct, "the explicit plural uses the same canonical direct results");
+  assert.deepEqual(plural.related.map((row) => row.id), ["reverse-eggs"], "qualified near matches stay related");
+  assert.deepEqual((await lookup("eggs", "vegan")).direct.map((row) => row.id), ["e2"], "alias fallback preserves dietary filtering");
+  assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
+  assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
 });
