@@ -6,12 +6,23 @@
       "key": "hazelnut-liqueur-to-hazelnut-extract",
       "source": {
         "name": "Hazelnut liqueur",
-        "aliases": []
+        "aliases": [],
+        "collisionNames": [
+          "Hazelnut specialty liqueur"
+        ]
       },
       "replacement": {
         "name": "Hazelnut extract",
         "aliases": [
           "Culinary hazelnut extract"
+        ],
+        "collisionNames": [
+          "Hazelnut essence",
+          "Hazelnut flavoring",
+          "Hazelnut flavouring",
+          "Hazelnut emulsion",
+          "Hazelnut flavor extract",
+          "Hazelnut flavour extract"
         ]
       },
       "formulation": {
@@ -36,7 +47,8 @@
         "publicUrls": [
           "https://www.olivenation.com/hazelnut-extract-pg-free.html"
         ]
-      }
+      },
+      "sourceDisposition": "existing_canonical_required"
     },
     {
       "key": "serpa-pdo-to-serra-da-estrela-pdo",
@@ -47,6 +59,11 @@
           "Queijo Serpa",
           "Serpa cheese",
           "Serpa"
+        ],
+        "collisionNames": [
+          "Queijo de Serpa",
+          "Serpa style cheese",
+          "Serpa-type cheese"
         ]
       },
       "replacement": {
@@ -56,6 +73,11 @@
           "Queijo Serra da Estrela",
           "Serra da Estrela cheese",
           "Serra da Estrela"
+        ],
+        "collisionNames": [
+          "Queijo da Serra da Estrela",
+          "Serra da Estrella",
+          "Serra cheese"
         ]
       },
       "formulation": {
@@ -80,7 +102,8 @@
           "https://tradicional.dgadr.gov.pt/en/categories/cheese-and-other-dairy-products/376-queijo-de-serpa-dop-en",
           "https://tradicional.dgadr.gov.pt/en/categories/cheese-and-other-dairy-products/377-queijo-da-serra-da-estrela-en"
         ]
-      }
+      },
+      "sourceDisposition": "allow_missing_canonical_proposal"
     }
   ]
 }
