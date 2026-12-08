@@ -54,7 +54,9 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   const direct = page.getByRole("region", { name: "Swaps for Miso", exact: true });
   assert.ok(await direct.getByText("Ratio: 1 tsp for 1 tbsp", { exact: true }).isVisible());
   assert.ok(await direct.getByText("Ratio not available", { exact: true }).isVisible());
-  assert.ok(await direct.getByText("Listed allergen warnings: soy", { exact: false }).isVisible());
+  const soyCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Soy sauce", exact: true }) });
+  assert.equal(await soyCard.count(), 1);
+  assert.ok(await soyCard.getByText("Listed allergen warnings: soy", { exact: false }).isVisible());
   const measured = await page.evaluate(() => ({ width: window.innerWidth, documentWidth: document.documentElement.scrollWidth, touch: navigator.maxTouchPoints }));
   assert.equal(measured.width, 390);
   assert.ok(measured.touch > 0);
