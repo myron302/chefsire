@@ -67,7 +67,15 @@ try {
   checkURL(["/recipes"]);
   await field.fill("Carrot Cake");
   await measure("recipes-search-submit", search);
-  await search.tap();
+  const [resultResponse] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.origin === origin && url.pathname === "/api/recipes/search"
+        && url.searchParams.get("q") === "Carrot Cake" && response.request().method() === "GET";
+    }),
+    search.tap(),
+  ]);
+  assert.ok(resultResponse.ok(), "Carrot Cake search request failed");
 
   const result = page.getByRole("heading", { level: 3, name: /^carrot cake$/i }).first();
   await result.waitFor();
