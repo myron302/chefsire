@@ -22,7 +22,12 @@ try {
       writeAttempts.push(request.method() + " " + url.pathname);
       return route.abort();
     }
-    return route.continue();
+    // Browser routing callbacks do not see every hop of a native redirect.
+    // Fetch only the intercepted URL, do not follow redirects, and do not send
+    // a redirect response back to Chromium where it could follow that hop.
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 15_000 });
+    if (response.status() >= 300 && response.status() < 400) return route.abort();
+    return route.fulfill({ response });
   });
 
   const page = await context.newPage();
