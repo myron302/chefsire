@@ -53,7 +53,8 @@ export function validateFixtureUrl(value) {
 
 export async function openFixture(url) {
   const cfg = validateFixtureUrl(url);
-  const { Client } = await import("pg");
+  const pg = await import("pg");
+  const { Client } = pg.default ?? pg;
   const client = new Client(cfg);
   await client.connect();
   fixtureClients.add(client);
