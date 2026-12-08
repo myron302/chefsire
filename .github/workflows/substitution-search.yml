@@ -41,3 +41,7 @@ jobs:
         env:
           CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test
         run: node --import tsx --test server/lib/substitution-cook-search.test.ts server/routes/substitution-cook-search.postgres.test.ts
+      - name: Install Chromium for the local responsive test
+        run: npx playwright install --with-deps chromium
+      - name: Test cook search at 390 CSS pixels against isolated fixtures
+        run: node --import tsx --test client/src/pages/substitutions/SubstitutionsPage.browser.test.ts

@@ -75,7 +75,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
   for (const query of ["milk", "miso", "mirin", "almond extract", "worcestershire sauce"]) {
-    assert.deepEqual((await lookup(query)).direct.map((row) => row.ingredient.toLowerCase()), [query]);
+    const direct = (await lookup(query)).direct;
+    assert.ok(direct.length > 0, query);
+    assert.deepEqual([...new Set(direct.map((row) => row.ingredient.toLowerCase()))], [query]);
   }
   assert.equal((await lookup("butermilk")).suggestion, "buttermilk");
   assert.deepEqual((await lookup("egg")).supportedDietTags, ["vegan", "vegetarian", "dairy-free"]);
