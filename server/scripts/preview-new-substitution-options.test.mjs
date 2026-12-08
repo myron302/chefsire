@@ -76,6 +76,20 @@ test("resolved capture aliases catch collisions in both directions without echoi
   assert.doesNotMatch(JSON.stringify(reverse), /Frangelico/);
 });
 
+test("a canonical snapshot alias claimed by a second ingredient row is ambiguous", () => {
+  const source = previewNewSubstitutionOptions(capture(
+    row("Hazelnut liqueur", [], ["Frangelico"]),
+    row("Frangelico", [option("Hazelnut extract")]),
+  ))[0];
+  assert.equal(source.reason, "source_identity_or_alias_needs_review");
+  const replacement = previewNewSubstitutionOptions(capture(
+    row("Hazelnut liqueur"),
+    row("Hazelnut extract", [], ["Nut concentrate"]),
+    row("Other flavoring", [], ["Nut concentrate"]),
+  ))[0];
+  assert.equal(replacement.reason, "replacement_identity_or_alias_needs_review");
+});
+
 test("incomplete and malformed capture cannot imply absence", () => {
   for (const sample of [
     null, [], { complete: true, scope, ingredients: [] },

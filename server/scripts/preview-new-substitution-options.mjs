@@ -32,20 +32,18 @@ function nearName(query, expected) {
 }
 
 function identities(rows, expected) {
-  const approvedNames = new Set(nameSet(expected));
   const canonicalName = normalize(expected.name);
-  const canonical = [], ambiguous = [];
-  for (const row of rows) {
+  const canonical = rows.filter((row) => normalize(row.name) === canonicalName);
+  // Observed aliases can only trigger a hold, not approve a second row or become candidate data.
+  const collisionIdentity = { ...expected, aliases: [...expected.aliases, ...canonical.flatMap((row) => row.aliases)] };
+  const collisionKeys = new Set(nameSet(collisionIdentity));
+  const ambiguous = rows.filter((row) => {
     const name = normalize(row.name);
-    const aliases = row.aliases.map(normalize);
-    if (name === canonicalName) {
-      canonical.push(row);
-    } else if (approvedNames.has(name) || aliases.some((alias) => approvedNames.has(alias))
-      || [name, ...aliases].some((candidate) => nearName(candidate, expected))) {
-      ambiguous.push(row);
-    }
-  }
-  return { canonical, ambiguous };
+    if (name === canonicalName) return false;
+    return [name, ...row.aliases.map(normalize)]
+      .some((candidate) => collisionKeys.has(candidate) || nearName(candidate, collisionIdentity));
+  });
+  return { canonical, ambiguous, collisionIdentity };
 }
 
 function hasNearPhrase(value, name) {
@@ -83,12 +81,9 @@ export function previewNewSubstitutionOptions(capture) {
       return hold(candidate, "source_identity_or_alias_needs_review");
     if (replacement.canonical.length > 1 || replacement.ambiguous.length)
       return hold(candidate, "replacement_identity_or_alias_needs_review");
-    // Canonical capture aliases suppress a candidate on collision, but never become approved or appear in output.
-    const sourceForCollision = { ...candidate.source, aliases: [...candidate.source.aliases, ...(source.canonical[0]?.aliases ?? [])] };
-    const replacementForCollision = { ...candidate.replacement, aliases: [...candidate.replacement.aliases, ...(replacement.canonical[0]?.aliases ?? [])] };
-    if (source.canonical[0]?.options.some((option) => hasFormulation(option, replacementForCollision)))
+    if (source.canonical[0]?.options.some((option) => hasFormulation(option, replacement.collisionIdentity)))
       return hold(candidate, "existing_or_near_directional_formulation");
-    if (replacement.canonical[0]?.options.some((option) => hasFormulation(option, sourceForCollision)))
+    if (replacement.canonical[0]?.options.some((option) => hasFormulation(option, source.collisionIdentity)))
       return hold(candidate, "reverse_formulation_needs_direction_review");
     if (!source.canonical.length) {
       if (candidate.sourceDisposition !== "allow_missing_canonical_proposal")
