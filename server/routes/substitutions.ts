@@ -155,7 +155,12 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   const reviewedRipeFallback = query === "ripe bael fruit" && group?.normalized === "bael fruit";
   const displayText = sql`lower(btrim(${substitutions.text}))`;
   const direct = reviewedRipeFallback
-    ? sql`(${sameSource} AND ${displayText} IN ('ripe mangosteen segments', 'ripe peeled litchis'))`
+    ? sql`(${sameSource}
+       AND ${displayText} IN ('ripe mangosteen segments', 'ripe peeled litchis')
+       AND ${substitutions.signature} = ${displayText}
+       AND ${substitutions.context} = ''
+       AND ${substitutions.components} = '[]'::jsonb
+       AND ${substitutions.method} = '{}'::jsonb)`
     : sameSource;
   const relatedTo = (pattern: string) => sql`(${substitutionIngredients.ingredient} ILIKE ${pattern} OR ${substitutions.text} ILIKE ${pattern})`;
   const directOrRelated = !reviewedRipeFallback && group && group.normalized !== query
