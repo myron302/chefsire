@@ -29,7 +29,9 @@ const side = (v) => v.unit === "whole"
 
 function identity(ingredients, d, watched, pinned) {
   const key = normalize(d.ingredient);
-  const names = new Set([key, ...watched.map(normalize)]);
+  const exact = ingredients.filter((x) => normalize(x.ingredient) === key);
+  require(exact.length === 1, "missing or ambiguous ingredient: " + d.ingredient);
+  const names = new Set([key, ...exact[0].aliases.map(normalize), ...watched.map(normalize)]);
   const matches = ingredients.filter((x) => [x.ingredient, ...x.aliases].some((a) => names.has(normalize(a))));
   require(matches.length === 1 && normalize(matches[0].ingredient) === key, "missing or ambiguous ingredient: " + d.ingredient);
   require(fingerprint(matches[0]) === pinned, "ingredient identity changed: " + d.ingredient);
@@ -97,7 +99,7 @@ export function previewInsertGroup(manifest, snapshot) {
     const ratio = side(e.to) + " per " + side(e.from);
     require(ratio.length <= 160, "ratio exceeds display contract");
     const sig = normalize(e.from.ingredient) + " => " + normalize(e.to.ingredient) + " | context:general";
-    const watches = [e.to.ingredient, ...e.targetVocabulary, ...e.optionVocabulary].map(terms);
+    const watches = [e.to.ingredient, ...b.aliases, ...e.targetVocabulary, ...e.optionVocabulary].map(terms);
     require(watches.every(Boolean), "empty watch term");
     require(!old.some((r) => collision(r, watches, sig)), "competing or near option: " + e.key);
     return {
