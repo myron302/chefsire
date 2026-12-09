@@ -54,11 +54,14 @@ async function guardTables(client) {
     SELECT c.relname AS name, c.relkind::text AS kind, c.relrowsecurity AS rls,
       EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal) AS triggers,
       EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite r WHERE r.ev_class=c.oid) AS rules,
+      EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_attribute a
+        ON a.attrelid=k.confrelid AND a.attnum=ANY(k.confkey)
+        WHERE k.contype='f' AND k.confrelid=c.oid AND a.attname='ratio') AS ratio_references,
       EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhparent=c.oid OR i.inhrelid=c.oid) AS inheritance
     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname='public' AND c.relname IN ('substitution_ingredients','substitutions')`);
-  if (rows.length !== 2 || rows.some((r) => r.kind !== "r" || r.rls || r.triggers || r.rules || r.inheritance))
-    throw new Error("Unexpected table type, triggers, rules, inheritance or row-level security; aborting");
+  if (rows.length !== 2 || rows.some((r) => r.kind !== "r" || r.rls || r.triggers || r.rules || r.inheritance || r.ratio_references))
+    throw new Error("Unexpected table type, triggers, rules, inheritance row-level security, or ratio foreign-key references; aborting");
 }
 
 async function state(client, manifest) {
@@ -131,11 +134,12 @@ async function operate({ mode, bytes, input, env }) {
   await client.connect();
   try {
     await client.query(mode === "plan" ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
-    await client.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='15s'; SET LOCAL row_security=off");
+    await client.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='15s'; SET LOCAL row_security=off; " +
+      "SET LOCAL search_path=pg_catalog,pg_temp; SET LOCAL TIME ZONE 'UTC'");
     const identity = (await client.query("SELECT current_database() AS db,current_user AS role")).rows[0];
     if (identity?.db !== target.database || identity?.role !== target.role) throw new Error("Unexpected connected database or role");
-    if (mode !== "plan") await client.query(
-      "LOCK TABLE public.substitution_ingredients, public.substitutions IN SHARE ROW EXCLUSIVE MODE");
+    await client.query("LOCK TABLE public.substitution_ingredients, public.substitutions IN " +
+      (mode === "plan" ? "ACCESS SHARE" : "SHARE ROW EXCLUSIVE") + " MODE");
     const old = await state(client, manifest);
     if (mode === "plan") {
       await client.query("ROLLBACK");
@@ -164,7 +168,9 @@ async function operate({ mode, bytes, input, env }) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    const [mode = "plan", manifestFile, receiptFile, ...extra] = process.argv.slice(2);
+    const args = process.argv.slice(2);
+    const [mode, manifestFile, receiptFile, ...extra] = ["plan", "apply", "rollback"].includes(args[0])
+      ? args : ["plan", ...args];
     if (!manifestFile || extra.length || (mode === "plan" ? !!receiptFile : !receiptFile))
       throw new Error("Use plan <private-manifest>, apply <private-manifest> <plan-receipt>, or rollback <private-manifest> <applied-receipt>");
     const bytes = await readFile(manifestFile);
