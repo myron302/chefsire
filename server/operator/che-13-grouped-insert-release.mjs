@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { checkServerIdentity, TLSSocket } from "node:tls";
 import { pathToFileURL } from "node:url";
 import { fingerprint, normalize, previewInsertGroup } from "../scripts/che-13-grouped-insert-preview.mjs";
 
@@ -94,6 +95,17 @@ async function guardTables(client) {
     "unexpected table type, triggers, rules, inheritance or row-level security");
 }
 
+// Neon terminates client TLS at its proxy. pg_stat_ssl describes the downstream
+// connection to PostgreSQL, not the link carrying this operator's credentials and queries.
+export function matchesInsertTransport(stream, { tls, host }) {
+  if (!stream) return false;
+  if (!tls) return !(stream instanceof TLSSocket) && stream.encrypted !== true;
+  if (!(stream instanceof TLSSocket) || stream.encrypted !== true || stream.authorized !== true ||
+      stream.destroyed || stream.servername !== host) return false;
+  const certificate = stream.getPeerCertificate();
+  return Object.keys(certificate ?? {}).length > 0 && !checkServerIdentity(host, certificate);
+}
+
 async function begin(client, c, readOnly) {
   await client.query(readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
   await client.query("SET LOCAL lock_timeout = '2s'");
@@ -101,8 +113,8 @@ async function begin(client, c, readOnly) {
   await client.query("SET LOCAL search_path = pg_catalog, pg_temp; SET LOCAL TIME ZONE 'UTC'");
   const { rows: [o] } = await client.query("SELECT current_database() AS db, current_user AS role, session_user AS initial_role, "
     + "(SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()) AS ssl");
-  require(o?.db === c.target.database && o?.role === c.target.role && o?.initial_role === c.target.role && o?.ssl === c.target.tls,
-    "connected database, role or TLS state differs from the approved endpoint");
+  require(o?.db === c.target.database && o?.role === c.target.role && o?.initial_role === c.target.role && (!c.isFixture || o?.ssl === false),
+    "connected database or role differs from the approved endpoint, or fixture has unexpected PostgreSQL TLS");
   if (!readOnly) await client.query("LOCK TABLE public.substitution_ingredients, public.substitutions IN SHARE ROW EXCLUSIVE MODE");
   await guardTables(client);
 }
@@ -128,6 +140,8 @@ export async function operateGroupedInsert({ mode = "plan", manifest, receipt, e
   let commitSent = false;
   let committed = false;
   try {
+    require(matchesInsertTransport(client.connection?.stream, c.target),
+      "client transport differs from the approved endpoint TLS mode or certificate identity");
     await begin(client, c, mode === "plan");
     const live = await inspect(client, manifest, c.isFixture);
     if (mode === "plan") {
