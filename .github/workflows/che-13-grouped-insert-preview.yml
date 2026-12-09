@@ -1,0 +1,27 @@
+name: CHE-13 Grouped Insert Preview
+
+on:
+  pull_request:
+    paths:
+      - 'server/scripts/che-13-grouped-insert-preview*.mjs'
+      - '.github/workflows/che-13-grouped-insert-preview.yml'
+  push:
+    branches:
+      - 'test/che-13-grouped-insert-preview'
+    paths:
+      - 'server/scripts/che-13-grouped-insert-preview*.mjs'
+      - '.github/workflows/che-13-grouped-insert-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test server/scripts/che-13-grouped-insert-preview.test.mjs
