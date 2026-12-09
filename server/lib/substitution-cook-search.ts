@@ -17,6 +17,7 @@ export function normalizeCookIngredient(value: string): string {
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
   ["eggs", "egg"],
+  ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],
   ["all-purpose flour", "all purpose flour"],
   ["chicken breasts", "chicken breast"],

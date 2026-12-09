@@ -23,7 +23,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
     CREATE TEMP TABLE substitutions (
       id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
-      method jsonb NOT NULL DEFAULT '{}', ratio text, context text,
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
       diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]'
     );
     INSERT INTO substitution_ingredients(id, ingredient) VALUES
@@ -33,7 +33,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('tom', 'Tomato'), ('sc', 'Scallion'), ('go', 'Green onion'), ('bks', 'Baking soda'),
       ('cs', 'Confectioners sugar'), ('sb', 'Salted butter'), ('usb', 'Unsalted butter'),
       ('cor', 'Coriander'), ('cil', 'Cilantro'), ('bkp', 'Baking powder'),
-      ('co', 'Cornstarch'), ('co-space', 'Corn starch');
+      ('co', 'Cornstarch'), ('co-space', 'Corn starch'), ('bael', 'Bael fruit');
     INSERT INTO substitutions (id, ingredient_id, text, ratio, context, provenance)
       SELECT 'copy-' || n, 'bm-copy', 'AAA pending swap', '1:1', 'baking', '[{"source":"substitution_pairs.json"}]'
       FROM generate_series(1, 130) n;
@@ -130,6 +130,38 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+  await client.query(`
+    INSERT INTO substitutions (id, ingredient_id, text, ratio, signature, context, components, method) VALUES
+      ('bael-mangosteen', 'bael', 'ripe mangosteen segments', '1 cup per 1 cup', 'ripe mangosteen segments', '', '[]', '{}'),
+      ('bael-litchis', 'bael', 'ripe peeled litchis', '', 'ripe peeled litchis', '', '[]', '{}'),
+      ('bael-other', 'bael', 'Another formulation not reviewed for the ripe query', '1:1', '', '', '[]', '{}'),
+      ('bael-other-context', 'bael', 'ripe mangosteen segments', '', 'ripe mangosteen segments', 'tart chutney', '[]', '{}'),
+      ('bael-other-compound', 'bael', 'ripe peeled litchis', '', 'ripe peeled litchis', '', '[{"item":"lime zest"}]', '{}'),
+      ('bael-other-method', 'bael', 'ripe peeled litchis', '', 'ripe peeled litchis', '', '[]', '{"action":"boil"}'),
+      ('bael-other-signature', 'bael', 'ripe peeled litchis', '2 cups per 1 cup', 'another preparation identity', '', '[]', '{}'),
+      ('milk-bael-other', 'm', 'bael fruit', NULL, '', '', '[]', '{}');
+    INSERT INTO substitutions (id, ingredient_id, text, context, method) VALUES
+      ('b-fmt-2', 'bm', '1 cup milk + 1 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'baking', '{"action":"stand"}'),
+      ('b-fmt-1', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'baking', '{"action":"stand"}'),
+      ('b-fmt-context', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'drinks', '{"action":"stand"}');
+  `);
+  const ripeBael = await lookup(" RIPE  BAEL FRUIT ");
+  assert.equal(ripeBael.ingredient, "Ripe bael fruit");
+  assert.deepEqual(ripeBael.direct.map((row) => row.id).sort(), ["bael-litchis", "bael-mangosteen"]);
+  assert.deepEqual(ripeBael.related, [], "do not widen related search to the unqualified source");
+  assert.deepEqual((await lookup("bael fruit")).direct.map((row) => row.id).sort(),
+    ["bael-litchis", "bael-mangosteen", "bael-other", "bael-other-compound", "bael-other-context", "bael-other-method", "bael-other-signature"],
+    "the generic query retains unmatched signatures and other conditions, components and preparations");
+  assert.equal((await lookup("ripe bael fruit", "vegan")).direct.length, 0, "a qualifier never implies dietary tags");
+  for (const input of ["unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp"]) {
+    assert.deepEqual((await lookup(input)).direct, [], input);
+  }
+  const reformatted = (await lookup("buttermilk")).direct.map((row) => row.id).sort();
+  assert.deepEqual(reformatted, ["b-fmt-2", "b-fmt-context", "b1", "b2", "b3"],
+    "collapse only formatting-only duplicates; preserve a distinct context, even with identical ingredients");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-ripe-bael', 'Ripe Bael Fruit')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('bael-exact-direct', 'exact-ripe-bael', 'Dedicated catalog group')");
+  assert.deepEqual((await lookup("ripe bael fruit")).direct.map((row) => row.id), ["bael-exact-direct"]);
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-hyphen', 'Brown-sugar')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
   assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
