@@ -16,7 +16,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -138,8 +138,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
   // Keep aliases explicit: stemming can conflate distinct cooking ingredients.
-  const fallback = query === "eggs" ? "egg" : query;
-  const directOrRelated = sql`(${substitutionIngredients.ingredient} ILIKE ${needle} OR ${substitutions.text} ILIKE ${needle})`;
+  const fallback = cookIngredientFallback(query);
   const tagged = diet.length ? sql`${substitutions.dietTags} @> ${JSON.stringify(diet)}::jsonb` : undefined;
   const hasAmount = sql`(NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL OR jsonb_path_exists(${substitutions.components}, '$[*] ? (@.amount != null && exists(@.amount))'))`;
   const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
@@ -151,6 +150,10 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
   const direct = sql`${baseName} = ${group?.normalized ?? query}`;
+  const relatedTo = (pattern: string) => sql`(${substitutionIngredients.ingredient} ILIKE ${pattern} OR ${substitutions.text} ILIKE ${pattern})`;
+  const directOrRelated = group && group.normalized !== query
+    ? sql`(${relatedTo(needle)} OR ${relatedTo("%" + escapeCookLike(group.normalized) + "%")})`
+    : relatedTo(needle);
   const priority = sql<number>`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`;
   const originPriority = sql<number>`CASE WHEN ${imported} THEN 1 ELSE 0 END`;
   const sameFormulation = [

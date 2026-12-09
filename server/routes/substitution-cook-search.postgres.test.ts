@@ -28,7 +28,12 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     );
     INSERT INTO substitution_ingredients(id, ingredient) VALUES
       ('bm', 'Buttermilk'), ('bm-copy', 'buttermilk'), ('u', 'Butter'), ('m', 'Milk'), ('mi', 'Miso'),
-      ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg'), ('eu', 'Eggs uncooked');
+      ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg'), ('eu', 'Eggs uncooked'),
+      ('bs', 'Brown sugar'), ('ap', 'All purpose flour'), ('cb', 'Chicken breast'),
+      ('tom', 'Tomato'), ('sc', 'Scallion'), ('go', 'Green onion'), ('bks', 'Baking soda'),
+      ('cs', 'Confectioners sugar'), ('sb', 'Salted butter'), ('usb', 'Unsalted butter'),
+      ('cor', 'Coriander'), ('cil', 'Cilantro'), ('bkp', 'Baking powder'),
+      ('co', 'Cornstarch'), ('co-space', 'Corn starch');
     INSERT INTO substitutions (id, ingredient_id, text, ratio, context, provenance)
       SELECT 'copy-' || n, 'bm-copy', 'AAA pending swap', '1:1', 'baking', '[{"source":"substitution_pairs.json"}]'
       FROM generate_series(1, 130) n;
@@ -41,7 +46,22 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('mi1', 'mi', 'Soy sauce', NULL, NULL),
       ('mr1', 'mr', 'Dry sherry', NULL, NULL),
       ('a1', 'a', 'Almond liqueur', NULL, NULL),
-      ('w1', 'w', 'Brown sauce', NULL, NULL);
+      ('w1', 'w', 'Brown sauce', NULL, NULL),
+      ('sugar-direct', 'bs', 'Molasses blend', NULL, NULL),
+      ('flour-direct', 'ap', 'Wheat flour blend', NULL, NULL),
+      ('chicken-direct', 'cb', 'Turkey breast', NULL, NULL),
+      ('tomato-direct', 'tom', 'Red pepper', NULL, NULL),
+      ('scallion-direct', 'sc', 'Chives', NULL, NULL),
+      ('green-onion-direct', 'go', 'Leek', NULL, NULL),
+      ('soda-direct', 'bks', 'Reviewed soda swap', NULL, NULL),
+      ('confsugar-direct', 'cs', 'Ground sugar blend', NULL, NULL),
+      ('salted-direct', 'sb', 'Salted swap', NULL, NULL),
+      ('unsalted-direct', 'usb', 'Unsalted swap', NULL, NULL),
+      ('cilantro-direct', 'cil', 'Leaf herb swap', NULL, NULL),
+      ('coriander-direct', 'cor', 'Ground spice swap', NULL, NULL),
+      ('powder-direct', 'bkp', 'Reviewed powder swap', NULL, NULL),
+      ('corn-direct', 'co', 'Ordinary cornstarch swap', NULL, NULL),
+      ('corn-space-direct', 'co-space', 'Other catalog swap', NULL, NULL);
     INSERT INTO substitutions (id, ingredient_id, text) SELECT 'untagged-' || n, 'e', 'A candidate ' || n FROM generate_series(1, 130) n;
     INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
       ('e1', 'e', 'Z applesauce', '["vegetarian","dairy-free"]'),
@@ -91,9 +111,29 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal(plural.ingredient, "Egg");
   assert.ok(plural.direct.length > 0);
   assert.deepEqual(plural.direct, singular.direct, "the explicit plural uses the same canonical direct results");
-  assert.deepEqual(plural.related.map((row) => row.id), ["reverse-eggs"], "qualified near matches stay related");
+  assert.deepEqual(plural.related.map((row) => row.id).sort(), ["related-untagged", "reverse-eggs"], "reviewed label variants find canonical related rows, but qualified sources stay related");
   assert.deepEqual((await lookup("eggs", "vegan")).direct.map((row) => row.id), ["e2"], "alias fallback preserves dietary filtering");
   assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
+  for (const [input, expected] of [
+    ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
+    ["all‑purpose flour", "flour-direct"], ["chicken breasts", "chicken-direct"], ["tomatoes", "tomato-direct"],
+    ["scallions", "scallion-direct"], ["green onions", "green-onion-direct"],
+    ["  BICARBONATE   OF  SODA ", "soda-direct"], ["confectioner's sugar", "confsugar-direct"],
+    ["confectioners’ sugar", "confsugar-direct"],
+    ["salted butter", "salted-direct"], ["unsalted butter", "unsalted-direct"], ["cilantro", "cilantro-direct"],
+    ["coriander", "coriander-direct"], ["baking powder", "powder-direct"], ["cornstarch", "corn-direct"],
+    ["corn starch", "corn-space-direct"],
+  ]) {
+    assert.deepEqual((await lookup(input)).direct.map((row) => row.id), [expected], input);
+  }
+  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves"]) {
+    assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
+  }
+  assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-hyphen', 'Brown-sugar')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
+  assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
+    "exact hyphenated catalog names still take precedence");
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
