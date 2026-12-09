@@ -28,8 +28,12 @@ function checkJson(value, path = "input", depth = 0) {
   if (depth > 12) invalid(path, "JSON nesting is too deep");
   if (typeof value === "number" ? Number.isFinite(value) : value === null || ["string", "boolean"].includes(typeof value)) return;
   if (Array.isArray(value)) {
-    if (Object.keys(value).length !== value.length) invalid(path, "non-JSON array");
-    value.forEach((v, i) => checkJson(v, path + "[" + i + "]", depth + 1));
+    if (Reflect.ownKeys(value).length !== value.length + 1) invalid(path, "non-JSON array");
+    for (let i = 0; i < value.length; i += 1) {
+      const item = Object.getOwnPropertyDescriptor(value, String(i));
+      if (!item || !own(item, "value")) invalid(path, "non-JSON array item");
+      checkJson(item.value, path + "[" + i + "]", depth + 1);
+    }
     return;
   }
   if (!plain(value) || Reflect.ownKeys(value).length !== Object.keys(value).length) invalid(path, "expected plain JSON");
@@ -151,7 +155,7 @@ function inventory(snapshot) {
 function label(s) {
   return normalized(s).replace(/\s+\((?:general|baking|dairy|seasoning)\)$/, "");
 }
-const complex = (s) => /\b(?:and|or|with|plus|except|only|unless|optional)\b/i.test(s);
+const complex = (s) => /\b(?:and|or|with|plus|except|only|unless|optional|chopped|minced|divided|melted|drained|thawed|sifted|as needed|to taste|room temperature)\b/i.test(s);
 const knownContext = new Set([null, "", "general"]);
 const format = (e) => e.basis.amount + " " + (e.basis.unit === "count" ? "" : e.basis.unit + " ") + e.ingredient;
 
