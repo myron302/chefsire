@@ -20,7 +20,7 @@
  *  3. the entitled party's call with the same body answers its listed status and the probe CHANGES.
  *
  * X0 fails if a parameterised POST is served that is neither a case, nor named in a module's notSwept with the reason, nor under a prefix
- * in DEFERRED (drinks and catering, whose cases are later runs; each prefix's count is pinned so a new route there is noticed).
+ * in DEFERRED (drinks, whose cases are a later run; the prefix's count is pinned so a new route there is noticed).
  * The cases live in test-support/cross-member-create/*.ts; this file owns the database, the app and the checks.
  *
  * XCREATE_ONLY=<module> runs one module's cases while writing them. It makes X0 fail, so it cannot pass CI.
@@ -56,6 +56,9 @@ if (!PG_URL) {
   const { join } = await import("node:path");
   const privateRoot = mkdtempSync(join(tmpdir(), "xcreate-private-"));
   process.env.PRIVATE_STORAGE_DIR = privateRoot;
+  // Public images (package covers, portfolio photos) go to local disk when R2 is not configured: a throw-away folder, never the repo's.
+  const uploadsRoot = mkdtempSync(join(tmpdir(), "xcreate-uploads-"));
+  process.env.UPLOADS_DIR = uploadsRoot;
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
@@ -65,6 +68,9 @@ if (!PG_URL) {
     (await import("../test-support/cross-member-create/content")).default,
     (await import("../test-support/cross-member-create/people")).default,
     (await import("../test-support/cross-member-create/social")).default,
+    (await import("../test-support/cross-member-create/catering-provider")).default,
+    (await import("../test-support/cross-member-create/catering-booking")).default,
+    (await import("../test-support/cross-member-create/catering-workspace")).default,
   ];
   const ONLY = process.env.XCREATE_ONLY;
   const insert = makeInsert(local);
@@ -76,12 +82,15 @@ if (!PG_URL) {
   const tag = randomUUID().slice(0, 8);
   const U: Record<Who, string> = { owner: `xc-owner-${tag}`, other: `xc-other-${tag}`, customer: `xc-customer-${tag}`, creator: `xc-creator-${tag}`, staff: `xc-staff-${tag}` };
 
+  // A FormData body is sent as multipart (fetch sets the boundary), for the upload routes; anything else is JSON. The same FormData may be
+  // sent by every attempt and then the owner's control: its Blobs are re-read each time.
   async function call(method: string, path: string, as: Who | null, body?: unknown) {
+    const multipart = body instanceof FormData;
     try {
       const res = await fetch(base() + path, {
         method, redirect: "manual", signal: AbortSignal.timeout(15_000),
-        headers: { ...(as ? testAuthHeader(U[as]) : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { ...(as ? testAuthHeader(U[as]) : {}), ...(body === undefined || multipart ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
       });
       return { status: res.status, text: (await res.text()).replace(/\s+/g, " ").slice(0, 240) };
     } catch (error) {
@@ -128,7 +137,6 @@ if (!PG_URL) {
   // Areas whose POST cases are later runs of the campaign, each pinned to the count served on 2026-12-05 so a route added there is seen.
   const DEFERRED: Record<string, { count: number; why: string }> = {
     "/api/drinks/": { count: 50, why: "drinks: the campaign record's next slice, one run of its own" },
-    "/api/catering/": { count: 36, why: "catering: a slice of its own after drinks" },
   };
   const routeOf = (key: string) => key.split(" #")[0];
 
@@ -165,6 +173,7 @@ if (!PG_URL) {
     await local.end();
     await scratch.drop();
     rmSync(privateRoot, { recursive: true, force: true });
+    rmSync(uploadsRoot, { recursive: true, force: true });
   });
 
   test("X0 every parameterised POST the live app serves is a case here, named with why not, or in a pinned deferred area", () => {
