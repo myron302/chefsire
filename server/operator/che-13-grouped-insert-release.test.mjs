@@ -100,7 +100,7 @@ test("seven-insert operator fresh plan, rollback on seventh failure, locked exac
   await q("UPDATE public.substitutions SET context='changed-fixture' WHERE id='prior-0'");
   await assert.rejects(apply(), /baseline changed/);
   await q("UPDATE public.substitutions SET context='' WHERE id='prior-0'");
-  await q("CREATE FUNCTION public.fixture_noop_trigger() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $");
+  await q("CREATE FUNCTION public.fixture_noop_trigger() RETURNS trigger LANGUAGE plpgsql AS $che13_fixture$ BEGIN RETURN NEW; END; $che13_fixture$");
   await q("CREATE TRIGGER fixture_noop BEFORE INSERT ON public.substitutions FOR EACH ROW EXECUTE FUNCTION public.fixture_noop_trigger()");
   await assert.rejects(apply(), /unexpected table type, triggers/);
   assert.deepEqual(await snapshot(), baseline);
