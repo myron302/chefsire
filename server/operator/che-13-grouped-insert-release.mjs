@@ -82,15 +82,29 @@ async function inspect(c, manifest, isFixture) {
   return { state, wanted, reviewHash: planned.reviewHash, rowSetHash: fingerprint(ordered) };
 }
 
+async function guardTables(client) {
+  const { rows } = await client.query(`
+    SELECT c.relname AS name, c.relkind::text AS kind, c.relrowsecurity AS rls,
+      EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid=c.oid AND NOT t.tgisinternal) AS triggers,
+      EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite r WHERE r.ev_class=c.oid) AS rules,
+      EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhparent=c.oid OR i.inhrelid=c.oid) AS inheritance
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname IN ('substitution_ingredients','substitutions')`);
+  require(rows.length === 2 && rows.every((r) => r.kind === "r" && !r.rls && !r.triggers && !r.rules && !r.inheritance),
+    "unexpected table type, triggers, rules, inheritance or row-level security");
+}
+
 async function begin(client, c, readOnly) {
   await client.query(readOnly ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
   await client.query("SET LOCAL lock_timeout = '2s'");
   await client.query("SET LOCAL statement_timeout = '10s'");
+  await client.query("SET LOCAL search_path = pg_catalog, pg_temp; SET LOCAL TIME ZONE 'UTC'");
   const { rows: [o] } = await client.query("SELECT current_database() AS db, current_user AS role, session_user AS initial_role, "
-    + "(SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()) AS ssl");
+    + "(SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()) AS ssl");
   require(o?.db === c.target.database && o?.role === c.target.role && o?.initial_role === c.target.role && o?.ssl === c.target.tls,
     "connected database, role or TLS state differs from the approved endpoint");
   if (!readOnly) await client.query("LOCK TABLE public.substitution_ingredients, public.substitutions IN SHARE ROW EXCLUSIVE MODE");
+  await guardTables(client);
 }
 
 // A matching private, read-only receipt is necessary for any later separately authorized application.
@@ -131,7 +145,7 @@ export async function operateGroupedInsert({ mode = "plan", manifest, receipt, e
         const r = await client.query("INSERT INTO public.substitutions (" + FIELDS + ") VALUES ("
           + "$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb)",
         [x.id, x.ingredient_id, x.text, x.signature, x.signature_hash, x.ratio, x.context,
-          ...[x.components, x.method, x.provenance, x.diet_tags, x.allergen_flags, x.variants].map(JSON.stringify)]);
+          ...[x.components, x.method, x.provenance, x.diet_tags, x.allergen_flags, x.variants].map((v) => JSON.stringify(v))]);
         require(r.rowCount === 1, "failed exact insert; transaction must roll back");
       }
     }
