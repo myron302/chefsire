@@ -100,6 +100,11 @@ test("seven-insert operator fresh plan, rollback on seventh failure, locked exac
   await q("UPDATE public.substitutions SET context='changed-fixture' WHERE id='prior-0'");
   await assert.rejects(apply(), /baseline changed/);
   await q("UPDATE public.substitutions SET context='' WHERE id='prior-0'");
+  await q("CREATE FUNCTION public.fixture_noop_trigger() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $");
+  await q("CREATE TRIGGER fixture_noop BEFORE INSERT ON public.substitutions FOR EACH ROW EXECUTE FUNCTION public.fixture_noop_trigger()");
+  await assert.rejects(apply(), /unexpected table type, triggers/);
+  assert.deepEqual(await snapshot(), baseline);
+  await q("DROP TRIGGER fixture_noop ON public.substitutions; DROP FUNCTION public.fixture_noop_trigger()");
   await q("ALTER TABLE public.substitutions ADD CONSTRAINT force_seventh_fixture_failure CHECK(text <> 'Fixture ingredient 13')");
   await assert.rejects(apply(), /force_seventh_fixture_failure/);
   assert.deepEqual(await snapshot(), baseline, "all first six additions must roll back");
