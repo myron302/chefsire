@@ -73,6 +73,26 @@ test("NFKC source collisions and target aliases are refused", () => {
   f.snapshot.ingredients[1].aliases = ["fixture target 0"];
   assert.throws(() => run(f), /ambiguous ingredient/);
 });
+test("pinned aliases collide with other canonical labels, other aliases and existing options", () => {
+  for (const side of ["source", "target"]) {
+    const f = fixture();
+    const pinned = f.snapshot.ingredients[side === "source" ? 0 : 7], clash = f.snapshot.ingredients[1];
+    pinned.aliases = [clash.ingredient];
+    f.manifest.entries[0].expected[side + "Identity"] = fingerprint(pinned);
+    assert.throws(() => run(f), /ambiguous ingredient/);
+    pinned.aliases = ["Fixture alias"];
+    clash.aliases = ["Ｆｉｘｔｕｒｅ　ａｌｉａｓ"];
+    f.manifest.entries[0].expected[side + "Identity"] = fingerprint(pinned);
+    assert.throws(() => run(f), /ambiguous ingredient/);
+  }
+  const g = fixture();
+  const target = g.snapshot.ingredients[7];
+  target.aliases = ["Fixture alias"];
+  g.manifest.entries[0].expected.targetIdentity = fingerprint(target);
+  g.snapshot.buckets[0].rows.push(row("prior-alias", "fictional-id-0", "Fixture alias"));
+  repin(g, 0);
+  assert.throws(() => run(g), /competing or near option/);
+});
 test("missing roster, partial bucket, and changed row each fail closed", () => {
   const f = fixture();
   f.snapshot.ingredients.pop();
