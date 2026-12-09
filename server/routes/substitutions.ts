@@ -149,15 +149,27 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     .where(sql`${baseName} IN (${query}, ${fallback})`)
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
-  const direct = sql`${baseName} = ${group?.normalized ?? query}`;
+  const sameSource = sql`${baseName} = ${group?.normalized ?? query}`;
+  // The generic catalog group currently has these two reviewed ripe-use options.
+  // Do not borrow future options (or broader related results) for this qualifier.
+  const reviewedRipeFallback = query === "ripe bael fruit" && group?.normalized === "bael fruit";
+  const displayText = sql`lower(btrim(${substitutions.text}))`;
+  const direct = reviewedRipeFallback
+    ? sql`(${sameSource} AND ${displayText} IN ('ripe mangosteen segments', 'ripe peeled litchis'))`
+    : sameSource;
   const relatedTo = (pattern: string) => sql`(${substitutionIngredients.ingredient} ILIKE ${pattern} OR ${substitutions.text} ILIKE ${pattern})`;
-  const directOrRelated = group && group.normalized !== query
+  const directOrRelated = !reviewedRipeFallback && group && group.normalized !== query
     ? sql`(${relatedTo(needle)} OR ${relatedTo("%" + escapeCookLike(group.normalized) + "%")})`
     : relatedTo(needle);
   const priority = sql<number>`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`;
   const originPriority = sql<number>`CASE WHEN ${imported} THEN 1 ELSE 0 END`;
+  // Two imported buttermilk headlines describe the same recipe and differ only
+  // in how 1 is printed. Keep all other formulation fields in the DB identity.
+  const duplicateButtermilkLabel = "1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)";
+  const buttermilkLabel = "1 cup milk + 1 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)";
+  const formatOnlyCopy = sql`(${baseName} = 'buttermilk' AND ${displayText} = ${duplicateButtermilkLabel})`;
   const sameFormulation = [
-    baseName, sql`lower(btrim(${substitutions.text}))`,
+    baseName, sql`CASE WHEN ${formatOnlyCopy} THEN ${buttermilkLabel} ELSE ${displayText} END`,
     sql`lower(btrim(coalesce(${substitutions.context}, '')))`,
     sql`lower(btrim(coalesce(${substitutions.ratio}, '')))`,
     substitutions.components, substitutions.method,
@@ -175,7 +187,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
       .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
       .where(where)
       // Collapse copies before the cap. Within identical formulations prefer the curated row.
-      .orderBy(...sameFormulation, priority, originPriority, substitutions.id)
+      .orderBy(...sameFormulation, priority, originPriority, formatOnlyCopy, substitutions.id)
       .as("cook_display_candidates");
     return dbClient.select({
       id: candidates.id, ingredientId: candidates.ingredientId, ingredient: candidates.ingredient,
@@ -189,7 +201,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
 
   const [directRows, relatedRows, supportedDietTags] = await Promise.all([
     loadRows(and(direct, tagged)),
-    loadRows(and(sql`NOT (${direct})`, directOrRelated, tagged)),
+    loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
     getCookDietOptions(dbClient),
   ]);
 
@@ -207,7 +219,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: group?.ingredient ?? null,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
     direct: dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT),
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,
