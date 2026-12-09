@@ -40,4 +40,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --test server/operator/che-13-amount-only.test.mjs
+      - run: node --import tsx --test server/operator/che-13-amount-only.test.mjs

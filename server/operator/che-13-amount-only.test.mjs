@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import express from "express";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { findCookSwaps } from "../routes/substitutions.ts";
 import { operate, readConfig } from "./che-13-amount-only.mjs";
 
 const fixture = "postgresql://che13_amount_ci:fixture-only@127.0.0.1:55437/chefsire_che13_amount_ci";
@@ -25,6 +28,23 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
   await c.connect();
   const q = (sql, args) => c.query(sql, args);
   const snapshot = async () => (await q("SELECT * FROM public.substitutions ORDER BY id")).rows;
+  const app = express();
+  app.get("/api/substitutions", async (req, res, next) => {
+    try { await findCookSwaps(drizzle(c), req, res); }
+    catch (error) { next(error); }
+  });
+  const http = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => { http.once("listening", resolve); http.once("error", reject); });
+  const readCookRatio = async (name, id) => {
+    const params = new URLSearchParams({ q: name, view: "cook" });
+    const answer = await fetch("http://127.0.0.1:" + http.address().port + "/api/substitutions?" + params);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    const { direct } = await answer.json();
+    assert.equal(direct.length, name === "bael fruit" ? 2 : 1);
+    const selected = direct.find((row) => row.id === id);
+    assert.ok(selected, "Exact reviewed row is in the site's direct API response");
+    return selected.ratio;
+  };
   const withReceipt = (mode, receipt) => operate({ mode, env, receipt });
   const add = async (id, ingredient, text, signature, context, components, provenance) => q(
     "INSERT INTO public.substitutions VALUES ($1,$2,$3,$4,'',$5::jsonb,'{}',$6,$7,$8::jsonb,'[]','[]')",
@@ -34,11 +54,11 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
     assert.deepEqual((await q("SELECT current_database() AS db, current_user AS role")).rows[0],
       { db: "chefsire_che13_amount_ci", role: "che13_amount_ci" });
     await q(
-      "CREATE TABLE public.substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL);" +
+      "CREATE TABLE public.substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');" +
       "CREATE TABLE public.substitutions (id text PRIMARY KEY, ingredient_id text NOT NULL REFERENCES public.substitution_ingredients(id)," +
       "text text NOT NULL, context text NOT NULL, ratio text, components jsonb NOT NULL, method jsonb NOT NULL, signature text NOT NULL," +
       "signature_hash text NOT NULL, provenance jsonb NOT NULL, diet_tags jsonb NOT NULL, allergen_flags jsonb NOT NULL);" +
-      "INSERT INTO public.substitution_ingredients VALUES ('bael','Bael Fruit'),('onion','onion powder'),('reverse','onion flakes');"
+      "INSERT INTO public.substitution_ingredients (id, ingredient) VALUES ('bael','Bael Fruit'),('onion','onion powder'),('reverse','onion flakes');"
     );
     await add("bael-target", "bael", "ripe mangosteen segments", "ripe mangosteen segments", "", [], []);
     await add("onion-target", "onion", "onion flake (general)", "onion powder => onion flake | context:general", "general",
@@ -58,7 +78,7 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
     assert.deepEqual(await snapshot(), before);
     await assert.rejects(withReceipt("apply", { ...plan, status: "after" }), /Receipt does not match/);
 
-    await q("INSERT INTO public.substitution_ingredients VALUES ('ambiguous','Ｏｎｉｏｎ  ｐｏｗｄｅｒ')");
+    await q("INSERT INTO public.substitution_ingredients (id, ingredient) VALUES ('ambiguous','Ｏｎｉｏｎ  ｐｏｗｄｅｒ')");
     await assert.rejects(withReceipt("apply", plan), /ambiguous-ingredient/);
     await q("DELETE FROM public.substitution_ingredients WHERE id='ambiguous'");
     await add("conflicting-formulation", "onion", "onion flakes", "competing candidate", "", [], []);
@@ -86,6 +106,8 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
     const amounts = new Map(plan.rows.map((row) => [row.identity.id, row.after]));
     const after = before.map((row) => ({ ...row, ratio: amounts.get(row.id) ?? row.ratio }));
     assert.deepEqual(await snapshot(), after);
+    assert.equal(await readCookRatio("bael fruit", "bael-target"), plan.rows[0].after);
+    assert.equal(await readCookRatio("onion powder", "onion-target"), plan.rows[1].after);
     assert.equal((await withReceipt("apply", plan)).changed, 0);
     const afterPlan = await operate({ env: { CHE13_AMOUNT_DATABASE_URL: fixture } });
     assert.equal(afterPlan.status, "after");
@@ -98,5 +120,10 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
     assert.equal((await withReceipt("rollback", applied)).changed, 2);
     assert.deepEqual(await snapshot(), before);
     assert.equal((await withReceipt("rollback", applied)).changed, 0);
-  } finally { await c.end(); }
+    assert.equal(await readCookRatio("bael fruit", "bael-target"), "");
+    assert.equal(await readCookRatio("onion powder", "onion-target"), "");
+  } finally {
+    await new Promise((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+    await c.end();
+  }
 });
