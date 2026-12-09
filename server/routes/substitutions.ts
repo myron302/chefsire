@@ -170,11 +170,14 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   const originPriority = sql<number>`CASE WHEN ${imported} THEN 1 ELSE 0 END`;
   // Two imported buttermilk headlines describe the same recipe and differ only
   // in how 1 is printed. Keep all other formulation fields in the DB identity.
-  const duplicateButtermilkLabel = "1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)";
-  const buttermilkLabel = "1 cup milk + 1 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)";
-  const formatOnlyCopy = sql`(${baseName} = 'buttermilk' AND ${displayText} = ${duplicateButtermilkLabel})`;
+  // Static SQL literals keep DISTINCT ON and ORDER BY structurally identical;
+  // separately generated bind slots would not compare equal in PostgreSQL.
+  const formatOnlyCopy = sql`(${baseName} = 'buttermilk' AND
+    ${displayText} = '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)')`;
   const sameFormulation = [
-    baseName, sql`CASE WHEN ${formatOnlyCopy} THEN ${buttermilkLabel} ELSE ${displayText} END`,
+    baseName, sql`CASE WHEN ${formatOnlyCopy} THEN
+      '1 cup milk + 1 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)'
+      ELSE ${displayText} END`,
     sql`lower(btrim(coalesce(${substitutions.context}, '')))`,
     sql`lower(btrim(coalesce(${substitutions.ratio}, '')))`,
     substitutions.components, substitutions.method,
