@@ -136,6 +136,9 @@ test("disposable PostgreSQL direction rehearsal: reject conflicts, atomically in
   await addIngredient("qa-collision", "Ｍｅｙｅｒ  ｌｅｍｏｎ");
   await assert.rejects(rehearseLocalInsert(c), /identity changed/);
   await q("DELETE FROM pg_temp.substitution_ingredients WHERE id='qa-collision'");
+  await q("UPDATE pg_temp.substitution_ingredients SET ingredient='Meyer lemon juice' WHERE id='qa-meyer-lemon'");
+  await assert.rejects(rehearseLocalInsert(c), /identity changed/);
+  await q("UPDATE pg_temp.substitution_ingredients SET ingredient='Meyer lemon' WHERE id='qa-meyer-lemon'");
   await q("UPDATE pg_temp.substitution_ingredients SET aliases='[\"lime\"]' WHERE id='qa-key-lime'");
   await assert.rejects(rehearseLocalInsert(c), /identity changed/);
   await q("UPDATE pg_temp.substitution_ingredients SET aliases='[]' WHERE id='qa-key-lime'");
@@ -181,6 +184,10 @@ test("disposable PostgreSQL direction rehearsal: reject conflicts, atomically in
     assert.ok(!(await lookup(term)).direct.some((x) => rows.some((r) => r.id === x.id)), "no broad or neighboring label in Direct");
   }
 
+  await q("UPDATE pg_temp.substitutions SET ratio='operator edit' WHERE id='qa-swedish-corn'");
+  const stale = await snapshot();
+  await assert.rejects(rehearseLocalInsert(c), /duplicate, near match, or stale shape/);
+  assert.deepEqual(await snapshot(), stale, "an existing reviewed shape that drifted is never overwritten");
   await q("DELETE FROM pg_temp.substitutions WHERE id='qa-swedish-corn'");
   const mixed = await snapshot();
   await assert.rejects(rehearseLocalInsert(c), /mixed already-present and missing batch/);
