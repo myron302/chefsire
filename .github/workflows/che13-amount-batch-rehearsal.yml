@@ -1,0 +1,44 @@
+name: CHE-13 bounded amount rehearsal
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/che13-amount-batch-rehearsal.yml'
+      - 'server/scripts/che13-amount-batch-rehearsal.test.mjs'
+      - 'server/scripts/prepare-che13-amount-batch.mjs'
+      - 'docs/ops/che13-amount-batch-rehearsal.md'
+permissions:
+  contents: read
+concurrency:
+  group: che13-amount-batch-rehearsal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  amount-fixture-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_batch_ci
+          POSTGRES_USER: che13_batch_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_batch_ci -d chefsire_che13_batch_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: ''
+      CHE13_BATCH_TEST_FIXTURE: postgresql://che13_batch_ci:fixture-only@127.0.0.1:55439/chefsire_che13_batch_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --import tsx --test server/scripts/che13-amount-batch-rehearsal.test.mjs
