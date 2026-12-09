@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { once } from "node:events";
+import net from "node:net";
+import tls from "node:tls";
 import express from "express";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { directionalHash, fingerprint } from "../scripts/che-13-grouped-insert-preview.mjs";
-import { operateGroupedInsert } from "./che-13-grouped-insert-release.mjs";
+import { matchesInsertTransport, operateGroupedInsert } from "./che-13-grouped-insert-release.mjs";
 
 const FIXTURE = "postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci";
 const ENV = { CHE13_GROUPED_RELEASE_DATABASE_URL: FIXTURE };
@@ -18,6 +21,44 @@ const ROW = "id, ingredient_id, text, signature, signature_hash, ratio, context,
 const fixtureId = (i) => "fixture-only-id-" + i;
 const term = (i) => "Fixture ingredient " + i;
 const forward = [[0, 7], [1, 8], [8, 9], [3, 10], [4, 11], [10, 3], [6, 13]];
+
+test("insert transport binds the actual authenticated client TLS socket to the pinned host", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "che13-insert-tls-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const certPath = join(dir, "test-cert.pem");
+  const keyPath = join(dir, "test-key.pem");
+  const keygen = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", keyPath, "-out", certPath, "-days", "1", "-subj", "/CN=fixture.example",
+    "-addext", "subjectAltName=DNS:fixture.example"], { encoding: "utf8" });
+  assert.equal(keygen.status, 0, keygen.error?.message ?? keygen.stderr);
+  const cert = readFileSync(certPath);
+  const server = tls.createServer({ cert, key: readFileSync(keyPath) });
+  const sockets = [];
+  t.after(() => { for (const s of sockets) s.destroy(); server.close(); });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const opts = { host: "127.0.0.1", port: server.address().port, servername: "fixture.example" };
+  const target = { tls: true, host: "fixture.example" };
+  const verified = tls.connect({ ...opts, ca: cert, rejectUnauthorized: true });
+  sockets.push(verified);
+  await once(verified, "secureConnect");
+  assert.equal(matchesInsertTransport(verified, target), true);
+  assert.equal(matchesInsertTransport(verified, { ...target, host: "wrong.example" }), false);
+  assert.equal(matchesInsertTransport(verified, { tls: false }), false);
+  const unverified = tls.connect({ ...opts, rejectUnauthorized: false });
+  sockets.push(unverified);
+  await once(unverified, "secureConnect");
+  assert.equal(unverified.authorized, false);
+  assert.equal(matchesInsertTransport(unverified, target), false);
+  const plain = new net.Socket();
+  sockets.push(plain);
+  assert.equal(matchesInsertTransport(plain, target), false);
+  assert.equal(matchesInsertTransport(plain, { tls: false }), true);
+  assert.equal(matchesInsertTransport({ encrypted: true, authorized: true, servername: target.host }, target), false);
+  assert.equal(matchesInsertTransport(undefined, target), false);
+  verified.destroy();
+  assert.equal(matchesInsertTransport(verified, target), false);
+});
 
 test("release refuses the wrong host, URL query overrides, wrong manifest size and apply without opt-in", async () => {
   const manifest = { version: "chef13-grouped-insert-preview-v1", mode: "review-only", entries: Array(7).fill({}) };
