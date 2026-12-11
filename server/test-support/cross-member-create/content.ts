@@ -9,7 +9,18 @@
  *  - a DRAFT meal-plan blueprint: it exists only for its creator and holders of an entitlement (meal-social.ts mealPlanExists,
  *    lib/meal-plan-access.ts "none: indistinguishable from one that does not exist").
  */
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import type { CaseModule } from "../cross-member-write/types";
+
+/** A real, tiny PNG in a multipart form: the review photo route verifies and stores what it is sent, so the bytes must be an image. */
+const photoForm = async () => {
+  const form = new FormData();
+  form.set("caption", "fixture photo");
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#3c3" } }).png().toBuffer();
+  form.set("photo", new Blob([png], { type: "image/png" }), "fixture.png");
+  return form;
+};
 
 const mod: CaseModule = {
   name: "content",
@@ -19,7 +30,7 @@ const mod: CaseModule = {
     const r = await call("GET", "/api/meal-plans/xc-no-such-plan/comments", "staff");
     if (r.status !== 404) throw new Error(`initialising the meal-social tables: ${r.status} ${r.text}`);
   },
-  cases: ({ U, insert, rows }) => {
+  cases: ({ U, insert, rows, other }) => {
     const tag = () => Math.random().toString(36).slice(2, 8);
     const recipe = async (values: Record<string, unknown> = {}) => (await insert("recipes", { title: `Recipe ${tag()}`, ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]), ...values })).id as string;
     /** A private club U.owner created (and is the owner-member of), plus a recipe created for it. */
@@ -84,6 +95,22 @@ const mod: CaseModule = {
       "POST /api/remixes/:id/like #private-club recipe": remixCase("like", "club"),
       "POST /api/remixes/:id/save": remixCase("save", "private"),
       "POST /api/remixes/:id/save #private-club recipe": remixCase("save", "club"),
+
+      // ---------------------------------------------------------------- recipe reviews: only the review's AUTHOR adds photos (multipart)
+      "POST /api/reviews/:reviewId/photos": { seed: async () => {
+        // A review of an ordinary public recipe: anyone may read it, so the refusal here is about authorship, not visibility (the
+        // private-recipe refusal is reviews-recipe-privacy.postgres.test.ts's). Every attempt and the owner's control send the same form.
+        const r = (await insert("recipes", { title: `xc photo recipe ${randomUUID().slice(0, 6)}`, ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) })).id;
+        const rv = await insert("recipe_reviews", { user_id: U.owner, recipe_id: r, rating: 5, review_text: "fixture review with photos" });
+        return {
+          url: `/api/reviews/${rv.id}/photos`, body: await photoForm(),
+          probe: rows(`SELECT r.*, (SELECT coalesce(json_agg(p.* ORDER BY p.id), '[]') FROM recipe_review_photos p WHERE p.review_id = r.id) AS photos FROM recipe_reviews r WHERE r.id = $1`, rv.id),
+          attempts: other(403, [
+            { as: "customer", status: 403 },
+            { as: "creator", status: 403, why: "someone the owner follows is no closer to the owner's review" },
+          ]),
+        };
+      }, ownerStatus: 201 },
 
       // ---------------------------------------------------------------- recipe reviews: helpful (caller-relation)
       "POST /api/reviews/:reviewId/helpful": { seed: async () => {
@@ -174,7 +201,6 @@ const mod: CaseModule = {
     "POST /api/meal-planner/week/shared/:token/save": "same as shared/:token/comments: a private share is refused to everyone including its owner (meal-social.ts:197), so no control exists; the public share is open by design",
     "POST /api/meal-planner/week/shared/:token/copy": "copies a PUBLIC share into the CALLER's own planner (writes only the caller's rows). A private share is 404 for everyone (meal-planner-week.ts:913) and the share's owner is refused on their own week (400, :917), so no entitled party exists for a private parent and no control is possible",
     "POST /api/meal-plans/:id/purchase": "the only private variant, a draft, is unpurchasable by everyone, so no control exists: its creator and entitlement holders get 400 and everyone else the missing-id 404 (#1605; held by meal-plan-access.postgres.test.ts), both before any write; a published free plan is open to any member by design and a paid one is 503 for everyone (no verified checkout)",
-    "POST /api/reviews/:reviewId/photos": "the harness sends JSON only and this route needs a multipart file: without one it answers 400 'No photo uploaded' (reviews.ts:719) BEFORE its author check (403, :734), so neither the refusal nor a control can be shown here. Needs a multipart-capable call in the suite; the photo route's private-recipe refusal is covered by reviews-recipe-privacy.postgres.test.ts",
   },
 };
 export default mod;
