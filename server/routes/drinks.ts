@@ -17600,14 +17600,26 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
   });
 }
 
+async function membershipSaleRecordedForCheckout(checkoutSessionId: string) {
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db
+    .select({ id: creatorMembershipSalesLedger.id })
+    .from(creatorMembershipSalesLedger)
+    .where(eq(creatorMembershipSalesLedger.checkoutSessionId, checkoutSessionId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckoutSessionRecord) {
   if (!db) throw new Error("Database unavailable");
   const existingMembership = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
   const active = isCreatorMembershipActiveRecord(existingMembership);
-  // A COMPLETED session is spent: its one payment bought one period, granted when it completed. Its Square order stays COMPLETED
-  // forever, so re-verifying it would grant a fresh period every time the creator's page polls this after the membership runs out
-  // (and turn a cancelled membership back to active). That was the behaviour until drinks-checkout-square Q4 caught it.
-  if (session.status === "completed") {
+  // A session whose SALE is recorded is spent: its one payment bought one period, granted in the same transaction that wrote the
+  // ledger row. Its Square order stays COMPLETED forever, so re-verifying it would grant a fresh period every time the creator's page
+  // polls this after the membership runs out (and turn a cancelled membership back to active), which drinks-checkout-square Q4 caught.
+  // The test is the ledger row, not `status`: before 2026-12-11 the "already a member" branch below wrote status 'completed' on
+  // sessions that were never paid, so a status-only test would strand a payment that later lands on one of those links (Codex, #1643).
+  if (session.status === "completed" && await membershipSaleRecordedForCheckout(session.id)) {
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: active ? existingMembership : null };
   }
   if (active) {

@@ -295,6 +295,29 @@ if (!PG_URL) {
     assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 2);
   });
 
+  test("Q4d a legacy session marked completed without a sale (the old 'already a member' write) is still credited when its payment lands", async () => {
+    // Codex P1 on #1643: before this change the "already a member" branch wrote status 'completed' on sessions nobody had paid. Such
+    // rows are in production now. "Spent" must mean a recorded sale, or a payment that later lands on one of those links is stranded.
+    const creator = `xq-creator-l-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Legacy creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(start.status, 201, start.text);
+    // The shape the old code left: completed and verified, no ledger row, no membership.
+    await local.query(`UPDATE creator_membership_checkout_sessions SET status = 'completed', verified_at = NOW() WHERE id = $1`, [start.json.checkoutSessionId]);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId), 0);
+
+    const unpaid = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(unpaid.status, 200, unpaid.text);
+    assert.equal(await count(`SELECT count(*) n FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 0,
+      "an unpaid legacy session granted a membership");
+
+    fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    const paid = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(paid.json.membership?.status, "active", `the payment on a legacy completed-without-sale session was stranded: ${paid.text}`);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId), 1);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
