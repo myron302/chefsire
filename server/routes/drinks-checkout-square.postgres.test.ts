@@ -421,6 +421,37 @@ if (!PG_URL) {
     assert.deepEqual(holders, [], `the gift was revoked but its claimant kept the collection: ${JSON.stringify(holders)}`);
   });
 
+  test("Q8 a refund Square reports, in Square's own shape, takes the access away: collection and bundle", async () => {
+    // Square sends webhook bodies in snake_case (refund.payment_id, refund.order_id). The handler read camelCase from the raw body, so a
+    // refund event matched no session, was recorded as ignored, and the refunded buyer kept the collection.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const cPay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    const bPay = fake.payOrder(b.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/bundles/checkout-sessions/${b.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2 AND status = 'completed'`, col, U.buyer), 1);
+    assert.equal(await count(`SELECT count(*) n FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2 AND status = 'completed'`, bun, U.buyer), 1);
+
+    const refund = (pay: { id: string; order_id?: string }, amount: number) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    const rc = await webhook(refund(cPay, 700));
+    assert.equal(rc.status, 200, rc.text);
+    const rb = await webhook(refund(bPay, 1500));
+    assert.equal(rb.status, 200, rb.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `a refunded collection purchase kept its access: ${rc.text}`);
+    assert.equal((await one(`SELECT status FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2`, bun, U.buyer)).status, "refunded",
+      `a refunded bundle purchase kept its access: ${rb.text}`);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });

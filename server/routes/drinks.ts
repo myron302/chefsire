@@ -16922,8 +16922,23 @@ function extractSquareWebhookObject(payload: SquareWebhookEventBody) {
   const resource = (objectEnvelope as Record<string, any>)[objectType] ?? objectEnvelope;
   return {
     objectType,
-    resource: resource && typeof resource === "object" ? (resource as Record<string, any>) : null,
+    // Square delivers webhook bodies in its wire format, snake_case (refund.payment_id, payment.order_id, amount_money), and every
+    // reader below was written against the SDK's camelCase. Unconverted, a real refund.updated matched no checkout session and was
+    // ignored, so a refunded buyer kept the collection or bundle (drinks-checkout-square Q8).
+    resource: resource && typeof resource === "object" ? (camelizeSquareWireKeys(resource) as Record<string, any>) : null,
   };
+}
+
+/** snake_case keys to camelCase, recursively, as the SDK's serializer would. A `metadata` map is ours and is copied untouched. */
+function camelizeSquareWireKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camelizeSquareWireKeys);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+    const camel = key.replace(/_([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
+    out[camel] = key === "metadata" ? inner : camelizeSquareWireKeys(inner);
+  }
+  return out;
 }
 
 async function resolveWebhookSessionFromPayload(payload: SquareWebhookEventBody) {
