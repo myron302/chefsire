@@ -1,6 +1,6 @@
 /**
  * Cross-member POST cases: social -- clubs and club challenges, recipe duets, cook-together sessions, seasonal events and daily quests
- * (competitions and bites are in notSwept, each with why). See server/routes/cross-member-create.postgres.test.ts for what each case proves.
+ * and bites (competitions are in notSwept, with why). See server/routes/cross-member-create.postgres.test.ts for what each case proves.
  *
  * Privacy for most of this area hangs off a PRIVATE CLUB: a club-created recipe (recipes.origin_club_id) is visible only to the club's
  * creator and members while the club is private (lib/recipe-visibility.ts), and so is a club's challenge (lib/club-visibility.ts). A duet of
@@ -114,6 +114,19 @@ const mod: CaseModule = {
         ]) };
       } },
 
+      // ---------------------------------------------------------------- bites: a private account's bite is likeable only by its approved followers
+      "POST /api/bites/:id/like": { seed: async () => {
+        // A fresh private author, so no shared fixture user changes privacy. The owner is its approved follower, the entitled party: their
+        // like notifies the author. Until 2026-12-11 every bite was listed to everyone and any member's like notified (bites-account-privacy).
+        const author = (await insert("users", { id: `xc-bite-${tag()}`, username: `xc-bite-${tag()}`, email: `xc-bite-${tag()}@test.invalid`, is_private: true })).id as string;
+        await insert("follows", { follower_id: U.owner, following_id: author });
+        const b = await insert("stories", { user_id: author, image_url: "https://example.invalid/bite.jpg", media_type: "image", expires_at: new Date(Date.now() + day) });
+        const probe = rows(`SELECT s.*, (SELECT json_agg(n ORDER BY n.id) FROM notifications n WHERE n.user_id = s.user_id) AS notes FROM stories s WHERE s.id = $1`, b.id);
+        return { url: `/api/bites/${b.id}/like`, body: {}, probe, attempts: other(404, [
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "naming the follower in the body lends nothing; the liker is the session" },
+        ]) };
+      } },
+
       // ---------------------------------------------------------------- cook-together
       "POST /api/cook-together/:sessionId/join": { seed: async () => {
         // A session on a recipe private to a club: only the club's members may join. (A session on an ordinary recipe is joinable by
@@ -181,8 +194,6 @@ const mod: CaseModule = {
     };
   },
   notSwept: {
-    "POST /api/bites/:id/like": "bites have no private variant: every unexpired bite is listed to everyone, signed in or not (routes/bites.ts:85, fetchActiveBites has no "
-      + "viewer filter, not even a private account's), so liking any bite is legitimate for any member; the like only notifies the bite's author (bites.ts:229-245)",
     "POST /api/clubs/:id/join": "no control possible: the route refuses a PRIVATE club to every caller, its creator included (clubs.ts:181, `!club.isPublic` -> 403), "
       + "and a PUBLIC club is open for any member to join; so the private parent has no entitled party whose same call could succeed",
     "POST /api/events/:eventId/join": "seasonal events are global: seasonal_events has no owner and no private flag, and any member may join any active event "
