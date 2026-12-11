@@ -105,8 +105,8 @@ const mod: CaseModule = {
         const t = await thread();
         return { url: `/api/dm/threads/${t.id}/read`, body: { lastReadMessageId: t.message }, probe: t.probe, attempts: other(403, [
           { as: "customer", status: 403 },
-          { as: "other", url: `/api/dm/threads/${t.mine}/read`, status: 200, touches: ["dm_participants"],
-            why: "the attacker's OWN thread with the owner's message id: only the attacker's own participant row is written (an opaque id never read back), the owner's thread is untouched" },
+          { as: "other", url: `/api/dm/threads/${t.mine}/read`, status: 400,
+            why: "the attacker's OWN thread with the owner's message id: a read marker must be a message of the thread it marks, so nothing is written (until 2026-12-11 this stored the foreign id on the attacker's own row)" },
         ]) };
       } },
 

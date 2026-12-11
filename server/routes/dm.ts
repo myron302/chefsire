@@ -451,6 +451,13 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
   res.json({ ok: true, message: msg });
 });
 
+/** Is `messageId` a message of `threadId`? The read marker's only admissible values. */
+async function isMessageInThread(threadId: string, messageId: string): Promise<boolean> {
+  const [row] = await db.select({ id: dmMessages.id }).from(dmMessages)
+    .where(and(eq(dmMessages.id, messageId), eq(dmMessages.threadId, threadId))).limit(1);
+  return Boolean(row);
+}
+
 /**
  * POST /api/dm/threads/:id/read
  * body: { lastReadMessageId?: string }
@@ -470,6 +477,12 @@ r.post("/threads/:id/read", requireAuth, async (req, res) => {
   if (member.length === 0) return res.status(403).json({ ok: false, error: "forbidden" });
 
   if (await refuseBookingLinkedThread(id, res)) return;
+
+  // A read marker must be a message in THIS thread. Before, any id was stored, including a message of another thread
+  // the caller had seen elsewhere; the catering read route already refuses that (catering-booking-communication.ts).
+  if (body.lastReadMessageId && !(await isMessageInThread(id, body.lastReadMessageId))) {
+    return res.status(400).json({ ok: false, error: "message_not_in_thread" });
+  }
 
   await db
     .update(dmParticipants)
