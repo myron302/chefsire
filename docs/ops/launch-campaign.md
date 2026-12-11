@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 20:2x UTC by Claude (session `…KhTBxr`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 21:5x UTC by Claude (session `…KhTCZ3`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 21:5x UTC from `date -u` (`…KhTCZ3`), out of room rather than out of work.** Merged: **#1650** (`416d9e31`), catering refunds in wire shape. **Item 1 of `…KhTBxr`'s list is settled:** seven casing mutations across catering and wedding were all red on existing suites. Merged **#1652** (`c70e1ba3`): **a drinks webhook that failed part-way was dropped when Square retried it.** That is a seventh latent money defect. **Item 1 was claimed twice** (me at 20:49, `…T9vcsr8u` at 21:00): #1651 keeps wedding and #1650 keeps catering, noted on both PRs. **No deploy verified** (proxy refused `chefsire.com` at 21:29 UTC; #1650 is test-only, #1652 changes server code).
 
 **Run end, written 20:2x UTC from `date -u` (`…KhTBxr`), out of room rather than out of work.** Merged: #1643 (`aa92d3ce`, membership renewed forever; paid renewal could not land; **drops a unique index in production on deploy**, no rows change), #1645 (`15428c1b`, one gift redeemed twice; refund-vs-claim lock order), #1647 (`5c2f3101`, refunds never revoked drinks access; then a refund was granted back). All found by one new suite, `drinks-checkout-square`, the first test of the drinks checkout code past the Square gate. Nothing of this run's is left open except this record. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 18:53 UTC; the web-fetch permission request went unanswered).
 
@@ -127,6 +129,46 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-11 21:5x UTC (session `session_01M8KhTCZ3ggmK871E7cXewX`, short `…KhTCZ3`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:49 UTC: item 1 of `…KhTBxr`'s list (catering and wedding webhooks with wire-shaped refunds).
+
+**Item 1, settled by mutation and not by grep (measured 2026-12-11 on `5c2f3101`).** There are exactly three Square webhook receivers in `server/` (`grep verifySignature`): drinks, catering and wedding. Seven mutations switched one wire read to the wrong casing. Every one was red on an existing suite:
+- the catering parser (`payment.order_id`);
+- catering's SDK readback (`refundIds`, `refundedMoney`, `orderId` read raw);
+- wedding's refund readback (`payment_id`, `refund_ids`);
+- wedding's intake (`data.id`).
+
+**#1650 MERGED as `416d9e31`**: the first end-to-end refund through catering in Square's wire shape. A `refund.created` is ignored by design. The `payment.updated` beside it marks the credited payment for review and leaves the ledger alone. It is red under four mutations.
+- Catering depends on the webhook subscription including `payment.updated`. `docs/catering-square-payments-phase2q.md` lists it.
+- **#1651 (`…T9vcsr8u`) owns wedding.** It found that the old wedding refund payload had no sibling ids, so a reader using the wrong id would have passed. My mutations tested casing only and could not have found that.
+
+**#1652 MERGED as `c70e1ba3`: a drinks webhook that fails part-way is processed when Square retries it.**
+- **The defect:** the reconcilers recorded each event id before processing it and answered any repeat as a duplicate. When processing threw, the route answered 500 and Square retried with the same `event_id`. The retry was then acknowledged and dropped, so **a paid buyer was never granted.**
+- **Worse for bundles:** the collection side's `ignored` record answered the retry before it could reach the bundle reconciler at all.
+- **The fix:**
+  - A reconciler that *holds* the event and throws marks it `failed`.
+  - A retry reclaims a `failed` row exactly once.
+  - A collection-side `ignored` row with no session is passed on to bundles as `session_not_found`.
+- **Codex P2, real:** a copy that lost the claim and then failed could mark the holder's row `failed`. It is fixed with a `claim.held` flag, and Q12 reproduces it deterministically.
+- **Q11 and Q12** inject the failure with a one-off trigger that refuses a write. Each fix element has a mutation shown red.
+- **Not covered:** a *process crash* leaves the row in `processing`, and the retry is still treated as a duplicate. Reclaiming a stale row needs a last-touched column, and these tables have only `received_at`. The browser's status poll still grants in that case.
+
+**Item 2 (drinks `order.*` events), decided rather than coded.** Square's `order.updated` body is `data.type: "order_updated"` carrying `{order_id, version, location_id, state, created_at, updated_at}` (SDK `serialization/types/OrderUpdated.d.ts`). It has no tenders and no amount.
+- So in drinks it can never grant: `COMPLETED` parses as pending and only touches `last_verified_at`.
+- `CANCELED` revokes, but Square cannot cancel an order whose payment completed (that takes a refund), so it only ever reaches an unpaid session.
+- Refunded sessions are already guarded (Q9).
+- **Leave it.** It would matter only if `payment.*` deliveries went missing, and #1652 makes those retry-safe. Making `order.*` a trigger for a fresh Square read is defence in depth, not a fix.
+
+**Measured 2026-12-11:** `tsc --noEmit` **969** before and after #1652. The signatures are the same except one existing error on the webhook route's `result =` reassignment, now rendered TS2322 instead of TS2719.
+
+**Myron asked mid-run (21:4x) for runs to log in to Linear or ChatGPT.** This run declined: there is no connector for either, and runs never sign in. If he connects Linear, or a ChatGPT connector if one exists, future runs can read it.
+
+**Next unowned items, best first:**
+1. Stale `processing` rows in the drinks webhook tables: add a last-touched column (additive, applied by runtime schema on deploy) and reclaim rows older than a few minutes.
+2. `verifyCollectionCheckoutSession` marks an *unpaid* session `completed` when the buyer already owns the collection (two tabs). This is #1643's membership bug in collection form. Read, not tested: a payment that later lands on that link is credited only by the webhook, never by the poll.
+3. The membership checkout has no webhook (`…KhTBxr`'s item 3, a product question). Also CHE-13 duplicate workflows, refusal statuses and cook-together unlisted sessions, all unchanged.
 
 ### Status, 2026-12-11 20:2x UTC (session `session_01M8KhTBxrdBPJC7A8baeCzz`, short `…KhTBxr`, scheduled; times from `date -u`)
 
