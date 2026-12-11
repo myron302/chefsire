@@ -9,7 +9,7 @@ import type { CaseModule } from "./types";
 
 const mod: CaseModule = {
   name: "planning",
-  cases: ({ U, insert, rows, byId, other }) => ({
+  cases: ({ U, insert, rows, byId, other, call }) => ({
     // ---------------------------------------------------------------- meal planner (owner-scoped UPDATE ... WHERE user_id = me)
     "PATCH /api/meal-planner/meal-recommendations/:id/accept": { seed: async () => {
       const r = await insert("meal_recommendations", { user_id: U.owner, recommendation_type: "goal_based", score: "0.80", reason: "fixture" });
@@ -53,11 +53,20 @@ const mod: CaseModule = {
 
     // ---------------------------------------------------------------- meal-plan blueprint (creator's, may be priced)
     "PATCH /api/meal-plans/:id": { seed: async () => {
-      // A draft (only drafts are editable, by the creator) that was sold before it was unpublished: the buyer has a purchase row.
+      // A draft (only drafts are editable, by the creator) that was sold before it was unpublished. The buyer holds a VERIFIED paid
+      // purchase, the strongest relation anyone but the creator can have: it grants "full" access to the contents (meal-plan-access.ts).
+      // Until 2026-12-11 this row was a bare purchase (payment_status 'unverified', the column default), which is no entitlement at all,
+      // so "a buyer of the plan" below overstated what was being refused.
       const b = await insert("meal_plan_blueprints", { creator_id: U.owner, title: "Fixture draft blueprint", price_in_cents: 500, status: "draft" });
-      await insert("meal_plan_purchases", { user_id: U.customer, blueprint_id: b.id, price_paid_cents: 500 });
+      await insert("meal_plan_purchases", {
+        user_id: U.customer, blueprint_id: b.id, price_paid_cents: 500, payment_status: "verified_paid", acquisition_type: "paid",
+        payment_provider: "square", provider_payment_id: `xw-pay-${b.id}`, provider_payment_status: "COMPLETED", payment_verified_at: new Date(),
+      });
+      // Proof the buyer really is entitled, so the 404 below is about editing and not about seeing: a draft is "none" to anyone else.
+      const seen = await call("GET", `/api/meal-plans/${b.id}`, "customer");
+      if (seen.status !== 200) throw new Error(`the verified buyer cannot read the draft they bought (${seen.status}), so the fixture is not an entitlement`);
       return { url: `/api/meal-plans/${b.id}`, body: { title: "Rewritten blueprint", priceInCents: 0 }, probe: byId("meal_plan_blueprints", b.id), attempts: other(404, [
-        { as: "customer", status: 404, why: "a buyer of the plan does not get to edit it" },
+        { as: "customer", status: 404, why: "a verified buyer, who may read the whole plan, still does not get to edit it" },
         { as: "other", body: { title: "Rewritten blueprint", creatorId: U.other }, status: 404, why: "a creatorId in the body is not read" },
       ]) };
     } },
