@@ -487,6 +487,45 @@ if (!PG_URL) {
       `a refunded bundle purchase was granted back: ${bp.text}`);
   });
 
+  test("Q10 a refund and a payment event for one session delivered at the same moment: the refund still wins", async () => {
+    // Codex P2 on #1647. Each reconciler reads the session BEFORE its transaction, so a payment.updated read "completed", passed Q9's
+    // guard, and then granted after an overlapping refund had committed. Made certain here: the test holds the session row, the refund
+    // queues on it, then the payment event (which has already read "completed") queues behind it, and only then is the row released.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const pay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const now = () => new Date().toISOString();
+    const holder = await local.connect();
+    let results: Array<{ status: number; text: string }>;
+    try {
+      await holder.query("BEGIN");
+      // NO KEY UPDATE, not UPDATE: each webhook first writes its event row, whose foreign key to this session takes KEY SHARE. A full
+      // UPDATE lock stopped both events THERE, before either had read anything, and released them to race (the first version of this
+      // test bit only 1 run in 3 under mutation, for that reason). This lock lets key checks through and queues only real transitions.
+      await holder.query(`SELECT id FROM drink_collection_checkout_sessions WHERE id = $1 FOR NO KEY UPDATE`, [c.json.checkoutSessionId]);
+      const refund = webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+        data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, amount_money: { amount: 700, currency: "USD" } } } } });
+      assert.equal(await waitingOnLocks(1), 1, "the refund should be waiting on the session row");
+      const payment = webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+        data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+          amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" }, refunded_money: { amount: 700, currency: "USD" } } } } });
+      assert.equal(await waitingOnLocks(2), 2, "the payment event should be waiting behind the refund");
+      // And both are waiting on the SESSION, not on something before it: otherwise the release would start a race, not a sequence.
+      const waiting = (await local.query(`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.map((r) => String(r.query));
+      assert.ok(waiting.every((q) => /drink_collection_checkout_sessions|drink_collection_purchases/.test(q) && !/webhook_events/.test(q)), JSON.stringify(waiting));
+      await holder.query("COMMIT");
+      results = await Promise.all([refund, payment]);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+    assert.deepEqual(results.map((r) => r.status), [200, 200], JSON.stringify(results));
+    assert.equal((await one(`SELECT status FROM drink_collection_checkout_sessions WHERE id = $1`, c.json.checkoutSessionId)).status, "refunded");
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `an overlapping payment event granted a refunded purchase back: ${JSON.stringify(results)}`);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
