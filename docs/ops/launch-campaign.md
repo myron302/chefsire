@@ -81,10 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 13:0x UTC by Claude (session `…KhTAAV`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 14:0x UTC by Claude (session `…KhTAAV`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Run end, written 13:0x UTC from `date -u` (`…KhTAAV`), mid-run, not the end: see that status section.** Merged: #1638 (`b478faf7`, relation proofs). Continuing with item 1 of its list.
+**Run end, written 14:0x UTC from `date -u` (`…KhTAAV`), out of unblocked work rather than out of room.** Merged: #1638 (`b478faf7`, every relation attempt proves its fixture) and #1640 (`e3d3457e`, proofs by body; a requester who already followed). Nothing of this run's is left open except this record. What is left on the list needs a decision or a person, not code: see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 13:06 and 14:00 UTC; both merges are test-only).
 
 **Run end, written 11:0x UTC from `date -u` (`…KhTA1m`), out of room rather than out of work.** Merged: #1570 (`89f5aacd`, taken over), #1604 (`e20bbacf`, taken over), #1633 (`5a0df3da`, DM read marker), #1631 (`6a93a9c7`, bites privacy), #1634 (`3c94979e`, cook-together rate), #1635 (`6b64331d`, review-photo case), #1636 (`d7ce74f5`, verified buyer), #1632 (`2deb7fcd`, every suite in pr-validation, with an allowlist guard). Nothing of this run's is left open. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 08:58, 10:03 and 11:04 UTC).
 
@@ -142,14 +142,25 @@ Claimed on #1536 at 11:50 UTC: item (1) of `…KhTA1m`'s list.
 
 **Found, not fixed:**
 - `GET /api/pantry/household` answers the household's *inviter* **500** ("column m.created_at does not exist"). This is the same schema gap that `notSwept` names for invite accept. It is blocked on the read-only `information_schema` query below, which Myron has not yet run.
-- **46 relations are `unproved`**, most because the GET answers both parties 200 and only the body differs. `shows` (added in round 1) can now prove many of them: follow status's `isRequested`, collection `/ownership`'s `owned`, and a meal plan's contents against its preview. **That is the next item.**
+- **46 relations were `unproved`** after #1638, most because the GET answers both parties 200 and only the body differs. **#1640 (below) proved ten of them.**
+
+**#1640 MERGED as `e3d3457e` (13:58 UTC): relation proofs by body.** When both parties get 200, `shows` alone may now tell them apart. It must hold for the identity, and be read and come out false for the stranger. Ten relations moved from unproved to proved:
+- the collection's creator, via `/ownership` `owned`;
+- the plan's creator and a free-entitlement holder, via `access.level === "full"`;
+- the gift's purchaser, via `/gifts` `purchased`;
+- the follow request's requester, via `/follows/status` `isRequested`.
+
+**Measured 2026-12-11**, proved / none / unproved: write 27/6/8, create 58/58/20, delete 10/2/8.
+- **One more fixture was wrong, and it depended on case order.** The decline case's "requester" *already followed* U.owner, a follow left behind by drinks-commerce. So the attempt was a follower's holding a stale request. `followRequest()` now removes the follow first, and the attempt is still refused 403.
+- **Codex round 1, two findings, both real, each fixed with a self-test.** First, an unparseable or throwing stranger answer was being counted as "told apart". Second, the proof cache skipped a second test under the same description. Round 2 was clean at `bd575546`.
+- **Still unproved (36):** relations no GET shows by status or by a viewer-relative field. Examples: who the owner follows (seen from the followed side), cook-together host and participant, catering inquiry and review parties, the club's owner role in a public club, a vendor's own listing, and the membership's creator. Each carries its reason in the source, and X4 pins the count.
 
 **Measured 2026-12-11:** `tsc --noEmit` 969, unchanged; none in touched files.
 
 **No deploy verified.** The proxy refused `chefsire.com` at 13:06 UTC. #1638 is test-only.
 
 **Next unowned items, best first:**
-1. Turn `unproved` relations into `shows` proofs where a GET's body tells them apart (claimed by `…KhTAAV` at 13:1x).
+1. ~~Turn `unproved` relations into `shows` proofs~~: done for every one with a viewer-relative field (#1640). The other 36 need a new read route or a decision that none is wanted.
 2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question.
