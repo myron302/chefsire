@@ -64,3 +64,14 @@ test("a proof whose answer does not show the finer relation is wrong, even with 
   const paid = async (m: string, p: string, as: string) => as === "customer" ? { status: 200, text: "…", full: JSON.stringify({ verifiedPaid: true }) } : call(m, p, as);
   assert.deepEqual(await proveRelations("K", [{ as: "customer", holds }], "owner", paid, emptyLedger()), []);
 });
+
+test("where both are answered 200, shows alone may tell them apart -- but only if it fails for the stranger", async () => {
+  const body = (owned: boolean) => ({ status: 200, text: "…", full: JSON.stringify({ owned }) });
+  const holds = { relation: "the collection's creator", get: "/ownership", shows: { what: "owned", test: (b: any) => b.owned === true } };
+  const apart = async (_m: string, _p: string, as: string) => body(as === "creator");
+  assert.deepEqual(await proveRelations("K", [{ as: "creator", holds }], "owner", apart, emptyLedger()), []);
+  const alike = async () => body(true);
+  const wrong = await proveRelations("K", [{ as: "creator", holds }], "owner", alike, emptyLedger());
+  assert.equal(wrong.length, 1);
+  assert.match(wrong[0], /shows them owned too/);
+});

@@ -98,7 +98,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: 8, none: 2, unproved: 10 };
+  const PINNED_RELATIONS = { proved: 10, none: 2, unproved: 8 };
 
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
@@ -314,7 +314,7 @@ if (!PG_URL) {
       const r = await call("POST", `/api/meal-plans/${f.blueprint}/comments`, "owner", { comment: "Fixture plan comment" }); assert.equal(r.status, 201, `commenting on a plan: ${r.text}`);
       const id = (await local.query(`SELECT id FROM meal_plan_comments WHERE user_id = $1 AND blueprint_id = $2 ORDER BY created_at DESC LIMIT 1`, [U.owner, f.blueprint])).rows[0].id;
       // The plan's CREATOR does not get to delete a member's comment on it either.
-      return { url: `/api/meal-plans/${f.blueprint}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM meal_plan_comments WHERE id = $1`, id), attempts: other(404, [{ as: "creator", status: 404, holds: { relation: "the plan's creator", unproved: "the blueprint is published, so GET /api/meal-plans/:id and its comments answer the stranger 200 too; the creator-only GETs (the meal-plans analytics and my-plans lists) are per caller, not per plan, and answer the stranger 200 as well" } }]) };
+      return { url: `/api/meal-plans/${f.blueprint}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM meal_plan_comments WHERE id = $1`, id), attempts: other(404, [{ as: "creator", status: 404, holds: { relation: "the plan's creator", get: `/api/meal-plans/${f.blueprint}`, shows: { what: "access.level full", test: (b: any) => b.access?.level === "full" } } }]) };
     } },
     "/api/meal-planner/week/shared/:token/like": { seed: async () => {
       const r = await call("POST", `/api/meal-planner/week/shared/${f.shareToken}/like`, "creator"); assert.equal(r.status, 200, `liking a week: ${r.text}`);
@@ -433,7 +433,7 @@ if (!PG_URL) {
       const c = await collection(U.creator);
       const rv = await insert("drink_collection_reviews", { user_id: U.owner, collection_id: c, rating: 5 });
       return { url: `/api/drinks/collections/${c}/reviews/${rv.id}`, probe: byId("drink_collection_reviews", rv.id), attempts: other(403, [
-        { as: "creator", status: 403, why: "the collection's creator does not own a member's review of it (the seed gives the reviewer no purchase: the delete checks only that the caller wrote the review)", holds: { relation: "the creator of the reviewed collection", unproved: "the collection is public: GET /api/drinks/collections/:id, /reviews and /ownership answer the stranger 200 too (ownership differs only in its owned flag)" } },
+        { as: "creator", status: 403, why: "the collection's creator does not own a member's review of it (the seed gives the reviewer no purchase: the delete checks only that the caller wrote the review)", holds: { relation: "the collection's creator", get: `/api/drinks/collections/${c}/ownership`, shows: { what: "owned: true (the creator owns their collection)", test: (b: any) => b.owned === true } } },
       ]) };
     } },
     "/api/drinks/collections/:id/wishlist": { seed: async () => {

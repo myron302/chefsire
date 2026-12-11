@@ -156,7 +156,7 @@ const mod: CaseModule = {
           attempts: [
             { as: "other", status: 404 },
             { as: "customer", status: 404, why: "a buyer cannot pull the plan off the storefront",
-              holds: { relation: "a holder of a free entitlement to the published plan", unproved: "the plan is published, so GET /api/meal-plans/:id answers every member 200 (the entitled get the contents, others the preview: the same status) and no other GET is gated on the entitlement; the same freeEntitlement row IS proved an entitlement on a draft by the publish case" } },
+              holds: { relation: "a holder of a free entitlement to the published plan", get: `/api/meal-plans/${b.id}`, shows: { what: "access.level full", test: (b: any) => b.access?.level === "full" } } },
             { as: "other", body: { creatorId: U.owner, userId: U.owner }, status: 404, why: "a creatorId/userId in the body is not read" },
           ],
         };
@@ -173,7 +173,7 @@ const mod: CaseModule = {
           attempts: [
             { as: "other", status: 403, why: "only a holder of an entitlement (free_acquired / verified_paid) may review; other's legacy unverified purchase row is not one" },
             { as: "owner", status: 403, why: "the plan's creator holds no entitlement and cannot review their own plan",
-              holds: { relation: "the plan's creator", unproved: "the plan is published, so GET /api/meal-plans/:id answers its creator and a stranger 200 alike, and the creator-only reads (/my-plans, /analytics) answer every member 200 about their own plans; creator_id is inserted directly above" } },
+              holds: { relation: "the plan's creator", get: `/api/meal-plans/${b.id}`, shows: { what: "access.level full", test: (b: any) => b.access?.level === "full" } } },
             { as: "creator", status: 403, holds: "none" },
             { as: "other", body: { rating: 5, comment: "fixture review", userId: U.customer }, status: 403, why: "a userId naming the buyer is not read" },
           ],

@@ -14,7 +14,8 @@
  * So every attempt by an identity other than the case's stranger ("other") now carries `holds`, one of:
  *   - { relation, get, status?, shows? }: a GET the app answers `status` (default 200) to this identity and anything else to the stranger, on the
  *     case's own fixture, before any attempt runs. If the fixture stops giving the relation, the two answers match and the case fails. Where the status cannot
- *     tell the whole relation (a buyer of an order vs a buyer who PAID), `shows` tests the identity's answer for the rest.
+ *     tell the whole relation (a buyer of an order vs a buyer who PAID), `shows` tests the identity's answer for the rest. Where the GET
+ *     answers both 200 (a public parent), `shows` alone may tell them apart: it must hold for the identity and NOT for the stranger.
  *   - "none": this identity claims no relation to the case's row (e.g. the suite's customer used as one more stranger).
  *   - { relation, unproved }: a relation the app gives no GET to observe, with why. Named, like notSwept, and listed by the ledger.
  * An attempt by "other" may not carry `holds`: "other" is the stranger every proof is measured against.
@@ -78,8 +79,9 @@ export async function proveRelations(
       wrong.push(`${key}: ${a.as} is said to be ${h.relation}, but GET ${h.get} answers them ${mine.status}, expected ${expected}: ${mine.text} -- the fixture does not give the relation`);
     } else if (h.shows && !showsIn(h.shows, mine.full ?? mine.text)) {
       wrong.push(`${key}: GET ${h.get} answers ${a.as} ${mine.status} but does not show ${h.shows.what}: ${mine.text} -- the fixture does not give the whole relation`);
-    } else if (stranger.status === expected) {
-      wrong.push(`${key}: GET ${h.get} answers the stranger ${stranger.status} too, so it cannot tell ${h.relation} from no relation: ${stranger.text}`);
+    } else if (stranger.status === expected && (!h.shows || showsIn(h.shows, stranger.full ?? stranger.text))) {
+      // Told apart by the status, or -- where both are answered alike (a public parent) -- by `shows` on the body. Neither is no proof.
+      wrong.push(`${key}: GET ${h.get} answers the stranger ${stranger.status}${h.shows ? ` and shows them ${h.shows.what} too` : " too"}, so it cannot tell ${h.relation} from no relation: ${stranger.text}`);
     } else {
       proved.add(once);
       ledger.proved += 1;
