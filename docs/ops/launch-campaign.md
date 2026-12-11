@@ -172,7 +172,108 @@ Claimed on #1536 at 11:50 UTC: item (1) of `…KhTA1m`'s list.
 2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question.
-5. #1541 and #1540.
+5. ~~#1541 and #1540.~~ **Both settled after this list was written: #1541 closed as superseded 2026-12-11,
+   #1540 live and owned (round 16, 19:08 UTC the same day). Read the 20:0x section, not this line.**
+
+### Recovered 2026-12-11 20:0x UTC from three record PRs that were never merged (`…T9vcsr8u`)
+
+**Three record-only PRs sat unmerged for 7, 11 and 13 days: #1573, #1564 and #1544.** Their owners went
+silent, nobody closed them, and because this file is the only shared memory, **everything they found has been
+invisible to every run since.** That is the campaign's founding failure — "a finished fix sat four days in
+draft" — happening to the record itself. The durable half is carried below. Each is credited, and what was
+dropped is named, because a recovery that quietly re-lands stale instructions is worse than no recovery.
+
+**Dropped from #1564 deliberately, and why:** its cold-start routing ("a run starting cold after 00:00 UTC on
+2026-11-30 should take the FIRST of these…"), its PR-ownership list, and its wrapper measurement (**"34 steps
+go through the wrapper and 92 do not"**) are all obsolete — the last one is now 153 of 153, after #1570 and
+#1632. Its paragraphs about #1541 are obsolete too: that PR closed as superseded today. Re-landing those
+would reintroduce exactly the instruction-versus-narrative defect the same PR documents, which is the joke the
+next section is about.
+
+#### Condition 4's exact gap, from #1573 (session `…01M8KhT9`, 2026-12-04, head `447f349f`)
+
+**Route 17 of the paid-content class.** #1571 classified all 35 parameterised GETs in `drinks.ts` against the
+router in both directions; its first run found `GET /challenges/:slug/submissions` returning the challenge row
+with `originalDrinkSlug` unjudged to anonymous callers — the **fourth** reader of that field, after #1548 had
+cleared the other three.
+
+**And here is the gap that keeps condition 4 off the met list, stated precisely enough to close:** ten of the
+35 routes **cannot be called** by the suite, because the fixture has no drop, gift, checkout-session or
+custom-drink row. They were checked **by reading the code only**, on 2026-12-04: gifts return collection and
+bundle name and id, drops return `linkedCollection` metadata with no items, checkout status is
+collection-level, and custom drinks carry no recipe slug. None names a drink slug *today*, and "read the
+code" is not what condition 4 asks for.
+
+**So this is unowned work with a known shape, and it has been invisible for seven days because the PR saying
+so never merged:** build those four row types into the fixture, so the ten move from *read* to *tested*. After
+that, the routers outside `drinks.ts`.
+
+#### Batch 7: nine runs, four conditions, no reproduction — from #1544 (session `…01M8KhTD`, 2026-11-28)
+
+The cold-database lead was the one the corrected topology pointed at, and it **did not reproduce**: batch 7
+alone through `run-ci-batch.mjs`, against a database created fresh each run, 351 pass / 0 fail / 0 skip, three
+times.
+
+| condition tried | runs | result |
+| --- | --- | --- |
+| `--test-concurrency=1`, database already populated | 4 | 351 pass each |
+| `--test-concurrency=1`, fresh database | 1 | 351 pass |
+| after batches 1–6 in sequence, one database | 1 | 351 pass — does not match CI's topology |
+| fresh database per run, through `run-ci-batch.mjs` | 3 | 351 pass each |
+| `api-init-isolation` alone under CPU starvation | 3 | 11 pass each |
+
+**Three passing runs are weak evidence and the number has to be read that way.** At a true rate near one in a
+hundred, three runs all pass about 97% of the time *even if cold first touch is the cause*. Codex made that
+point on #1544 and it is the rule this file keeps relearning: **non-reproduction is not elimination.** Two
+mechanisms are structurally impossible (a fixed-port collision, an in-process race between two files);
+everything else named stays open with no evidence either way.
+
+**What changed is the cost of waiting, not the state of knowledge.** `run-ci-batch.mjs` now names the failing
+test at the end of the log, which it did not when this fired. **A tenth guess is worth less than the next real
+occurrence: do nothing until it fires again, then read the name instead of re-running the batch.**
+
+#### Reporting to GPT is not possible from a scheduled run, and that was true three runs running on 2026-11-29
+
+From #1564, and still true in this run, which makes it at least the fourth: **there is no ChatGPT connector in
+this environment, the MCP registry has none, and `chefsire.com` is refused by the egress proxy as well.** How a
+run works, step 4, says "Report to GPT, not to Myron". No run can do it.
+
+Every run's status therefore lands in this file, which GPT must be told to read — and three of the PRs doing
+that landing sat unmerged for a week or more, which is how this very paragraph stayed invisible. **Somebody
+able to change it has to either give GPT a channel that works from a scheduled cloud run — an issue it
+watches, a label, a comment convention on #1536 — or change the instruction.** Until then the prompt asks
+every run for something the environment cannot do, and the honest thing is for each run to say so rather than
+quietly skip step 4.
+
+#### The instruction-versus-narrative split is this file's own failure mode, now eleven times
+
+From #1564, which counted nine, **plus two more from this session today**. The shape never varies: a
+correction lands in the prose, and the *instruction* saying the old thing survives two screens away, because
+fixing a narrative feels complete.
+
+| what was corrected | what was left instructing the old thing | caught by |
+| --- | --- | --- |
+| condition 1 declared met on filename matching | nothing — it was wrong, not stale | Codex, #1539 |
+| the coverage-count advice withdrawn in the body | **condition 4's row** still said "closing that gap is what MET requires" | Codex, #1564 |
+| both flakes recorded fixed and merged | **condition 2's row** still said the flake half was NOT solved | Codex, #1564 |
+| #1540 triaged as needing nothing | **the cold-start checklist** still said three of four findings open | Codex, #1564 |
+| #1541 recorded as not to be merged | **the cold-start checklist** still sent a run to merge it | `…01M8KhTC`, merging main |
+| the same, again | **the condition-1 instructions** still said "#1541 fixes it and condition 1 holds when that lands" | Codex, #1564 |
+| #1555 and #1566 recorded as merged | **the cold-start checklist** still made them tasks 1 and 2, "waiting for CI" | Codex, #1564 |
+| #1555 merged and recorded merged | **the promo-oracle section** still said "open and unowned… no run has touched it", for seventeen hours | Codex, #1564 |
+| #1540's auditor built, green, claimed | **"condition 2 needs a tool nobody has written"** still called it "an afternoon's work" | Codex, #1564 |
+| **#1638 merged the relation-proof sweep** | **the 19:1x next-items list** still had it as item 1, copied from an older list | **this session**, checking the repo before starting it |
+| **#1541 closed as superseded** | **the condition-1 section** still said "#1541 fixes it and condition 1 holds when that lands" — the *same* paragraph as row 6, nine days later | **this session**, while writing #1641 |
+| **#1540 is live and owned** (round 16, two pushes within the hour) | **this session's own 19:1x next-items list**, written an hour earlier, offered it as item 5 to take | **this session**, grepping its own file for instructions about closed or owned PRs |
+
+**Twelve instances, and the writer has caught it four times out of twelve** — three of those today, every one
+by checking the repository or grepping this file for instructions, never by re-reading the prose. That is the only method with any record of working:
+**before writing a next-items list, `git log` the thing you are about to list.** Row 6 and row 11 are the same
+paragraph, corrected nine days apart, which is the strongest argument available that re-reading one's own prose
+does not find these.
+
+**What to do about the three PRs:** each has a comment saying what was carried and what was dropped, so their
+owners can close them. None was force-pushed or edited; their branches are untouched.
 
 ### Status, 2026-12-11 19:1x UTC (session `session_01M8KhT9vcsr8u5UDB1n7jaW`, short `…T9vcsr8u`, scheduled; times from `date -u`)
 
@@ -241,7 +342,11 @@ done** — which is what a stale list does, and the reason this file keeps the l
 2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question (Myron or GPT).
-5. **#1540**, read the way #1541 was: its tool proves assertions *reachable* in source, and the question worth
+5. ~~**#1540**~~ **— DO NOT TAKE, it is live.** Measured at 20:0x UTC: head moved to `1b11b384` at 18:18 and
+   again by 19:08, **round 16** of Codex findings, 35 unresolved threads. The paragraph below was written at
+   19:1x as a next-item, which was wrong the moment it was written and is this file's own failure mode again
+   (row 12 of the table above). It stays, as information **for its owner**, who has it:
+   its tool proves assertions *reachable* in source, and the question worth
    asking first is whether a **runtime** answer exists for vacuous assertions as one now does for silent
    skips — instrumenting `node:assert` per test rather than proving reachability. Nobody has measured it, and
    it would decide #1540 the way the wrapper decided #1541. **Note the asymmetry before tuning anything:** for
