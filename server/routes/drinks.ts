@@ -21975,10 +21975,26 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
       .values(values)
       .onConflictDoNothing({ target: [creatorDropRsvps.userId, creatorDropRsvps.dropId] });
 
+    // Attribution to a campaign named in the body. The campaign must be one this member can see (the same rule as
+    // POST /campaigns/:id/surface-events); otherwise the RSVP stands and nothing is written to that campaign's analytics.
+    // Before, any campaign id -- a followers-only one of another creator's included -- received both events.
     const campaignId = typeof req.body?.campaignId === "string" ? req.body.campaignId.trim() : "";
     const variantId = typeof req.body?.variantId === "string" ? req.body.variantId.trim() : "";
     const surface = resolveCreatorCampaignSurface(typeof req.body?.surface === "string" ? req.body.surface.trim() : null);
-    const variant = campaignId && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
+    const linkedCampaign = campaignId
+      ? (await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1))[0]
+      : undefined;
+    let attributable = false;
+    // ...and it must be the DROP's creator's campaign: an RSVP to creator A's drop is not a result of creator B's campaign, even a public
+    // one (validateCreatorCampaignLinks holds a campaign's linked drops to its own creator the same way; Codex, #1604).
+    if (linkedCampaign && linkedCampaign.creatorUserId === access.drop.creatorUserId) {
+      const [followedCreatorIds, memberCreatorIds] = await Promise.all([
+        loadFollowedCreatorIdsForUser(req.user!.id),
+        loadActiveMembershipCreatorIdsForUser(req.user!.id),
+      ]);
+      attributable = canViewerSeeCreatorCampaign({ campaign: linkedCampaign, viewerId: req.user!.id, followedCreatorIds, memberCreatorIds });
+    }
+    const variant = attributable && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
     if (variant) {
       await trackCreatorCampaignVariantEvent({
         campaignId,
@@ -21989,19 +22005,15 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
         metadata: { dropId },
       });
     }
-    if (campaignId) {
-      const campaignRows = await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1);
-      const linkedCampaign = campaignRows[0];
-      if (linkedCampaign) {
-        await trackCreatorCampaignSurfaceEvent({
-          campaignId,
-          eventType: "rsvp_after_campaign_surface",
-          surface,
-          userId: req.user!.id,
-          sessionKey: getCampaignEngagementSessionKey(req),
-          metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
-        });
-      }
+    if (attributable) {
+      await trackCreatorCampaignSurfaceEvent({
+        campaignId,
+        eventType: "rsvp_after_campaign_surface",
+        surface,
+        userId: req.user!.id,
+        sessionKey: getCampaignEngagementSessionKey(req),
+        metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
+      });
     }
 
     const countRows = await db
