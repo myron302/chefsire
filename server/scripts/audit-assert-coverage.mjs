@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 60 fixtures and
- * 89 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 61 fixtures and
+ * 95 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -437,10 +437,14 @@ function testAliases(sf) {
     if (ts.isConditionalExpression(node)) return fromTest(node.whenTrue) || fromTest(node.whenFalse);
     if (ts.isBinaryExpression(node)) return fromTest(node.left) || fromTest(node.right);
     if (ts.isParenthesizedExpression(node)) return fromTest(node.expression);
+    // `test.bind(null)` is still test (Codex, #1540 round 8b).
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === "bind") return fromTest(node.expression.expression);
     return false;
   };
   const isNamespace = (node) => Boolean(node) && ts.isIdentifier(node) && namespaces.has(node.text);
   const skipping = new Set();
+  const tainted = new Set();
   // Repeat to a fixed point: an alias of an alias, of a namespace, or destructured from one.
   for (let pass = 0; pass < 5; pass += 1) {
     const before = names.size + namespaces.size;
@@ -458,13 +462,40 @@ function testAliases(sf) {
           if (ts.isIdentifier(init) && skipping.has(init.text)) skipping.add(node.name.text);
           if (isNamespace(node.initializer)) namespaces.add(node.name.text);
         }
-        if (ts.isObjectBindingPattern(node.name) && isNamespace(node.initializer)) {
+        // Destructured from a namespace (`{ test } = nt`) or from a test FUNCTION (`{ only: spec } = test`,
+        // Codex, #1540 round 8b): `test.only`, `.skip` and `.todo` register blocks too; skip/todo skip them.
+        const fromFn = node.initializer && ts.isIdentifier(node.initializer) && names.has(node.initializer.text);
+        if (ts.isObjectBindingPattern(node.name) && (isNamespace(node.initializer) || fromFn)) {
           for (const el of node.name.elements) {
             if (!ts.isIdentifier(el.name)) continue;
             const key = el.propertyName && (ts.isIdentifier(el.propertyName) || ts.isStringLiteralLike(el.propertyName))
               ? el.propertyName.text : el.name.text;
-            if (["test", "it"].includes(key)) names.add(el.name.text);
+            if (["test", "it"].includes(key) || (fromFn && ["only", "skip", "todo"].includes(key))) names.add(el.name.text);
+            if (fromFn && ["skip", "todo"].includes(key)) skipping.add(el.name.text);
           }
+        }
+        // TAINT, the backstop's reach for bindings: anything initialised from an expression that MENTIONS a test
+        // binding and was not read as one above (`wrap(test)`, a shape nobody has listed) is remembered, and a
+        // call through it is reported as unread rather than lost.
+        // A DIRECT mention only: not inside a nested function (where `it` is an ordinary parameter name) and not
+        // a property NAME (`x.it`, `{ test: 1 }`). Measured: the undirected version reported 13 calls in real
+        // suites, every one a false alarm.
+        const mentionsTest = (x) => {
+          if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) return false;
+          if (ts.isIdentifier(x)) {
+            const pa = x.parent;
+            if (pa && ts.isPropertyAccessExpression(pa) && pa.name === x) return false;
+            if (pa && (ts.isPropertyAssignment(pa) || ts.isBindingElement(pa)) && pa.name === x) return false;
+            return names.has(x.text) || namespaces.has(x.text);
+          }
+          return ts.forEachChild(x, (c) => mentionsTest(c) || undefined) ?? false;
+        };
+        if (mentionsTest(node.initializer)) {
+          const bind = (nm) => {
+            if (ts.isIdentifier(nm)) { if (!names.has(nm.text) && !namespaces.has(nm.text)) tainted.add(nm.text); }
+            else for (const el of nm.elements ?? []) if (!ts.isOmittedExpression(el)) bind(el.name);
+          };
+          bind(node.name);
         }
       }
       ts.forEachChild(node, visit);
@@ -473,6 +504,7 @@ function testAliases(sf) {
     if (names.size + namespaces.size === before) break;
   }
   names.skipping = skipping;
+  names.tainted = new Set([...tainted].filter((t) => !names.has(t) && !namespaces.has(t)));
   return names;
 }
 
@@ -636,6 +668,14 @@ function auditFile(file) {
                n.name && names.has(n.name.text)) rebound = true;
       else if (ts.isParameter(n) && bound(n.name)) rebound = true;
       else if (ts.isCatchClause(n) && n.variableDeclaration && bound(n.variableDeclaration.name)) rebound = true;
+      // An ASSIGNMENT to a parameter replaces the caller's value (Codex, #1540 round 8b: `cb = () => {}; cb()`
+      // read as running the callback). A destructuring target is scanned whole -- a key that merely shares the
+      // name makes it unknown too, which errs soft, the safe side.
+      else if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+               n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+        const mentions = (x) => (ts.isIdentifier(x) && names.has(x.text)) || (ts.forEachChild(x, (c) => mentions(c) || undefined) ?? false);
+        if (mentions(n.left)) rebound = true;
+      }
       if (!rebound) ts.forEachChild(n, rebinds);
     };
     const bindsAny = (nameNode) => [...names.keys()].some((name) => bindsName(nameNode, name));
@@ -1025,7 +1065,7 @@ function auditFile(file) {
       // tool did not read as a block or a hook, and that carries a function or a leading string, is reported
       // soft. An unknown shape then appears in a list somebody reads instead of in neither.
       const root = rootIdentifier(node.expression);
-      const bound = aliases.has(root) || aliases.namespaces.has(root);
+      const bound = aliases.has(root) || aliases.namespaces.has(root) || aliases.tainted.has(root);
       const tail = calleeName(node).split(".").slice(1);
       const fixture = tail.some((p) => HOOKS.has(p) || p === "mock" || p === "snapshot");
       const blockLike = node.arguments.some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) ||

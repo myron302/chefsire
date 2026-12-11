@@ -1004,3 +1004,32 @@ test("an instance field initializer is not entered strictly; a static field and 
   assert.deepEqual(titles(r), []);
   assert.deepEqual(softTitles(r), ["unused instance field"]);
 });
+
+test("an assigned parameter is unknown; destructured and bound test functions are read; anything else derived is tainted", () => {
+  // Codex, #1540 (15:18 review of 52b969ea, missed by this session's own polling until 18:1x): three blocks
+  // in neither list. Plus the taint backstop, so a derivation nobody listed (`wrap(test)`) is reported.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function run(cb) { cb = () => {}; cb(); }
+    function runD(cb) { [cb] = [() => {}]; cb(); }
+    const { only: spec, skip: off } = test;
+    const bound = test.bind(null);
+    const wrapped = ((f) => f)(test);
+    const doubled = [1].map((it) => it * 2);
+    test("control", () => { assert.ok(1); });
+    test("assigned parameter", () => run(() => assert.fail("never")));
+    test("destructuring-assigned parameter", () => runD(() => assert.fail("never")));
+    spec("destructured only", () => {});
+    off("destructured skip", () => {});
+    bound("bound test", () => {});
+    wrapped("wrapped test", () => {});
+    doubled.filter((x) => x > 1);
+    doubled.join("not a test");
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["bound test", "destructured only"]);
+  assert.deepEqual(softTitles(r), [
+    "(a call to a test binding this tool does not read: wrapped)",
+    "assigned parameter", "destructuring-assigned parameter",
+  ]);
+});
