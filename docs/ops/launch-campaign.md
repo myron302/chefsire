@@ -1490,6 +1490,33 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
+### Seven traps this environment sets, all paid for once
+
+**A 500 FROM THE MERGE ENDPOINT CAN MEAN THE MERGE SUCCEEDED, AND THE PR CAN STILL REPORT
+`merged=false` WHEN IT HAS.** `PUT /pulls/{n}/merge` returned `HTTP/1.1 500` with a zero-length body four
+times on #1651. Each time, `gh api .../pulls/1651 --jq .merged` was checked immediately afterwards and said
+`false`. The fifth call returned 200. The result on `main`:
+
+```
+7afebeb7  A wire-shaped refund… (#1651)   author-date 16:57:58   0 files changed
+457fb151  A wire-shaped refund… (#1651)   author-date 16:56:54   2 files changed, 108 insertions
+```
+
+**Two squash commits for one PR.** `457fb151` is the merge that the 500 made while reporting failure;
+`7afebeb7` is the retry, empty because the content was already there. `git diff 457fb151 7afebeb7` is empty,
+so nothing was duplicated or lost this time — the file content appears exactly once — but that is luck about
+this PR's content, not a property of the retry.
+
+**So: on a 500 from the merge endpoint, WAIT and then check, and never treat an immediate `merged=false` as
+proof it did not merge.** The read is eventually consistent and was wrong at least four times in a row here.
+A `git fetch origin main && git log --oneline -3` is the reliable check, because a squash commit on `main` is
+the thing that actually happened. This matters more here than in most repositories: **`main` deploys
+automatically**, so a merge that reports failure has still shipped.
+
+A 500 is a server error rather than a refusal, so retrying is right — the record's note about a squash being
+*"refused by its own permission layer"* is a different thing, and a permission refusal is a 403 or 404 with a
+body. Tell them apart by the status code before deciding what to do.
+
 ### Six traps this environment sets, all paid for once
 
 **`gh api .../comments --jq '.[-1]'` RETURNS THE 30TH-OLDEST COMMENT, NOT THE NEWEST, AND THE CLAIM PROTOCOL
