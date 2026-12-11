@@ -140,13 +140,13 @@ Claimed on #1536 at 14:52 UTC. `…KhTAAV` had ended at 14:01 out of unblocked w
   - **Reachability:** a forwarded callback; spread arguments; re-bound or assigned parameters; escaping parameters; known APIs credited only at their real positions (`map`'s thisArg is not a callback); IIFEs; parameter defaults, including destructured ones; uninvoked functions in arrays, returned closures, class methods and instance fields.
   - **One rule change did the most work:** the strict pass now enters a function only by an established invocation path, instead of skipping a list of places a function does not run. That denylist was the root of round 15.
 - **The backstop:** any call rooted at a `node:test` binding, or at a name *tainted* by direct mention of one, that is not read as a block is reported soft and **listed by file and line** in the report CI prints.
-- **Repository-wide, unchanged on every round:** 0 hard, 276 soft, 112 skipped. None of the twenty shapes occurs here. So this closed holes for future suites and hid no current defect.
+- **Repository-wide, unchanged on every round:** 0 hard, 276 soft, 112 skipped, and **113 skipped after `main` brought in #1643's new suite** (measured 2026-12-11 19:2x on the merged tree). None of the twenty shapes occurs here. So this closed holes for future suites and hid no current defect.
 - **Measured 2026-12-11:** 63 fixtures and 101 mutations in the auditor's own suite, which is what fails CI.
 - **Policy, now in the script header:** a new *ordinary* shape is a bug. A shape needing deliberately unusual code goes on the header's **KNOWN INVISIBLE** list.
   - The most realistic gap left is a test wrapper **imported from another module** beside a plain `test` in the same file. Cross-file resolution is the type-aware rewrite, not another patch.
   - **Known false positive, harmless while the step reports:** an alias of a same-file helper (`const f = verify; run(f)`). It must be fixed before anyone gates on `--ci`.
 
-**The 112 "unconditionally skipped" blocks are not a hole.** Each is one file's `if (!PG_URL) test(…, { skip: true }, …)` placeholder, which never runs in CI.
+**The 113 "unconditionally skipped" blocks (measured 2026-12-11 on `841b9ed4`) are not a hole.** Each is one file's `if (!PG_URL) test(…, { skip: true }, …)` placeholder, which never runs in CI.
 
 **#1632's allowlist guard refused #1540's reporting step on the merge with `main`.** That was the guard working. The step is now an exact `SETUP_COMMANDS` entry.
 
