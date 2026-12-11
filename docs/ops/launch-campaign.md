@@ -190,23 +190,36 @@ go through the wrapper and 92 do not"**) are all obsolete — the last one is no
 would reintroduce exactly the instruction-versus-narrative defect the same PR documents, which is the joke the
 next section is about.
 
-#### Condition 4's exact gap, from #1573 (session `…01M8KhT9`, 2026-12-04, head `447f349f`)
+#### From #1573 (session `…01M8KhT9`, 2026-12-04): route 17, and a gap that CLOSED while the PR sat
 
-**Route 17 of the paid-content class.** #1571 classified all 35 parameterised GETs in `drinks.ts` against the
-router in both directions; its first run found `GET /challenges/:slug/submissions` returning the challenge row
-with `originalDrinkSlug` unjudged to anonymous callers — the **fourth** reader of that field, after #1548 had
-cleared the other three.
+**Route 17 of the paid-content class, and this part stands.** #1571 classified all 35 parameterised GETs in
+`drinks.ts` against the router in both directions; its first run found `GET /challenges/:slug/submissions`
+returning the challenge row with `originalDrinkSlug` unjudged to anonymous callers — the **fourth** reader of
+that field, after #1548 had cleared the other three.
 
-**And here is the gap that keeps condition 4 off the met list, stated precisely enough to close:** ten of the
-35 routes **cannot be called** by the suite, because the fixture has no drop, gift, checkout-session or
-custom-drink row. They were checked **by reading the code only**, on 2026-12-04: gifts return collection and
-bundle name and id, drops return `linkedCollection` metadata with no items, checkout status is
-collection-level, and custom drinks carry no recipe slug. None names a drink slug *today*, and "read the
-code" is not what condition 4 asks for.
+**#1573's other half said ten of the 35 routes could not be called** — no drop, gift, checkout-session or
+custom-drink row in the fixture — so they had been judged **by reading the code only**, and it named the
+unowned next step: build those four row types in. I was about to carry that forward as live unowned work.
 
-**So this is unowned work with a known shape, and it has been invisible for seven days because the PR saying
-so never merged:** build those four row types into the fixture, so the ten move from *read* to *tested*. After
-that, the routers outside `drinks.ts`.
+**It is done. #1575 closed it on 2026-12-05**, titled "The last ten parameterised routes are called, not
+read", and `drink-collection-premium-access.test.ts` says so in its own words: *"Every entry is CALLED: there
+is no 'uncallable' category any more"*, and *"these ten were `path: null` — uncallable — until 2026-12-04,
+with reasons from READING the routes"*. Carrying #1573's paragraph would have sent the next run at work
+finished six days earlier — **the precise failure this whole section is about, nearly committed by the
+recovery meant to fix it.** Caught by reading the sweep instead of the PR.
+
+**What the check did turn up is real, and it is fixed in this change.** The *other* sweep,
+`param-get-sweep-member.postgres.test.ts`, still annotated those same ten routes
+`"NOT called (no fixture row; #1575 open)"` — ten entries pointing at a PR that merged six days ago, so a
+reader would conclude the coverage was pending and wait for something already landed. They now read `called,
+on a fixture row added by #1575 (merged 2026-12-05)`. The values are documentation — P0 asserts on
+`Object.keys` — so this changes no behaviour and removes a false "blocked on" from the file a run reads to
+decide what is covered.
+
+**The generalisation, since this is the second kind of staleness found today:** the record is not the only
+place an instruction outlives its correction. **A `NOT_CALLED_HERE`-style accounting table is an instruction
+too**, and one naming an open PR goes stale the moment that PR merges. Anything citing a PR number as *open*
+should be checked when that PR closes — and nobody has a mechanism for that.
 
 #### Batch 7: nine runs, four conditions, no reproduction — from #1544 (session `…01M8KhTD`, 2026-11-28)
 

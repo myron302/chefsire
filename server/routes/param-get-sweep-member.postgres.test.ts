@@ -1,6 +1,8 @@
 /**
  * Every parameterised GET the app serves, called with the id of something that EXISTS, by the member it is for, against a database shaped
  * the way production is -- or, where it cannot be called here, named in NOT_CALLED_HERE with who covers it, or that nobody does.
+ * (2026-12-11: the ten entries that said "NOT called (no fixture row; #1575 open)" were stale -- #1575 merged
+ *  2026-12-05 and the paid-slug sweep states "there is no 'uncallable' category any more". Updated to match it.)
  *
  * Why this exists. The owner-path sweep (#1580) calls the 224 parameterless GETs the app serves and found nine routes that answered 500 on
  * every call. It cannot call the 140 that take a parameter, because a parameter needs a row to point at. Calling those with made-up ids
@@ -353,9 +355,9 @@ if (!PG_URL) {
     "/api/drinks/remix-chain/:slug": "paid-slug sweep P1 (drinks.ts): called",
     "/api/drinks/user/:slug": "paid-slug sweep P1 (drinks.ts): called",
     "/api/drinks/drops/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
-    "/api/drinks/drops/:id": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
-    "/api/drinks/drops/:id/rsvp-status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
-    "/api/drinks/drops/:id/rsvps": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/drops/:id": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
+    "/api/drinks/drops/:id/rsvp-status": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
+    "/api/drinks/drops/:id/rsvps": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
     "/api/drinks/roadmap/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/creator-posts/creator/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/creator/:userId/badges": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
@@ -366,20 +368,20 @@ if (!PG_URL) {
     "/api/drinks/creators/:userId/membership/status": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/collections/:id/wishlist-status": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/collections/public/:userId": "paid-slug sweep P1 (drinks.ts): called",
-    "/api/drinks/gifts/:token": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/gifts/:token": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
     "/api/drinks/bundles/public/:userId": "paid-slug sweep P1 (drinks.ts): called",
     "/api/drinks/bundles/:id": "paid-slug sweep P1 (drinks.ts): called",
     "/api/drinks/bundles/:id/ownership": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
-    "/api/drinks/bundles/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/bundles/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
     "/api/drinks/collections/:id/reviews": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/collections/:id/ownership": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
-    "/api/drinks/collections/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/collections/checkout-sessions/:sessionId/status": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
     "/api/drinks/collections/:id": "paid-slug sweep P1 (drinks.ts): called",
     "/api/drinks/custom-drinks/user/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
-    "/api/drinks/custom-drinks/:id": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
-    "/api/drinks/custom-drinks/:id/photos": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
-    "/api/drinks/custom-drinks/:id/liked": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
-    "/api/drinks/custom-drinks/:id/saved": "paid-slug sweep P1 (drinks.ts): NOT called (no fixture row; #1575 open)",
+    "/api/drinks/custom-drinks/:id": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
+    "/api/drinks/custom-drinks/:id/photos": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
+    "/api/drinks/custom-drinks/:id/liked": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
+    "/api/drinks/custom-drinks/:id/saved": "paid-slug sweep P1 (drinks.ts): called, on a fixture row added by #1575 (merged 2026-12-05)",
     "/api/drinks/custom-drinks/saved/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/user-drink-stats/:userId": "paid-slug sweep P1 (drinks.ts): called, reason recorded there",
     "/api/drinks/campaigns/creator/:userId": "paid-slug sweep C1 (drinks subrouters): called",
