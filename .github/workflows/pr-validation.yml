@@ -76,7 +76,7 @@ jobs:
       # third rejected ten of them and turned two postgres jobs red. A suite added later with an unrecognised
       # registration style fails HERE, in its own PR, naming itself -- not thirty minutes into a postgres job.
       - name: The batch runner's registration predicate, against every suite CI names
-        run: node server/scripts/run-ci-batch.mjs server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts server/scripts/run-ci-batch.test.ts
       # Done-condition 1 as a test: every tracked suite is an argument of run-ci-batch in this file. Fifteen suites
       # added between 2026-12-05 and 2026-12-11 ran only in workflows filtered to their own paths, so nothing else
       # that broke them was ever tested against them, and they ran node --test directly, where a skip exits 0.
@@ -526,6 +526,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-create.postgres.test.ts
+      - name: Drinks checkout past the Square gate, against a local fake Square -- who may start a checkout, what price Square is asked for, what a payment grants, and one membership payment buying one period
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/drinks-checkout-square.postgres.test.ts
       - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
         env:
           # Builds its own production-shaped database, like the sweeps above.

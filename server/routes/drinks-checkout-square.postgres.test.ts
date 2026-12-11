@@ -1,0 +1,333 @@
+/**
+ * Drinks checkout PAST the Square gate: collections, bundles and creator memberships, from the click to the entitlement.
+ *
+ * Why this exists. Every other suite that reaches these routes runs with Square unconfigured, so all three `create-checkout` routes
+ * answer 503 before they read anything (write-path-sweep pins them at 503; cross-member-create names them in notSwept for that reason).
+ * The code after the gate -- who may START a checkout, what price is sent to Square, and what a completed payment grants to whom -- had
+ * never run in a test. Here it runs end to end: the real app, the real `square` SDK, real SQL on the production-shaped database, and
+ * Square replaced by the local fake (test-support/fake-square.ts). No network: every request bound for Square's sandbox host is sent to
+ * the fake instead, and a request bound for any other Square host fails the suite.
+ *
+ * What each test proves, in the order a customer meets it:
+ *  Q1  a stranger cannot start a checkout for a PRIVATE collection or bundle: 403, no checkout session row, and NOTHING sent to Square;
+ *      a promo code that belongs to another collection is refused opaquely, also before Square. The owner's own checkout of their
+ *      collection is "already owned" and sends nothing.
+ *  Q2  the price Square is asked to charge is the STORED price (collection, bundle, membership plan), not anything in the body, and the
+ *      session records the same amount for the same caller.
+ *  Q3  paying the full amount grants the buyer, and only the buyer; paying less than the stored amount grants nothing.
+ *  Q4  ONE membership payment buys ONE period. A completed checkout session is spent: once the membership it bought has run out, looking
+ *      at the creator's page again (which polls the status route with the latest session) must not grant a fresh period.
+ *      Before the fix, `verifyMembershipCheckoutSession` re-read the old, still-COMPLETED Square order on every poll of an expired member
+ *      and called `grantCreatorMembership` again, so one payment renewed forever -- and a cancelled membership came back as active.
+ *  Q5  a membership checkout cannot be started for a creator's INACTIVE plan, nor by the creator for themselves, and neither reaches Square.
+ *
+ * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
+ */
+import "../test-support/auth-test-env";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import pg from "pg";
+import { testAuthHeader } from "../test-support/auth-test-env";
+import { startFakeSquare } from "../test-support/fake-square";
+
+const PG_URL = process.env.CS_TEST_PG_URL;
+const SANDBOX_ORIGIN = "https://connect.squareupsandbox.com";
+
+if (!PG_URL) {
+  test("drinks checkout past the Square gate (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
+} else {
+  const fake = await startFakeSquare();
+  // Square is configured for this process, Sandbox only, before anything reads the configuration (squareConfig is read at import).
+  process.env.SQUARE_ENV = "sandbox";
+  process.env.SQUARE_ACCESS_TOKEN = "drinks-checkout-test-token";
+  process.env.SQUARE_LOCATION_ID = "LOC_1";
+  process.env.SQUARE_CURRENCY = "USD";
+  process.env.APP_BASE_URL = "https://chefsire.test";
+  const realFetch = globalThis.fetch;
+  const strayRequests: string[] = [];
+  // The SDK resolves the global fetch on every call, so this is where its Sandbox requests are turned towards the fake.
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.startsWith(SANDBOX_ORIGIN)) return realFetch(fake.baseUrl + url.slice(SANDBOX_ORIGIN.length), init);
+    if (/squareup/i.test(url)) {
+      strayRequests.push(url);
+      throw new Error(`a request left for a real Square host: ${url}`);
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+
+  const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
+  const scratch = await cloneProductionShapedDatabase(PG_URL, "xcheckout");
+  const local = new pg.Pool({ ...scratch.config, max: 8 });
+  local.on("error", () => undefined);
+  process.env.DATABASE_URL ||= "postgres://u:p@xcheckout.invalid/none";
+  const { pool } = await import("../db/index");
+  (pool as any).connect = () => local.connect();
+  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+  const { default: app } = await import("../app");
+  const { makeInsert } = await import("../test-support/fixture-insert");
+  const insert = makeInsert(local);
+
+  let server: Server;
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const tag = randomUUID().slice(0, 8);
+  const U = { creator: `xq-creator-${tag}`, buyer: `xq-buyer-${tag}`, stranger: `xq-stranger-${tag}` } as const;
+  type Who = keyof typeof U;
+
+  async function call(method: string, path: string, as: Who, body?: unknown) {
+    const res = await realFetch(base() + path, {
+      method, redirect: "manual", signal: AbortSignal.timeout(20_000),
+      headers: { ...testAuthHeader(U[as]), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, json, text: text.slice(0, 300) };
+  }
+  const one = async (sql: string, ...params: unknown[]) => (await local.query(sql, params)).rows[0] ?? null;
+  const count = async (sql: string, ...params: unknown[]) => Number((await one(sql, ...params)).n);
+  const linkCreates = () => fake.requests.filter((r) => r.method === "POST" && r.path === "/v2/online-checkout/payment-links");
+  const lastLinkRequest = () => JSON.parse(linkCreates().at(-1)!.body);
+
+  const t = () => randomUUID().slice(0, 8);
+  const collection = async (by: string, extra: Record<string, unknown> = {}) =>
+    (await insert("drink_collections", { user_id: by, name: `Collection ${t()}`, is_public: true, is_premium: true, access_type: "premium_purchase", price_cents: 700, ...extra })).id as string;
+  const bundle = async (by: string, extra: Record<string, unknown> = {}) => {
+    const id = (await insert("drink_bundles", { user_id: by, slug: `bundle-${t()}`, name: `Bundle ${t()}`, is_public: true, is_premium: true, price_cents: 1500, ...extra })).id as string;
+    await insert("drink_bundle_items", { bundle_id: id, collection_id: await collection(by) });
+    return id;
+  };
+
+  test.before(async () => {
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+    for (const id of Object.values(U)) await insert("users", { id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}` });
+    // Production has the ledger's old one-sale-per-membership unique index (created by the runtime schema since 2026-03). Put it back
+    // here, so Q4's paid renewal proves the app's own schema upkeep removes it, not merely that a fresh database never had it.
+    await local.query(`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_idx ON creator_membership_sales_ledger(membership_id) WHERE membership_id IS NOT NULL`);
+  });
+
+  test.after(async () => {
+    globalThis.fetch = realFetch;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await local.end();
+    await scratch.drop();
+    await fake.close();
+    assert.deepEqual(strayRequests, [], "a request was aimed at a real Square host");
+  });
+
+  test("Q1 a stranger cannot start a checkout for a private collection or bundle, nor through another collection's promo, and none of it reaches Square", async () => {
+    const privateCollection = await collection(U.creator, { is_public: false });
+    const privateBundle = await bundle(U.creator, { is_public: false });
+    const publicCollection = await collection(U.creator);
+    const elsewhere = await collection(U.creator);
+    await insert("drink_collection_promotions", { creator_user_id: U.creator, collection_id: elsewhere, code: "ELSEWHERE10", discount_type: "percent", discount_value: 10, is_active: true });
+    const before = linkCreates().length;
+
+    const c = await call("POST", `/api/drinks/collections/${privateCollection}/create-checkout`, "stranger", {});
+    assert.equal(c.status, 403, c.text);
+    const b = await call("POST", `/api/drinks/bundles/${privateBundle}/create-checkout`, "stranger", {});
+    assert.equal(b.status, 403, b.text);
+    const promo = await call("POST", `/api/drinks/collections/${publicCollection}/create-checkout`, "stranger", { promoCode: "ELSEWHERE10" });
+    assert.equal(promo.status, 404, promo.text);
+    assert.equal(promo.json?.error, "Promotion code not found for this collection.");
+    const own = await call("POST", `/api/drinks/collections/${privateCollection}/create-checkout`, "creator", {});
+    assert.equal(own.status, 200, own.text);
+    assert.equal(own.json?.alreadyOwned, true);
+
+    assert.equal(linkCreates().length, before, "a refused or already-owned checkout sent a payment-link request to Square");
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_checkout_sessions WHERE collection_id = ANY($1)`, [privateCollection, publicCollection]), 0);
+    assert.equal(await count(`SELECT count(*) n FROM drink_bundle_checkout_sessions WHERE bundle_id = $1`, privateBundle), 0);
+
+    // The control: the same stranger on the public collection, with no promo, does reach Square -- so the refusals above are refusals.
+    const ok = await call("POST", `/api/drinks/collections/${publicCollection}/create-checkout`, "stranger", {});
+    assert.equal(ok.status, 201, ok.text);
+    assert.equal(linkCreates().length, before + 1);
+  });
+
+  test("Q2 Square is asked for the stored price, whatever the body says, and the session records the same caller and amount", async () => {
+    const col = await collection(U.creator, { price_cents: 700 });
+    const smuggled = { amountCents: 1, priceCents: 1, price: 1, userId: U.stranger };
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", smuggled);
+    // The body schema is not strict, so these keys are stripped rather than refused: the checkout goes ahead, at the stored price.
+    assert.equal(c.status, 201, c.text);
+    const sent = lastLinkRequest();
+    assert.equal(Number(sent.order.line_items[0].base_price_money.amount), 700);
+    assert.equal(sent.order.metadata.userId, U.buyer);
+    const session = await one(`SELECT * FROM drink_collection_checkout_sessions WHERE id = $1`, c.json.checkoutSessionId);
+    assert.equal(session.user_id, U.buyer);
+    assert.equal(session.amount_cents, 700);
+    assert.equal(session.square_order_id, c.json.squareOrderId);
+
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    assert.equal(b.status, 201, b.text);
+    assert.equal(Number(lastLinkRequest().order.line_items[0].base_price_money.amount), 1500);
+    assert.equal((await one(`SELECT amount_cents FROM drink_bundle_checkout_sessions WHERE id = $1`, b.json.checkoutSessionId)).amount_cents, 1500);
+
+    await insert("creator_membership_plans", { creator_user_id: U.creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const m = await call("POST", `/api/drinks/creators/${U.creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(m.status, 201, m.text);
+    assert.equal(Number(lastLinkRequest().quick_pay.price_money.amount), 900);
+    assert.equal(m.json.amountCents, 900);
+    await local.query(`DELETE FROM creator_membership_checkout_sessions WHERE user_id = $1`, [U.buyer]);
+    await local.query(`DELETE FROM creator_membership_plans WHERE creator_user_id = $1`, [U.creator]);
+  });
+
+  test("Q3 paying in full grants the buyer and nobody else; paying less grants nothing", async () => {
+    const col = await collection(U.creator, { price_cents: 700 });
+    const short = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(short.status, 201, short.text);
+    fake.payOrder(short.json.squareOrderId, { amount_money: { amount: 100, currency: "USD" }, total_money: { amount: 100, currency: "USD" } });
+    const underpaid = await call("GET", `/api/drinks/collections/checkout-sessions/${short.json.checkoutSessionId}/status`, "buyer");
+    assert.equal(underpaid.status, 200, underpaid.text);
+    assert.notEqual(underpaid.json.status, "completed");
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1`, col), 0, "an underpaid order granted the collection");
+
+    // The stranger cannot even look at the buyer's session, let alone complete it.
+    const peek = await call("GET", `/api/drinks/collections/checkout-sessions/${short.json.checkoutSessionId}/status`, "stranger");
+    assert.equal(peek.status, 404, peek.text);
+
+    const col2 = await collection(U.creator, { price_cents: 700 });
+    const full = await call("POST", `/api/drinks/collections/${col2}/create-checkout`, "buyer", {});
+    assert.equal(full.status, 201, full.text);
+    fake.payOrder(full.json.squareOrderId);
+    const paid = await call("GET", `/api/drinks/collections/checkout-sessions/${full.json.checkoutSessionId}/status`, "buyer");
+    assert.equal(paid.json?.status, "completed", paid.text);
+    const owners = (await local.query(`SELECT user_id FROM drink_collection_purchases WHERE collection_id = $1 AND status = 'completed'`, [col2])).rows.map((r) => r.user_id);
+    assert.deepEqual(owners, [U.buyer]);
+
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    assert.equal(b.status, 201, b.text);
+    fake.payOrder(b.json.squareOrderId);
+    const bpaid = await call("GET", `/api/drinks/bundles/checkout-sessions/${b.json.checkoutSessionId}/status`, "buyer");
+    assert.equal(bpaid.json?.status, "completed", bpaid.text);
+    assert.deepEqual((await local.query(`SELECT user_id FROM drink_bundle_purchases WHERE bundle_id = $1`, [bun])).rows.map((r) => r.user_id), [U.buyer]);
+  });
+
+  test("Q4 one membership payment buys one period: once it runs out, viewing the creator's page again does not renew it", async () => {
+    const creator = `xq-creator-m-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Membership creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(start.status, 201, start.text);
+    const session = await one(`SELECT * FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId);
+    fake.payOrder(session.square_order_id);
+
+    const first = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${session.id}`, "buyer");
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.json.checkout?.status, "completed", first.text);
+    const granted = await one(`SELECT * FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator);
+    assert.equal(granted?.status, "active", "the paid checkout did not grant a membership");
+    assert.ok(new Date(granted.ends_at).getTime() > Date.now() + 25 * 86400_000, "a monthly membership should run about a month");
+
+    // The period runs out (and the member had cancelled). Nothing has been paid since.
+    await local.query(`UPDATE creator_memberships SET status = 'canceled', canceled_at = NOW() - interval '40 days', ends_at = NOW() - interval '1 day' WHERE id = $1`, [granted.id]);
+    const ordersReadBefore = fake.requests.filter((r) => r.path.startsWith("/v2/orders/")).length;
+
+    // The creator page polls the status route on every visit: with the session in the URL, and without it (the latest session).
+    for (const suffix of [`?checkoutSessionId=${session.id}`, ""]) {
+      const again = await call("GET", `/api/drinks/creators/${creator}/membership/status${suffix}`, "buyer");
+      assert.equal(again.status, 200, again.text);
+      const now = await one(`SELECT * FROM creator_memberships WHERE id = $1`, granted.id);
+      assert.equal(now.status, "canceled", `polling${suffix ? " with the session" : ""} after the period ended re-activated the membership`);
+      assert.ok(new Date(now.ends_at).getTime() < Date.now(), `polling${suffix ? " with the session" : ""} after the period ended granted a new period without a payment`);
+      assert.notEqual(again.json.membership?.status, "active", again.text);
+      assert.equal(again.json.checkout?.status, "completed", "the spent session still reads as the completed checkout it was");
+    }
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, session.id), 1);
+    assert.equal(fake.requests.filter((r) => r.path.startsWith("/v2/orders/")).length, ordersReadBefore, "a spent session was re-verified against Square");
+
+    // The control: a NEW checkout, paid, does renew -- so "not renewed" above is the rule, not a broken grant.
+    const renew = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(renew.status, 201, renew.text);
+    fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, renew.json.checkoutSessionId)).square_order_id);
+    const renewed = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${renew.json.checkoutSessionId}`, "buyer");
+    assert.equal(renewed.json.membership?.status, "active", renewed.text);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 2);
+  });
+
+  test("Q4b a membership checkout that has not been paid stays pending and grants nothing, however often it is polled", async () => {
+    const creator = `xq-creator-p-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Pending creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(start.status, 201, start.text);
+    for (let i = 0; i < 2; i += 1) {
+      const poll = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+      assert.equal(poll.json.checkout?.status, "pending", poll.text);
+    }
+    assert.equal(await count(`SELECT count(*) n FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 0);
+    // Paying it afterwards still completes it: a pending session is not spent.
+    const session = await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId);
+    fake.payOrder(session.square_order_id);
+    const paid = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(paid.json.membership?.status, "active", paid.text);
+  });
+
+  test("Q4c a second checkout left unpaid while the member is active is not marked spent, so paying it later is still credited", async () => {
+    // The walk-around beside Q4's rule: if "already a member" marked an UNPAID session completed, Q4 would then treat it as spent.
+    const creator = `xq-creator-d-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Double creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const unpaid = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const paid = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(unpaid.status, 201, unpaid.text);
+    assert.equal(paid.status, 201, paid.text);
+    fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, paid.json.checkoutSessionId)).square_order_id);
+    const granted = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${paid.json.checkoutSessionId}`, "buyer");
+    assert.equal(granted.json.membership?.status, "active", granted.text);
+
+    const whileActive = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${unpaid.json.checkoutSessionId}`, "buyer");
+    assert.equal(whileActive.json.checkout?.status, "completed", "an active member's checkout reads as done");
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, unpaid.json.checkoutSessionId)).status, "pending",
+      "an unpaid session was recorded as completed because the member was active through another one");
+
+    await local.query(`UPDATE creator_memberships SET ends_at = NOW() - interval '1 day' WHERE user_id = $1 AND creator_user_id = $2`, [U.buyer, creator]);
+    fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, unpaid.json.checkoutSessionId)).square_order_id);
+    const late = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${unpaid.json.checkoutSessionId}`, "buyer");
+    assert.equal(late.json.membership?.status, "active", `a payment on the second link was not credited: ${late.text}`);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 2);
+  });
+
+  test("Q4d a legacy session marked completed without a sale (the old 'already a member' write) is still credited when its payment lands", async () => {
+    // Codex P1 on #1643: before this change the "already a member" branch wrote status 'completed' on sessions nobody had paid. Such
+    // rows are in production now. "Spent" must mean a recorded sale, or a payment that later lands on one of those links is stranded.
+    const creator = `xq-creator-l-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Legacy creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(start.status, 201, start.text);
+    // The shape the old code left: completed and verified, no ledger row, no membership.
+    await local.query(`UPDATE creator_membership_checkout_sessions SET status = 'completed', verified_at = NOW() WHERE id = $1`, [start.json.checkoutSessionId]);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId), 0);
+
+    const unpaid = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(unpaid.status, 200, unpaid.text);
+    assert.equal(await count(`SELECT count(*) n FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator), 0,
+      "an unpaid legacy session granted a membership");
+
+    fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    const paid = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(paid.json.membership?.status, "active", `the payment on a legacy completed-without-sale session was stranded: ${paid.text}`);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId), 1);
+  });
+
+  test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
+    const creator = `xq-creator-i-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Closed Club", price_cents: 900, billing_interval: "monthly", is_active: false });
+    const before = linkCreates().length;
+    const inactive = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(inactive.status, 404, inactive.text);
+    const self = await call("POST", `/api/drinks/creators/${U.creator}/membership/create-checkout`, "creator", {});
+    assert.equal(self.status, 400, self.text);
+    assert.equal(linkCreates().length, before);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_checkout_sessions WHERE creator_user_id = ANY($1)`, [creator, U.creator]), 0);
+  });
+}
