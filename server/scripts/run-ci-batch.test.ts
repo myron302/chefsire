@@ -184,3 +184,45 @@ test("a batch with neither a skip nor a todo still passes", () => {
   const r = runBatch({ "a.test.ts": PASSING, "b.test.ts": PASSING });
   assert.equal(r.status, 0, r.out);
 });
+
+test("a CANCELLED test fails the batch, though the summary says `# fail 0`", () => {
+  /*
+   * `# cancelled N` sits in the same summary as skipped and todo, and a cancelled test did not finish -- so
+   * the obvious reading is that it needs a gate of its own. It does not, and the reason is worth pinning
+   * because the summary is actively misleading here:
+   *
+   *   ok 1 - a passing one
+   *   not ok 2 - aborted by signal
+   *   # pass 1 / # fail 0 / # cancelled 1
+   *
+   * `# fail 0` beside a `not ok` line. The batch still fails, because the failure parser reads result lines
+   * rather than the fail total -- so a fourth directive gate would have been dead code, and anyone reading
+   * `# fail 0` in a log and concluding nothing failed would be wrong.
+   */
+  const r = runBatch({
+    "a.test.ts":
+      `import test from "node:test";\n`
+      + `test("a passing one", () => {});\n`
+      + `test("aborted by signal", { signal: AbortSignal.timeout(50) }, () => new Promise(() => {}));\n`,
+  });
+  assert.match(r.out, /^# cancelled 1$/m);
+  assert.match(r.out, /^# fail 0$/m, "the fail total really is 0, which is why this case is here");
+  assert.equal(r.status, 1, `the batch must fail anyway: ${r.out}`);
+  assert.match(r.out, /FAILED: aborted by signal/);
+});
+
+test("a file that throws while loading fails the batch, and is named", () => {
+  /*
+   * The other shape worth ruling out: if a file throws at import, the suites it names never run. Node reports
+   * the FILE itself as a failing test (`not ok 2 - b.test.ts`), so the batch fails -- again through the
+   * result lines, with `# fail 1` here. Pinned so that a future change to the failure parser cannot quietly
+   * turn a batch of five files where the third throws into a short green.
+   */
+  const r = runBatch({
+    "a.test.ts": PASSING,
+    "b.test.ts": `import test from "node:test";\nthrow new Error("boom before registering");\ntest("never registered", () => {});\n`,
+    "c.test.ts": PASSING,
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /b\.test\.ts/, "and the file is named, or the red is unactionable");
+});
