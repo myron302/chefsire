@@ -45,7 +45,7 @@ function config(env) {
   const role = decodeURIComponent(url.username);
   if (!/^[a-zA-Z0-9_.-]{1,63}$/.test(role) || !Number.isSafeInteger(port) || port < 1 || port > 65535)
     throw new Error("Unsupported database target");
-  const fixture = host === "127.0.0.1" && port === 55440 && database === "chefsire_che13_release_233_ci" && role === "che13_release_233_ci";
+  const fixture = host === "127.0.0.1" && port === 55441 && database === "chefsire_che13_release_233_ci" && role === "che13_release_233_ci";
   if (!fixture && !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech$/.test(host))
     throw new Error("Target must be an explicit Neon TLS endpoint or the exact disposable CI fixture");
   return { target: { host, port, database, role }, connection: { host, port, database, user: role,
