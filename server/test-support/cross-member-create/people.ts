@@ -69,17 +69,21 @@ const mod: CaseModule = {
         FROM pantry_household_invites i WHERE i.id = $1`, i);
       return { id: i, probe };
     };
-    /** A pending follow request from `from` to U.owner. */
+    /** A pending follow request from `from` to U.owner -- and ONLY a request: an earlier module's case can leave `from` already following
+     * U.owner (drinks-commerce's follower cases do), and a requester who already follows is not the relation the attempts below name. */
     const followRequest = async (from: string) => {
       await resetOwner();
       await local.query(`UPDATE users SET is_private = true WHERE id = $1`, [U.owner]);
+      await local.query(`DELETE FROM follows WHERE follower_id = $1 AND following_id = $2`, [from, U.owner]);
       const fr = await insert("follow_requests", { requester_id: from, target_id: U.owner, status: "pending" });
       const probe = rows(`SELECT row_to_json(fr) AS request,
           (SELECT json_agg(f ORDER BY f.follower_id) FROM follows f WHERE f.following_id = fr.target_id) AS followers
         FROM follow_requests fr WHERE fr.id = $1`, fr.id);
       return { id: fr.id as string, probe };
     };
-    const requester = { relation: "the request's requester", unproved: "no GET shows a requester their own pending request by status: posts.ts /follows/:a/:b and follows.ts /status/:targetId answer any member 200 (only the isRequested flag differs), /requests/incoming is the TARGET's list, and a pending request grants no read of the private account; the follow_requests row (status 'pending') is inserted directly above" };
+    // Both the requester and a stranger get 200 from the follow status; only the requester's says isRequested (relation-proof `shows`).
+    const requester = { relation: "the request's requester", get: `/api/follows/status/${U.owner}`,
+      shows: { what: "a pending follow request to U.owner (isRequested)", test: (b: any) => b.isRequested === true && b.isFollowing !== true } };
     const suggestion = async () => {
       await resetOwner();
       const s = await insert("ai_suggestions", { user_id: U.owner, date: new Date(), suggestion_type: "morning_drink", title: "Fixture suggestion", reason: "fixture" });

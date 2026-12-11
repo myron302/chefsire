@@ -93,7 +93,7 @@ const mod: CaseModule = {
         const mine = await collection(U.other, { is_premium: true, access_type: "premium_purchase", price_cents: 500 });
         return { url: `/api/drinks/collections/${c}/reviews/${rv.id}`, body: { rating: 1, title: "Rewritten", body: "rewritten" }, probe: byId("drink_collection_reviews", rv.id), attempts: other(403, [
           { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it",
-            holds: { relation: "the collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer the creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
+            holds: { relation: "the collection's creator", get: `/api/drinks/collections/${c}/ownership`, shows: { what: "owned: true (the creator owns their collection)", test: (b: any) => b.owned === true } } },
           { as: "other", url: `/api/drinks/collections/${mine}/reviews/${rv.id}`, status: 404, why: "the attacker's own collection, the owner's review id" },
         ]) };
       } },

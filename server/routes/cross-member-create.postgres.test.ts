@@ -144,7 +144,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: 51, none: 58, unproved: 27 };
+  const PINNED_RELATIONS = { proved: 58, none: 58, unproved: 20 };
 
   test.before(async () => {
     // The whole database's content, one hash per table (see cross-member-delete for why a primary-row probe is not enough).
