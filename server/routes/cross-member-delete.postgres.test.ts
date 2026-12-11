@@ -75,7 +75,8 @@ if (!PG_URL) {
         headers: { ...(as ? testAuthHeader(U[as]) : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      return { status: res.status, text: (await res.text()).replace(/\s+/g, " ").slice(0, 240) };
+      const full = await res.text();
+      return { status: res.status, text: full.replace(/\s+/g, " ").slice(0, 240), full };
     } catch (error) {
       return { status: 0, text: String(error).slice(0, 240) };
     }

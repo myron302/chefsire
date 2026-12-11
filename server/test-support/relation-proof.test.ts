@@ -52,3 +52,15 @@ test("an unproved relation must say what and why", async () => {
   const wrong = await proveRelations("K", [{ as: "customer", holds: { relation: "buyer", unproved: " " } }], "owner", app(), emptyLedger());
   assert.equal(wrong.length, 1);
 });
+
+test("a proof whose answer does not show the finer relation is wrong, even with the right status", async () => {
+  const call = async (_m: string, _p: string, as: string) => as === "customer"
+    ? { status: 200, text: "…", full: JSON.stringify({ ok: true, verifiedPaid: false }) }
+    : { status: 403, text: "no" };
+  const holds = { relation: "a buyer who paid", get: "/order", shows: { what: "a verified payment", test: (b: any) => b.verifiedPaid === true } };
+  const wrong = await proveRelations("K", [{ as: "customer", holds }], "owner", call, emptyLedger());
+  assert.equal(wrong.length, 1);
+  assert.match(wrong[0], /does not show a verified payment/);
+  const paid = async (m: string, p: string, as: string) => as === "customer" ? { status: 200, text: "…", full: JSON.stringify({ verifiedPaid: true }) } : call(m, p, as);
+  assert.deepEqual(await proveRelations("K", [{ as: "customer", holds }], "owner", paid, emptyLedger()), []);
+});

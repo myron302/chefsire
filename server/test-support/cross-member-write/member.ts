@@ -131,7 +131,12 @@ const mod: CaseModule = {
         return { url: `/api/marketplace/products/${id}`, body: { name: `Renamed ${tag()}`, price: "7.25" }, probe: byId("products", id), attempts: other(403, [
           { as: "other", body: { name: "x", sellerId: U.other, seller_id: U.other }, status: 403, why: "a sellerId in the body is not an ownership claim" },
           { as: "customer", status: 403, why: "a member who has bought from this seller is no closer to their product",
-            holds: { relation: "a paying buyer of this seller's product", get: `/api/orders/${bought.id}` } },
+            // The status proves only that the customer is a party to AN order (orders.ts answers buyer or seller alike); `shows` proves it is a
+            // verified-paid order of THIS product, bought from this seller (Codex, #1638).
+            holds: { relation: "a paying buyer of this seller's product", get: `/api/orders/${bought.id}`, shows: {
+              what: "a verified-paid order of this product, bought from U.owner",
+              test: (b: any) => b.verifiedPaid === true && b.order?.order?.buyerId === U.customer && b.order?.order?.sellerId === U.owner && b.order?.product?.id === id,
+            } } },
         ]) };
       } },
 

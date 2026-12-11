@@ -35,7 +35,10 @@ const mod: CaseModule = {
     const providerOf = (b: string, get = B(b)) => ({ relation: "the booking's provider", get });
     const billingCustomer = (b: string) => ({ relation: "the booking's customer, who reads its billing", get: `${B(b)}/billing` });
     /** SIBLING: U.creator is the customer of the sibling booking the attempt puts in the path. */
-    const siblingCustomer = (sibling: string) => ({ relation: "the customer of the sibling booking in the path (same provider)", get: B(sibling) });
+    // The status proves only that U.creator is a party to the sibling; `shows` proves the sibling has the SAME provider as the booking
+    // carrying the amendment, which is the scenario (an amendment lookup scoped by provider instead of booking) this attempt exists for.
+    const siblingCustomer = (sibling: string) => ({ relation: "the customer of the sibling booking in the path (same provider)", get: B(sibling),
+      shows: { what: "a sibling booking with the same provider, U.owner", test: (b: any) => b.booking?.providerId === U.owner } });
 
     /** A booking of its own. Defaults: provider U.owner, customer U.customer, confirmed, 100.00 USD, event in 30 days. */
     const freshBooking = async (values: Record<string, unknown> = {}, provider = U.owner, customer = U.customer) => {

@@ -12,8 +12,9 @@
  * because nothing asked whether the buyer was a buyer.
  *
  * So every attempt by an identity other than the case's stranger ("other") now carries `holds`, one of:
- *   - { relation, get, status? }: a GET the app answers `status` (default 200) to this identity and anything else to the stranger, on the
- *     case's own fixture, before any attempt runs. If the fixture stops giving the relation, the two answers match and the case fails.
+ *   - { relation, get, status?, shows? }: a GET the app answers `status` (default 200) to this identity and anything else to the stranger, on the
+ *     case's own fixture, before any attempt runs. If the fixture stops giving the relation, the two answers match and the case fails. Where the status cannot
+ *     tell the whole relation (a buyer of an order vs a buyer who PAID), `shows` tests the identity's answer for the rest.
  *   - "none": this identity claims no relation to the case's row (e.g. the suite's customer used as one more stranger).
  *   - { relation, unproved }: a relation the app gives no GET to observe, with why. Named, like notSwept, and listed by the ledger.
  * An attempt by "other" may not carry `holds`: "other" is the stranger every proof is measured against.
@@ -21,10 +22,17 @@
 
 export type Holds =
   | "none"
-  | { relation: string; get: string; status?: number }
+  | { relation: string; get: string; status?: number; shows?: Shows }
   | { relation: string; unproved: string };
 
-type Call = (method: string, path: string, as: any) => Promise<{ status: number; text: string }>;
+/**
+ * What the identity's answer must also show, when the relation is finer than the GET's status can tell: a party to AN order is not a buyer
+ * who PAID for THIS product; a party to a sibling booking is not a party to one with the SAME provider (Codex, #1638). `test` gets the
+ * identity's parsed JSON body and must return true.
+ */
+export type Shows = { what: string; test: (body: any) => boolean };
+
+type Call = (method: string, path: string, as: any) => Promise<{ status: number; text: string; full?: string }>;
 
 export type Ledger = { proved: number; none: number; unproved: string[] };
 
@@ -61,13 +69,15 @@ export async function proveRelations(
       continue;
     }
     if (!h.relation.trim()) { wrong.push(`${key}: ${a.as}'s holds names no relation`); continue; }
-    const once = `${a.as} ${h.get} ${h.status ?? 200}`;
+    const once = `${a.as} ${h.get} ${h.status ?? 200} ${h.shows?.what ?? ""}`;
     if (proved.has(once)) { ledger.proved += 1; continue; }
     const expected = h.status ?? 200;
     const mine = await call("GET", h.get, a.as);
     const stranger = await call("GET", h.get, "other");
     if (mine.status !== expected) {
       wrong.push(`${key}: ${a.as} is said to be ${h.relation}, but GET ${h.get} answers them ${mine.status}, expected ${expected}: ${mine.text} -- the fixture does not give the relation`);
+    } else if (h.shows && !showsIn(h.shows, mine.full ?? mine.text)) {
+      wrong.push(`${key}: GET ${h.get} answers ${a.as} ${mine.status} but does not show ${h.shows.what}: ${mine.text} -- the fixture does not give the whole relation`);
     } else if (stranger.status === expected) {
       wrong.push(`${key}: GET ${h.get} answers the stranger ${stranger.status} too, so it cannot tell ${h.relation} from no relation: ${stranger.text}`);
     } else {
@@ -76,4 +86,8 @@ export async function proveRelations(
     }
   }
   return wrong;
+}
+
+function showsIn(shows: Shows, body: string): boolean {
+  try { return shows.test(JSON.parse(body)) === true; } catch { return false; }
 }

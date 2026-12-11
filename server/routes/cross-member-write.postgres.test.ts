@@ -81,7 +81,8 @@ if (!PG_URL) {
         headers: { ...(as ? testAuthHeader(U[as]) : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      return { status: res.status, text: (await res.text()).replace(/\s+/g, " ").slice(0, 240) };
+      const full = await res.text();
+      return { status: res.status, text: full.replace(/\s+/g, " ").slice(0, 240), full };
     } catch (error) {
       return { status: 0, text: String(error).slice(0, 240) };
     }
@@ -122,7 +123,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: 24, none: 8, unproved: 9 };
+  const PINNED_RELATIONS = { proved: 26, none: 6, unproved: 9 };
 
   test.before(async () => {
     // The whole database's content, one hash per table (see cross-member-delete for why a primary-row probe is not enough).

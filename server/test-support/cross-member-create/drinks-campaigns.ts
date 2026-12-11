@@ -67,13 +67,14 @@ const mod: CaseModule = {
     const hiddenWhy = "a followers-only campaign of a creator the caller does not follow: the same 404 as no campaign (a public campaign is open to anyone, signed in or not, by design)";
 
     /** An owner-only campaign write with no child id: other + creator are refused, and the owner's id in the body changes nothing.
-     * U.creator's tie is to U.owner the person (a followed creator), never to the owner's PUBLIC campaign, which every member sees alike:
-     * against the row U.creator is one more stranger, so holds "none" here and in every owner-only case below. */
+     * U.creator is a creator U.owner follows (made sure of in the seed, not left to case order). That tie is to U.owner the person, and
+     * no GET's status shows it: who follows whom answers every member 200, and the owner's campaign is public. So it is named unproved. */
     const ownerOnly = (path: string, body: Record<string, unknown>, opts: { seed?: (id: string) => Promise<void>; campaign?: () => Promise<string>; probe?: (id: string) => () => Promise<string>; ownerStatus?: number } = {}) => ({ ownerStatus: opts.ownerStatus, seed: async () => {
+      await ownerFollowsCreator();
       const c = await (opts.campaign ?? (() => campaign(U.owner)))();
       await opts.seed?.(c);
       return { url: `/api/drinks/campaigns/${c}/${path}`, body, probe: (opts.probe ?? campaignProbe)(c), attempts: other(404, [
-        { as: "creator", holds: "none", status: 404, why: "a member the owner engages with is still not the campaign's creator" },
+        { as: "creator", holds: { relation: "a creator the owner follows", unproved: "follows answer every member 200 (follows.ts /status/:targetId, posts.ts /follows/:a/:b) and the owner's campaign is public, so no status tells this tie from none; the follows row is inserted by ownerFollowsCreator above" }, status: 404, why: "a creator the owner follows is still not the campaign's creator" },
         { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body is not read: ownership is creator_user_id = the caller" },
       ]) };
     } });

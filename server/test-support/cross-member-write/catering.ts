@@ -45,7 +45,7 @@ const mod: CaseModule = {
           // The body reaches storage unvalidated here, so an id in it is the thing to try: it must not redirect the write.
           { as: "other", url: `/api/catering/users/${U.other}/settings`, body: { ...body, id: U.owner, userId: U.owner, user_id: U.owner }, status: 200, touches: ["users"],
             why: "the attacker's own id in the path writes the attacker's own row; an owner id in the body is not obeyed" },
-          { as: "customer", holds: "none", status: 403, why: "the owner's customer is no one special here" },
+          { as: "customer", holds: ownersCustomer(), status: 403, why: "the owner's customer is no one special here" },
         ]) };
       } },
       // A "lat,lng" location is used as given and never sent to Google (serviceLocationCoordinates), so the owner's call works offline.
@@ -53,7 +53,7 @@ const mod: CaseModule = {
         const body = { displayName: `Chef ${randomUUID().slice(0, 6)}`, specialty: "Fixture cuisine", location: "41.7637,-72.6851", radius: 25, bio: "A fixture bio that is comfortably longer than twenty characters.", enabled: true };
         const probe = rows(`SELECT id, display_name, specialty, catering_enabled, catering_location, catering_latitude, catering_longitude, catering_radius, catering_bio FROM users WHERE id = $1`, U.owner);
         return { url: `/api/catering/users/${U.owner}/profile`, body, probe, attempts: other(403, [
-          { as: "customer", holds: "none", status: 403, why: "the owner's customer is no one special here" },
+          { as: "customer", holds: ownersCustomer(), status: 403, why: "the owner's customer is no one special here" },
           { as: "other", url: `/api/catering/users/${U.other}/profile`, body: { ...body, id: U.owner, userId: U.owner }, status: 200, touches: ["users"],
             why: "the attacker's own id in the path writes only the attacker's own row; the strict-enough schema drops an owner id in the body" },
         ]) };

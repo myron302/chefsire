@@ -50,7 +50,7 @@ const mod: CaseModule = {
         const theirs = await pkg(U.other, `Attacker's package ${tag()}`);
         return { url: `/api/catering/users/${U.owner}/packages/${p.id}/cover`, body: await imageForm(), probe: ctx.byId("catering_packages", p.id), attempts: [
           { as: "other", status: 403, why: "another member's listing in the path" },
-          { as: "customer", holds: "none", status: 403, why: "the owner's customer is no one special here" },
+          { as: "customer", holds: ownersCustomer(), status: 403, why: "the owner's customer is no one special here" },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/cover`, status: 403, why: "own id in the path, the owner's package id: the stored row's provider is checked" },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/cover`, body: await imageForm({ providerId: U.other, provider_id: U.other }), status: 403, why: "a providerId naming the attacker in the form does not claim the row" },
           { as: "other", url: `/api/catering/users/${U.owner}/packages/${theirs.id}/cover`, status: 403, why: "the attacker's OWN package under the owner's path" },

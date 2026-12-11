@@ -50,7 +50,7 @@ export type Ctx = {
   f: Record<string, string>;
   local: pg.Pool;
   insert: (table: string, values: Record<string, unknown>) => Promise<Record<string, any>>;
-  call: (method: string, path: string, as: Who | null, body?: unknown) => Promise<{ status: number; text: string }>;
+  call: (method: string, path: string, as: Who | null, body?: unknown) => Promise<{ status: number; text: string; full?: string }>;
   rows: (sql: string, ...params: unknown[]) => () => Promise<string>;
   byId: (table: string, id: unknown) => () => Promise<string>;
   /** Whole-second now, so an updated_at the client echoes back round-trips exactly. */
