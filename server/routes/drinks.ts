@@ -17158,7 +17158,16 @@ async function recordSquareWebhookEvent(input: {
     .onConflictDoNothing({ target: drinkCollectionSquareWebhookEvents.eventId })
     .returning({ id: drinkCollectionSquareWebhookEvents.id });
 
-  return insertResult.length > 0;
+  if (insertResult.length > 0) return true;
+  // Seen before. Square retries a delivery it was not answered 2xx for, with the same event_id; if our first attempt failed part-way
+  // (marked 'failed' below), this retry is the event's only other chance, so it reclaims the row. Exactly one retry can: the claim
+  // moves the row out of 'failed'. Anything else seen before is a true duplicate. drinks-checkout-square Q11.
+  const reclaimed = await db
+    .update(drinkCollectionSquareWebhookEvents)
+    .set({ status: "received" })
+    .where(and(eq(drinkCollectionSquareWebhookEvents.eventId, input.eventId), eq(drinkCollectionSquareWebhookEvents.status, "failed")))
+    .returning({ id: drinkCollectionSquareWebhookEvents.id });
+  return reclaimed.length > 0;
 }
 
 async function recordBundleSquareWebhookEvent(input: {
@@ -17186,10 +17195,46 @@ async function recordBundleSquareWebhookEvent(input: {
     .onConflictDoNothing({ target: drinkBundleSquareWebhookEvents.eventId })
     .returning({ id: drinkBundleSquareWebhookEvents.id });
 
-  return insertResult.length > 0;
+  if (insertResult.length > 0) return true;
+  // As recordSquareWebhookEvent: a retry of a delivery that failed part-way reclaims it, once.
+  const reclaimed = await db
+    .update(drinkBundleSquareWebhookEvents)
+    .set({ status: "received" })
+    .where(and(eq(drinkBundleSquareWebhookEvents.eventId, input.eventId), eq(drinkBundleSquareWebhookEvents.status, "failed")))
+    .returning({ id: drinkBundleSquareWebhookEvents.id });
+  return reclaimed.length > 0;
+}
+
+/**
+ * Runs one reconciler and, if it throws part-way, marks the event 'failed' before the error reaches the route (which answers 500, so
+ * Square retries). Without the mark, the retry found the event id already recorded and was acknowledged as a duplicate: one transient
+ * failure lost the payment for good (drinks-checkout-square Q11). Only an event still mid-flight is marked; a finished one is left alone.
+ */
+async function reconcileMarkingFailure<T>(
+  table: typeof drinkCollectionSquareWebhookEvents | typeof drinkBundleSquareWebhookEvents,
+  payload: SquareWebhookEventBody,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const eventId = String(payload.event_id || "").trim();
+    if (db && eventId) {
+      await db
+        .update(table)
+        .set({ status: "failed" })
+        .where(and(eq(table.eventId, eventId), inArray(table.status, ["received", "processing"])))
+        .catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  return reconcileMarkingFailure(drinkCollectionSquareWebhookEvents, payload, () => reconcileSquareWebhookEventOnce(payload));
+}
+
+async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody) {
   if (!db) {
     throw new Error("Database unavailable");
   }
@@ -17213,6 +17258,17 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
   });
 
   if (!inserted) {
+    // An event this reconciler already found no collection session for may be a bundle's. The route sends a "session_not_found" on
+    // to the bundle reconciler, which keeps its own record and its own duplicate check; answering "duplicate" here instead stopped a
+    // retried bundle delivery from ever reaching it (drinks-checkout-square Q11).
+    const [seen] = await db
+      .select({ status: drinkCollectionSquareWebhookEvents.status, checkoutSessionId: drinkCollectionSquareWebhookEvents.checkoutSessionId })
+      .from(drinkCollectionSquareWebhookEvents)
+      .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId))
+      .limit(1);
+    if (seen?.status === "ignored" && !seen.checkoutSessionId) {
+      return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+    }
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
 
@@ -17390,6 +17446,10 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
 }
 
 async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  return reconcileMarkingFailure(drinkBundleSquareWebhookEvents, payload, () => reconcileBundleSquareWebhookEventOnce(payload));
+}
+
+async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEventBody) {
   if (!db) throw new Error("Database unavailable");
 
   const eventId = String(payload.event_id || "").trim();
