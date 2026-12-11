@@ -856,3 +856,21 @@ test("spread arguments are expanded before matching positions, and an unreadable
   assert.deepEqual(titles(r), ["empty spread shifts the callback off the invoked parameter"]);
   assert.deepEqual(softTitles(r), ["an unreadable spread at the call", "an unreadable spread inside a forwarding helper"]);
 });
+
+test("a known callback API vouches only for the positions it invokes; an IIFE is read by its parameters", () => {
+  // Codex, #1540 round 11: every argument of a listed API counted as run, so a thisArg vouched for its block.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function verify() { assert.ok(1); }
+    const getRunner = () => (cb) => cb();
+    test("thisArg is not a callback", () => { [1].map((x) => x, verify); });
+    test("Array.from runs its second argument", () => { Array.from([1], verify); });
+    test("then runs its second argument", async () => { await Promise.reject(new Error("x")).then(undefined, verify); });
+    test("an IIFE that ignores its argument", () => { ((cb) => {})(verify); });
+    test("an IIFE that calls its argument", () => { ((cb) => cb())(verify); });
+    test("an unreadable callee", () => { getRunner()(verify); });
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["an IIFE that ignores its argument", "thisArg is not a callback"]);
+  assert.deepEqual(softTitles(r), ["an unreadable callee"]);
+});

@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 52 fixtures and
- * 53 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 53 fixtures and
+ * 60 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -659,7 +659,9 @@ function auditFile(file) {
         (received.readable ? received.args : []).forEach((arg, at) => {
           if (!ts.isIdentifier(arg) || !names.has(arg.text)) return;
           const param = names.get(arg.text);
-          if (callInvokesItsCallback(n)) { indexes.add(param); return; }
+          const known = knownInvokedPositions(n);
+          if (known === null) { unknown.add(param); return; }
+          if (known !== undefined) { if (known.has(at)) indexes.add(param); return; }
           const target = ts.isCallExpression(n) && ts.isIdentifier(n.expression) && !names.has(n.expression.text)
             ? resolveHelper(n.expression.text, n) : undefined;
           const inner = target ? invokedParameters(target.fn, visiting) : null;
@@ -720,14 +722,18 @@ function auditFile(file) {
    * some invoking API not listed here, and a hit is a question in a report that someone reads. The cost the
    * other way is a block that cannot fail, reading as coverage forever.
    */
-  const INVOKES_ITS_CALLBACK = new Set([
-    // array and iterable traversal
-    "forEach", "map", "filter", "some", "every", "find", "findIndex", "findLast", "findLastIndex",
-    "flatMap", "reduce", "reduceRight", "sort", "from",
+  // Each API with the argument POSITIONS it invokes (Codex, #1540 round 11: a flat list certified every
+  // argument, so `[1].map(x => x, verify)` -- `verify` is the unused thisArg -- vouched for an empty block).
+  const INVOKES_ITS_CALLBACK = new Map([
+    // array and iterable traversal: the callback is first; a second argument is thisArg or an initial value
+    ...["forEach", "map", "filter", "some", "every", "find", "findIndex", "findLast", "findLastIndex",
+      "flatMap", "reduce", "reduceRight", "sort"].map((k) => [k, [0]]),
+    ["from", [1]], // Array.from(items, mapFn)
     // assertion APIs that call the function they are given
-    "rejects", "throws", "doesNotThrow", "doesNotReject",
-    // promise and scheduling shapes that run the body
-    "then", "catch", "finally", "all", "allSettled", "race", "any",
+    ...["rejects", "throws", "doesNotThrow", "doesNotReject"].map((k) => [k, [0]]),
+    // promise shapes: then(onFulfilled, onRejected); the combinators take iterables, never a callback
+    ["then", [0, 1]], ["catch", [0]], ["finally", [0]],
+    ...["all", "allSettled", "race", "any"].map((k) => [k, []]),
   ]);
 
   /** `new Promise(fn)` and `new Map([...])`-style constructors that run what they are given. */
@@ -736,18 +742,28 @@ function auditFile(file) {
     return ts.isIdentifier(n.expression) && n.expression.text === "Promise";
   }
 
-  function callInvokesItsCallback(n) {
-    if (constructorInvokes(n)) return true;
-    if (!ts.isCallExpression(n)) return false;
-    const e = n.expression;
-    // An immediately-invoked function expression runs by definition.
-    if (ts.isParenthesizedExpression(e) || ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return true;
+  /**
+   * The argument positions a call is KNOWN to invoke: a Set (possibly empty, which is knowledge too), null when
+   * it cannot be read (soft), or undefined when the callee is none of these and a same-file helper decides.
+   */
+  function knownInvokedPositions(n) {
+    if (constructorInvokes(n)) return new Set([0]);
+    if (!ts.isCallExpression(n)) return undefined;
+    let e = n.expression;
+    while (ts.isParenthesizedExpression(e)) e = e.expression;
+    // An immediately-invoked function runs by definition; WHICH of its arguments it then calls is read from
+    // its own parameters, as a helper's would be. Before round 11 every argument counted as run.
+    if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) {
+      const p = invokedParameters(e);
+      return p === null || p.unknown.size > 0 ? null : new Set(p);
+    }
     const name = calleeName(n);
-    if (name === "") return true; // cannot read the callee: assume it runs rather than hide an assertion
+    // Cannot read the callee: unknown, so soft. Before round 11 this assumed every argument ran.
+    if (name === "") return null;
     const tail = name.split(".").pop() ?? "";
-    if (INVOKES_ITS_CALLBACK.has(tail)) return true;
+    if (INVOKES_ITS_CALLBACK.has(tail)) return new Set(INVOKES_ITS_CALLBACK.get(tail));
     // A same-file helper called with a callback: the helper's own body decides, and it is followed below.
-    return false;
+    return undefined;
   }
 
   function asserts(node, seen, strict) {
@@ -760,6 +776,7 @@ function auditFile(file) {
         // `verify.toString()` call a property OF the function and never run its body -- splitting the callee
         // at the first dot treated those as invocations, which Codex reproduced both ways.
         let calledParams = null;
+        let resolvedHelper = false;
         // The identifier whose body this call actually runs: `verify()`, and also `verify.call(null)` and
         // `verify.apply(null, [])`, which Codex pointed out do invoke it. Round five restricted resolution to
         // bare identifiers to stop `verify.bind(null)` counting, and over-corrected into failing CI on two
@@ -779,6 +796,7 @@ function auditFile(file) {
           const helper = resolveHelper(invokedHelperName, n);
           if (helper) {
             calledParams = invokedParameters(helper.fn);
+            resolvedHelper = true;
             if (!seen.has(helper.body)) {
               seen.add(helper.body);
               if (asserts(helper.body, seen, strict)) { found = true; return; }
@@ -787,7 +805,12 @@ function auditFile(file) {
         }
         // The receiver still runs: `f().g()` executes `f()`.
         if (n.expression) walk(n.expression);
-        const invokes = callInvokesItsCallback(n);
+        // A known API or an IIFE supplies its positions the way a resolved helper does: invoked, known not
+        // invoked, or (null) unknown. A resolved same-file helper keeps precedence.
+        if (calledParams === null && !resolvedHelper) {
+          const known = knownInvokedPositions(n);
+          if (known !== undefined && known !== null) calledParams = Object.assign(known, { unknown: new Set() });
+        }
         // Codex on #1540: the helper's parameter indexes were matched against the arguments written at the
         // CALL SITE, and `run.call(null, verify)` writes `null` first. Position 0 there is the `this` value,
         // not the helper's first parameter, so every index was off by one through `.call`, and `.apply` does
@@ -822,7 +845,7 @@ function auditFile(file) {
         effectiveArgs.forEach((arg, i) => {
           if (found) return;
           const isFn = ts.isArrowFunction(arg) || ts.isFunctionExpression(arg);
-          const positionRuns = invokes || Boolean(calledParams && calledParams.has(i));
+          const positionRuns = Boolean(calledParams && calledParams.has(i));
           // Did we resolve the callee to a same-file helper whose parameter use we can actually read? If so,
           // "this position is not invoked" is positive knowledge. If not, it is ignorance, and ignorance
           // belongs in the soft category rather than in a CI failure.
