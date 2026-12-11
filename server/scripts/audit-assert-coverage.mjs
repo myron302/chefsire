@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 53 fixtures and
- * 60 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 55 fixtures and
+ * 67 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -421,6 +421,9 @@ function testAliases(sf) {
     if (ts.isIdentifier(node)) return names.has(node.text);
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       const { root, segs } = memberChain(node);
+      // A hook stays a hook through an alias (Codex, #1540 round 12: `const before = test.before` made setup
+      // code a hard hit). Fixtures carry no assertion by design, so they are never test blocks.
+      if (segs.some((seg) => HOOKS.has(seg) || seg === "mock" || seg === "snapshot")) return false;
       if (names.has(root)) return true;
       return namespaces.has(root) && ["test", "it"].includes(segs[0]);
     }
@@ -617,6 +620,26 @@ function auditFile(file) {
     const bindsAny = (nameNode) => [...names.keys()].some((name) => bindsName(nameNode, name));
     rebinds(fn.body);
     if (rebound) return null;
+    const accountedFor = (id) => {
+      let child = id;
+      let parent = id.parent;
+      while (parent && (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent) ||
+             ts.isAsExpression(parent) || ts.isTypeAssertionExpression(parent))) { child = parent; parent = parent.parent; }
+      if (!parent) return false;
+      if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === child) return true;
+      if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && (parent.arguments ?? []).includes(child)) return true;
+      if (ts.isPropertyAccessExpression(parent) && parent.expression === child) {
+        // `cb.call(...)`/`cb.apply(...)` invoke; `cb.length`, `cb.name` inspect; `cb.bind(...)` hands it on.
+        return parent.name.text !== "bind";
+      }
+      if (ts.isTypeOfExpression(parent)) return true;
+      if (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken) return true;
+      if (ts.isBinaryExpression(parent) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+        ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(parent.operatorToken.kind)) return true;
+      if ((ts.isIfStatement(parent) || ts.isWhileStatement(parent)) && parent.expression === child) return true;
+      if (ts.isConditionalExpression(parent) && parent.condition === child) return true;
+      return false;
+    };
     let uncertain = false;
     const unknown = new Set();
     const mentionsAParameter = (n) => {
@@ -648,6 +671,11 @@ function auditFile(file) {
       // `function run(cb) { invoke(cb); }` read as never calling `cb`, so a valid test through it was a HARD hit
       // and `--ci` failed). Follow the forward into a same-file helper and ask whether IT invokes that position;
       // a callee this tool cannot resolve, or an answer it cannot give, makes the whole helper unknown -- soft.
+      // A parameter that ESCAPES is unknown (Codex, #1540 round 12: `const invoke = cb; invoke();` read as never
+      // calling `cb`, a false hard hit). Every use must be accounted for -- called, `.call`/`.apply`, forwarded
+      // as an argument (below), or merely inspected -- and any other use, such as an assignment, a return, an
+      // object property or `.bind`, puts that parameter's position out of this walk's reach.
+      if (ts.isIdentifier(n) && names.has(n.text) && !accountedFor(n)) unknown.add(names.get(n.text));
       // Uncertainty is PER PARAMETER: `withEnv(values, fn)` hands `values` to `Object.keys` and calls `fn()`,
       // and the first version of this made the whole helper unknown for that, softening 20 correct tests.
       if (ts.isCallExpression(n) || ts.isNewExpression(n)) {

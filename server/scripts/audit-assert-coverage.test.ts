@@ -874,3 +874,42 @@ test("a known callback API vouches only for the positions it invokes; an IIFE is
   assert.deepEqual(titles(r), ["an IIFE that ignores its argument", "thisArg is not a callback"]);
   assert.deepEqual(softTitles(r), ["an unreadable callee"]);
 });
+
+test("a hook assigned to a local name stays a hook, not an empty test block", () => {
+  // Codex, #1540 round 12: `const before = test.before` made setup code a hard hit.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    const before = test.before;
+    const afterEachHook = test.afterEach;
+    const spy = test.mock;
+    before(() => {});
+    afterEachHook(() => {});
+    test("control", () => { assert.ok(1); });
+  `, { ci: true });
+  assert.deepEqual(titles(r), []);
+  assert.equal(r.status, 0);
+});
+
+test("a parameter that escapes is unknown; one that is only inspected stays known", () => {
+  // Codex, #1540 round 12: `const invoke = cb; invoke();` read as never calling cb, a false hard hit.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function viaLocal(cb) { const invoke = cb; invoke(); }
+    function returned(cb) { return cb; }
+    function stored(cb) { return { cb }; }
+    function bound(cb) { const f = cb.bind(null); f(); }
+    function checksThenCalls(cb) { if (typeof cb === "function" && !!cb) cb(); }
+    function onlyChecks(cb) { if (typeof cb !== "function" || cb === undefined || !cb) throw new Error("missing"); }
+    function verify() { assert.ok(1); }
+    test("through a local alias", () => viaLocal(verify));
+    test("returned", () => returned(verify));
+    test("stored in an object", () => stored(verify));
+    test("bound", () => bound(verify));
+    test("inspected, then called", () => checksThenCalls(verify));
+    test("inspected, never called", () => onlyChecks(verify));
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["inspected, never called"]);
+  assert.deepEqual(softTitles(r), ["bound", "returned", "stored in an object", "through a local alias"]);
+});
