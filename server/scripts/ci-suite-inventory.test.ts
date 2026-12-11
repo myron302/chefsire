@@ -16,7 +16,7 @@
  *  - a step that runs the wrapper may contain only bare wrapper commands over suite paths, plus the exact extra lines in
  *    WRAPPER_STEP_EXTRA_LINES (Codex, #1632: `trap 'exit 0' ERR` before a wrapper kept the suite named and the step green);
  *  - every other `run:` is one of the exact SETUP_COMMANDS, so no step can rewrite the wrapper, the PATH or the env;
- *  - env never sets BASH_ENV, ENV, NODE_OPTIONS, PATH or GITHUB_*, and the file never mentions GITHUB_ENV or GITHUB_PATH;
+ *  - env names are allowlisted (CI, or *_URL / *_DATABASE / *_FIXTURE / *_ENABLED), and the file never mentions GITHUB_ENV or GITHUB_PATH;
  *  - the workflow runs on every pull request into main, with no path filter.
  *
  * Wrapper arguments must be literal suite paths (no quotes, `#`, `$`, globs), and the branch filter must be exactly [main].
@@ -52,7 +52,13 @@ const SETUP_COMMANDS = new Set([
 const WRAPPER_STEP_EXTRA_LINES = new Set([
   "node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts",
 ]);
-const FORBIDDEN_ENV = new Set(["BASH_ENV", "ENV", "NODE_OPTIONS", "PATH"]);
+/**
+ * Step and job env is ALLOWLISTED by name, not denylisted (Codex, #1632 round 3: `SHELLOPTS: noexec` makes bash read the
+ * wrapper and run nothing, exit 0, after BASH_ENV, NODE_OPTIONS and PATH had been denied by name). Only CI and names ending in
+ * _URL, _DATABASE, _FIXTURE or _ENABLED, none of which bash, Node or npm read, and none in the runner's own namespaces.
+ */
+const ALLOWED_ENV = /^(CI|[A-Z][A-Z0-9_]*_(URL|DATABASE|FIXTURE|ENABLED))$/;
+const RESERVED_ENV_PREFIX = /^(GITHUB_|RUNNER_|ACTIONS_|NODE_|NPM_|BASH|SHELL)/;
 
 type Report = { named: Set<string>; problems: string[] };
 
@@ -85,7 +91,7 @@ export function inspectWorkflow(source: string): Report {
   }
   for (const k of Object.keys(pr ?? {})) if (k !== "branches") problems.push(`on.pull_request.${k}: a filter would skip this workflow for some pull requests`);
   const checkEnv = (where: string, env: Record<string, unknown> | undefined) => {
-    for (const k of Object.keys(env ?? {})) if (FORBIDDEN_ENV.has(k) || k.startsWith("GITHUB_")) problems.push(`${where}: env ${k} is not allowed`);
+    for (const k of Object.keys(env ?? {})) if (!ALLOWED_ENV.test(k) || RESERVED_ENV_PREFIX.test(k)) problems.push(`${where}: env ${k} is not allowed`);
   };
   for (const [jobId, job] of Object.entries<any>(wf.jobs ?? {})) {
     for (const k of Object.keys(job)) if (!JOB_KEYS.has(k)) problems.push(`job ${jobId}: key "${k}" is not allowlisted`);
@@ -174,7 +180,7 @@ test("the inspector counts wrapper arguments in run values, and only there", () 
   // Codex #1632 P2 (1): a wrapper command in a block scalar that is not a run value is not a suite run.
   assert.deepEqual(ok(wf(`      - name: x
         env:
-          UNUSED: |
+          UNUSED_URL: |
             node server/scripts/run-ci-batch.mjs f/env.test.ts
         run: npm ci
 `)), []);
@@ -208,6 +214,10 @@ test("the inspector refuses each way a named suite could not fail its step", () 
   refused(wf(`      - run: node server/scripts/run-ci-batch.mjs n/env.test.ts\n        env:\n          NODE_OPTIONS: --require ./x.cjs\n`), /env NODE_OPTIONS/);
   refused(wf(`      - run: node server/scripts/run-ci-batch.mjs o/env.test.ts\n`, `    env:\n      BASH_ENV: /tmp/x\n`), /BASH_ENV/);
   refused(wf(`      - run: echo PATH=/tmp >> $GITHUB_PATH\n`), /GITHUB_PATH/);
+  // Codex #1632 round 3: bash imports SHELLOPTS at startup, and noexec reads the wrapper without running it, exit 0.
+  for (const name of ["SHELLOPTS", "BASHOPTS", "PS4", "IFS", "NODE_EXTRA_CA_CERTS", "NODE_TEST_URL", "GITHUB_TOKEN_URL"]) {
+    refused(wf(`      - run: node server/scripts/run-ci-batch.mjs q/env.test.ts\n        env:\n          ${name}: x\n`), new RegExp(`env ${name} is not allowed`));
+  }
   refused(wf(`      - uses: some/action@v1\n`), /action some\/action@v1/);
   refused(wf("").replace("    branches: [main]", "    branches: [main]\n    paths: ['x/**']"), /on\.pull_request\.paths/);
   refused(wf("").replace("  pull_request:\n    branches: [main]", "  push:\n    branches: [main]"), /pull requests into main/);
