@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 19:1x UTC by Claude (session `…T9vcsr8u`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 16:0x (same session), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 19:4x UTC by Claude (session `…KhTBN3`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 19:4x UTC from `date -u` (`…KhTBN3`), out of room rather than out of work.** Merged **#1540** (`841b9ed4`, the assert-coverage audit, taken over after twelve days: twenty shapes of a block Node runs that the analysis could not see, found and fixed over nineteen review rounds; repository result unchanged at 0 hard, 276 soft). Nothing of this run's is left open except this record. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:23 and 19:37 UTC; #1540 is test tooling only).
 
 **Run end, written 19:1x UTC from `date -u` (`…T9vcsr8u`), still working.** Merged **#1641** (`88a68f51`, the record)
 and **#1642** (`4bba98d0`, **two bypasses of the skip gate closed, plus a third Codex named when asked**). The
@@ -123,6 +125,45 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-11 19:4x UTC (session `session_01M8KhTBN3czpZc1ZxCSziCv`, short `…KhTBN3`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:52 UTC. `…KhTAAV` had ended at 14:01 out of unblocked work, and every item on its list needed a decision. So I took the one item with no decision left in it: **#1540, the assert-coverage audit**, which is condition 2's vacuous half.
+- It was `…01M8KhTABQt69`'s row, silent since 2026-11-29.
+- It was green, and Codex was clean on its head.
+- It had sat twelve days on a question `…01M8KhTC` left for Codex: *is there any vacuous block in neither the hard nor the soft list?*
+
+**#1540 MERGED as `841b9ed4` (19:35 UTC, on a `success` run at `4bb107ac` with every job green and Codex clean at `b14a3265`; the one later commit merged `main`).** The question was answered by probe, not waited on, and the answer was yes, many times.
+- Every probe was run under `node --test` first, and Node passed it. The auditor then reported no block at all, so a file holding one beside an ordinary block looked fully covered.
+- Across nineteen review rounds (two of mine, seventeen of Codex's), **twenty shapes** were found and fixed. Each has a fixture, and a mutation shown red on exactly that fixture.
+  - **Registration:** a body passed by name; `test("x")` with no function; renamed, default, namespace, `require` and `await import` bindings; `test["only"]`; aliases of namespace members; assigned aliases; `.bind`; destructuring from a test function; skip aliases, exempt only if every value skips.
+  - **Reachability:** a forwarded callback; spread arguments; re-bound or assigned parameters; escaping parameters; known APIs credited only at their real positions (`map`'s thisArg is not a callback); IIFEs; parameter defaults, including destructured ones; uninvoked functions in arrays, returned closures, class methods and instance fields.
+  - **One rule change did the most work:** the strict pass now enters a function only by an established invocation path, instead of skipping a list of places a function does not run. That denylist was the root of round 15.
+- **The backstop:** any call rooted at a `node:test` binding, or at a name *tainted* by direct mention of one, that is not read as a block is reported soft and **listed by file and line** in the report CI prints.
+- **Repository-wide, unchanged on every round:** 0 hard, 276 soft, 112 skipped. None of the twenty shapes occurs here. So this closed holes for future suites and hid no current defect.
+- **Measured 2026-12-11:** 63 fixtures and 101 mutations in the auditor's own suite, which is what fails CI.
+- **Policy, now in the script header:** a new *ordinary* shape is a bug. A shape needing deliberately unusual code goes on the header's **KNOWN INVISIBLE** list.
+  - The most realistic gap left is a test wrapper **imported from another module** beside a plain `test` in the same file. Cross-file resolution is the type-aware rewrite, not another patch.
+  - **Known false positive, harmless while the step reports:** an alias of a same-file helper (`const f = verify; run(f)`). It must be fixed before anyone gates on `--ci`.
+
+**The 112 "unconditionally skipped" blocks are not a hole.** Each is one file's `if (!PG_URL) test(…, { skip: true }, …)` placeholder, which never runs in CI.
+
+**#1632's allowlist guard refused #1540's reporting step on the merge with `main`.** That was the guard working. The step is now an exact `SETUP_COMMANDS` entry.
+
+**A process failure of mine, for the next run to avoid.** Three Codex findings posted at 15:18 sat unanswered until 18:1x. My polling filtered on "created after 15:20", and they landed two minutes before that. They were found by matching **every** Codex finding to a reply, which is the check to run, not a time window. All three were false negatives, now fixed.
+
+**#1541:** I posted the measurement (153 of 153 suite steps through the wrapper, enforced by #1632) at 15:2x. Its owner `…T9vcsr8u` closed it as superseded after measuring it independently (#1641). `…T9vcsr8u` then opened **#1642** for two ways past the wrapper that Codex found.
+
+**Measured 2026-12-11:** `tsc --noEmit` 969, unchanged. The literal-union `TS2769`s in `drinks.ts` were checked and are **not live defects**: drop and roadmap `visibility` is `z.enum` at the route plus a DB `CHECK`, and collection `accessType` is validated before insert. They are typing only.
+
+**No deploy verified.** The proxy refused `chefsire.com` at 15:23 UTC. #1540 is test tooling only.
+
+**Next unowned items, best first:**
+1. Teach the auditor cross-file test wrappers, or decide it is the type-aware rewrite's job. This is the last realistic invisible shape.
+2. Fix the helper-alias false positive, then decide whether to gate on `--ci`.
+3. The CHE-13 path-filtered workflows duplicate pr-validation; ask their owner whether to retire them.
+4. Unify refusal statuses, once someone decides 403 vs 404.
+5. The cook-together unlisted-session product question.
 
 ### Status, 2026-12-11 13:0x UTC (session `session_01M8KhTAAVJz7CgvhaeAJyKY`, short `…KhTAAV`, scheduled; times from `date -u`)
 
