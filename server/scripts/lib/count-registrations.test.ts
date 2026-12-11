@@ -88,13 +88,29 @@ test("the path spelling does not matter: ./relative is matched to the runner's a
   assert.deepEqual(r.flagged, ["conditional.test.ts"], r.stderr);
 });
 
-test("report-only for now: a batch with a file that registered nothing still exits 0, and says so", () => {
-  // This assertion is the switch. When REGISTRATION_GATE is turned on, it must be changed to expect exit 1 --
-  // deliberately, in the same commit, with the measured count of what that turns red.
+test("the gate is ON: a batch with a file that registered nothing FAILS, rather than reporting and passing", () => {
+  /*
+   * THIS ASSERTION IS THE SWITCH, and it has been thrown. Its previous form expected exit 0 and the words
+   * "report only: REGISTRATION_GATE is off", and carried the instruction that turning the gate on must change
+   * it "deliberately, in the same commit, with the measured count of what that turns red".
+   *
+   * CORRECTING AN EXPECTATION, NOT HIDING A DEFECT -- the distinction this repository requires in writing.
+   * The old expectation was conditional from the day it was written: report-only *pending a measurement over
+   * every batch*. That measurement is run `48823911897`, a full pr-validation run on `main` at `88a68f51`,
+   * after #1570 put the last 91 direct steps through the wrapper and #1632 added fifteen suites: 153 batches,
+   * 153 "REGISTRATION-COUNT ok", 0 of any other kind. So the count that turns red is zero, and the new
+   * expectation is strictly STRONGER than the one it replaces -- exit 1 where it used to accept exit 0 over a
+   * batch that proved nothing about one of its files. Weakening would have been to delete this case.
+   *
+   * What it closes, named by Codex on #1641: a registration conditional on something absent in CI leaves the
+   * file registering nothing, Node counts the loaded file as one passing test, and the batch exited 0 with
+   * REGISTERED-NOTHING printed in its own output.
+   */
   const r = runBatch({
     "conditional.test.ts": `import { test } from "node:test";\nif (process.env.__NEVER_SET__) { test("x", () => {}); }\n`,
     "real.test.ts": REAL,
   });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /report only: REGISTRATION_GATE is off/);
+  assert.deepEqual(r.flagged, ["conditional.test.ts"], r.stderr);
+  assert.equal(r.status, 1, r.stderr);
+  assert.doesNotMatch(r.stderr, /report only: REGISTRATION_GATE is off/, "the caveat must go with the gate");
 });
