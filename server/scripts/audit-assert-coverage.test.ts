@@ -837,3 +837,22 @@ test("forwarding one parameter somewhere unread leaves the helper's OTHER parame
   assert.deepEqual(titles(r), []);
   assert.deepEqual(softTitles(r), []);
 });
+
+test("spread arguments are expanded before matching positions, and an unreadable spread is unknown", () => {
+  // Codex, #1540 round 10: syntactic indexes are not parameter indexes once a spread is involved.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function run(unused, cb) { cb(); }
+    function first(cb) { cb(); }
+    function forwards(cb) { first(...xs, cb); }
+    function verify() { assert.ok(1); }
+    const xs = [];
+    test("empty spread shifts the callback off the invoked parameter", () => run(...[], verify, () => {}));
+    test("a readable spread delivers the callback", () => first(...[verify]));
+    test("an unreadable spread at the call", () => run(...xs, verify, () => {}));
+    test("an unreadable spread inside a forwarding helper", () => forwards(verify));
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["empty spread shifts the callback off the invoked parameter"]);
+  assert.deepEqual(softTitles(r), ["an unreadable spread at the call", "an unreadable spread inside a forwarding helper"]);
+});

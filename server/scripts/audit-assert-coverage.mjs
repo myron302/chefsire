@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 51 fixtures and
- * 51 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 52 fixtures and
+ * 53 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -195,6 +195,25 @@ const INVOKING_FUNCTION_PROPERTY = new Set(["call", "apply"]);
 const DOES_NOT_INVOKE = new Set([
   "bind", "toString", "valueOf", "name", "length", "prototype", "constructor", "caller", "arguments",
 ]);
+
+/**
+ * The arguments a callee actually RECEIVES, by position. Codex, #1540 round 10: with a spread, syntactic
+ * indexes are not parameter indexes -- `run(...[], verify, () => {})` delivered `verify` to parameter 0 while
+ * the tool matched it to 1, and a vacuous block was in neither list. A spread of an array literal is expanded;
+ * any other spread makes every position from there on unreadable, so the caller treats them as unknown.
+ */
+function receivedArguments(list) {
+  const args = [];
+  const expand = (items) => {
+    for (const a of items) {
+      if (!ts.isSpreadElement(a)) { args.push(a); continue; }
+      if (!ts.isArrayLiteralExpression(a.expression) || !expand(a.expression.elements)) return false;
+    }
+    return true;
+  };
+  const readable = expand(list ?? []);
+  return { args, readable };
+}
 
 function isAssertionCall(node) {
   const root = rootIdentifier(node.expression);
@@ -632,7 +651,12 @@ function auditFile(file) {
       // Uncertainty is PER PARAMETER: `withEnv(values, fn)` hands `values` to `Object.keys` and calls `fn()`,
       // and the first version of this made the whole helper unknown for that, softening 20 correct tests.
       if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-        (n.arguments ?? []).forEach((arg, at) => {
+        // Positions as RECEIVED (round 10). An unreadable spread here needs no handling of its own: this helper's
+        // body is walked as well, and the call-site rule in asserts() already treats an unreadable argument list
+        // as possibly asserting in the permissive pass -- soft. A per-parameter "unknown" here was tried and
+        // removed, because no mutation of it changed any result: code no test can see is not a guard.
+        const received = receivedArguments(n.arguments);
+        (received.readable ? received.args : []).forEach((arg, at) => {
           if (!ts.isIdentifier(arg) || !names.has(arg.text)) return;
           const param = names.get(arg.text);
           if (callInvokesItsCallback(n)) { indexes.add(param); return; }
@@ -781,6 +805,11 @@ function auditFile(file) {
             if (spread && ts.isArrayLiteralExpression(spread)) effectiveArgs = spread.elements;
             else { effectiveArgs = n.arguments ?? []; positionsReadable = false; }
           }
+        }
+        if (positionsReadable) {
+          const received = receivedArguments(effectiveArgs);
+          if (received.readable) effectiveArgs = received.args;
+          else positionsReadable = false;
         }
         if (!positionsReadable) {
           calledParams = null;
