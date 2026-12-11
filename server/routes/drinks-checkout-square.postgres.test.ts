@@ -526,6 +526,88 @@ if (!PG_URL) {
       `an overlapping payment event granted a refunded purchase back: ${JSON.stringify(results)}`);
   });
 
+  test("Q11 a delivery that fails part-way is processed when Square retries it: collection and bundle", async () => {
+    // Square retries a delivery that was not answered 2xx, with the SAME event_id. The handler recorded the event id before processing
+    // it and treated any second sight of it as a duplicate, so one transient failure (here: the purchase write refused once) meant the
+    // retry was acknowledged and dropped. The buyer had paid and was never granted. For a bundle, the collection reconciler's own
+    // record of the event stopped the retry from even reaching the bundle reconciler.
+    const now = () => new Date().toISOString();
+    const paymentUpdated = (pay: { id: string; order_id?: string }, amount: number, eventId: string) => ({
+      merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: now(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, total_money: { amount, currency: "USD" } } } },
+    });
+    const refuseOnce = async (table: string, column: string, id: string) => {
+      const fn = `xq_refuse_${t()}`;
+      await local.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.${column} = '${id}' THEN RAISE EXCEPTION 'transient failure (test)'; END IF; RETURN NEW; END $$`);
+      await local.query(`CREATE TRIGGER ${fn} BEFORE INSERT OR UPDATE ON ${table} FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+      return async () => { await local.query(`DROP TRIGGER ${fn} ON ${table}`); await local.query(`DROP FUNCTION ${fn}()`); };
+    };
+
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(c.status, 201, c.text);
+    const cPay = fake.payOrder(c.json.squareOrderId);
+    const cEvent = paymentUpdated(cPay, 700, `evt-retry-c-${t()}`);
+    const restoreC = await refuseOnce("drink_collection_purchases", "collection_id", col);
+    try {
+      const failed = await webhook(cEvent);
+      assert.equal(failed.status, 500, `the failure must reach Square as a non-2xx, or it will not retry: ${failed.text}`);
+    } finally { await restoreC(); }
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1`, col), 0);
+    const retried = await webhook(cEvent);
+    assert.equal(retried.status, 200, retried.text);
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2 AND status = 'completed'`, col, U.buyer), 1,
+      `Square's retry of a failed delivery was dropped and the buyer who paid has nothing: ${retried.text}`);
+    // ...and a further copy of the now-processed event is a duplicate, as before.
+    const replay = await webhook(cEvent);
+    assert.equal(replay.status, 200, replay.text);
+    assert.match(replay.text, /"duplicate":true/);
+
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    assert.equal(b.status, 201, b.text);
+    const bPay = fake.payOrder(b.json.squareOrderId);
+    const bEvent = paymentUpdated(bPay, 1500, `evt-retry-b-${t()}`);
+    const restoreB = await refuseOnce("drink_bundle_purchases", "bundle_id", bun);
+    try {
+      const failed = await webhook(bEvent);
+      assert.equal(failed.status, 500, failed.text);
+    } finally { await restoreB(); }
+    assert.equal(await count(`SELECT count(*) n FROM drink_bundle_purchases WHERE bundle_id = $1`, bun), 0);
+    const bRetried = await webhook(bEvent);
+    assert.equal(bRetried.status, 200, bRetried.text);
+    assert.equal(await count(`SELECT count(*) n FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2 AND status = 'completed'`, bun, U.buyer), 1,
+      `Square's retry of a failed bundle delivery was dropped: ${bRetried.text}`);
+  });
+
+  test("Q12 a copy of an event that loses the claim and then fails does not release the claim of the copy still processing", async () => {
+    // Codex P2 on #1652. Copy A holds the event ('processing'). Copy B arrives, loses the claim, and fails before it can say
+    // "duplicate". If B's failure handler marked the row 'failed', a third copy could reclaim it and reconcile beside A. B's failure is
+    // forced at its event insert, which comes before any claim; A is simulated by the row it would have written.
+    for (const table of ["drink_collection_square_webhook_events", "drink_bundle_square_webhook_events"] as const) {
+      const eventId = `evt-held-${t()}`;
+      await local.query(`INSERT INTO ${table} (event_id, event_type, status) VALUES ($1, 'payment.updated', 'processing')`, [eventId]);
+      // To reach the bundle reconciler, the collection side must already have found no session for this event.
+      if (table === "drink_bundle_square_webhook_events") {
+        await local.query(`INSERT INTO drink_collection_square_webhook_events (event_id, event_type, status) VALUES ($1, 'payment.updated', 'ignored')`, [eventId]);
+      }
+      const fn = `xq_refuse_${t()}`;
+      await local.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event_id = '${eventId}' THEN RAISE EXCEPTION 'transient failure (test)'; END IF; RETURN NEW; END $$`);
+      await local.query(`CREATE TRIGGER ${fn} BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+      try {
+        const b = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: new Date().toISOString(),
+          data: { type: "payment", id: `PAY_${t()}`, object: { payment: { id: `PAY_${t()}`, order_id: `ORDER_${t()}`, status: "COMPLETED" } } } });
+        assert.equal(b.status, 500, `${table}: ${b.text}`);
+      } finally {
+        await local.query(`DROP TRIGGER ${fn} ON ${table}`);
+        await local.query(`DROP FUNCTION ${fn}()`);
+      }
+      assert.equal((await one(`SELECT status FROM ${table} WHERE event_id = $1`, eventId)).status, "processing",
+        `${table}: a copy that never held the event released the claim of the copy that does`);
+    }
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
