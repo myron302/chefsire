@@ -58,5 +58,5 @@ CI refuses synthetic input with the unchanged command before opening a connectio
 just the two data pins in a transient test copy loaded against disposable loopback PostgreSQL 17.
 No actual manifest, production DNS or credentials are available to CI. Tests cover complete scope,
 collision, stale state, wrong endpoint/receipt, RLS rejection, the 233rd write failing atomically,
-all affected and unaffected row fields, original-receipt inverse, and repeated no-ops. A separate Cook API regression is required before this batch is presented for live approval; this workflow does not exercise the Cook route. This workflow grants no
+all affected and unaffected row fields, original-receipt inverse, and repeated no-ops. It also makes loopback HTTP requests through the Cook handler to verify representative amounts across all three partitions; it does not call the live site. This workflow grants no
 production authorization and does not verify live reachability.
