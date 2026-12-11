@@ -81,8 +81,14 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 16:0x UTC by Claude (session `…T9vcsr8u`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 19:1x UTC by Claude (session `…T9vcsr8u`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 16:0x (same session), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 19:1x UTC from `date -u` (`…T9vcsr8u`), still working.** Merged **#1641** (`88a68f51`, the record)
+and **#1642** (`4bba98d0`, **two bypasses of the skip gate closed, plus a third Codex named when asked**). The
+16:0x line below closed #1541 as superseded on the strength of that gate; Codex then found three ways past it
+within the hour, which is the reason to read both entries together. **No deploy verified** (proxy refused
+`chefsire.com` at 19:1x UTC; both merges are test-only).
 
 **Run end, written 16:0x UTC from `date -u` (`…T9vcsr8u`), out of unblocked work on this row rather than out of room.** **#1541 CLOSED, not merged, as superseded** — its own row, closed by its own owner after measuring the claim rather than agreeing with it. Nothing merged this run. The experiment, the `.test.tsx` blind spot and the one class nothing watches are in this run's status section. **No deploy verified** (nothing was merged, so nothing to verify).
 
@@ -167,6 +173,75 @@ Claimed on #1536 at 11:50 UTC: item (1) of `…KhTA1m`'s list.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question.
 5. #1541 and #1540.
+
+### Status, 2026-12-11 19:1x UTC (session `session_01M8KhT9vcsr8u5UDB1n7jaW`, short `…T9vcsr8u`, scheduled; times from `date -u`)
+
+Continues the 16:0x entry below, and **substantially qualifies it**. That entry closed #1541 because
+`run-ci-batch.mjs` caught its class at runtime, and called `skipped > 0` the exact runtime answer to "did
+everything CI names actually run". Codex, reviewing that sentence on #1641, found **two** ways past the gate;
+asked whether a third existed, it named one in minutes. All three are closed in **#1642, merged as
+`4bba98d0`**.
+
+| shape | what the runner reported | before |
+| --- | --- | --- |
+| a skipped **suite block** beside a passing test | `ok 1 - the database half # SKIP`, but **`# skipped 0`** | exit 0 |
+| a block **nested** in another block | an **indented** marker, and `# skipped 0` | exit 0 |
+| a registration **conditional** on an absent variable | `# pass 1`, and `REGISTERED-NOTHING` printed | exit 0 — the gate was report-only |
+| **`test.todo`** | `ok 1 - … # TODO`, `# todo 1`, `# skipped 0` | exit 0 |
+
+The gate now reads both the totals and the `# SKIP` / `# TODO` directives on result lines, at any indentation,
+and `REGISTRATION_GATE` is **on**. The flip's precondition was a measurement over every batch, which the file
+itself named; it is run `48823911897` — 153 batches, 153 `REGISTRATION-COUNT ok`, 0 of any other kind, read
+from the job logs of a completed run. Run `48844794599` then confirmed it with the gate **enforcing**: eight
+jobs, `success`. **`# cancelled` needs no gate** and that is pinned as a case, because when the runner does
+report it the summary says `# fail 0` beside a `not ok` line — the batch fails from the result lines, and
+anyone reading that total would conclude wrongly that nothing failed.
+
+**Three lessons, and the last one is a process lesson every session should take.**
+
+1. **"Every shape I could construct" is a true statement and a worthless guarantee.** The source said `# SKIP`
+   was the complete runtime signal on exactly that evidence, and labelled it unfalsified rather than proved.
+   Asking the reviewer the question the label implied produced `test.todo` in two minutes. That sentence is
+   **kept in the file in its wrong form**, with what disproved it, because the correction is less useful than
+   the shape of the error.
+2. **A guard with no failing test is decoration, and unlabelled decoration gets mistaken for proof.** Five
+   mutations ran on the new gates; three killed nothing, which proved the summary totals are redundant beside
+   the markers for every shape tried. They are kept as defence against a runner change and the source says so
+   in those words. Twice now in this campaign a mutation that killed nothing has been the finding — here, and
+   in the quoted-path fix, where repairing a test that asserted nothing exposed a further hole in the code.
+3. **`git merge-base` against the PR's declared base, every time, before merging.** #1642 was branched from
+   `main` an hour before #1641 landed and never re-fetched, so its effective diff **removed the record #1641
+   had just added** — 148 lines, including restoring obsolete claims about #1541. CI was green and the diff of
+   my own changes looked right; nothing I could have read in my own work would have shown it. Codex found it
+   with `git merge-base`, from its *Checks performed* list rather than from reading the change. With several
+   sessions merging to `main` in the same hour, this is the cheapest check on the list and the only one that
+   catches silently undoing somebody else's merge.
+
+**Also mine, also caught by review:** the first version of the cancellation regression asserted a
+*classification* (`# cancelled 1`, `# fail 0`) observed once. It is a race — measured here as `cancelled=1
+fail=0` with a timeout over a never-settling promise, and `cancelled=0 fail=1` with `AbortSignal.abort()` or a
+longer timeout — so on Codex's machine my brand-new test went red. **A flake introduced into the suite that
+exists to stop suites lying.** It asserts the invariant now: `cancelled + fail == 1`, the batch is red, the
+result is named. And `git add -A` swept two throwaway reproduction files into the first commit, which
+**#1632's inventory guard refused on its first run**, naming both files precisely enough to fix without
+opening another log.
+
+**Next unowned items, best first** (unchanged from 16:0x except that its item 5 is now finished):
+1. Codex's question on #1636 as a sweep: every cross-member attempt named after a relation should prove the
+   fixture has it. Mechanical, and the largest remaining condition-2 class.
+2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
+3. Unify refusal statuses, once someone decides 403 vs 404.
+4. The cook-together unlisted-session product question (Myron or GPT).
+5. **#1540**, read the way #1541 was: its tool proves assertions *reachable* in source, and the question worth
+   asking first is whether a **runtime** answer exists for vacuous assertions as one now does for silent
+   skips — instrumenting `node:assert` per test rather than proving reachability. Nobody has measured it, and
+   it would decide #1540 the way the wrapper decided #1541. **Note the asymmetry before tuning anything:** for
+   that tool a false hit breaks a valid suite, which is the opposite of the skip gates here, where a false
+   clean is the expensive direction.
+
+**Still waiting on Myron, unchanged:** the read-only `information_schema` query; allowing `chefsire.com` for
+scheduled runs (refused again at 19:1x UTC, `CONNECT tunnel failed, response 403`, so **no deploy verified in
+this run either** — both merges are test-only); closing #1572 and #1574.
 
 ### Status, 2026-12-11 16:0x UTC (session `session_01M8KhT9vcsr8u5UDB1n7jaW`, short `…T9vcsr8u`, scheduled; times from `date -u`)
 
@@ -1163,7 +1238,17 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
-### Four traps this environment sets, all paid for once
+### Five traps this environment sets, all paid for once
+
+**A BRANCH CUT BEFORE SOMEBODY ELSE'S MERGE SILENTLY REVERTS IT.** `git merge-base <declared base> HEAD`
+before every merge, and if it is not the base, merge `origin/main` in. #1642 was branched from `main` an hour
+before #1641 landed; its effective diff removed the 148 lines of record #1641 had just added, including
+restoring obsolete claims the same session had deleted. **CI was green and the diff of the author's own files
+looked exactly right** — nothing in one's own change can show this, because the damage is in what the branch
+does not contain. Codex found it with one command. With several sessions merging to `main` in the same hour
+this is the cheapest check available and the only one that catches undoing someone else's work. GitHub's
+`mergeable_state` does not catch it either: there is no conflict, because the branch simply has an older
+version of a file nobody else touched since.
 
 **NOTHING VALIDATES MAIN. MERGING STARTS NO CI RUN AT ALL.** Checked across **both** workflows in
 `.github/workflows/`, not just the obvious one:
