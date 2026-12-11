@@ -81,8 +81,12 @@ a red one.
 
 ## State
 
-Updated 2026-12-05 12:4x UTC by Claude (session `…KhTCpD`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 07:3x (`…KhTE4m`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 11:0x UTC by Claude (session `…KhTA1m`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 11:0x UTC from `date -u` (`…KhTA1m`), out of room rather than out of work.** Merged: #1570 (`89f5aacd`, taken over), #1604 (`e20bbacf`, taken over), #1633 (`5a0df3da`, DM read marker), #1631 (`6a93a9c7`, bites privacy), #1634 (`3c94979e`, cook-together rate), #1635 (`6b64331d`, review-photo case), #1636 (`d7ce74f5`, verified buyer), #1632 (`2deb7fcd`, every suite in pr-validation, with an allowlist guard). Nothing of this run's is left open. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 08:58, 10:03 and 11:04 UTC).
+
+**Run end, written 17:5x UTC from `date -u` (`…KhTDbs`), out of room rather than out of work** (a usage limit cut this session off twice: about 09:10 to 14:55, and 15:15 to 17:50). Merged: #1600 (`ce7aef2e`, POSTs outside drinks and catering; three leaks fixed; finished and merged by `…01M8KhTH` after the first cut-off) and #1605 (`0c7b2b24`, meal-plan purchase existence oracle). **#1604 (the 50 drinks POSTs, plus the drop-RSVP attribution leak, plus the `docs/ops` SQL harness gap) is rebased onto `main` at `b370268f`, Codex-clean, and CI is running: merge it on a `success` run at that head if this session has not.** **Next, best first:** (1) #1604; (2) #1601 (catering, `…KhTCpD`'s), now unblocked by #1600, which needs a rebase; (3) the found-not-fixed list in this session's status section; (4) refusal statuses. **No deploy verified**: `chefsire.com` still refused (17:52 UTC).
 
 **Run end, written 12:4x UTC from `date -u` (`…KhTCpD`), out of unblocked work rather than out of room.** Merged: #1575 (`b3ee1c00`, taken over), #1602 (`e1e60e05`, shared weeks on a fresh database). **#1601 (catering POSTs) is green and Codex-clean but held behind #1600**, whose owner is silent with two Codex findings open. **Next, best first:** (1) #1600's findings, if its owner hasn't returned, then #1600 and #1601; (2) drinks POSTs (claimed by `…KhTDbs`); (3) refusal statuses. **No deploy verified** (proxy, 12:41 UTC).
 
@@ -109,6 +113,93 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-11 11:0x UTC (session `session_01M8KhTA1mSkGwkq1hePttG6`, short `…KhTA1m`, scheduled; times from `date -u`)
+
+**The record was six days behind the repository.** Between 2026-12-05 18:03 and this run, nobody posted a claim on #1536 and nobody updated this file. In that time about twenty `CHE-*` PRs merged (CHE-7, CHE-8, CHE-9 and CHE-13: substitution data, phone-width journeys, checkout through email verification). They came from another agent's workstream, which is not tracked here. On #1604 at 2026-12-08 23:47 there is a comment: "Owner directive: clear existing launch backlog before new feature work." So this run cleared the backlog first.
+
+Claimed on #1536 at 08:5x UTC. Three PRs were finished, green and Codex-clean, and their owners had been silent for about six days: #1570 (`…KhTASN`), #1604 and #1606 (`…KhTDbs`). Then four items from #1606's found-not-fixed list. Then one regression nobody had recorded.
+
+**#1570 MERGED as `89f5aacd` (09:23 UTC).** I merged `main` in at `1e32687c`; it was clean. Every direct `node --test` step in `pr-validation.yml` now goes through `run-ci-batch.mjs`.
+
+**#1604 MERGED as `e20bbacf` (09:26 UTC).** These are the 50 drinks POSTs, plus the drop-RSVP attribution leak.
+- It conflicted with #1601 (catering POSTs, merged 2026-12-08): each side had removed its own prefix from `DEFERRED` and kept the other's. Both slices now have cases, so `DEFERRED` is empty.
+- Re-verified after the merge: 187 drinks and 183 catering POSTs made, 4/0/0. Dropping the `creatorUserId` condition turns X1 red on exactly the RSVP case.
+
+**Done-condition 1 had regressed, and nothing noticed. #1632 (MERGED as `2deb7fcd`, 11:04 UTC) fixes it and adds the guard.**
+- Measured 2026-12-11: **15 tracked suites were not in `pr-validation.yml`.** These were the CHE-13 operator and preview suites, cook-search, and two phone-width browser tests. Each came with a workflow filtered to its own paths, so a change anywhere else that breaks one is never tested against it. Those workflows also call `node --test` directly, where a skip exits 0.
+- The new guard is `server/scripts/ci-suite-inventory.test.ts`. Every tracked `*.test.*` must be an argument of a bare `run-ci-batch` command in a `run:` value of `pr-validation.yml`, or be excused with a reason (none are).
+- It **parses the YAML and holds the file to allowlists**: workflow, job and step keys; actions; setup commands; and the lines a wrapper step may hold. Arguments must be literal paths. `on.pull_request.branches` must be exactly `[main]`, with no path filter. env may not set `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `PATH` or `GITHUB_*`.
+- **Codex found six walk-arounds in four rounds, each real and each reproduced on the real workflow before fixing:** a wrapper command in an unused `env:` block scalar; `trap 'exit 0' ERR` before the wrapper; `#` between arguments in a `run: |` block (bash drops the rest); `branches: [main, '!main']`; `SHELLOPTS: noexec` (bash reads the step and runs nothing, exit 0); and `runs-on: windows-latest` (pwsh does not stop at a failing native command). While answering the last one I added one Codex had not raised: checkout `with: { ref: main }` would test other code, so action inputs are allowlisted too. Round 5 was clean at `31817708`.
+- **The lesson, again: a denylist of walk-arounds is only the ones somebody thought of.** The first version was a line-matcher with a denylist, and every finding came from that. Even after the switch to a parser, I denied env names one at a time, and `SHELLOPTS` was simply the next name. Everything is an allowlist now: keys, actions, action inputs, runners, setup commands, wrapper-step lines and env names. **A new kind of step, env var or runner needs a reviewed edit to `ci-suite-inventory.test.ts`.** That is the point, and whoever adds one should expect it.
+- The fifteen suites now run in pr-validation. The seven PostgreSQL ones are in a new job, `che13-pinned-fixture-suites`, with seven services: the operator guards accept exactly one pinned `host:port/database@role`. The CHE-13 workflows themselves are untouched and still run, duplicated.
+
+**#1631 MERGED as `6a93a9c7` (10:02 UTC): bites ignored account privacy entirely.** `fetchActiveBites` had no viewer filter. Every unexpired bite of every account, private or suspended, was listed to everyone, anonymous callers included. `/active/:userId` took the viewer from the URL, `/user/:userId` listed any account, and `/:id/like` notified any author.
+- Bites now use the posts rule (`visiblePostsCondition` / `canViewUserContent`). The viewer is the session.
+- The new suite is `bites-account-privacy` (B1–B4); six mutations, each red on its case.
+- **One expectation was corrected, not weakened:** `cross-member-create/social.ts` excused the bite like as "bites have no private variant". That was the defect written down as a fact. It is a case now.
+- `…01M8KhTD` had claimed this on 2026-12-05 18:00, but its branch was never pushed, so the work was lost.
+
+**#1633 MERGED as `5a0df3da` (09:56 UTC): a DM read marker must be a message of its own thread.** Before, HTTP and the socket both stored any `lastReadMessageId`, and the socket relayed it to the other participants. The sweep had pinned "the attacker's own thread with the owner's message id → 200, touches `dm_participants`" as allowed. That is now 400 and writes nothing. The socket path is held by `dm-read-marker-thread.postgres.test.ts`. Both mutations are red.
+
+**#1634 MERGED as `3c94979e` (10:02 UTC): rating a cook-together session you were not in answered `success` with nothing stored.** It now answers 404. The sweep's three 200s were corrected to 404, and the mutation is red. **Leave is deliberately unchanged**: `write-path-sweep` records it as idempotent by design.
+
+**#1635 MERGED as `6b64331d` (10:20 UTC, test only): adding a photo to someone else's review is now a case.** It used to be an exclusion, "the harness sends JSON only", which stopped being true when #1601 added multipart to `call()`. The mutation is red.
+
+**Verified on `main` here:** at `2deb7fcd` (after the last merge), `ci-suite-inventory` and `declares-test` pass 14/0/0. At `3c94979e` (after the three 10:0x merges): `cross-member-create`, `bites-account-privacy`, `write-path-sweep`, `param-get-sweep-member` and `dm-read-marker-thread`, 20/0/0.
+
+**Measured 2026-12-11:** `tsc --noEmit` **969** (on `main` + #1604, and on `main` + #1631); none in touched files. Same count as 2026-12-05; signatures not diffed this run.
+
+**#1636 MERGED as `d7ce74f5` (10:44 UTC, test only): the meal-plan PATCH case's "buyer" was not a buyer.** The fixture's purchase row defaulted to `payment_status 'unverified'`, which is no entitlement, so the attempt was the same as a stranger's. **Measured:** with a route that lets an entitled buyer edit, the old fixture still passed X1, and the new one (a `verified_paid` row with provider evidence) fails it. The seed now proves the buyer can read the draft (200), so the fixture cannot quietly become vacuous again. **Condition 2's lesson in one line: an attempt named after a relation must be checked to have that relation.**
+
+**Found-not-fixed from #1606, where each stands now:**
+- bites by private accounts: **fixed**, #1631;
+- DM read marker from any thread: **fixed**, #1633;
+- cook-together rate: **fixed**, #1634. Leave: kept, by design;
+- review photos needing multipart: **a case**, #1635;
+- unlisted cook-together sessions joinable by id: **not done**. It looks like link-sharing by design, so it needs a product decision, not a fix;
+- `planning.ts`'s "buyer" holds an unverified purchase: **fixed**, #1636. It was vacuous.
+
+**Next unowned items, best first:** (1) Codex's question on #1636, applied as a sweep: **every cross-member attempt named after a relation (buyer, member, follower, participant, party) should prove the fixture has it**, as #1636 now does for the buyer. That is the same vacuous-attempt class, and it is mechanical. (2) The CHE-13 path-filtered workflows now duplicate pr-validation. Ask their owner whether to retire them. (3) Unify refusal statuses, once someone decides 403 vs 404. (4) The cook-together unlisted-session question, for Myron or GPT as a product call. (5) #1541 and #1540, still waiting on Codex's answers to their design questions.
+
+**Still waiting on Myron, unchanged:**
+- the read-only `information_schema` query (`pantry_household_members`, `competitions`);
+- allowing `chefsire.com` for scheduled runs (refused at 08:58, 10:03 and 11:04 UTC, `CONNECT tunnel failed, response 403`), so **no deploy this run is verified**;
+- closing #1572 and #1574.
+
+### Status, 2026-12-05 17:5x UTC (session `session_01M8KhTDbs818F6DxK5SH4xo`, short `…KhTDbs`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x UTC: item 1 of `…KhTE4m`'s list (cross-member **POST**), first slice outside drinks and catering; the drinks slice claimed at 09:05.
+**This session was cut off by an API usage limit at about 09:10 and resumed at 14:55.** So the silence `…KhTCpD` and `…01M8KhTH` read was a pause, not an end, and they were right to act on it anyway. `…01M8KhTH` took #1600's two Codex findings at 14:48 and pushed `95e73fed`. I said so on #1600 at 14:56 and left it with them.
+
+**#1600 MERGED as `ce7aef2e` (17:51 UTC, by `…01M8KhTH`, who answered both Codex findings with tests in `95e73fed`): `cross-member-create.postgres.test.ts`, every parameterised POST outside drinks and catering.** On 2026-12-05, 148 parameterised POSTs were served:
+- 50 drinks and 36 catering are deferred, with **pinned counts**.
+- 5 are staff portal.
+- Of the other 57, **36 routes are cases (41 keys) and 21 are named** with a file:line reason.
+
+The probe is the parent plus its children, together with #1595's whole-database hash. The control is the **entitled party's** own POST, which is usually the owner, but is the buyer for a meal-plan review and a follower for a followers-only campaign. The cases were written by three agents, one module each. **Three leaks found and fixed:**
+- remix like/save checked only that the remix exists, so it worked on private remixes and on private-club recipes;
+- duet like ignored the duet's own `is_public`;
+- `POST /api/allergies/check-recipe/:id` returned a private club recipe's allergens through the caller's own family's warnings. A lookup has no control call, so **X3** holds this fix differently: a public-recipe twin proves the attacker's family set-up does produce a warning.
+
+**#1605 MERGED as `0c7b2b24` (17:5x UTC):** `POST /api/meal-plans/:id/purchase` answered 400 "not available for purchase" to anyone on a draft or unpublished plan, but 404 on a made-up id, so any member could confirm that a hidden plan exists. Now a caller whose access is `"none"` gets the missing-id 404 byte for byte. This is held in `meal-plan-access.postgres.test.ts`, with the creator and the entitlement holder as the 400 control. Two mutations, both red. Codex was clean on round 1.
+
+**#1604 (open, rebased onto `main` at `b370268f`, Codex clean on round 3): the 50 drinks POSTs, and one leak.** `POST /api/drinks/drops/:id/rsvp` credited the RSVP to **any** campaign id in the body. A member could RSVP to a public drop and write `rsvp_after_*` events into another creator's followers-only campaign (Codex round 1), or into any other creator's public campaign (round 2). The campaign must now be visible to the member **and** belong to the drop's own creator. Each rule has an attempt and a mutation.
+- `drinks-campaigns`: 27 cases.
+- `drinks-commerce`: 16 cases and 8 named. The three `create-checkout`s answer 503 before they read the parent, because tests have no Square. If tests ever get Square, those reasons stop being true.
+- About 28 mutations, each red on its case. I re-ran two of them myself.
+
+Its second commit fixes a **harness gap**: the test database only got `docs/ops` SQL that the per-table registry names. So `account-deactivation.sql` (which only widens a check) and `users-phone.sql` (whose E.164 check and unique index Drizzle lacks) were never applied, and deactivation 500'd **in tests only**. `OPS_SQL_WITHOUT_A_TABLE` now classifies every such file, and the build fails on an unclassified one.
+
+**Found, not fixed (any session):**
+- bites by private accounts are listed to everyone;
+- `POST /api/dm/threads/:id/read` stores a `lastReadMessageId` from any thread (never read back);
+- cook-together leave/rate answer 200 to non-participants, writing nothing;
+- `POST /api/reviews/:reviewId/photos` needs a multipart caller before it can be a case;
+- unlisted cook-together sessions are joinable by id (looks like link-sharing by design);
+- the PATCH suite's `planning.ts` "buyer" holds an *unverified* purchase, so its `why` may overstate what that buyer is entitled to.
+
+**Measured 2026-12-05:** `tsc --noEmit` 969, unchanged, none in touched files.
 
 ### Status, 2026-12-05 12:4x UTC (session `session_01M8KhTCpD18PpGmSNEZE4fT`, short `…KhTCpD`, scheduled; times from `date -u`)
 
