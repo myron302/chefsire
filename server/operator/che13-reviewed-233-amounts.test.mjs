@@ -12,8 +12,8 @@ const run = promisify(execFile);
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const op = fileURLToPath(new URL("./che13-reviewed-233-amounts.mjs", import.meta.url));
 const db = "chefsire_che13_release_233_ci", role = "che13_release_233_ci";
-const url = "postgresql://" + role + ":fixture-only@127.0.0.1:55440/" + db;
-const target = "127.0.0.1:55440/" + db + "@" + role;
+const url = "postgresql://" + role + ":fixture-only@127.0.0.1:55441/" + db;
+const target = "127.0.0.1:55441/" + db + "@" + role;
 const env = { PATH: process.env.PATH, HOME: process.env.HOME, CHE13_233_DATABASE_URL: url };
 const row = (id, source, label) => ({
   id, ingredient_id: source, text: label, signature: "test:" + id, signature_hash: sha("test:" + id),
