@@ -268,16 +268,57 @@ child.on("close", (code, signal) => {
    * missed it while the total saw it. Allowing leading whitespace fixes that, and it also catches a skipped
    * block NESTED in another block, which produces an indented marker and `# skipped 0`.
    *
-   * WHAT THE MAXIMUM IS AND IS NOT. Once indentation is allowed, every shape tried here produces a marker:
-   * `{ skip: true }` on a test, on a block, on a nested block, and `t.skip()` from inside a body. Replacing
-   * the maximum with the marker count alone therefore kills no test, and no case is known in which the
-   * summary total exceeds the markers. So the maximum is DEFENCE AGAINST A RUNNER CHANGE, not a tested
-   * behaviour: the total is a documented summary field, the markers are output formatting, and reading both
-   * costs nothing. It is named here because a guard with no failing test is decoration, and decoration that
-   * is not labelled gets mistaken for proof -- which is the whole subject of this file.
+   * WHAT THE MAXIMUM IS AND IS NOT, for both directives below. Once indentation is allowed, every shape tried
+   * here produces a marker -- `{ skip: true }` on a test, on a block, on a nested block, `t.skip()` from
+   * inside a body, `test.todo`, `it.todo` in a suite -- and the markers alone catch all of them. Mutations
+   * prove the asymmetry only in one direction: forcing either marker list empty turns tests red, while
+   * replacing either maximum with its marker count alone kills NOTHING. So the summary totals are REDUNDANT
+   * across every shape tested, and are read anyway as DEFENCE AGAINST A RUNNER CHANGE -- the totals are
+   * documented summary fields, the markers are output formatting, and reading both costs a regex.
+   *
+   * That is said plainly because a guard with no failing test is decoration, and decoration that is not
+   * labelled gets mistaken for proof, which is this file's whole subject.
+   *
+   * ONE SENTENCE IS KEPT HERE IN ITS WRONG FORM ON PURPOSE. An earlier version of this comment said `# SKIP`
+   * was the complete runtime signal, on the evidence that every shape *I* could construct produced one. Codex
+   * was asked on #1642 whether a shape existed that neither source reports, and named `test.todo` within
+   * minutes. "Every shape I could construct" was a true statement and a worthless guarantee, and that is more
+   * useful to leave behind than a corrected claim with its history deleted.
    */
-  const skipMarkers = [...output.matchAll(/^\s*(?:not )?ok\s+\d+\s+-\s+(.*?)\s+# SKIP\b.*$/gm)].map((m) => m[1]);
+  const directive = (name) =>
+    [...output.matchAll(new RegExp(String.raw`^\s*(?:not )?ok\s+\d+\s+-\s+(.*?)\s+# ${name}\b.*$`, "gm"))].map((m) => m[1]);
+
+  const skipMarkers = directive("SKIP");
   const notRun = Math.max(skipped, skipMarkers.length);
+
+  /*
+   * TODO IS THE THIRD SIGNAL, and it is the answer to the question this gate's own comment asked.
+   *
+   * Having written above that no shape was known where neither the total nor a `# SKIP` marker reports a test
+   * that did not run, I asked Codex on #1642 whether one existed. It named `test.todo`, which reports
+   *
+   *   ok 1 - not implemented # TODO
+   *   # pass 1 / # skipped 0 / # todo 1
+   *
+   * so the skip gate above sees nothing. A todo is a test whose body never ran and whose failure the runner
+   * would ignore, which is the same thing this wrapper exists to refuse: in these batches it is a placeholder,
+   * and a batch of placeholders is green while proving nothing. It is counted the same way as a skip, from
+   * both the total and the directives, and reported separately because the remedy is different -- a skip here
+   * means a missing connection string, a todo means unfinished work that should not be sitting in CI silently.
+   * The maximum here is the same redundant-but-cheap defence described above, on the same evidence.
+   */
+  const todo = Number(/^# todo (\d+)$/m.exec(output)?.[1] ?? 0);
+  const todoMarkers = directive("TODO");
+  const notFinished = Math.max(todo, todoMarkers.length);
+
+  if (notFinished > 0) {
+    console.error("");
+    console.error(`run-ci-batch: ${notFinished} test(s) are TODO, so their bodies never ran and a failure in them`);
+    console.error("would be ignored. In these batches that is a placeholder, not a deliberate exclusion:");
+    console.error(`  ${(todoMarkers.length ? todoMarkers : ["(named in the output above)"]).join(", ")}`);
+    console.error("Finish them, or delete them -- a batch of placeholders is green and proves nothing.");
+    process.exit(1);
+  }
 
   if (notRun > 0) {
     // Name the suites so the fix is obvious: the skip reason is printed by each suite above this line.

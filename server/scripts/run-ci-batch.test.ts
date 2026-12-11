@@ -149,3 +149,38 @@ test("a file whose registration is conditional on something absent FAILS the bat
   assert.equal(r.status, 1, `the batch must fail, not merely report: ${r.out}`);
   assert.doesNotMatch(r.out, /report only/, "the report-only caveat must be gone with the gate on");
 });
+
+test("a TODO test fails the batch: its body never ran and its failure would be ignored", () => {
+  /*
+   * CODEX, #1642, P1 -- and the direct answer to the question this PR's own source had labelled unfalsified.
+   * Having written that no shape was known where neither the skipped total nor a `# SKIP` marker reports a
+   * test that did not run, I asked whether one existed, and `test.todo` is it:
+   *
+   *   ok 1 - not implemented # TODO ; # pass 1 ; # skipped 0 ; # todo 1
+   *
+   * The skip gate sees nothing there. A todo body never runs and a failure inside it is ignored by the
+   * runner, which is exactly what this wrapper refuses.
+   */
+  const r = runBatch({ "a.test.ts": `import test from "node:test";\ntest.todo("not implemented");\ntest("passing", () => {});\n` });
+  assert.match(r.out, /^# skipped 0$/m, "the skip gate's two sources both see nothing here");
+  assert.match(r.out, /^# todo 1$/m);
+  assert.equal(r.status, 1, `the batch must fail: ${r.out}`);
+  assert.match(r.out, /are TODO/);
+  assert.match(r.out, /not implemented/, "and name it");
+});
+
+test("a TODO inside a suite is caught too, from the indented directive", () => {
+  const r = runBatch({
+    "a.test.ts":
+      `import { describe, it } from "node:test";\n`
+      + `describe("outer", () => { it.todo("unfinished child"); it("a passing child", () => {}); });\n`,
+  });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /unfinished child/);
+});
+
+test("a batch with neither a skip nor a todo still passes", () => {
+  // The both-gates-off case, so neither gate can be satisfied by refusing everything.
+  const r = runBatch({ "a.test.ts": PASSING, "b.test.ts": PASSING });
+  assert.equal(r.status, 0, r.out);
+});
