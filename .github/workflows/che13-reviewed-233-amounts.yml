@@ -33,7 +33,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: ''
-      CHE13_233_TEST_DATABASE: postgresql://che13_release_233_ci:fixture-only@1233.0.0.1:55440/chefsire_che13_release_233_ci
+      CHE13_233_TEST_DATABASE: postgresql://che13_release_233_ci:fixture-only@127.0.0.1:55440/chefsire_che13_release_233_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
