@@ -421,6 +421,111 @@ if (!PG_URL) {
     assert.deepEqual(holders, [], `the gift was revoked but its claimant kept the collection: ${JSON.stringify(holders)}`);
   });
 
+  test("Q8 a refund Square reports, in Square's own shape, takes the access away: collection and bundle", async () => {
+    // Square sends webhook bodies in snake_case (refund.payment_id, refund.order_id). The handler read camelCase from the raw body, so a
+    // refund event matched no session, was recorded as ignored, and the refunded buyer kept the collection.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const cPay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    const bPay = fake.payOrder(b.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/bundles/checkout-sessions/${b.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2 AND status = 'completed'`, col, U.buyer), 1);
+    assert.equal(await count(`SELECT count(*) n FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2 AND status = 'completed'`, bun, U.buyer), 1);
+
+    const refund = (pay: { id: string; order_id?: string }, amount: number) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    const rc = await webhook(refund(cPay, 700));
+    assert.equal(rc.status, 200, rc.text);
+    const rb = await webhook(refund(bPay, 1500));
+    assert.equal(rb.status, 200, rb.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `a refunded collection purchase kept its access: ${rc.text}`);
+    assert.equal((await one(`SELECT status FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2`, bun, U.buyer)).status, "refunded",
+      `a refunded bundle purchase kept its access: ${rb.text}`);
+  });
+
+  test("Q9 a refund stays a refund when Square's payment.updated for the same payment arrives after it", async () => {
+    // A refund makes Square send refund.* AND payment.updated; the payment's status stays COMPLETED and gains refunded_money, and the
+    // two are not delivered in a guaranteed order. The second must not grant the refunded purchase back.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const pay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const now = () => new Date().toISOString();
+    const r = await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, amount_money: { amount: 700, currency: "USD" } } } } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded");
+
+    const p = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" }, refunded_money: { amount: 700, currency: "USD" }, refund_ids: ["R1"] } } } });
+    assert.equal(p.status, 200, p.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `a refunded purchase was granted back by the payment.updated that follows a refund: ${p.text}`);
+
+    // The bundle reconciler has its own copy of the same branch.
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    const bpay = fake.payOrder(b.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/bundles/checkout-sessions/${b.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    assert.equal((await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: bpay.id, order_id: bpay.order_id, amount_money: { amount: 1500, currency: "USD" } } } } })).status, 200);
+    const bp = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "payment", id: bpay.id, object: { payment: { id: bpay.id, order_id: bpay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount: 1500, currency: "USD" }, total_money: { amount: 1500, currency: "USD" }, refunded_money: { amount: 1500, currency: "USD" } } } } });
+    assert.equal(bp.status, 200, bp.text);
+    assert.equal((await one(`SELECT status FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2`, bun, U.buyer)).status, "refunded",
+      `a refunded bundle purchase was granted back: ${bp.text}`);
+  });
+
+  test("Q10 a refund and a payment event for one session delivered at the same moment: the refund still wins", async () => {
+    // Codex P2 on #1647. Each reconciler reads the session BEFORE its transaction, so a payment.updated read "completed", passed Q9's
+    // guard, and then granted after an overlapping refund had committed. Made certain here: the test holds the session row, the refund
+    // queues on it, then the payment event (which has already read "completed") queues behind it, and only then is the row released.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const pay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const now = () => new Date().toISOString();
+    const holder = await local.connect();
+    let results: Array<{ status: number; text: string }>;
+    try {
+      await holder.query("BEGIN");
+      // NO KEY UPDATE, not UPDATE: each webhook first writes its event row, whose foreign key to this session takes KEY SHARE. A full
+      // UPDATE lock stopped both events THERE, before either had read anything, and released them to race (the first version of this
+      // test bit only 1 run in 3 under mutation, for that reason). This lock lets key checks through and queues only real transitions.
+      await holder.query(`SELECT id FROM drink_collection_checkout_sessions WHERE id = $1 FOR NO KEY UPDATE`, [c.json.checkoutSessionId]);
+      const refund = webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+        data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, amount_money: { amount: 700, currency: "USD" } } } } });
+      assert.equal(await waitingOnLocks(1), 1, "the refund should be waiting on the session row");
+      const payment = webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+        data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+          amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" }, refunded_money: { amount: 700, currency: "USD" } } } } });
+      assert.equal(await waitingOnLocks(2), 2, "the payment event should be waiting behind the refund");
+      // And both are waiting on the SESSION, not on something before it: otherwise the release would start a race, not a sequence.
+      const waiting = (await local.query(`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.map((r) => String(r.query));
+      assert.ok(waiting.every((q) => /drink_collection_checkout_sessions|drink_collection_purchases/.test(q) && !/webhook_events/.test(q)), JSON.stringify(waiting));
+      await holder.query("COMMIT");
+      results = await Promise.all([refund, payment]);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+    assert.deepEqual(results.map((r) => r.status), [200, 200], JSON.stringify(results));
+    assert.equal((await one(`SELECT status FROM drink_collection_checkout_sessions WHERE id = $1`, c.json.checkoutSessionId)).status, "refunded");
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `an overlapping payment event granted a refunded purchase back: ${JSON.stringify(results)}`);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });

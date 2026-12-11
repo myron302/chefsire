@@ -16434,15 +16434,35 @@ async function loadBundleCheckoutSessionForWebhookLookup(input: {
   return rows[0] ?? null;
 }
 
+/**
+ * Lock a checkout session row and read its status inside the transaction that is about to change it. Every grant and every revocation
+ * takes this lock FIRST (session, then gift, then purchase), so two Square events for one session apply one after the other and each
+ * decides on the status the other left, not on the snapshot its handler read before (Codex P2 on #1647; drinks-checkout-square Q10).
+ */
+async function lockCheckoutSessionStatus(tx: typeof db, table: "drink_collection_checkout_sessions" | "drink_bundle_checkout_sessions", id: string) {
+  const result = (await tx.execute(sql`SELECT status FROM ${sql.identifier(table)} WHERE id = ${id} FOR UPDATE`)) as unknown;
+  const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
+  return ((rows[0] as { status?: string } | undefined)?.status ?? null) as string | null;
+}
+
+/** Whether a grant may run on a session whose status is `locked`. A refunded session is only re-granted by a refund that failed. */
+function grantAllowedOnLockedStatus(locked: string | null, reversesRefund: boolean) {
+  if (reversesRefund) return locked === "refunded_pending";
+  return !isRefundRelatedStatus(locked);
+}
+
 async function grantCollectionPurchase(
   session: DrinkCollectionCheckoutSessionRecord,
   input: { squarePaymentId?: string | null; squareOrderId?: string | null } = {},
+  options: { reversesRefund?: boolean } = {},
 ) {
   if (!db) {
     throw new Error("Database unavailable");
   }
 
   await db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
     const collectionRows = await tx
       .select({
         creatorUserId: drinkCollections.userId,
@@ -16566,6 +16586,7 @@ async function updateCollectionAccessState(
   }
 
   await db.transaction(async (tx) => {
+    await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
     const now = new Date();
     const purchaseStatus = DRINK_COLLECTION_PURCHASE_STATUS_SET.has(input.purchaseStatus) ? input.purchaseStatus : "revoked";
     const ledgerStatus = DRINK_COLLECTION_SALES_LEDGER_STATUS_SET.has(input.ledgerStatus) ? input.ledgerStatus : "revoked";
@@ -16657,10 +16678,13 @@ async function updateCollectionAccessState(
 async function grantBundlePurchase(
   session: DrinkBundleCheckoutSessionRecord,
   input: { squarePaymentId?: string | null; squareOrderId?: string | null } = {},
+  options: { reversesRefund?: boolean } = {},
 ) {
   if (!db) throw new Error("Database unavailable");
 
   await db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
     const now = new Date();
     if (normalizePurchaseType(session.purchaseType) === "gift") {
       await ensureGiftRecordForCheckout(tx as typeof db, {
@@ -16723,6 +16747,7 @@ async function updateBundleAccessState(
   if (!db) throw new Error("Database unavailable");
 
   await db.transaction(async (tx) => {
+    await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
     const now = new Date();
     const revokeTimestamp = input.purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
@@ -16922,8 +16947,23 @@ function extractSquareWebhookObject(payload: SquareWebhookEventBody) {
   const resource = (objectEnvelope as Record<string, any>)[objectType] ?? objectEnvelope;
   return {
     objectType,
-    resource: resource && typeof resource === "object" ? (resource as Record<string, any>) : null,
+    // Square delivers webhook bodies in its wire format, snake_case (refund.payment_id, payment.order_id, amount_money), and every
+    // reader below was written against the SDK's camelCase. Unconverted, a real refund.updated matched no checkout session and was
+    // ignored, so a refunded buyer kept the collection or bundle (drinks-checkout-square Q8).
+    resource: resource && typeof resource === "object" ? (camelizeSquareWireKeys(resource) as Record<string, any>) : null,
   };
+}
+
+/** snake_case keys to camelCase, recursively, as the SDK's serializer would. A `metadata` map is ours and is copied untouched. */
+function camelizeSquareWireKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camelizeSquareWireKeys);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+    const camel = key.replace(/_([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
+    out[camel] = key === "metadata" ? inner : camelizeSquareWireKeys(inner);
+  }
+  return out;
 }
 
 async function resolveWebhookSessionFromPayload(payload: SquareWebhookEventBody) {
@@ -17245,6 +17285,14 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
   }
 
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
+  }
+
   if (eventType.startsWith("payment.")) {
     const paymentStatus = String(resource?.status || "").toUpperCase();
     if (paymentStatus === "COMPLETED") {
@@ -17331,7 +17379,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
       await grantCollectionPurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
-      });
+      }, { reversesRefund: true });
     }
     await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
@@ -17426,6 +17474,14 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
   }
 
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
+  }
+
   if (eventType.startsWith("payment.")) {
     const paymentStatus = String(resource?.status || "").toUpperCase();
     if (paymentStatus === "COMPLETED") {
@@ -17493,7 +17549,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       await grantBundlePurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
-      });
+      }, { reversesRefund: true });
     }
 
     await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
