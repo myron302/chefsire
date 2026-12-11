@@ -188,14 +188,44 @@ the outstanding review finding fixed and answered.
 | **A** — `if (!URL) test("…", { skip: true }, …)` | `# pass 0 # skipped 1`, **exit 1** | **exit 1**, names it |
 | **B** — no skip at all; the test body does `if (!url) return` before its only assertion | `# pass 1 # skipped 0`, **exit 0** | **exit 0**, "Every suite CI names has a connection string it can use" |
 
-Row A is the entire class #1541 existed for, and the wrapper catches it **exactly** — by reading what the
-runner reported, not by inferring from what a suite reads. That is where all eleven of its review findings
+Row A is the entire class #1541 existed for, and the wrapper catches it by reading what the runner reported
+rather than inferring from what a suite reads. That is where all eleven of its review findings
 lived: assignment-handed values, unresolvable specifiers, dataflow a syntactic walk cannot follow. With #1554,
 #1570 and #1632 landed, 153 of 153 suite-naming steps go through the wrapper and 0 call `node --test` directly,
 and `ci-suite-inventory.test.ts` makes that **a rule rather than a fact of the day**. So the static tool was a
 weaker second watcher of an exactly-watched class, carrying a known false clean (its finding ten, reproduced and
 left unpatched by decision). Its real cost was never maintenance: it was that "audit clean" reads as "no suite
 skips silently", which is the overclaim this campaign has now paid for twice.
+
+**"EXACTLY" WAS TOO STRONG, AND CODEX SAID SO ON #1641 WITHIN TWO MINUTES OF THE CLAIM BEING WRITTEN.** It
+named two ways a suite can skip or not run and still leave its batch green. Both reproduced here, 2026-12-11,
+with the wrapper as it stands on `main`:
+
+| shape | what the runner reports | wrapper |
+| --- | --- | --- |
+| registration conditional on an absent env var: `if (process.env.MISSING_URL) { test("database", …) }` | `# pass 1`, and `run-ci-batch: REGISTERED-NOTHING` printed | **exit 0** — `REGISTRATION_GATE` is `false` on purpose, so that line is report-only |
+| a skipped `describe` beside one passing test: `describe("…", { skip: !PG }, …)` | `ok 1 - the database half # SKIP` but **`# skipped 0`** | **exit 0** — the gate reads the `# skipped` total, and node does not count a skipped *describe* in it |
+
+The second is the sharper one: `skipped > 0` has been treated throughout this campaign as the exact runtime
+answer to "did anything not run", and a skipped suite block does not appear in that total at all.
+
+**This narrows the claim and does not reopen #1541, because the audit clears both too** — measured against
+`origin/ci/silent-skip-checker` at `cf04bd77`, not argued: `AUDIT EXIT=0`, "Every suite CI names has a
+connection string it can use", on each of the two fixtures. The first has no declared skip, so the audit never
+looks at the file; the second it should have caught by its own design and did not. So the closure stands on the
+evidence that the static tool is no better here, rather than on the wrapper being complete.
+
+**Both are latent, not live, measured over all 561 tracked suites on 2026-12-11: 0 with a skipped `describe` or
+`describe.skip`, 0 with a registration conditional on an env read.** The one apparent hit for the second was
+`count-registrations.test.ts`, whose own fixture *string* contains that shape — a scan matching source inside a
+string literal, which is the third kind of miscount this file now records.
+
+**So the next item on this is a wrapper change, not a revived checker**: count TAP `# SKIP` markers rather than
+only the `# skipped` total, and decide `REGISTRATION_GATE` on a measurement re-run after #1570 converted the 91
+direct steps (#1569's "0 files registered nothing" predates that conversion). Both are runtime answers, which
+is the direction row A established. Neither is urgent, because both shapes are empty today; both are cheap, and
+the record's own lesson from #1632 applies — *a denylist of walk-arounds is only the ones somebody thought of*,
+and Codex has now thought of two.
 
 **Row B is the one class nothing watches, and it has exactly one member, which runs.** A test body that returns
 early reports as a PASS: the wrapper's skip gate never fires, the registration count sees a registration, and
