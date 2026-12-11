@@ -626,3 +626,84 @@ test("a parameter called inside a nested function that IS called stays readable"
   `);
   assert.deepEqual(titles(r), [], "a called nested function must not produce a hard hit");
 });
+
+/*
+ * Blocks in NEITHER report, found 2026-12-11 by answering the question left on #1540: "is there any case
+ * left where a vacuous block appears in neither category?" There were three shapes. Each was run under
+ * `node --test` first and Node passed it, so each is a block that runs, asserts nothing, and was invisible.
+ * The tool returned no block at all for them -- not a hit, not soft, not counted -- so a file holding one
+ * beside an ordinary block looked fully covered.
+ */
+
+const softTitles = (r: Run) => r.viaCallback.map((h) => h.title).sort();
+
+test("a block whose body is a same-file function by NAME is audited through it, in both directions", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function empty() {}
+    function checks() { assert.equal(1, 1); }
+    test("named empty body", empty);
+    test("named asserting body", checks);
+  `);
+  assert.deepEqual(titles(r), ["named empty body"]);
+  assert.deepEqual(softTitles(r), []);
+});
+
+test("a test call with no function at all is a hard hit, because Node runs it as a no-op that passes", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    test("control", () => { assert.equal(1, 1); });
+    test("no function");
+    test("options and no function", { timeout: 1000 });
+    test("skipped and no function", { skip: true });
+  `);
+  assert.deepEqual(titles(r), ["no function", "options and no function"]);
+});
+
+test("a body this tool cannot resolve is reported soft, not dropped", () => {
+  const r = audit(`
+    import test from "node:test";
+    import { imported } from "./elsewhere";
+    const table = { run() {} };
+    test("imported body", imported);
+    test("property body", table.run);
+  `);
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), ["imported body", "property body"]);
+});
+
+test("node:test imported under another name is still read as test, including beside a plain import", () => {
+  const r = audit(`
+    import test, { test as spec, it as check } from "node:test";
+    import nodeTest from "node:test";
+    import * as nt from "node:test";
+    import assert from "node:assert/strict";
+    test("plain control", () => { assert.equal(1, 1); });
+    spec("renamed empty", () => {});
+    check("renamed it empty", () => {});
+    nodeTest("default-name empty", () => {});
+    nt.test("namespace empty", () => {});
+    nt.it.only("namespace it.only empty", () => {});
+    nt.test("namespace asserting", () => { assert.equal(1, 1); });
+    nt.test.skip("namespace skipped", () => {});
+  `);
+  assert.deepEqual(titles(r), [
+    "default-name empty", "namespace empty", "namespace it.only empty", "renamed empty", "renamed it empty",
+  ]);
+  assert.deepEqual(r.unrecognised, []);
+});
+
+test("a RegExp's .test is not a test block, so the root check keeps it from reading as one with no body", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    const re = /x/;
+    /x/.test("x");
+    re.test("x");
+    test("control", () => { assert.ok(/x/.test("x")); });
+  `);
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), []);
+});

@@ -48,6 +48,10 @@ const SETUP_COMMANDS = new Set([
   "npm run build",
   "npx playwright install --with-deps chromium",
   "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg",
+  // #1540, condition 2's floor, REPORTING ONLY: it reads test files and prints, and exits 0 without `--ci`. What fails CI
+  // for it is its own suite, which runs through the wrapper like any other. Listed exactly, so `--ci`, a different
+  // script, or extra shell on the line is still refused.
+  "node server/scripts/audit-assert-coverage.mjs",
 ]);
 /** Lines allowed beside wrapper commands in a wrapper step: plain node scripts with no shell syntax, listed exactly. */
 const WRAPPER_STEP_EXTRA_LINES = new Set([

@@ -63,8 +63,18 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 34 fixtures and
- * 27 mutations, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 43 fixtures and
+ * 34 mutations as of 2026-12-11, every known hole among them.
+ *
+ * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
+ * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
+ * left, and answered 2026-12-11 by probes run under `node --test` first: three shapes were. A body passed by
+ * NAME (`test("x", check)`), a test call with NO function (`test("x")`, which Node passes as a no-op), and
+ * `node:test` imported under another name, a default name or a namespace beside a plain `test`. All three
+ * are now read; none occurred in the repository when they were fixed. Still invisible, knowingly: a local
+ * object NAMED like an assertion API (`const assert = { equal() {} }`) counts as one, because this tool
+ * judges by name and not by type -- the type-aware rewrite above is what would close it. And a subtest made
+ * with `t.test(...)` is part of its parent block, not a block of its own.
  *
  * Codex reviewed this six times and found thirteen holes, every one of them real. They are recorded at
  * the code that fixes them rather than summarised here, and each is a fixture in
@@ -265,23 +275,42 @@ function unconditionallySkipped(obj) {
 function testCall(node, aliases) {
   if (!ts.isCallExpression(node)) return null;
   const name = calleeName(node);
-  const parts = name.split(".");
+  let parts = name.split(".");
+  // The callee must be ROOTED at a test binding. `calleeName` flattens `/x/.test(s)` to "test", because a
+  // regular-expression literal is not an identifier and drops out; without this check a RegExp call would be
+  // read as a test block with no body and reported as a hard hit.
+  const root = rootIdentifier(node.expression);
+  if (aliases.namespaces.has(root) && parts[0] === root && ["test", "it"].includes(parts[1])) {
+    // `import * as nt from "node:test"; nt.test(...)`: drop the namespace and read it as `test(...)`.
+    parts = parts.slice(1);
+  } else if (!aliases.has(root)) {
+    return null;
+  }
   const head = parts[0];
-  if (!aliases.has(head)) return null;
+  if (!aliases.has(head) && !["test", "it"].includes(head)) return null;
   // `test.before(...)` and friends are fixtures, not assertions-bearing blocks.
   if (parts.length > 1 && HOOKS.has(parts[1])) return null;
   if (parts.length > 1 && !["only", "skip", "todo"].includes(parts[1])) return null;
   const title = node.arguments.find(
     (a) => ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a) || ts.isTemplateExpression(a),
   );
-  const body = node.arguments.find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a));
-  if (!body) return null;
+  const body = node.arguments.find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) ?? null;
+  // A block whose body is not written inline is still a block Node runs. Before 2026-12-11 this returned null
+  // here, so `test("x", check)` and `test("x")` were not blocks at all: not checked, not counted, and not in
+  // either report. Node runs both -- the second as a no-op that passes -- so a vacuous block in either shape
+  // was invisible, which is the one failure this tool cannot afford (see "WHAT IS INVISIBLE" in the header).
+  // `bodyRef` is the expression Node will call, read as the last argument that is not the title or options.
+  let bodyRef = null;
+  if (!body) {
+    const candidates = node.arguments.filter((a) => a !== title && !ts.isObjectLiteralExpression(a));
+    bodyRef = candidates.length > 0 ? candidates[candidates.length - 1] : null;
+  }
   const skipped = name.endsWith(".skip") || name.endsWith(".todo") ||
     node.arguments.some((a) => ts.isObjectLiteralExpression(a) && unconditionallySkipped(a));
   const rendered = title
     ? (ts.isTemplateExpression(title) ? title.getText(title.getSourceFile()) : title.text)
     : "(title is not a literal)";
-  return { title: rendered, body, skipped: skipped || parts[1] === "skip" || parts[1] === "todo", node };
+  return { title: rendered, body, bodyRef, skipped: skipped || parts[1] === "skip" || parts[1] === "todo", node };
 }
 
 /**
@@ -298,6 +327,26 @@ function testCall(node, aliases) {
  */
 function testAliases(sf) {
   const names = new Set(["test", "it"]);
+  // Imports of `node:test` under another name. `import { test as spec }`, `import check from "node:test"` and
+  // `import * as nt from "node:test"` were all invisible before 2026-12-11. A file using ONLY such a name was
+  // at least caught by `unrecognised`; a file mixing one with plain `test` hid the aliased blocks entirely.
+  const namespaces = new Set();
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    if (!["node:test", "test"].includes(st.moduleSpecifier.text)) continue;
+    const clause = st.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) names.add(clause.name.text);
+    const nb = clause.namedBindings;
+    if (nb && ts.isNamespaceImport(nb)) namespaces.add(nb.name.text);
+    if (nb && ts.isNamedImports(nb)) {
+      for (const el of nb.elements) {
+        const imported = (el.propertyName ?? el.name).text;
+        if (["test", "it"].includes(imported)) names.add(el.name.text);
+      }
+    }
+  }
+  names.namespaces = namespaces;
   const fromTest = (node) => {
     if (!node) return false;
     if (ts.isIdentifier(node)) return names.has(node.text);
@@ -683,7 +732,21 @@ function auditFile(file) {
     const t = testCall(node, aliases);
     if (t) recognised += 1;
     if (t && t.skipped) skipped += 1;
-    if (t && !t.skipped) {
+    if (t && !t.skipped && !t.body) {
+      // Not written inline. With no function at all, Node runs a no-op that passes: a hard hit, because it
+      // cannot fail whatever the code under test does. A NAME is resolved lexically, as helpers are, and its
+      // body audited like an inline one. Anything else -- an import, a property, a call returning a function --
+      // cannot be read from here, so it is reported soft: listed, not failing, and above all not invisible.
+      const { line } = sf.getLineAndCharacterOfPosition(t.node.getStart(sf));
+      const where = { file: relative(ROOT, file), line: line + 1, title: t.title };
+      const named = t.bodyRef && ts.isIdentifier(t.bodyRef) ? resolveHelper(t.bodyRef.text, t.node) : undefined;
+      if (!t.bodyRef) empty.push(where);
+      else if (!named) viaCallback.push(where);
+      else if (!asserts(named.body, new Set([named.body]), true)) {
+        if (asserts(named.body, new Set([named.body]), false)) viaCallback.push(where); else empty.push(where);
+      }
+    }
+    if (t && !t.skipped && t.body) {
       // Two questions, because the answers mean different things. STRICT: is an assertion reachable without
       // assuming that a function handed to an unknown API gets called? PERMISSIVE: is one reachable at all?
       const strictly = asserts(t.body, new Set(), true);

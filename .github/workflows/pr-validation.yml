@@ -862,8 +862,8 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/lib/recipe-create-persistence.postgres.test.ts
-      # Done-condition 2's floor, held rather than audited once: fails on any test block that reaches no
-      # assertion and is not on the script's allowlist with a recorded reason. Needs no database.
+      # Done-condition 2's floor: every test block Node runs should reach an assertion. Needs no database.
+      # The repository-wide measurement below REPORTS; what fails CI is the auditor's own suite.
       #
       # Its own soundness is guarded first. The gate decides whether other people's work builds, and Codex
       # found two ways the first version was wrong in both directions at once -- excluding blocks Node runs,
