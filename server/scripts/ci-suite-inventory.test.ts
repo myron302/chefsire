@@ -19,6 +19,8 @@
  *  - env never sets BASH_ENV, ENV, NODE_OPTIONS, PATH or GITHUB_*, and the file never mentions GITHUB_ENV or GITHUB_PATH;
  *  - the workflow runs on every pull request into main, with no path filter.
  *
+ * Wrapper arguments must be literal suite paths (no quotes, `#`, `$`, globs), and the branch filter must be exactly [main].
+ *
  * NOT_IN_PR_VALIDATION excuses a suite with a reason. It is empty, and an entry is checked to be real.
  */
 import test from "node:test";
@@ -55,11 +57,16 @@ const FORBIDDEN_ENV = new Set(["BASH_ENV", "ENV", "NODE_OPTIONS", "PATH"]);
 type Report = { named: Set<string>; problems: string[] };
 
 const codeLines = (run: string) => run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+/**
+ * A literal suite path and nothing else: no quotes, `#`, `$`, globs, backslashes or any other character the shell would read as
+ * syntax (Codex, #1632: `a.test.ts #b.test.ts c.test.ts` ends the command at the `#`, so b and c never ran yet were counted).
+ */
+const LITERAL_SUITE = /^[A-Za-z0-9_][A-Za-z0-9_./-]*\.test\.(ts|tsx|mjs|cjs|js)$/;
 const suiteArgs = (line: string) => {
   const m = line.match(WRAPPER_LINE);
   if (!m) return null;
-  const args = m[1].trim().split(/\s+/).map((a) => a.replace(/^['"]|['"]$/g, "").replace(/^\.\//, ""));
-  return args.every((a) => SUITE.test(a)) ? args : null;
+  const args = m[1].trim().split(/\s+/);
+  return args.every((a) => LITERAL_SUITE.test(a)) ? args : null;
 };
 
 /** Reads a workflow's source: which suites it runs through the wrapper in a step that can fail, and everything it refuses. */
@@ -72,7 +79,10 @@ export function inspectWorkflow(source: string): Report {
   const wf = parse(source) ?? {};
   for (const k of Object.keys(wf)) if (!TOP_KEYS.has(k)) problems.push(`workflow key "${k}" is not allowlisted`);
   const pr = wf.on?.pull_request;
-  if (!pr || !Array.isArray(pr.branches) || !pr.branches.includes("main")) problems.push("the workflow must run on pull requests into main");
+  // Exactly [main]: GitHub reads branch patterns in order, so a later "!main" excludes main again (Codex, #1632).
+  if (!pr || !Array.isArray(pr.branches) || pr.branches.length !== 1 || pr.branches[0] !== "main") {
+    problems.push("the workflow must run on pull requests into main, with on.pull_request.branches exactly [main]");
+  }
   for (const k of Object.keys(pr ?? {})) if (k !== "branches") problems.push(`on.pull_request.${k}: a filter would skip this workflow for some pull requests`);
   const checkEnv = (where: string, env: Record<string, unknown> | undefined) => {
     for (const k of Object.keys(env ?? {})) if (FORBIDDEN_ENV.has(k) || k.startsWith("GITHUB_")) problems.push(`${where}: env ${k} is not allowed`);
@@ -152,7 +162,7 @@ const refused = (source: string, pattern: RegExp) => {
 };
 
 test("the inspector counts wrapper arguments in run values, and only there", () => {
-  assert.deepEqual(ok(wf(`      - run: node server/scripts/run-ci-batch.mjs a/one.test.ts './b/two.test.mjs' c/three.test.cjs
+  assert.deepEqual(ok(wf(`      - run: node server/scripts/run-ci-batch.mjs a/one.test.ts b/two.test.mjs c/three.test.cjs
       - name: block
         run: |
           # a comment line
@@ -180,6 +190,13 @@ test("the inspector refuses each way a named suite could not fail its step", () 
   assert.deepEqual(refused(wf(`      - run: echo node server/scripts/run-ci-batch.mjs i/echo.test.ts\n`), /bare wrapper commands/), []);
   assert.deepEqual(refused(wf(`      - run: node server/scripts/run-ci-batch.mjs j/pipe.test.ts | tee log\n`), /bare wrapper commands/), []);
   refused(wf(`      - run: node --import tsx --test k/direct.test.ts\n`), /not a wrapper step or an allowlisted setup command/);
+  // Codex #1632 round 2: shell syntax inside apparent suite arguments. Bash ends the command at "#", expands "$", globs "*".
+  for (const args of ["p/a.test.ts #p/b.test.ts p/c.test.ts", "'p/q.test.ts'", "p/$X.test.ts", "p/*.test.ts", "p/a.test.ts\\"]) {
+    assert.deepEqual(refused(wf(`      - run: |\n          node server/scripts/run-ci-batch.mjs ${args}\n`), /bare wrapper commands/), [], args);
+  }
+  // Codex #1632 round 2: a later "!main" excludes main again; the filter must be exactly [main].
+  refused(wf("").replace("    branches: [main]", "    branches: [main, '!main']"), /exactly \[main\]/);
+  refused(wf("").replace("    branches: [main]", "    branches: ['**']"), /exactly \[main\]/);
   refused(wf(`      - run: sed -i s/exit/true/ server/scripts/run-ci-batch.mjs\n`), /bare wrapper commands/);
   refused(wf(`      - run: rm server/scripts/lib/declares-test.mjs\n`), /not a wrapper step or an allowlisted setup command/);
   for (const key of ["continue-on-error: true", "if: false", "shell: bash {0}", "working-directory: elsewhere"]) {
