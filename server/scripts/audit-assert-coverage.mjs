@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 58 fixtures and
- * 79 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 59 fixtures and
+ * 86 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -743,6 +743,11 @@ function auditFile(file) {
    * assert.ok(x))` and `await assert.rejects(async () => { ... })` run their callback, and refusing to look
    * inside those would reject most of the suites in this repository.
    */
+  function isFunctionLike(n) {
+    return ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isMethodDeclaration(n) ||
+      ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n) || ts.isConstructorDeclaration(n);
+  }
+
   function onlyRunsWhenCalled(n) {
     if (ts.isFunctionDeclaration(n)) return true;
     if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) {
@@ -817,8 +822,19 @@ function auditFile(file) {
 
   function asserts(node, seen, strict) {
     let found = false;
+    // Function-like nodes the STRICT pass may enter, because an invocation path to them is established: an
+    // argument at a position that runs, an IIFE, or `.call`/`.apply` on a literal. Codex, #1540 round 15: the
+    // old rule listed where a function does NOT run (assigned to a variable or an object property) and missed
+    // an array element, a returned closure and a class method -- a block asserting nothing read as covered.
+    // An allowlist of entry, not a denylist of storage. The permissive pass keeps its old reach, so what the
+    // strict pass now declines is reported soft rather than lost.
+    const entered = new Set();
+    const unparen = (x) => { while (x && ts.isParenthesizedExpression(x)) x = x.expression; return x; };
     const walk = (n) => {
       if (found) return;
+      // A helper whose concise body IS a function (`const make = () => () => assert.fail()`) RETURNS it; calling
+      // the helper does not run it (round 15). Strictly not entered; permissively it is, so the block is soft.
+      if (n === node && strict && isFunctionLike(n) && n.parent && ts.isArrowFunction(n.parent) && n.parent.body === n) return;
       if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
         if (ts.isCallExpression(n) && isAssertionCall(n)) { found = true; return; }
         // Only a BARE identifier callee invokes a same-file helper. `verify.bind(null)` and
@@ -853,6 +869,12 @@ function auditFile(file) {
           }
         }
         // The receiver still runs: `f().g()` executes `f()`.
+        const callee = unparen(n.expression);
+        if (callee && isFunctionLike(callee)) entered.add(callee);
+        if (callee && ts.isPropertyAccessExpression(callee) && INVOKING_FUNCTION_PROPERTY.has(callee.name.text)) {
+          const target = unparen(callee.expression);
+          if (target && isFunctionLike(target)) entered.add(target);
+        }
         if (n.expression) walk(n.expression);
         // A known API or an IIFE supplies its positions the way a resolved helper does: invoked, known not
         // invoked, or (null) unknown. A resolved same-file helper keeps precedence.
@@ -968,11 +990,13 @@ function auditFile(file) {
           // In STRICT mode a function handed to something that is not known to call it is unreachable. In
           // permissive mode it is followed, which is what the gate did before and what most suites rely on.
           if (strict && isFn && !positionRuns) return;
+          if (isFn) entered.add(arg);
           walk(arg);
         });
         return;
       }
       if (n !== node && onlyRunsWhenCalled(n)) return;
+      if (n !== node && strict && isFunctionLike(n) && !entered.has(n)) return;
       ts.forEachChild(n, walk);
     };
     walk(node);

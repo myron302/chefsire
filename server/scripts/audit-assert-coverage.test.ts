@@ -972,3 +972,22 @@ test("a destructured parameter is unknown, so its defaults and object-held callb
     "shorthand inside an object argument",
   ]);
 });
+
+test("the strict pass enters a function only by an established invocation path, never by where it is stored", () => {
+  // Codex, #1540 round 15: an uninvoked callback in an array counted as an assertion -- a block in neither list.
+  // Same for a returned closure and a class method. Each is now soft; each control below must stay clean.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    test("array element", () => { const callbacks = [() => assert.fail("never")]; });
+    test("returned closure", () => { const make = () => () => assert.fail("never"); make(); });
+    test("class method", () => { class K { m() { assert.fail("never"); } } new K(); });
+    test("class getter", () => { class G { get g() { return assert.fail("never"); } } new G(); });
+    test("control: IIFE", () => { (() => { assert.ok(1); })(); });
+    test("control: .call on a literal", () => { (function () { assert.ok(1); }).call(null); });
+    test("control: new Promise", async () => { await new Promise((resolve) => { assert.ok(1); resolve(); }); });
+    test("control: forEach", () => { [1].forEach(() => { assert.ok(1); }); });
+  `, { ci: true });
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), ["array element", "class getter", "class method", "returned closure"]);
+});
