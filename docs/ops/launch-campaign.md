@@ -209,13 +209,16 @@ anyone reading that total would conclude wrongly that nothing failed.
    the markers for every shape tried. They are kept as defence against a runner change and the source says so
    in those words. Twice now in this campaign a mutation that killed nothing has been the finding — here, and
    in the quoted-path fix, where repairing a test that asserted nothing exposed a further hole in the code.
-3. **`git merge-base` against the PR's declared base, every time, before merging.** #1642 was branched from
-   `main` an hour before #1641 landed and never re-fetched, so its effective diff **removed the record #1641
-   had just added** — 148 lines, including restoring obsolete claims about #1541. CI was green and the diff of
-   my own changes looked right; nothing I could have read in my own work would have shown it. Codex found it
-   with `git merge-base`, from its *Checks performed* list rather than from reading the change. With several
-   sessions merging to `main` in the same hour, this is the cheapest check on the list and the only one that
-   catches silently undoing somebody else's merge.
+3. **A two-dot diff is not what a merge applies — and believing it was nearly put a false alarm into this
+   file.** #1642 was branched from `main` an hour before #1641 landed, and `git diff 88a68f51 7eb21107` on
+   this document showed 140 deletions, which looks exactly like wiping out the record that had just merged.
+   The three-dot diff is **empty**, and the merged commit `4bba98d0` has `88a68f51` as its parent and does
+   not touch this file: **a three-way merge keeps the base's changes, so nothing was ever at risk.** Codex
+   caught the overstatement on #1644 and also named the converse — a branch that contains its base can still
+   revert it explicitly, so ancestry proves staleness and not content preservation. The trap in the traps
+   section is now the diff-reading one, which is the mistake that actually happened; it is written up there
+   with both measurements, because a scare in the file every cold run reads first costs more than the error
+   it warns about.
 
 **Also mine, also caught by review:** the first version of the cancellation regression asserted a
 *classification* (`# cancelled 1`, `# fail 0`) observed once. It is a race — measured here as `cancelled=1
@@ -1246,15 +1249,35 @@ each push.
 
 ### Five traps this environment sets, all paid for once
 
-**A BRANCH CUT BEFORE SOMEBODY ELSE'S MERGE SILENTLY REVERTS IT.** `git merge-base <declared base> HEAD`
-before every merge, and if it is not the base, merge `origin/main` in. #1642 was branched from `main` an hour
-before #1641 landed; its effective diff removed the 148 lines of record #1641 had just added, including
-restoring obsolete claims the same session had deleted. **CI was green and the diff of the author's own files
-looked exactly right** — nothing in one's own change can show this, because the damage is in what the branch
-does not contain. Codex found it with one command. With several sessions merging to `main` in the same hour
-this is the cheapest check available and the only one that catches undoing someone else's work. GitHub's
-`mergeable_state` does not catch it either: there is no conflict, because the branch simply has an older
-version of a file nobody else touched since.
+**`git diff <base> HEAD` IS NOT WHAT A MERGE APPLIES, AND READING IT AS IF IT WERE MANUFACTURES A PHANTOM
+REVERT.** Two dots show the difference between two commits, so a branch cut before someone else's merge
+appears to *delete* everything that merge added. Three dots (`<base>...HEAD`) show what the branch actually
+changes since they diverged, which is what a merge applies.
+
+This trap was itself recorded wrongly first, and the wrong version is kept here because it is the instructive
+part. #1642 was branched from `main` an hour before #1641 landed. Its two-dot diff against the declared base
+showed **8 insertions and 140 deletions** of this file — apparently wiping out the record #1641 had just
+added. On that reading a fifth trap was written saying a stale branch silently reverts other people's merges.
+Codex refused it on #1644, and the measurements settle it:
+
+```
+git diff --stat 88a68f51 7eb21107  -- this file   ->  8 insertions, 140 deletions
+git diff --stat 88a68f51...7eb21107 -- this file  ->  (empty)
+git show --format=%P 4bba98d0                     ->  88a68f51   (and it touches 4 files, not this one)
+```
+
+**The record was never at risk.** A three-way merge — which is what `git merge` and GitHub's squash both do —
+keeps the base's changes; only an explicit revert removes them, and `git merge-base` cannot detect one of
+those, because such a branch *does* contain its base. So:
+
+- `git merge-base <declared base> HEAD` detects **staleness, not content preservation**. Worth running, and
+  worth knowing what it does not prove.
+- Staleness still matters here, for the reason in the next trap: **nothing validates `main`**, so a green
+  against a base from an hour ago is evidence about that base and not about today's. Merging `origin/main` in
+  before merging is still the right move — the reason is "test against the base you are merging into", not
+  "or you will revert someone".
+- Nothing substitutes for reading the change. `mergeable_state` is clean here because there is no conflict,
+  and ancestry is clean on a branch that reverts explicitly.
 
 **NOTHING VALIDATES MAIN. MERGING STARTS NO CI RUN AT ALL.** Checked across **both** workflows in
 `.github/workflows/`, not just the obvious one:
