@@ -51,7 +51,6 @@ export async function proveRelations(
   ledger: Ledger,
 ): Promise<string[]> {
   const wrong: string[] = [];
-  const proved = new Set<string>();
   for (const a of attempts) {
     if (a.as === "other") {
       if (a.holds !== undefined) wrong.push(`${key}: "other" is the stranger every relation is measured against and may not declare holds`);
@@ -70,26 +69,28 @@ export async function proveRelations(
       continue;
     }
     if (!h.relation.trim()) { wrong.push(`${key}: ${a.as}'s holds names no relation`); continue; }
-    const once = `${a.as} ${h.get} ${h.status ?? 200} ${h.shows?.what ?? ""}`;
-    if (proved.has(once)) { ledger.proved += 1; continue; }
     const expected = h.status ?? 200;
     const mine = await call("GET", h.get, a.as);
     const stranger = await call("GET", h.get, "other");
     if (mine.status !== expected) {
       wrong.push(`${key}: ${a.as} is said to be ${h.relation}, but GET ${h.get} answers them ${mine.status}, expected ${expected}: ${mine.text} -- the fixture does not give the relation`);
-    } else if (h.shows && !showsIn(h.shows, mine.full ?? mine.text)) {
+    } else if (h.shows && showsIn(h.shows, mine.full ?? mine.text) !== "yes") {
       wrong.push(`${key}: GET ${h.get} answers ${a.as} ${mine.status} but does not show ${h.shows.what}: ${mine.text} -- the fixture does not give the whole relation`);
-    } else if (stranger.status === expected && (!h.shows || showsIn(h.shows, stranger.full ?? stranger.text))) {
-      // Told apart by the status, or -- where both are answered alike (a public parent) -- by `shows` on the body. Neither is no proof.
-      wrong.push(`${key}: GET ${h.get} answers the stranger ${stranger.status}${h.shows ? ` and shows them ${h.shows.what} too` : " too"}, so it cannot tell ${h.relation} from no relation: ${stranger.text}`);
+    } else if (stranger.status === expected && (!h.shows || showsIn(h.shows, stranger.full ?? stranger.text) !== "no")) {
+      // Told apart by the status, or -- where both are answered alike (a public parent) -- by `shows` on the body, which must be READ and
+      // come out false for the stranger: an answer that cannot be parsed, or a test that throws on it, tells nothing apart (Codex, #1640).
+      const why = !h.shows ? " too" : showsIn(h.shows, stranger.full ?? stranger.text) === "yes" ? ` and shows them ${h.shows.what} too` : `, and ${h.shows.what} could not be read from their answer`;
+      wrong.push(`${key}: GET ${h.get} answers the stranger ${stranger.status}${why}, so it cannot tell ${h.relation} from no relation: ${stranger.text}`);
     } else {
-      proved.add(once);
       ledger.proved += 1;
     }
   }
   return wrong;
 }
 
-function showsIn(shows: Shows, body: string): boolean {
-  try { return shows.test(JSON.parse(body)) === true; } catch { return false; }
+/** "yes" or "no" only when the body parsed and the test ran; anything else is "unreadable", which proves nothing either way. */
+function showsIn(shows: Shows, body: string): "yes" | "no" | "unreadable" {
+  let parsed: unknown;
+  try { parsed = JSON.parse(body); } catch { return "unreadable"; }
+  try { return shows.test(parsed) === true ? "yes" : "no"; } catch { return "unreadable"; }
 }

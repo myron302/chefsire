@@ -75,3 +75,25 @@ test("where both are answered 200, shows alone may tell them apart -- but only i
   assert.equal(wrong.length, 1);
   assert.match(wrong[0], /shows them owned too/);
 });
+
+test("a stranger's answer that cannot be read proves nothing: unparseable, or a test that throws on it", async () => {
+  const holds = { relation: "the collection's creator", get: "/ownership", shows: { what: "owned", test: (b: any) => b.owned === true } };
+  const html = async (_m: string, _p: string, as: string) => as === "creator" ? { status: 200, text: "…", full: '{"owned":true}' } : { status: 200, text: "<html>", full: "<html>" };
+  const w1 = await proveRelations("K", [{ as: "creator", holds }], "owner", html, emptyLedger());
+  assert.equal(w1.length, 1);
+  assert.match(w1[0], /could not be read/);
+  const throwing = { ...holds, shows: { what: "owned", test: (b: any) => { if (b.who !== "creator") throw new Error("x"); return true; } } };
+  const both = async (_m: string, _p: string, as: string) => ({ status: 200, text: "…", full: JSON.stringify({ who: as }) });
+  const w2 = await proveRelations("K", [{ as: "creator", holds: throwing }], "owner", both, emptyLedger());
+  assert.equal(w2.length, 1);
+  assert.match(w2[0], /could not be read/);
+});
+
+test("two proofs with the same GET and description are each checked: a passing first one does not excuse the second", async () => {
+  const body = async (_m: string, _p: string, as: string) => ({ status: 200, text: "…", full: JSON.stringify({ owned: as === "creator", otherFlag: true }) });
+  const first = { relation: "r", get: "/g", shows: { what: "same words", test: (b: any) => b.owned === true } };
+  const second = { relation: "r", get: "/g", shows: { what: "same words", test: (b: any) => b.otherFlag === true } };
+  const wrong = await proveRelations("K", [{ as: "creator", holds: first }, { as: "creator", holds: second }], "owner", body, emptyLedger());
+  assert.equal(wrong.length, 1);
+  assert.match(wrong[0], /shows them same words too/);
+});
