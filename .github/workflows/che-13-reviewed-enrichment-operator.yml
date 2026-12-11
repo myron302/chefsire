@@ -1,0 +1,44 @@
+name: CHE-13 operator disposable PostgreSQL
+on:
+  pull_request:
+    branches:
+      - main
+      - fix/che-13-reviewed-fixture-application
+    paths:
+      - '.github/workflows/che-13-reviewed-enrichment-operator.yml'
+      - 'server/operator/che-13-reviewed-enrichment*'
+      - 'server/data/substitutions/che-13-reviewed-pilot.json'
+      - 'server/scripts/preview-reviewed-substitutions.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: che13-enrichment-operator-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  operator-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_operator_ci
+          POSTGRES_USER: che13_operator_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55436:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_operator_ci -d chefsire_che13_operator_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CHE13_OPERATOR_TEST_FIXTURE: postgresql://che13_operator_ci:fixture-only@127.0.0.1:55436/chefsire_che13_operator_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test server/operator/che-13-reviewed-enrichment.test.mjs

@@ -1,361 +1,221 @@
-// client/src/pages/substitutions/SubstitutionsPage.tsx
-import React, { useState, useEffect } from "react";
-import { Search, ListChecks, AlertTriangle, Copy, Check, Filter, X } from "lucide-react";
-import { GROUPS } from "@/data/ingredient-substitutions";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Check, Copy, Search, X } from "lucide-react";
 
-type ApiSubstitution = {
+type Swap = {
   id: string;
-  ingredientId: string;
   ingredient: string;
-  aliases: string[];
   text: string;
-  components: { item: string; amount?: number; unit?: string; note?: string }[];
-  method: { action?: string; time_min?: number; time_max?: number; temperature?: string };
-  ratio: string;
-  context: string;
+  components: { item: string; amount?: number | string; unit?: string; note?: string }[];
+  method: { action?: string; time_min?: number; time_max?: number; temperature?: string } | null;
+  ratio: string | null;
+  context: string | null;
   dietTags: string[];
   allergenFlags: string[];
+  provenance: { source?: string }[] | null;
 };
 
-type ApiResponse = {
-  items: ApiSubstitution[];
-  total: number;
-  limit: number;
-  offset: number;
+type CookResults = {
+  ingredient: string | null;
+  direct: Swap[];
+  related: Swap[];
+  suggestion: string | null;
+  supportedDietTags: string[];
 };
 
-const DIET_FILTERS = [
-  { id: "vegan", label: "Vegan", color: "green" },
-  { id: "vegetarian", label: "Vegetarian", color: "emerald" },
-  { id: "gluten-free", label: "Gluten-Free", color: "amber" },
-  { id: "dairy-free", label: "Dairy-Free", color: "blue" },
-  { id: "keto", label: "Keto", color: "purple" },
-  { id: "paleo", label: "Paleo", color: "orange" },
-];
+const STARTERS = ["Buttermilk", "Egg", "Miso", "Mirin", "Milk"];
+const DIET_NAMES: Record<string, string> = {
+  vegan: "Vegan",
+  vegetarian: "Vegetarian",
+  "gluten-free": "Gluten-free",
+  "dairy-free": "Dairy-free",
+  keto: "Keto",
+  paleo: "Paleo",
+};
+const IMPORTED_CONTEXT_LABEL = /\s+\((?:general|dairy|baking|seasoning)\)$/i;
+
+const pill = "rounded-full border border-purple-200 px-3 py-2 text-sm font-medium text-purple-900 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
+const quiet = "rounded-md px-3 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
+
+function SwapCard({ swap }: { swap: Swap }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const fromPairs = swap.provenance?.some((entry) => entry?.source === "substitution_pairs.json");
+  const text = fromPairs ? swap.text.replace(IMPORTED_CONTEXT_LABEL, "") : swap.text;
+  const ratio = swap.ratio?.trim();
+  const action = swap.method?.action?.trim();
+  const context = !fromPairs && swap.context && swap.context.toLowerCase() !== "general" ? swap.context : null;
+  const components = (swap.components ?? []).filter((part) => part?.item);
+  const showComponents = components.length > 1 || components.some((part) => part.amount != null || part.unit || part.note)
+    || (components.length === 1 && components[0].item.toLowerCase() !== text.toLowerCase());
+  const copy = async () => {
+    if (!ratio) return;
+    try {
+      await navigator.clipboard.writeText(ratio);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+  };
+  return (
+    <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-purple-700">Replacing {swap.ingredient}</p>
+      <h3 className="text-lg font-semibold text-slate-900">{text}</h3>
+      {ratio ? (
+        <div className="my-3 flex flex-wrap items-center justify-between gap-1 rounded-lg bg-purple-50 px-3 py-2">
+          <p className="text-sm font-semibold text-slate-900">Ratio: {ratio}</p>
+          <button type="button" className={quiet} onClick={() => void copy()} aria-label={`Copy ratio for ${text}`}>
+            {copyState === "copied" ? <Check className="mr-1 inline h-4 w-4" aria-hidden /> : <Copy className="mr-1 inline h-4 w-4" aria-hidden />}
+            {copyState === "copied" ? "Copied" : "Copy"}
+          </button>
+          {copyState === "copied" && <span role="status" className="sr-only">Ratio copied.</span>}
+          {copyState === "failed" && <p role="status" className="w-full text-sm">Couldn’t copy. You can select the ratio above.</p>}
+        </div>
+      ) : <p className="mt-2 text-sm text-slate-600">Ratio not available</p>}
+      {showComponents && (
+        <ul aria-label="Swap ingredients" className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
+          {components.map((part, index) => <li key={index}>
+            {[part.amount, part.unit, part.item].filter((value) => value !== undefined && value !== null && value !== "").join(" ")}
+            {part.note && <span className="text-slate-600"> ({part.note})</span>}
+          </li>)}
+        </ul>
+      )}
+      {(action || swap.method?.time_min != null || swap.method?.time_max != null || swap.method?.temperature) && (
+        <div className="mt-3 space-y-1 text-sm text-slate-800">
+          {action && <p><strong>Preparation:</strong> {action}</p>}
+          {swap.method?.time_min != null && <p><strong>Time:</strong> {swap.method.time_min}{swap.method.time_max != null && swap.method.time_max !== swap.method.time_min ? `–${swap.method.time_max}` : ""} min</p>}
+          {swap.method?.time_min == null && swap.method?.time_max != null && <p><strong>Time:</strong> up to {swap.method.time_max} min</p>}
+          {swap.method?.temperature && <p><strong>Temperature:</strong> {swap.method.temperature}</p>}
+        </div>
+      )}
+      {context && <p className="mt-2 text-sm text-slate-700"><strong>Context:</strong> {context}</p>}
+      {(swap.dietTags?.length ?? 0) > 0 && <p className="mt-2 text-sm text-slate-700">
+        <strong>Listed dietary tags:</strong> {swap.dietTags.map((tag) => DIET_NAMES[tag] ?? tag).join(", ")}
+      </p>}
+      {(swap.allergenFlags?.length ?? 0) > 0 && <p className="mt-2 text-sm font-medium text-amber-900">
+        <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden /> Listed allergen warnings: {swap.allergenFlags.join(", ")}
+      </p>}
+    </article>
+  );
+}
 
 export default function SubstitutionsPage() {
   const [query, setQuery] = useState("");
-  const [groupId, setGroupId] = useState<string>("");
-  const [selectedDiets, setSelectedDiets] = useState<string[]>([]);
-  const [results, setResults] = useState<ApiSubstitution[]>([]);
+  const [diet, setDiet] = useState<string[]>([]);
+  const [results, setResults] = useState<CookResults | null>(null);
+  const [availableDietTags, setAvailableDietTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  const term = query.trim();
 
-  // Debounced search
   useEffect(() => {
-    if (!query.trim()) {
-      setResults([]);
+    if (term.length < 2) {
+      setResults(null);
+      setLoading(false);
+      setError(false);
       return;
     }
-
-    const timer = setTimeout(() => {
-      searchSubstitutions();
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [query, groupId]);
-
-  const searchSubstitutions = async () => {
+    const controller = new AbortController();
     setLoading(true);
-    setError(null);
+    setError(false);
+    setResults(null);
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: term, view: "cook" });
+        if (diet.length) params.set("diet", diet.join(","));
+        const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Substitution search failed");
+        const data: CookResults = await response.json();
+        if (!controller.signal.aborted) {
+          setResults(data);
+          setAvailableDietTags(data.supportedDietTags);
+        }
+      } catch {
+        if (!controller.signal.aborted) setError(true);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [term, diet, retry]);
 
-    try {
-      const params = new URLSearchParams();
-      if (query) params.set("q", query);
-      if (groupId) params.set("groupId", groupId);
-      params.set("limit", "50");
+  function run(value: string) {
+    setQuery(value);
+    search.current?.focus();
+  }
 
-      const res = await fetch(`/api/substitutions?${params}`);
-      if (!res.ok) throw new Error("Failed to fetch substitutions");
-
-      const data: ApiResponse = await res.json();
-      setResults(data.items);
-    } catch (err) {
-      console.error("Search error:", err);
-      setError("Unable to load substitutions. Please try again.");
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleDiet = (dietId: string) => {
-    setSelectedDiets((prev) =>
-      prev.includes(dietId)
-        ? prev.filter((d) => d !== dietId)
-        : [...prev, dietId]
-    );
-  };
-
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
-    });
-  };
-
-  // Filter results by selected diets
-  const filteredResults = selectedDiets.length > 0
-    ? results.filter((r) =>
-        selectedDiets.every((diet) =>
-          r.dietTags?.includes(diet)
-        )
-      )
-    : results;
-
+  const firstDirect = results?.direct.slice(0, 5) ?? [];
+  const moreDirect = results?.direct.slice(5) ?? [];
+  const noResults = results && !results.direct.length && !results.related.length;
+  const grid = "mt-3 grid min-w-0 gap-3 sm:grid-cols-2";
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50">
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
-        {/* Header */}
-        <header className="text-center">
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-            Ingredient Substitutions
-          </h1>
-          <p className="text-slate-600 mt-2">
-            Find smart swaps for any ingredient in your recipes
-          </p>
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        <header>
+          <h1 className="text-3xl font-bold tracking-tight text-purple-950 sm:text-4xl">Ingredient substitutions</h1>
+          <p className="mt-2 text-slate-700">What are you out of? Search for that ingredient to find a swap.</p>
         </header>
-
-        {/* Search Bar */}
-        <div className="bg-white rounded-xl shadow-lg p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <Search className="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search for an ingredient (e.g., buttermilk, egg, butter)..."
-                className="w-full pl-10 pr-3 py-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
-              />
-            </div>
-
-            {/* Group Filter */}
-            <select
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-              className="px-4 py-3 border border-slate-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white"
-              title="Filter by group"
-            >
-              <option value="">All Categories</option>
-              {GROUPS.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-
-            {/* Filter Toggle Button */}
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className={`px-4 py-3 rounded-lg border transition flex items-center gap-2 ${
-                selectedDiets.length > 0
-                  ? "bg-purple-100 border-purple-300 text-purple-700"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-              }`}
-              title="Toggle dietary filters"
-            >
-              <Filter className="w-5 h-5" />
-              <span className="hidden sm:inline">Filters</span>
-              {selectedDiets.length > 0 && (
-                <span className="bg-purple-600 text-white text-xs rounded-full px-2 py-0.5">
-                  {selectedDiets.length}
-                </span>
-              )}
-            </button>
+        <section aria-label="Find a swap" className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <label htmlFor="swap-search" className="block font-semibold text-slate-900">Ingredient to replace</label>
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-400 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-purple-700">
+            <Search className="h-5 w-5 shrink-0 text-slate-500" aria-hidden />
+            <input id="swap-search" ref={search} type="search" enterKeyHint="search" autoComplete="off" maxLength={80} value={query}
+              placeholder="e.g. buttermilk" className="min-w-0 flex-1 bg-transparent py-3 text-base text-slate-900 outline-none"
+              onChange={(e) => setQuery(e.target.value)} />
+            {query && <button type="button" aria-label="Clear search" className={quiet} onClick={() => run("")}>
+              <X className="h-5 w-5" aria-hidden />
+            </button>}
           </div>
-
-          {/* Dietary Filters */}
-          {showFilters && (
-            <div className="mt-4 pt-4 border-t border-slate-200">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-slate-700">Dietary Preferences</h3>
-                {selectedDiets.length > 0 && (
-                  <button
-                    onClick={() => setSelectedDiets([])}
-                    className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
-                  >
-                    <X className="w-3 h-3" />
-                    Clear all
-                  </button>
-                )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-slate-700">Try:</span>
+            {STARTERS.map((item) => <button type="button" key={item} className={pill} onClick={() => run(item)}>{item}</button>)}
+          </div>
+          {availableDietTags.length > 0 && (
+            <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+              <legend className="px-1 text-sm font-semibold">Filter by dietary tags</legend>
+              <div className="flex flex-wrap gap-3">
+                {availableDietTags.map((tag) => <label key={tag} className="flex min-h-10 items-center gap-2 text-sm">
+                  <input type="checkbox" checked={diet.includes(tag)} onChange={(event) => setDiet((prev) =>
+                    event.target.checked ? [...prev, tag] : prev.filter((item) => item !== tag))} />
+                  {DIET_NAMES[tag] ?? tag}
+                </label>)}
               </div>
-              <div className="flex flex-wrap gap-2">
-                {DIET_FILTERS.map((diet) => (
-                  <button
-                    key={diet.id}
-                    onClick={() => toggleDiet(diet.id)}
-                    className={`px-3 py-1.5 rounded-full text-sm font-medium transition ${
-                      selectedDiets.includes(diet.id)
-                        ? `bg-${diet.color}-100 text-${diet.color}-700 border-2 border-${diet.color}-400`
-                        : "bg-slate-100 text-slate-600 border-2 border-transparent hover:bg-slate-200"
-                    }`}
-                  >
-                    {diet.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+              {diet.length > 0 && <button type="button" className={quiet} onClick={() => setDiet([])}>Clear dietary filters</button>}
+              <p className="text-sm text-slate-600">Many swaps aren’t tagged. Check product labels for allergens; an unlisted warning does not mean allergen-free.</p>
+            </fieldset>
           )}
-
-          {/* Status Info */}
-          {query && (
-            <div className="mt-3 text-sm text-slate-500">
-              {loading && "Searching..."}
-              {!loading && filteredResults.length > 0 && (
-                <>
-                  Found {filteredResults.length} substitution{filteredResults.length !== 1 ? "s" : ""}
-                  {selectedDiets.length > 0 && (
-                    <span className="text-purple-600 font-medium">
-                      {" "}(filtered by {selectedDiets.length} diet{selectedDiets.length !== 1 ? "s" : ""})
-                    </span>
-                  )}
-                </>
-              )}
-              {!loading && query && filteredResults.length === 0 && !error && (
-                selectedDiets.length > 0
-                  ? "No results match your dietary filters. Try removing some filters."
-                  : "No substitutions found. Try a different search term."
-              )}
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg p-3">
-              {error}
-            </div>
-          )}
+        </section>
+        <div aria-live="polite" role="status" className="text-sm text-slate-700">
+          {loading ? "Looking for swaps…" : results ?
+            `${results.direct.length} direct ${results.direct.length === 1 ? "swap" : "swaps"}, ${results.related.length} related` :
+            term.length === 1 ? "Enter at least two characters." : ""}
         </div>
-
-        {/* Results */}
-        {!query ? (
-          <div className="text-center py-12 text-slate-500">
-            <Search className="w-16 h-16 mx-auto mb-4 text-slate-300" />
-            <p className="text-lg mb-2">Search for any ingredient</p>
-            <p className="text-sm">Try: buttermilk, egg, brown sugar, heavy cream, butter...</p>
-          </div>
-        ) : filteredResults.length === 0 && !loading ? (
-          <div className="text-center py-12 text-slate-500">
-            <AlertTriangle className="w-16 h-16 mx-auto mb-4 text-amber-300" />
-            <p className="text-lg">No substitutions found</p>
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 gap-4">
-            {filteredResults.map((item) => (
-              <article
-                key={item.id}
-                className="bg-white rounded-xl shadow-md hover:shadow-lg transition p-5 border border-slate-100"
-              >
-                {/* Header */}
-                <div className="flex items-start justify-between mb-3">
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-800">{item.ingredient}</h3>
-                    {item.context && (
-                      <span className="text-xs text-slate-500 italic">Best for: {item.context}</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Dietary Tags */}
-                {item.dietTags && item.dietTags.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {item.dietTags.map((tag) => {
-                      const dietInfo = DIET_FILTERS.find((d) => d.id === tag);
-                      return (
-                        <span
-                          key={tag}
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            dietInfo
-                              ? `bg-${dietInfo.color}-100 text-${dietInfo.color}-700`
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {tag}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Allergen Warnings */}
-                {item.allergenFlags && item.allergenFlags.length > 0 && (
-                  <div className="mb-3 p-2 bg-amber-50 border border-amber-200 rounded-lg">
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
-                      <div className="text-xs text-amber-800">
-                        <span className="font-semibold">Contains allergens:</span>{" "}
-                        {item.allergenFlags.join(", ")}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Substitution Text */}
-                <div className="mb-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                  <p className="text-sm text-slate-700 leading-relaxed">{item.text}</p>
-                </div>
-
-                {/* Ratio with Copy */}
-                {item.ratio && (
-                  <div className="flex items-center justify-between mb-3 p-2 bg-purple-50 border border-purple-200 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <ListChecks className="w-4 h-4 text-purple-600" />
-                      <span className="text-sm font-semibold text-purple-900">Ratio: {item.ratio}</span>
-                    </div>
-                    <button
-                      onClick={() => copyToClipboard(item.ratio, item.id)}
-                      className="p-1.5 hover:bg-purple-100 rounded transition"
-                      title="Copy ratio"
-                    >
-                      {copiedId === item.id ? (
-                        <Check className="w-4 h-4 text-green-600" />
-                      ) : (
-                        <Copy className="w-4 h-4 text-purple-600" />
-                      )}
-                    </button>
-                  </div>
-                )}
-
-                {/* Components */}
-                {item.components && item.components.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
-                      Ingredients:
-                    </p>
-                    <ul className="space-y-1">
-                      {item.components.map((comp, idx) => (
-                        <li key={idx} className="text-sm text-slate-700 flex items-start gap-2">
-                          <span className="text-purple-500 mt-1">•</span>
-                          <span>
-                            {comp.amount && comp.unit ? `${comp.amount} ${comp.unit} ` : ""}
-                            {comp.item}
-                            {comp.note && <span className="text-slate-500 italic"> ({comp.note})</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Method */}
-                {item.method?.action && (
-                  <div className="mt-3 p-2 bg-blue-50 border border-blue-200 rounded-lg">
-                    <p className="text-xs font-semibold text-blue-900 mb-1">Method:</p>
-                    <p className="text-sm text-blue-800">{item.method.action}</p>
-                    {(item.method.time_min || item.method.temperature) && (
-                      <p className="text-xs text-blue-600 mt-1">
-                        {item.method.time_min && `${item.method.time_min} minutes`}
-                        {item.method.temperature && ` at ${item.method.temperature}`}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
+        {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900">
+          Couldn’t load swaps. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Try again</button>
+        </div>}
+        {results?.suggestion && <p>Did you mean <button type="button" className={pill} onClick={() => run(results.suggestion!)}>{results.suggestion}</button>?</p>}
+        {noResults && <p className="rounded-lg border border-slate-200 p-4">
+          {diet.length ? "No results carry all the selected tags. Untagged swaps may still exist." : "No swaps found. Try a different ingredient or spelling."}
+        </p>}
+        {results && !results.direct.length && results.related.length > 0 && (
+          <p className="text-slate-700">{diet.length ? "No direct swaps match these tags. See related tagged results below." : "No exact swap is listed for this ingredient. See related results below."}</p>
         )}
+        {firstDirect.length > 0 && <section aria-labelledby="direct-swaps">
+          <h2 id="direct-swaps" className="text-xl font-semibold text-slate-900">Swaps for {results?.ingredient ?? term}</h2>
+          <div className={grid}>{firstDirect.map((swap) => <SwapCard key={swap.id} swap={swap} />)}</div>
+          {moreDirect.length > 0 && <details className="mt-3">
+            <summary className="cursor-pointer py-2 text-sm font-semibold text-purple-800">Show {moreDirect.length} more direct swaps</summary>
+            <div className={grid}>{moreDirect.map((swap) => <SwapCard key={swap.id} swap={swap} />)}</div>
+          </details>}
+        </section>}
+        {results && results.related.length > 0 && <details className="rounded-xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer font-semibold text-slate-900">Related and reverse matches ({results.related.length})</summary>
+          <p className="mt-2 text-sm text-slate-700">These replace a different ingredient. They aren’t recommendations for replacing {term}.</p>
+          <div className={grid}>{results.related.map((swap) => <SwapCard key={swap.id} swap={swap} />)}</div>
+        </details>}
       </div>
     </div>
   );

@@ -1,0 +1,33 @@
+name: Mobile recipe discovery smoke
+on:
+  push:
+    branches: [qa/che-8-mobile-recipe-discovery]
+    paths:
+      - scripts/mobile-recipe-discovery-smoke.mjs
+      - .github/workflows/mobile-recipe-discovery-smoke.yml
+permissions:
+  contents: read
+jobs:
+  recipe-phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps "$QA_BROWSER"
+        env:
+          QA_BROWSER: ${{ matrix.browser }}
+      - name: Read-only guest recipe discovery at 390 CSS px
+        run: node scripts/mobile-recipe-discovery-smoke.mjs
+        env:
+          QA_BROWSER: ${{ matrix.browser }}

@@ -1,0 +1,20 @@
+name: CHE-13 offline reviewed amount preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/che-13-offline-reviewed-amount-preview.yml'
+      - 'server/scripts/preview-che13-reviewed-amount-manifest*'
+      - 'docs/ops/che-13-offline-reviewed-amount-preview.md'
+permissions:
+  contents: read
+jobs:
+  offline-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test server/scripts/preview-che13-reviewed-amount-manifest.test.mjs

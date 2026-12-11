@@ -4,12 +4,14 @@ import { RecipeCard } from "./RecipeCard";
 
 export function RecipesResults({
   loading,
+  loadingLabel = "Loading recipes…",
   err,
   items,
   view,
   onCardClick,
 }: {
   loading: boolean;
+  loadingLabel?: string;
   err: string | null;
   items: RecipeItem[];
   view: "grid" | "list";
@@ -17,9 +19,9 @@ export function RecipesResults({
 }) {
   if (loading && items.length === 0) {
     return (
-      <div className="flex items-center gap-2 text-muted-foreground">
+      <div role="status" className="flex items-center gap-2 text-muted-foreground">
         <Loader2 className="w-4 h-4 animate-spin" />
-        Loading recipes…
+        {loadingLabel}
       </div>
     );
   }
