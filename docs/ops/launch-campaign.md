@@ -201,12 +201,22 @@ that field, after #1548 had cleared the other three.
 custom-drink row in the fixture — so they had been judged **by reading the code only**, and it named the
 unowned next step: build those four row types in. I was about to carry that forward as live unowned work.
 
-**It is done. #1575 closed it on 2026-12-05**, titled "The last ten parameterised routes are called, not
-read", and `drink-collection-premium-access.test.ts` says so in its own words: *"Every entry is CALLED: there
-is no 'uncallable' category any more"*, and *"these ten were `path: null` — uncallable — until 2026-12-04,
-with reasons from READING the routes"*. Carrying #1573's paragraph would have sent the next run at work
-finished six days earlier — **the precise failure this whole section is about, nearly committed by the
-recovery meant to fix it.** Caught by reading the sweep instead of the PR.
+**It is done. #1575 closed it on 2026-12-05** (`b3ee1c00`), titled "The last ten parameterised routes are
+called, not read". It added the drop, gift, both checkout-session rows and the custom drink, and
+`drink-collection-premium-access.test.ts` now says in its own words: *"Every entry is CALLED: there is no
+'uncallable' category any more"*.
+
+**The precise state, which is better than "called" and is the thing to quote:** those ten sit in
+`SWEPT_NOT_EXERCISED` — each has a fixture row, each is called anonymously and as a non-entitled member, the
+creator/buyer half is checked, and **every reason now ends `(measured)` where #1573's ended in a reading of
+the code.** They are "not exercised" because none of them reaches the planted withheld slug *for anyone* —
+not because nothing was tried. That distinction is the whole of what condition 4 asks for, and there is a
+tripwire: if one ever does reach the slug, P0 fails and tells the run to move it to `SWEPT_AND_EXERCISED`
+rather than letting the classification drift.
+
+Carrying #1573's paragraph would have sent the next run at work finished six days earlier — **the precise
+failure this whole section is about, nearly committed by the recovery meant to fix it.** Caught by reading the
+sweep instead of the PR.
 
 **What the check did turn up is real, and it is fixed in this change.** The *other* sweep,
 `param-get-sweep-member.postgres.test.ts`, still annotated those same ten routes
