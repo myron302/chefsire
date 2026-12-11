@@ -151,6 +151,34 @@ test("identical operator body with two synthetic pins, hosted disposable Postgre
   const ratioById = new Map(pairs.map((p, i) => [p.before.id, results[i].draftDisplay]));
   assert.deepEqual(after, { ...baseline, rows: baseline.rows.map(({ data }) =>
     ({ data: { ...data, ratio: ratioById.get(data.id) ?? data.ratio } })) });
+  // Exercise the same Cook handler used by the live ingredient search, using only this CI database.
+  const { default: express } = await import("express");
+  const { drizzle } = await import("drizzle-orm/node-postgres");
+  const { findCookSwaps } = await import("../routes/substitutions.ts");
+  const app = express();
+  app.get("/api/substitutions", async (req, res, next) => {
+    try { await findCookSwaps(drizzle(c), req, res); }
+    catch (err) { next(err); }
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => { server.once("listening", resolve); server.once("error", reject); });
+  t.after(() => new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const getDirect = async (name) => {
+    const query = new URLSearchParams({ view: "cook", q: name });
+    const response = await fetch("http://127.0.0.1:" + server.address().port + "/api/substitutions?" + query);
+    assert.equal(response.status, 200);
+    return (await response.json()).direct;
+  };
+  for (const i of [0, 99, 100, 199, 200, 232]) {
+    const p = pairs[i];
+    const hit = (await getDirect(p.source.ingredient)).find(x => x.id === p.before.id);
+    assert.ok(hit, "the updated option must be a direct Cook result");
+    assert.equal(hit.ratio, results[i].draftDisplay);
+    assert.equal(hit.text, p.before.text);
+    assert.deepEqual(hit.components, p.before.components);
+    assert.deepEqual(hit.dietTags, []);
+    assert.deepEqual(hit.allergenFlags, []);
+  }
   const replay = await cmd("apply", pp);
   assert.equal(replay.changed, 0);
   await writeFile(fp, JSON.stringify(replay));
