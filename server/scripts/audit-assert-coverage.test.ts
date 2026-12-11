@@ -991,3 +991,16 @@ test("the strict pass enters a function only by an established invocation path, 
   assert.deepEqual(titles(r), []);
   assert.deepEqual(softTitles(r), ["array element", "class getter", "class method", "returned closure"]);
 });
+
+test("an instance field initializer is not entered strictly; a static field and a computed name are", () => {
+  // Codex, #1540 round 16: an assertion in an instance field of a class never constructed read as reachable.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    test("unused instance field", () => { class K { f = assert.fail("never"); } });
+    test("control: static field", () => { class S { static f = assert.ok(1); } });
+    test("control: computed field name", () => { class C { [String(assert.ok(1))] = 1; } });
+  `, { ci: true });
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), ["unused instance field"]);
+});

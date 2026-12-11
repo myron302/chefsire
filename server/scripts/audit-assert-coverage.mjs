@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 59 fixtures and
- * 86 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 60 fixtures and
+ * 89 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -997,6 +997,14 @@ function auditFile(file) {
       }
       if (n !== node && onlyRunsWhenCalled(n)) return;
       if (n !== node && strict && isFunctionLike(n) && !entered.has(n)) return;
+      // An INSTANCE field initializer runs only when the class is instantiated (Codex, #1540 round 16:
+      // `class K { f = assert.fail() }`, never constructed, read as asserting). Strictly declined -- its computed
+      // name, evaluated with the class, is still walked. A STATIC field runs with the class, so it is entered.
+      if (n !== node && strict && ts.isPropertyDeclaration(n) &&
+          !(n.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) {
+        if (ts.isComputedPropertyName(n.name)) walk(n.name);
+        return;
+      }
       ts.forEachChild(n, walk);
     };
     walk(node);
