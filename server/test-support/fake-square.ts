@@ -62,7 +62,7 @@ export type FakeSquareState = {
 };
 
 /** Phase 2Q: the fake's checkout/order/payment world. Every field is plain JSON in Square's own snake_case shape. */
-export type FakeOrder = { id: string; location_id: string; reference_id?: string; state: string; total_money: { amount: number; currency: string }; tenders: { id: string; payment_id: string }[]; line_items?: unknown[] };
+export type FakeOrder = { id: string; location_id: string; reference_id?: string; state: string; total_money: { amount: number; currency: string }; tenders: { id: string; payment_id: string; amount_money?: { amount: number; currency: string } }[]; line_items?: unknown[] };
 export type FakePayment = { id: string; order_id?: string; location_id?: string; status: string; amount_money: { amount: number; currency: string }; total_money: { amount: number; currency: string }; tip_money?: { amount: number; currency: string }; created_at?: string; updated_at?: string; refund_ids?: string[] };
 
 export type RecordedRequest = { method: string; path: string; authorization: string | undefined; body: string };
@@ -163,7 +163,12 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
             : JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "INVALID_VALUE", detail: "fake refusal" }] }));
           return;
         }
-        const request = JSON.parse(body || "{}") as { idempotency_key?: string; order?: { location_id: string; reference_id?: string; line_items?: { base_price_money: { amount: number; currency: string }; quantity: string }[] } };
+        const request = JSON.parse(body || "{}") as {
+          idempotency_key?: string;
+          order?: { location_id: string; reference_id?: string; line_items?: { base_price_money: { amount: number; currency: string }; quantity: string }[] };
+          /** Square's other way to make a link: one named price, from which Square builds the order itself (drink memberships use it). */
+          quick_pay?: { name: string; price_money: { amount: number; currency: string }; location_id: string };
+        };
         // Square's idempotency: the same key returns the SAME link and order, never a second one.
         const existingId = request.idempotency_key ? linkByKey.get(request.idempotency_key) : undefined;
         let link = existingId ? links.get(existingId)! : undefined;
@@ -171,9 +176,12 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
           sequence += 1;
           const orderId = `ORDER_${sequence}`.padEnd(state.orderIdLength ?? 0, "o");
           const line = request.order?.line_items?.[0];
+          const quick = request.quick_pay;
+          const price = quick ? quick.price_money : line?.base_price_money;
           orders.set(orderId, {
-            id: orderId, location_id: request.order?.location_id ?? "", reference_id: request.order?.reference_id, state: "OPEN",
-            total_money: { amount: Number(line?.base_price_money.amount ?? 0), currency: line?.base_price_money.currency ?? "USD" }, tenders: [], line_items: request.order?.line_items,
+            id: orderId, location_id: request.order?.location_id ?? quick?.location_id ?? "", reference_id: request.order?.reference_id, state: "OPEN",
+            total_money: { amount: Number(price?.amount ?? 0), currency: price?.currency ?? "USD" }, tenders: [],
+            line_items: quick ? [{ name: quick.name, quantity: "1", base_price_money: quick.price_money }] : request.order?.line_items,
           });
           link = { id: `LINK_${sequence}`.padEnd(state.linkIdLength ?? 0, "l"), order_id: orderId, url: `https://sandbox.fake.square/checkout/LINK_${sequence}`, deleted: false };
           links.set(link.id, link);
@@ -233,7 +241,8 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
         created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...rest,
       };
       payments.set(paymentId, payment);
-      order.tenders.push({ id: `TENDER_${sequence}`, payment_id: paymentId });
+      // A real tender carries the amount it paid, which is the payment's own amount.
+      order.tenders.push({ id: `TENDER_${sequence}`, payment_id: paymentId, amount_money: { ...payment.amount_money } });
       order.state = orderState ?? (payment.status === "COMPLETED" ? "COMPLETED" : order.state);
       return payment;
     },

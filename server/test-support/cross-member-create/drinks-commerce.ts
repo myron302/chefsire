@@ -10,7 +10,8 @@
  *  - a drop that is members-only, or not yet published (canViewerSeeCreatorDrop: only the creator, or an active member, sees it);
  *  - a custom drink with is_public = false (storage.lockVisibleDrink: is_public OR the caller's own).
  * Every checkout route answers 503 before reading its parent while Square is not configured, and nothing here may reach Square: those
- * are in notSwept with the line that refuses them.
+ * are in notSwept with the line that refuses them. Past that gate, with Square configured against a local fake, the same refusals are
+ * cases in server/routes/drinks-checkout-square.postgres.test.ts (Q1, Q5).
  */
 import { randomUUID } from "node:crypto";
 import type { CaseModule } from "../cross-member-write/types";
