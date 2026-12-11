@@ -197,12 +197,36 @@ weaker second watcher of an exactly-watched class, carrying a known false clean 
 left unpatched by decision). Its real cost was never maintenance: it was that "audit clean" reads as "no suite
 skips silently", which is the overclaim this campaign has now paid for twice.
 
-**Row B is the one class nothing watches, and it is EMPTY — which is the only reason it is a note and not a
-row.** A test body that returns early reports as a PASS: the wrapper's skip gate never fires, the registration
-count sees a registration, and the audit requires a declared skip mechanism before it will look at a file at
-all. Walked all **546** tracked suites with the TypeScript AST for a test body holding an env-guarded early
-return with no declared skip in the file: **0 suites**, measured 2026-12-11. Record it so it is not discovered
-a third time, and do not reopen #1541 for it — #1541 does not catch it either.
+**Row B is the one class nothing watches, and it has exactly one member, which runs.** A test body that returns
+early reports as a PASS: the wrapper's skip gate never fires, the registration count sees a registration, and
+the audit requires a declared skip mechanism before it will look at a file at all. Neither tool sees it, and
+#1541 does not catch it either, so it is not a reason to reopen that PR.
+
+**How that number was reached matters more than the number, because the first version of it was wrong.** The
+first scan asked for an env read inside the guard's condition and reported **0 of 546**. That is only one way to
+write an early return, so a broader AST walk over all 545 tracked suites — any bare `return;` reachable as a
+direct statement of a test body, plus `before`/`beforeEach` bails and boolean-helper gates — found **4 suites
+and 9 test blocks**. Reading all nine then dissolved eight of them:
+
+```
+server/services/catering-booking-closeout-policy.test.ts:95   assert.equal(outcome.kind, "save");
+server/services/catering-booking-closeout-policy.test.ts:96   if (outcome.kind !== "save") return;
+```
+
+Eight of the nine are TypeScript narrowing aids **after** an assertion on the same discriminant: if the
+behaviour the test is named for regresses, line 95 fails and line 96 is unreachable. That is the correct shape
+and is recorded as correct, so nobody files eight findings a reader has to dismiss one at a time.
+
+**The ninth is real and is one line**, in `server/lib/private-storage-client-tree.test.ts`: `fs.symlinkSync`
+wrapped in a `try`, whose `catch` cleans up and bare-`return`s with the comment "symlinks unavailable on this
+platform". No declared skip, so on a platform without symlinks that suite reports a pass having asserted
+nothing. **Same character as the ffmpeg exception listed above, and it does run** — symlinks are available on
+the ubuntu image CI uses, verified 2026-12-11. If it ever matters, the fix is `{ skip: true }` with the reason
+instead of a silent `return`, which puts it back under the wrapper's gate.
+
+**A scan's count is a place to start reading, not a result.** This file has now been wrong in exactly that way
+three times, and the first two were also this session's: the `\S+\.test\.ts` regex that invented four missing
+files, and the predicate whose five versions each cleared a suite that skipped.
 
 **A blind spot found while fixing the last review finding, worth keeping even though its PR closed.** The audit
 read step arguments with `/\S+\.test\.(?:ts|tsx|mts)/g`. Codex's twelfth finding was that `\S+` is greedy over
