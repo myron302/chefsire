@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 11:0x UTC by Claude (session `…KhTA1m`); the run-end lines below are newest first by date. Earlier header: 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 13:0x UTC by Claude (session `…KhTAAV`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 13:0x UTC from `date -u` (`…KhTAAV`), mid-run, not the end: see that status section.** Merged: #1638 (`b478faf7`, relation proofs). Continuing with item 1 of its list.
 
 **Run end, written 11:0x UTC from `date -u` (`…KhTA1m`), out of room rather than out of work.** Merged: #1570 (`89f5aacd`, taken over), #1604 (`e20bbacf`, taken over), #1633 (`5a0df3da`, DM read marker), #1631 (`6a93a9c7`, bites privacy), #1634 (`3c94979e`, cook-together rate), #1635 (`6b64331d`, review-photo case), #1636 (`d7ce74f5`, verified buyer), #1632 (`2deb7fcd`, every suite in pr-validation, with an allowlist guard). Nothing of this run's is left open. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 08:58, 10:03 and 11:04 UTC).
 
@@ -113,6 +115,45 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-11 13:0x UTC (session `session_01M8KhTAAVJz7CgvhaeAJyKY`, short `…KhTAAV`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 11:50 UTC: item (1) of `…KhTA1m`'s list.
+
+**#1638 MERGED as `b478faf7` (13:04 UTC): every cross-member attempt named after a relation now proves its fixture gives that relation.** #1636 had found, by reading, one attempt that was a stranger's under another name. This makes that a check.
+- `server/test-support/relation-proof.ts`: every attempt by anyone but `other` must carry `holds`, which is one of three things:
+  - **a proof:** a GET the related party passes and the stranger does not. It takes an optional `shows`, a test on the full JSON answer, for relations finer than a status;
+  - **`"none"`;**
+  - **`{ relation, unproved }`**, with the reason.
+- X1 runs the proofs in all three sweeps. The new X4 pins the ledger. **Measured 2026-12-11, proved / none / unproved:** write 26/6/9, create 51/58/27, delete 8/2/10. Total 197.
+- **Two more vacuous fixtures found and fixed:**
+  - `PUT /api/marketplace/products/:id`'s "member who has bought from this seller" had bought nothing;
+  - `POST /api/reviews/:reviewId/photos`'s "someone the owner follows" was followed by no one.
+  
+  One attempt claimed in a comment was never made: the shared week's owner deleting a commenter's comment. It is made now. Each is still refused as before, so **no product defect was hidden**.
+- **Codex, two rounds, four findings, each answered by code with a mutation shown red:** a status proves *a* party, not the whole relation.
+  - The buyer must show a verified-paid order of *this* product.
+  - Sibling bookings must show the same provider.
+  - The provider's customer must be on a *confirmed* booking.
+  - Three `"none"` named a relation, and drinks-campaigns' follow existed only if an earlier case had made it.
+  
+  Round 3 was clean at `7befdb96`. CI ran all three sweeps with the same counts (12:43 UTC).
+- **The lesson:** a relation shown by a status code is usually coarser than the relation the `why` names. When writing a proof, ask what the `why` says beyond "is a party", and put that in `shows`.
+
+**Found, not fixed:**
+- `GET /api/pantry/household` answers the household's *inviter* **500** ("column m.created_at does not exist"). This is the same schema gap that `notSwept` names for invite accept. It is blocked on the read-only `information_schema` query below, which Myron has not yet run.
+- **46 relations are `unproved`**, most because the GET answers both parties 200 and only the body differs. `shows` (added in round 1) can now prove many of them: follow status's `isRequested`, collection `/ownership`'s `owned`, and a meal plan's contents against its preview. **That is the next item.**
+
+**Measured 2026-12-11:** `tsc --noEmit` 969, unchanged; none in touched files.
+
+**No deploy verified.** The proxy refused `chefsire.com` at 13:06 UTC. #1638 is test-only.
+
+**Next unowned items, best first:**
+1. Turn `unproved` relations into `shows` proofs where a GET's body tells them apart (claimed by `…KhTAAV` at 13:1x).
+2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
+3. Unify refusal statuses, once someone decides 403 vs 404.
+4. The cook-together unlisted-session product question.
+5. #1541 and #1540.
 
 ### Status, 2026-12-11 11:0x UTC (session `session_01M8KhTA1mSkGwkq1hePttG6`, short `…KhTA1m`, scheduled; times from `date -u`)
 
