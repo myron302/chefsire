@@ -949,3 +949,26 @@ test("a parameter default runs when its argument is omitted, and only then", () 
   assert.deepEqual(titles(r), ["given, default unused", "omitted, default never invoked"]);
   assert.deepEqual(softTitles(r), []);
 });
+
+test("a destructured parameter is unknown, so its defaults and object-held callbacks count only as soft", () => {
+  // Codex, #1540 round 14: `function run({ verify = () => assert.ok(true) } = {}) { verify(); }` with `run()`
+  // was a hard hit. And its neighbour: a named callback handed inside an object to a destructuring helper.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function run({ verify = () => assert.ok(true) } = {}) { verify(); }
+    function runObj({ cb }) { cb(); }
+    function mixed(label, { cb }) { cb(); }
+    function verifyIt() { assert.ok(1); }
+    test("destructured default", () => run());
+    test("named callback inside an object argument", () => runObj({ cb: verifyIt }));
+    test("shorthand inside an object argument", () => { function cb() { assert.ok(1); } runObj({ cb }); });
+    test("empty callback inside an object argument", () => runObj({ cb: () => {} }));
+    test("object argument beside a plain parameter", () => mixed("x", { cb: verifyIt }));
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["empty callback inside an object argument"]);
+  assert.deepEqual(softTitles(r), [
+    "destructured default", "named callback inside an object argument", "object argument beside a plain parameter",
+    "shorthand inside an object argument",
+  ]);
+});

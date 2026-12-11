@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 57 fixtures and
- * 74 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 58 fixtures and
+ * 79 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -79,6 +79,12 @@
  * object NAMED like an assertion API (`const assert = { equal() {} }`) counts as one, because this tool
  * judges by name and not by type -- the type-aware rewrite above is what would close it. And a subtest made
  * with `t.test(...)` is part of its parent block, not a block of its own.
+ *
+ * KNOWN FALSE POSITIVE, left on purpose (2026-12-11): an alias of a same-file helper is not followed, so
+ * `const f = verify; run(f)` reads as handing `run` something unknown that asserts nothing -- a hard hit on a
+ * valid test. It costs nobody anything while the workflow step reports rather than gates; it must be fixed
+ * before anyone gates on `--ci`. Rounds 9 to 14 of Codex's review on #1540 were mostly this family: places a
+ * value moves between bindings that a syntactic walk does not track.
  *
  * Codex reviewed this six times and found thirteen holes, every one of them real. They are recorded at
  * the code that fixes them rather than summarised here, and each is a fixture in
@@ -608,10 +614,14 @@ function auditFile(file) {
     if (visiting.has(fn)) return null;
     visiting.add(fn);
     const names = new Map();
+    // A DESTRUCTURED parameter is not followed (Codex, #1540 round 14), so its position is unknown, not
+    // "never invoked": what runs depends on the bindings inside the pattern.
+    const destructured = new Set();
     fn.parameters.forEach((param, i) => {
       if (ts.isIdentifier(param.name)) names.set(param.name.text, i);
+      else destructured.add(i);
     });
-    if (names.size === 0) return indexes;
+    if (names.size === 0) { indexes.unknown = destructured; return indexes; }
     // A parameter re-bound anywhere inside the body makes a call by that name ambiguous: Codex, #1540 round 8,
     // `function run(cb) { { const cb = () => {}; cb(); } }` read as calling the parameter, so a callback that
     // never ran counted as asserting and the block was in neither list. Resolving each call to its binding
@@ -713,7 +723,7 @@ function auditFile(file) {
     walk(fn.body);
     visiting.delete(fn);
     if (uncertain) return null;
-    indexes.unknown = new Set([...unknown].filter((i) => !indexes.has(i)));
+    indexes.unknown = new Set([...unknown, ...destructured].filter((i) => !indexes.has(i)));
     return indexes;
   }
 
@@ -887,7 +897,14 @@ function auditFile(file) {
         // default is evaluated at the call, so it counts as written.
         if (resolvedHelper && positionsReadable) {
           resolvedHelper.parameters.forEach((param, i) => {
-            if (found || !param.initializer) return;
+            if (found) return;
+            // A destructured parameter's own defaults (`{ verify = () => assert.ok(true) } = {}`) are not mapped
+            // to what the body invokes, so they count only permissively: soft, never hard (round 14).
+            if (!ts.isIdentifier(param.name)) {
+              if (!strict && asserts(param, seen, false)) found = true;
+              return;
+            }
+            if (!param.initializer) return;
             const a = effectiveArgs[i];
             const omitted = a === undefined || (ts.isIdentifier(a) && a.text === "undefined") || ts.isVoidExpression(a);
             if (!omitted) return;
@@ -921,6 +938,26 @@ function auditFile(file) {
           // not, which is what keeps it out of the hard count. A resolved helper that demonstrably ignores
           // the argument stays a hard hit in both passes, because there we KNOW.
           const namedCallbackReachable = positionRuns || (!strict && !helperKnown);
+          // Permissively, a position this tool cannot read may run a helper named INSIDE an object or array
+          // argument: `runObj({ cb: verify })` with `function runObj({ cb }) { cb(); }` (round 14's neighbour).
+          if (!strict && !helperKnown && (ts.isObjectLiteralExpression(arg) || ts.isArrayLiteralExpression(arg))) {
+            const inside = (x) => {
+              if (found) return;
+              const value = ts.isPropertyAssignment(x) ? x.initializer
+                : ts.isShorthandPropertyAssignment(x) ? x.name : null;
+              const id = value ?? (ts.isIdentifier(x) && !ts.isPropertyAssignment(x.parent) ? x : null);
+              if (id && ts.isIdentifier(id)) {
+                const named = resolveHelper(id.text, n);
+                if (named && !seen.has(named.body)) {
+                  seen.add(named.body);
+                  if (asserts(named.body, seen, false)) { found = true; return; }
+                }
+              }
+              ts.forEachChild(x, inside);
+            };
+            ts.forEachChild(arg, inside);
+            if (found) return;
+          }
           if (namedCallbackReachable && ts.isIdentifier(arg)) {
             const named = resolveHelper(arg.text, n);
             if (named && !seen.has(named.body)) {
