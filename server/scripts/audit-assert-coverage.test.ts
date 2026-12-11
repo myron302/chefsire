@@ -788,3 +788,52 @@ test("the human report the workflow prints names each unread call, with its file
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a callback FORWARDED to another same-file helper is followed, in both directions", () => {
+  // Codex, #1540 round 9: forwarding read as "never called", so this valid test was a HARD hit and --ci failed.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function invoke(cb) { cb(); }
+    function run(cb) { invoke(cb); }
+    function drop(cb) { return 1; }
+    function runDropped(cb) { drop(cb); }
+    function verify() { assert.ok(1); }
+    test("valid forwarded", () => run(verify));
+    test("forwarded to a helper that ignores it", () => runDropped(verify));
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["forwarded to a helper that ignores it"]);
+  assert.deepEqual(softTitles(r), []);
+});
+
+test("a callback forwarded somewhere unreadable is soft; a known invoker runs it; a cycle ends unknown", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function later(cb) { setTimeout(cb, 0); }
+    function each(cb) { [1].forEach(cb); }
+    function ping(cb) { pong(cb); }
+    function pong(cb) { ping(cb); }
+    function verify() { assert.ok(1); }
+    test("forwarded to an unresolvable API", () => later(verify));
+    test("forwarded to forEach", () => each(verify));
+    test("forwarded in a cycle", () => ping(verify));
+  `, { ci: true });
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), ["forwarded in a cycle", "forwarded to an unresolvable API"]);
+  assert.equal(r.status, 0);
+});
+
+test("forwarding one parameter somewhere unread leaves the helper's OTHER parameters known", () => {
+  // The first fix for round 9 made the whole helper unknown, and softened 20 correct tests shaped like this.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function withEnv(values, fn) { Object.keys(values); fn(); }
+    test("direct call through a helper that also forwards data", () => {
+      withEnv({ A: "1" }, () => { assert.equal(1, 1); });
+    });
+  `);
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), []);
+});

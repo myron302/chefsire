@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 48 fixtures and
- * 45 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 51 fixtures and
+ * 51 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -567,9 +567,13 @@ function auditFile(file) {
    * unknown. Unknown lands in the soft category, which is where ignorance belongs; only what we can read
    * plainly produces a hard hit.
    */
-  function invokedParameters(fn) {
+  function invokedParameters(fn, visiting = new Set()) {
     const indexes = new Set();
+    indexes.unknown = new Set();
     if (!fn || !fn.parameters || !fn.body) return indexes;
+    // A cycle (helpers forwarding to each other) cannot be decided by this walk: unknown, not "ignored".
+    if (visiting.has(fn)) return null;
+    visiting.add(fn);
     const names = new Map();
     fn.parameters.forEach((param, i) => {
       if (ts.isIdentifier(param.name)) names.set(param.name.text, i);
@@ -595,6 +599,7 @@ function auditFile(file) {
     rebinds(fn.body);
     if (rebound) return null;
     let uncertain = false;
+    const unknown = new Set();
     const mentionsAParameter = (n) => {
       let hit = false;
       const scan = (node) => {
@@ -620,10 +625,31 @@ function auditFile(file) {
           INVOKING_FUNCTION_PROPERTY.has(n.expression.name.text)) {
         indexes.add(names.get(n.expression.expression.text));
       }
+      // A parameter FORWARDED to another call is not a parameter ignored (Codex, #1540 round 9:
+      // `function run(cb) { invoke(cb); }` read as never calling `cb`, so a valid test through it was a HARD hit
+      // and `--ci` failed). Follow the forward into a same-file helper and ask whether IT invokes that position;
+      // a callee this tool cannot resolve, or an answer it cannot give, makes the whole helper unknown -- soft.
+      // Uncertainty is PER PARAMETER: `withEnv(values, fn)` hands `values` to `Object.keys` and calls `fn()`,
+      // and the first version of this made the whole helper unknown for that, softening 20 correct tests.
+      if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
+        (n.arguments ?? []).forEach((arg, at) => {
+          if (!ts.isIdentifier(arg) || !names.has(arg.text)) return;
+          const param = names.get(arg.text);
+          if (callInvokesItsCallback(n)) { indexes.add(param); return; }
+          const target = ts.isCallExpression(n) && ts.isIdentifier(n.expression) && !names.has(n.expression.text)
+            ? resolveHelper(n.expression.text, n) : undefined;
+          const inner = target ? invokedParameters(target.fn, visiting) : null;
+          if (inner === null || inner.unknown.has(at)) { unknown.add(param); return; }
+          if (inner.has(at)) indexes.add(param);
+        });
+      }
       ts.forEachChild(n, walk);
     };
     walk(fn.body);
-    return uncertain ? null : indexes;
+    visiting.delete(fn);
+    if (uncertain) return null;
+    indexes.unknown = new Set([...unknown].filter((i) => !indexes.has(i)));
+    return indexes;
   }
 
   /**
@@ -771,7 +797,9 @@ function auditFile(file) {
           // Did we resolve the callee to a same-file helper whose parameter use we can actually read? If so,
           // "this position is not invoked" is positive knowledge. If not, it is ignorance, and ignorance
           // belongs in the soft category rather than in a CI failure.
-          const helperKnown = calledParams !== null;
+          // Known for THIS position (#1540 round 9): the helper was read, and this argument was not forwarded
+          // somewhere unread.
+          const helperKnown = calledParams !== null && !calledParams.unknown.has(i);
           // A callback passed BY NAME at a position that runs. Codex's twelfth finding, and the only one of
           // the twelve that was a false POSITIVE: `function run(cb) { cb(); }` with `run(verify)` executes
           // `verify`, but walking the identifier `verify` never reached its body, so a legitimate test became
