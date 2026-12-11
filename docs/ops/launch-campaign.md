@@ -1507,11 +1507,28 @@ times on #1651. Each time, `gh api .../pulls/1651 --jq .merged` was checked imme
 so nothing was duplicated or lost this time — the file content appears exactly once — but that is luck about
 this PR's content, not a property of the retry.
 
-**So: on a 500 from the merge endpoint, WAIT and then check, and never treat an immediate `merged=false` as
+**So: on a 500 from the merge endpoint, CHECK `main` FIRST, and never treat an immediate `merged=false` as
 proof it did not merge.** The read is eventually consistent and was wrong at least four times in a row here.
-A `git fetch origin main && git log --oneline -3` is the reliable check, because a squash commit on `main` is
-the thing that actually happened. This matters more here than in most repositories: **`main` deploys
-automatically**, so a merge that reports failure has still shipped.
+A squash commit on `main` is the thing that actually happened, so that is what to look at:
+
+```
+git fetch -q origin main && git log --oneline origin/main -3        # name the ref
+```
+
+**Name the ref.** The first version of this paragraph said `git fetch origin main && git log --oneline -3`,
+and Codex refused it on #1654: with no revision given, `git log` defaults to **HEAD**, so run from a PR branch
+it shows that branch and a merge on `main` stays invisible — encouraging the very duplicate merge this trap is
+about. Measured here, from the PR branch, with `origin/main` first forced back to an older commit:
+
+```
+origin/main forced to c70e1ba3
+git fetch -q origin main   ->  origin/main = 7afebeb7   FETCH_HEAD = 7afebeb7
+git log --oneline -3       ->  4c903e38 (the PR branch, not main)
+```
+
+So the refspec fetch *does* advance `origin/main` as well as `FETCH_HEAD` — `git log origin/main` and
+`git log FETCH_HEAD` are both correct, and only the bare `git log` is wrong. This matters more here than in
+most repositories: **`main` deploys automatically**, so a merge that reports failure has still shipped.
 
 A 500 is a server error rather than a refusal, so retrying is right — the record's note about a squash being
 *"refused by its own permission layer"* is a different thing, and a permission refusal is a 403 or 404 with a
