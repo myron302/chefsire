@@ -63,15 +63,19 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 43 fixtures and
- * 34 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 45 fixtures and
+ * 39 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
  * left, and answered 2026-12-11 by probes run under `node --test` first: three shapes were. A body passed by
  * NAME (`test("x", check)`), a test call with NO function (`test("x")`, which Node passes as a no-op), and
- * `node:test` imported under another name, a default name or a namespace beside a plain `test`. All three
- * are now read; none occurred in the repository when they were fixed. Still invisible, knowingly: a local
+ * `node:test` imported under another name, a default name or a namespace beside a plain `test`. Probing
+ * further found three more: `test["only"](...)`, a renamed `require("node:test")` destructure, and a namespace
+ * from `await import("node:test")`. All six are now read; none occurred in the repository when fixed. Six
+ * shapes found one at a time is a denylist, so there is also a BACKSTOP: any call rooted at a node:test
+ * binding that is not read as a block or a fixture, and carries a function or a leading string, is reported
+ * soft. A seventh shape lands in a list instead of in neither. Still invisible, knowingly: a local
  * object NAMED like an assertion API (`const assert = { equal() {} }`) counts as one, because this tool
  * judges by name and not by type -- the type-aware rewrite above is what would close it. And a subtest made
  * with `t.test(...)` is part of its parent block, not a block of its own.
@@ -150,10 +154,16 @@ function testFiles(dir, out = []) {
 function calleeName(node) {
   const e = node.expression;
   if (ts.isIdentifier(e)) return e.text;
-  if (ts.isPropertyAccessExpression(e)) {
+  const member = (n) => ts.isPropertyAccessExpression(n) ||
+    (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression));
+  if (member(e)) {
     const parts = [];
     let cur = e;
-    while (ts.isPropertyAccessExpression(cur)) { parts.unshift(cur.name.text); cur = cur.expression; }
+    // `test["only"](...)` is `test.only(...)` to Node, so a string-literal element access is read as a property.
+    while (member(cur)) {
+      parts.unshift(ts.isPropertyAccessExpression(cur) ? cur.name.text : cur.argumentExpression.text);
+      cur = cur.expression;
+    }
     if (ts.isIdentifier(cur)) parts.unshift(cur.text);
     return parts.join(".");
   }
@@ -336,7 +346,8 @@ function testAliases(sf) {
     if (!["node:test", "test"].includes(st.moduleSpecifier.text)) continue;
     const clause = st.importClause;
     if (!clause || clause.isTypeOnly) continue;
-    if (clause.name) names.add(clause.name.text);
+    // The default export IS `test`, and `test.test`/`test.it` are the same functions, so it is both.
+    if (clause.name) { names.add(clause.name.text); namespaces.add(clause.name.text); }
     const nb = clause.namedBindings;
     if (nb && ts.isNamespaceImport(nb)) namespaces.add(nb.name.text);
     if (nb && ts.isNamedImports(nb)) {
@@ -346,6 +357,32 @@ function testAliases(sf) {
       }
     }
   }
+  // `require("node:test")` and `await import("node:test")`, bound whole or destructured with renames. The
+  // .cjs suites here use require, and a renamed destructure was invisible the same way a renamed import was.
+  const isTestModule = (expr) => {
+    let e = expr;
+    while (e && (ts.isAwaitExpression(e) || ts.isParenthesizedExpression(e))) e = e.expression;
+    if (!e || !ts.isCallExpression(e)) return false;
+    const callee = e.expression;
+    const loads = (ts.isIdentifier(callee) && callee.text === "require") || callee.kind === ts.SyntaxKind.ImportKeyword;
+    const arg = e.arguments[0];
+    return loads && arg !== undefined && ts.isStringLiteralLike(arg) && ["node:test", "test"].includes(arg.text);
+  };
+  const visitRequires = (node) => {
+    if (ts.isVariableDeclaration(node) && isTestModule(node.initializer)) {
+      if (ts.isIdentifier(node.name)) { names.add(node.name.text); namespaces.add(node.name.text); }
+      if (ts.isObjectBindingPattern(node.name)) {
+        for (const el of node.name.elements) {
+          if (!ts.isIdentifier(el.name)) continue;
+          const key = el.propertyName && (ts.isIdentifier(el.propertyName) || ts.isStringLiteralLike(el.propertyName))
+            ? el.propertyName.text : el.name.text;
+          if (["test", "it"].includes(key)) names.add(el.name.text);
+        }
+      }
+    }
+    ts.forEachChild(node, visitRequires);
+  };
+  visitRequires(sf);
   names.namespaces = namespaces;
   const fromTest = (node) => {
     if (!node) return false;
@@ -732,6 +769,22 @@ function auditFile(file) {
     const t = testCall(node, aliases);
     if (t) recognised += 1;
     if (t && t.skipped) skipped += 1;
+    if (!t && ts.isCallExpression(node)) {
+      // THE BACKSTOP. Shapes were found one at a time on 2026-12-11 (six of them) and a list of shapes is a
+      // denylist: it holds the ones somebody thought of. So a call ROOTED at a node:test binding that this
+      // tool did not read as a block or a hook, and that carries a function or a leading string, is reported
+      // soft. An unknown shape then appears in a list somebody reads instead of in neither.
+      const root = rootIdentifier(node.expression);
+      const bound = aliases.has(root) || aliases.namespaces.has(root);
+      const tail = calleeName(node).split(".").slice(1);
+      const fixture = tail.some((p) => HOOKS.has(p) || p === "mock" || p === "snapshot");
+      const blockLike = node.arguments.some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) ||
+        (node.arguments[0] !== undefined && ts.isStringLiteralLike(node.arguments[0]));
+      if (bound && !fixture && blockLike) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        viaCallback.push({ file: relative(ROOT, file), line: line + 1, title: `(a call to a test binding this tool does not read: ${node.expression.getText(sf).slice(0, 60)})` });
+      }
+    }
     if (t && !t.skipped && !t.body) {
       // Not written inline. With no function at all, Node runs a no-op that passes: a hard hit, because it
       // cannot fail whatever the code under test does. A NAME is resolved lexically, as helpers are, and its

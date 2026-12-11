@@ -707,3 +707,37 @@ test("a RegExp's .test is not a test block, so the root check keeps it from read
   assert.deepEqual(titles(r), []);
   assert.deepEqual(softTitles(r), []);
 });
+
+test("a computed string member, require bindings and a dynamic import namespace are read as test", () => {
+  const r = audit(`
+    const test = require("node:test");
+    const { it: spec } = require("node:test");
+    const assert = require("node:assert");
+    test("control", () => { assert.ok(1); });
+    test["only"]("computed member empty", () => {});
+    spec("require renamed it empty", () => {});
+  `, { ext: "cjs" });
+  assert.deepEqual(titles(r), ["computed member empty", "require renamed it empty"]);
+  const d = audit(`
+    import assert from "node:assert/strict";
+    const nt = await import("node:test");
+    nt.test("dynamic namespace control", () => { assert.ok(1); });
+    nt.test("dynamic namespace empty", () => {});
+  `, { ext: "mjs" });
+  assert.deepEqual(titles(d), ["dynamic namespace empty"]);
+});
+
+test("the backstop: a call to a test binding in a shape this tool cannot read is soft, never in neither list", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    const which = ["only"][0];
+    test("control", () => { assert.ok(1); });
+    test[which]("unreadable key", () => {});
+    test.mock.fn(() => {});
+    test.before(() => {});
+  `);
+  assert.deepEqual(titles(r), []);
+  assert.equal(r.viaCallback.length, 1, JSON.stringify(r.viaCallback));
+  assert.match(r.viaCallback[0].title, /test binding this tool does not read: test\[which\]/);
+});
