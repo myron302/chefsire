@@ -153,6 +153,9 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
       status: text("status").default("processed").notNull(),
       receivedAt: timestamp("received_at").defaultNow().notNull(),
       createdAt: timestamp("created_at"),
+      // When a reconciler last took hold of this event (first sight, or a reclaim). Null on rows from before it existed: received_at
+      // stands in. A hold older than a few minutes belongs to a process that died, and a retry may reclaim it (drinks.ts).
+      claimedAt: timestamp("claimed_at"),
     },
     (table) => ({
       objectIdx: index("drink_collection_square_webhook_events_object_idx").on(table.objectType, table.objectId),
