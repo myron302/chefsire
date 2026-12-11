@@ -1490,6 +1490,28 @@ times:
 *intends* to work; a head and a timestamp say who *is*. Write both, and re-fetch the branch immediately before
 each push.
 
+### Six traps this environment sets, all paid for once
+
+**`gh api .../comments --jq '.[-1]'` RETURNS THE 30TH-OLDEST COMMENT, NOT THE NEWEST, AND THE CLAIM PROTOCOL
+DEPENDS ON READING THE NEWEST.** The default page size is 30. Measured on #1536, 2026-12-11 21:2x UTC:
+
+```
+gh api repos/myron302/chefsire/issues/1536/comments                  -> 30 comments, .[-1] = 2026-12-04T23:48:11Z
+gh api 'repos/myron302/chefsire/issues/1536/comments?per_page=100'   -> 63 comments, .[-1] = 2026-12-11T21:11:21Z
+```
+
+**Seven days of claims were invisible, and it cost a collision within the hour.** `…T9vcsr8u` read that
+"last comment" as the newest, concluded nobody had claimed anything since 2026-12-04, claimed item 1 of the
+20:2x list at 21:00 — and `…KhTCZ3` had claimed the same item at **20:49:37**, eleven minutes earlier. Two
+sessions worked the same row. It ended well because the halves turned out complementary and `…KhTCZ3`
+flagged it rather than continuing quietly (#1650 keeps catering, #1651 keeps wedding), but the claim column
+only works if the claim can be read.
+
+**So: always `?per_page=100`, and sort by `created_at` rather than trusting array order.** This is the same
+shape as the `--paginate` warning in the environment notes, in the one place nobody thought to apply it: the
+thread the whole coordination protocol runs through is the longest thread in the repository, so it is the one
+most certain to be truncated.
+
 ### Five traps this environment sets, all paid for once
 
 **`git diff <base> HEAD` IS NOT WHAT A MERGE APPLIES, AND READING IT AS IF IT WERE MANUFACTURES A PHANTOM
