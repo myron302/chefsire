@@ -103,12 +103,30 @@ if (files.length === 0) {
  * carries the helper's path, so a valid suite counted as empty.) That also sees a registration behind a
  * condition that is false here, which no source reading can.
  *
- * It is REPORT-ONLY until it has been measured against every batch in the workflow, because it is STRICTER
- * than the static check on exactly that conditional shape, and each such suite is a currently-green batch
- * that would turn red. A gate whose false hits break valid suites is the expensive direction for this tool,
- * so the count of what it would flip is measured first and the switch is a separate, deliberate change.
+ * It was REPORT-ONLY until it had been measured against every batch in the workflow, because it is STRICTER
+ * than the static check on exactly that conditional shape, and each such suite would have been a currently-
+ * green batch turned red. A gate whose false hits break valid suites is the expensive direction for this tool,
+ * so the count of what it would flip was measured first and the switch kept as a separate, deliberate change.
+ *
+ * MEASURED AND NOW ON. Run `48823911897`, a full `pr-validation` run on `main` at `88a68f51`, after #1570 put
+ * the last 91 direct `node --test` steps through this wrapper and #1632 added fifteen more suites:
+ *
+ *   153 batches reported "run-ci-batch: REGISTRATION-COUNT ok"
+ *   153 run-ci-batch report lines in total, across all eight jobs
+ *   0 of any other kind -- no REGISTERED-NOTHING, no "unavailable"
+ *
+ * So the flip turns nothing red today, which is the only condition the paragraph above set. The earlier
+ * measurement on #1569 ("0 files registered nothing") predates #1570, so it described a different set of
+ * steps; this one is taken over the batches as they now run. Read from the job logs of a completed run rather
+ * than from a job table, because `cancel-in-progress` means a job marked success inside a cancelled run is
+ * not a pass of anything.
+ *
+ * What the flip closes: a file whose registration is CONDITIONAL on something absent in CI registers nothing,
+ * and Node counts the loaded file itself as one passing test -- `# pass 1`, `# skipped 0`, exit 0. Codex named
+ * that shape on #1641 as a way past the skip gate, and until this line changed, the wrapper printed
+ * REGISTERED-NOTHING and exited 0 anyway: the hole was named in the output and left open.
  */
-const REGISTRATION_GATE = false;
+const REGISTRATION_GATE = true;
 const registrationDir = mkdtempSync(join(tmpdir(), "run-ci-batch-"));
 const registrationFile = join(registrationDir, "registrations.json");
 const registrationReporter = fileURLToPath(new URL("./lib/count-registrations.mjs", import.meta.url));
@@ -220,11 +238,56 @@ child.on("close", (code, signal) => {
   const skipped = Number(/^# skipped (\d+)$/m.exec(output)?.[1] ?? 0);
   const passed = Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0);
 
-  if (skipped > 0) {
+  /*
+   * THE SUMMARY TOTAL IS NOT THE WHOLE ANSWER, and that was believed for the whole campaign.
+   *
+   * Codex found it on #1641, reviewing a record entry that called `skipped > 0` the exact runtime answer to
+   * "did anything not run". A SKIPPED SUITE BLOCK does not enter the total:
+   *
+   *   describe("the database half", { skip: !PG }, () => { it("asserts the protection", …); });
+   *   test("an unrelated passing test in the same file", () => {});
+   *
+   * reports `ok 1 - the database half # SKIP` and then `# pass 1`, `# skipped 0` -- so the gate below never
+   * fired and the batch exited 0 with the database half unexecuted. Reproduced on this runner before the fix.
+   *
+   * So the markers are counted as well as the total, and the gate takes the larger. A `# SKIP` directive on a
+   * result line is the runner saying that result did not run, whatever kind of result it is, which is the
+   * question this gate was always asking. `# SKIP` with a reason (`# SKIP reason text`) counts the same.
+   *
+   * Written as a FLOOR rather than a replacement, because the two really do disagree in both directions and a
+   * mutation proved it: replacing the maximum with the marker count alone killed no test, so the asymmetry
+   * had been asserted in this comment and nowhere else. Measured on this runner:
+   *
+   *   describe("a suite that runs", () => { it("a passing child", …); it("a skipped child", { skip: true }, …); })
+   *     ->     ok 2 - a skipped child # SKIP     (INDENTED, a child result)
+   *            ok 1 - a suite that runs
+   *            # pass 1
+   *            # skipped 1
+   *
+   * The child's marker is indented, and the suite's own line carries no directive -- so a line-anchored match
+   * missed it while the total saw it. Allowing leading whitespace fixes that, and it also catches a skipped
+   * block NESTED in another block, which produces an indented marker and `# skipped 0`.
+   *
+   * WHAT THE MAXIMUM IS AND IS NOT. Once indentation is allowed, every shape tried here produces a marker:
+   * `{ skip: true }` on a test, on a block, on a nested block, and `t.skip()` from inside a body. Replacing
+   * the maximum with the marker count alone therefore kills no test, and no case is known in which the
+   * summary total exceeds the markers. So the maximum is DEFENCE AGAINST A RUNNER CHANGE, not a tested
+   * behaviour: the total is a documented summary field, the markers are output formatting, and reading both
+   * costs nothing. It is named here because a guard with no failing test is decoration, and decoration that
+   * is not labelled gets mistaken for proof -- which is the whole subject of this file.
+   */
+  const skipMarkers = [...output.matchAll(/^\s*(?:not )?ok\s+\d+\s+-\s+(.*?)\s+# SKIP\b.*$/gm)].map((m) => m[1]);
+  const notRun = Math.max(skipped, skipMarkers.length);
+
+  if (notRun > 0) {
     // Name the suites so the fix is obvious: the skip reason is printed by each suite above this line.
     const names = [...output.matchAll(/^# Subtest: (.+)$/gm)].map((m) => m[1]);
     console.error("");
-    console.error(`run-ci-batch: ${skipped} test(s) were SKIPPED, so this batch proved less than it appears to.`);
+    console.error(`run-ci-batch: ${notRun} test(s) were SKIPPED, so this batch proved less than it appears to.`);
+    if (skipMarkers.length > skipped) {
+      console.error(`The summary said "# skipped ${skipped}": a skipped SUITE BLOCK is not counted in that total,`);
+      console.error(`so these are read from the result lines instead: ${skipMarkers.join(", ")}`);
+    }
     console.error("In these batches a skip means a database connection string was missing from the job");
     console.error("environment, not a deliberate exclusion. Set the name the suite reads, then re-run.");
     console.error(`Suites in this batch: ${names.join(", ")}`);
