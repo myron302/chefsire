@@ -17,6 +17,7 @@
  *    WRAPPER_STEP_EXTRA_LINES (Codex, #1632: `trap 'exit 0' ERR` before a wrapper kept the suite named and the step green);
  *  - every other `run:` is one of the exact SETUP_COMMANDS, so no step can rewrite the wrapper, the PATH or the env;
  *  - env names are allowlisted (CI, or *_URL / *_DATABASE / *_FIXTURE / *_ENABLED), and the file never mentions GITHUB_ENV or GITHUB_PATH;
+ *  - every job runs on ubuntu-latest, whose `bash -e` stops a step at the first failing command;
  *  - the workflow runs on every pull request into main, with no path filter.
  *
  * Wrapper arguments must be literal suite paths (no quotes, `#`, `$`, globs), and the branch filter must be exactly [main].
@@ -95,12 +96,21 @@ export function inspectWorkflow(source: string): Report {
   };
   for (const [jobId, job] of Object.entries<any>(wf.jobs ?? {})) {
     for (const k of Object.keys(job)) if (!JOB_KEYS.has(k)) problems.push(`job ${jobId}: key "${k}" is not allowlisted`);
+    // Codex, #1632 round 4: on a Windows runner the default shell is pwsh, where a failing native command does not stop the step,
+    // so an earlier wrapper in a multi-line block could fail and the step still pass. Only ubuntu-latest's `bash -e` is accepted.
+    if (job["runs-on"] !== "ubuntu-latest") problems.push(`job ${jobId}: runs-on must be ubuntu-latest (bash -e), not ${JSON.stringify(job["runs-on"])}`);
     checkEnv(`job ${jobId}`, job.env);
     for (const [i, step] of (job.steps ?? []).entries()) {
       const where = `job ${jobId}, step ${i + 1} (${step.name ?? step.uses ?? "unnamed"})`;
       for (const k of Object.keys(step)) if (!STEP_KEYS.has(k)) problems.push(`${where}: key "${k}" is not allowlisted`);
       checkEnv(where, step.env);
       if (step.uses !== undefined && !ACTIONS.has(step.uses)) problems.push(`${where}: action ${step.uses} is not allowlisted`);
+      // An action's inputs are allowlisted too: checkout takes none (a `ref:` would test some other commit than the pull request's),
+      // and setup-node takes exactly the Node 22 + npm cache this file has always used.
+      if (step.with !== undefined && JSON.stringify(step.with) !== JSON.stringify({ "node-version": "22", cache: "npm" })) {
+        problems.push(`${where}: inputs ${JSON.stringify(step.with)} are not allowlisted`);
+      }
+      if (step.with !== undefined && step.uses !== "actions/setup-node@v4") problems.push(`${where}: only setup-node takes inputs`);
       if (typeof step.run !== "string") continue;
       const lines = codeLines(step.run);
       if (!step.run.includes("run-ci-batch.mjs")) {
@@ -214,6 +224,13 @@ test("the inspector refuses each way a named suite could not fail its step", () 
   refused(wf(`      - run: node server/scripts/run-ci-batch.mjs n/env.test.ts\n        env:\n          NODE_OPTIONS: --require ./x.cjs\n`), /env NODE_OPTIONS/);
   refused(wf(`      - run: node server/scripts/run-ci-batch.mjs o/env.test.ts\n`, `    env:\n      BASH_ENV: /tmp/x\n`), /BASH_ENV/);
   refused(wf(`      - run: echo PATH=/tmp >> $GITHUB_PATH\n`), /GITHUB_PATH/);
+  // A checkout of another ref would run every suite against code that is not the pull request's.
+  refused(wf(`      - uses: actions/checkout@v4\n        with:\n          ref: main\n`), /only setup-node takes inputs|not allowlisted/);
+  refused(wf(`      - uses: actions/setup-node@v4\n        with:\n          node-version: "18"\n`), /not allowlisted/);
+  // Codex #1632 round 4: pwsh on Windows does not stop at a failing native command.
+  for (const runner of ["windows-latest", "macos-latest", "[self-hosted]", "${{ matrix.os }}"]) {
+    refused(wf(`      - run: |\n          node server/scripts/run-ci-batch.mjs r/a.test.ts\n          node server/scripts/run-ci-batch.mjs r/b.test.ts\n`).replace("runs-on: ubuntu-latest", `runs-on: ${runner}`), /runs-on must be ubuntu-latest/);
+  }
   // Codex #1632 round 3: bash imports SHELLOPTS at startup, and noexec reads the wrapper without running it, exit 0.
   for (const name of ["SHELLOPTS", "BASHOPTS", "PS4", "IFS", "NODE_EXTRA_CA_CERTS", "NODE_TEST_URL", "GITHUB_TOKEN_URL"]) {
     refused(wf(`      - run: node server/scripts/run-ci-batch.mjs q/env.test.ts\n        env:\n          ${name}: x\n`), new RegExp(`env ${name} is not allowed`));
