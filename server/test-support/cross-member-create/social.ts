@@ -137,9 +137,9 @@ const mod: CaseModule = {
         const s = await session(U.creator, await recipe(), { status: "completed", ended_at: new Date() });
         await insert("cook_together_participants", { session_id: s, user_id: U.owner, completed: true, left_at: new Date() });
         return { url: `/api/cook-together/${s}/rate`, body: { rating: 2, feedback: `rated ${tag()}` }, probe: sessionProbe(s), attempts: [
-          { as: "other", status: 200, why: "success to anyone, as with leave: the UPDATE is scoped to the caller's own participant row; nothing changes" },
-          { as: "other", body: { rating: 1, userId: U.owner }, status: 200, why: "the owner's id in the body is stripped by the schema; nothing changes" },
-          { as: "creator", status: 200, why: "the HOST, who has no participant row here, cannot rate on a participant's behalf either; nothing changes" },
+          { as: "other", status: 404, why: "not a participant: the UPDATE is scoped to the caller's own participant row, and since 2026-12-11 matching none is a 404, not a false success" },
+          { as: "other", body: { rating: 1, userId: U.owner }, status: 404, why: "the owner's id in the body is stripped by the schema; still not a participant" },
+          { as: "creator", status: 404, why: "the HOST, who has no participant row here, cannot rate on a participant's behalf either" },
         ] };
       } },
       "POST /api/cook-together/:sessionId/complete": { seed: async () => {
