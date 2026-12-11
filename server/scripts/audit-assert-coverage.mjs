@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 45 fixtures and
- * 39 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 48 fixtures and
+ * 45 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -384,30 +384,55 @@ function testAliases(sf) {
   };
   visitRequires(sf);
   names.namespaces = namespaces;
+  // Is this expression a test function? A known name, or a member chain off one -- and a chain off a
+  // NAMESPACE only through `.test`/`.it` (Codex, #1540 round 8: `const spec = nt.test` was invisible, and the
+  // backstop could not see it either, because the lost alias was in neither binding set).
+  const memberChain = (node) => {
+    const segs = [];
+    let cur = node;
+    while (ts.isPropertyAccessExpression(cur) ||
+           (ts.isElementAccessExpression(cur) && ts.isStringLiteralLike(cur.argumentExpression))) {
+      segs.unshift(ts.isPropertyAccessExpression(cur) ? cur.name.text : cur.argumentExpression.text);
+      cur = cur.expression;
+    }
+    return { root: ts.isIdentifier(cur) ? cur.text : "", segs };
+  };
   const fromTest = (node) => {
     if (!node) return false;
     if (ts.isIdentifier(node)) return names.has(node.text);
-    if (ts.isPropertyAccessExpression(node)) {
-      let cur = node;
-      while (ts.isPropertyAccessExpression(cur)) cur = cur.expression;
-      return ts.isIdentifier(cur) && names.has(cur.text);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const { root, segs } = memberChain(node);
+      if (names.has(root)) return true;
+      return namespaces.has(root) && ["test", "it"].includes(segs[0]);
     }
     if (ts.isConditionalExpression(node)) return fromTest(node.whenTrue) || fromTest(node.whenFalse);
     if (ts.isBinaryExpression(node)) return fromTest(node.left) || fromTest(node.right);
     if (ts.isParenthesizedExpression(node)) return fromTest(node.expression);
     return false;
   };
-  // Repeat to a fixed point: an alias of an alias (rare, but free to support).
-  for (let pass = 0; pass < 3; pass += 1) {
-    const before = names.size;
+  const isNamespace = (node) => Boolean(node) && ts.isIdentifier(node) && namespaces.has(node.text);
+  // Repeat to a fixed point: an alias of an alias, of a namespace, or destructured from one.
+  for (let pass = 0; pass < 5; pass += 1) {
+    const before = names.size + namespaces.size;
     const visit = (node) => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && fromTest(node.initializer)) {
-        names.add(node.name.text);
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        if (ts.isIdentifier(node.name)) {
+          if (fromTest(node.initializer)) names.add(node.name.text);
+          if (isNamespace(node.initializer)) namespaces.add(node.name.text);
+        }
+        if (ts.isObjectBindingPattern(node.name) && isNamespace(node.initializer)) {
+          for (const el of node.name.elements) {
+            if (!ts.isIdentifier(el.name)) continue;
+            const key = el.propertyName && (ts.isIdentifier(el.propertyName) || ts.isStringLiteralLike(el.propertyName))
+              ? el.propertyName.text : el.name.text;
+            if (["test", "it"].includes(key)) names.add(el.name.text);
+          }
+        }
       }
       ts.forEachChild(node, visit);
     };
     visit(sf);
-    if (names.size === before) break;
+    if (names.size + namespaces.size === before) break;
   }
   return names;
 }
@@ -550,6 +575,25 @@ function auditFile(file) {
       if (ts.isIdentifier(param.name)) names.set(param.name.text, i);
     });
     if (names.size === 0) return indexes;
+    // A parameter re-bound anywhere inside the body makes a call by that name ambiguous: Codex, #1540 round 8,
+    // `function run(cb) { { const cb = () => {}; cb(); } }` read as calling the parameter, so a callback that
+    // never ran counted as asserting and the block was in neither list. Resolving each call to its binding
+    // is what a type-aware rewrite would do; until then a re-bound name makes the helper's positions UNKNOWN,
+    // which reports the block soft rather than vouching for it.
+    let rebound = false;
+    const rebinds = (n) => {
+      if (rebound) return;
+      const bound = (nameNode) => bindsAny(nameNode);
+      if ((ts.isVariableDeclaration(n) || ts.isBindingElement(n)) && bound(n.name)) rebound = true;
+      else if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n) || ts.isFunctionExpression(n)) &&
+               n.name && names.has(n.name.text)) rebound = true;
+      else if (ts.isParameter(n) && bound(n.name)) rebound = true;
+      else if (ts.isCatchClause(n) && n.variableDeclaration && bound(n.variableDeclaration.name)) rebound = true;
+      if (!rebound) ts.forEachChild(n, rebinds);
+    };
+    const bindsAny = (nameNode) => [...names.keys()].some((name) => bindsName(nameNode, name));
+    rebinds(fn.body);
+    if (rebound) return null;
     let uncertain = false;
     const mentionsAParameter = (n) => {
       let hit = false;
@@ -782,7 +826,7 @@ function auditFile(file) {
         (node.arguments[0] !== undefined && ts.isStringLiteralLike(node.arguments[0]));
       if (bound && !fixture && blockLike) {
         const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-        viaCallback.push({ file: relative(ROOT, file), line: line + 1, title: `(a call to a test binding this tool does not read: ${node.expression.getText(sf).slice(0, 60)})` });
+        viaCallback.push({ file: relative(ROOT, file), line: line + 1, title: `(a call to a test binding this tool does not read: ${node.expression.getText(sf).slice(0, 60)})`, unread: true });
       }
     }
     if (t && !t.skipped && !t.body) {
@@ -850,15 +894,14 @@ if (asJson) {
     for (const f of unrecognised) console.log(`  ${f}`);
     console.log("");
   }
+  // The backstop's entries are LISTED, never just counted (Codex, #1540 round 8: the workflow runs this without
+  // --json, and a count of "soft" told nobody that a block in an unread shape existed, or where).
+  const unread = soft.filter((h) => h.unread);
   if (hits.length === 0) {
-    console.log("Every test block reaches an assertion, directly or through a same-file helper.");
+    console.log(unread.length === 0
+      ? "Every test block reaches an assertion, directly or through a same-file helper."
+      : "Every test block this tool could READ reaches an assertion. The calls listed below it could not read.");
     if (excused > 0) console.log(`(${excused} on the allowlist, each with a recorded reason.)`);
-    if (soft.length > 0) {
-      console.log("");
-      console.log(`${soft.length} of them reach it ONLY through a callback handed to an API this tool cannot`);
-      console.log("resolve, so it cannot tell a callback that runs from one that is merely registered. These do");
-      console.log("NOT fail the gate -- see 'the callback question' in this script's header for why.");
-    }
   } else {
     console.log("");
     console.log(`${hits.length} test block(s) reach no assertion, so nothing in them can fail:`);
@@ -869,6 +912,18 @@ if (asJson) {
     console.log("reads as empty here, and that is the one legitimate case -- add it to ALLOWED in this script");
     console.log("with the helper named. Anything else should be fixed: a block that cannot fail is a block");
     console.log("that tells you nothing, and it reads as coverage to everyone who comes after.");
+  }
+  if (soft.length - unread.length > 0) {
+    console.log("");
+    console.log(`${soft.length - unread.length} block(s) reach an assertion ONLY through a callback handed to an API this tool cannot`);
+    console.log("resolve, so it cannot tell a callback that runs from one that is merely registered. These do");
+    console.log("NOT fail the gate -- see 'the callback question' in this script's header. --json lists them.");
+  }
+  if (unread.length > 0) {
+    console.log("");
+    console.log(`${unread.length} call(s) to a node:test binding in a shape this tool does not read. Each may be a block`);
+    console.log("Node runs that nobody has examined; teach testCall() the shape, or rewrite the call plainly:");
+    for (const h of unread) console.log(`  ${h.file}:${h.line}  ${h.title}`);
   }
 }
 

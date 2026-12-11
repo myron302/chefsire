@@ -741,3 +741,50 @@ test("the backstop: a call to a test binding in a shape this tool cannot read is
   assert.equal(r.viaCallback.length, 1, JSON.stringify(r.viaCallback));
   assert.match(r.viaCallback[0].title, /test binding this tool does not read: test\[which\]/);
 });
+
+test("an alias of a namespace member, a namespace alias and a namespace destructure are all read as test", () => {
+  const r = audit(`
+    import * as nt from "node:test";
+    import assert from "node:assert/strict";
+    const spec = nt.test;
+    const n2 = nt;
+    const { it: check } = n2;
+    nt.test("control", () => { assert.ok(1); });
+    spec("member alias empty", () => {});
+    n2.test("namespace alias empty", () => {});
+    check("namespace destructure empty", () => {});
+  `);
+  assert.deepEqual(titles(r), ["member alias empty", "namespace alias empty", "namespace destructure empty"]);
+});
+
+test("a helper whose parameter is re-bound inside it cannot vouch for the callback: soft, not neither", () => {
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function run(cb) { { const cb = () => {}; cb(); } }
+    function runs(cb) { cb(); }
+    test("re-bound parameter", () => run(() => assert.fail("never called")));
+    test("plain parameter", () => runs(() => assert.ok(1)));
+  `);
+  assert.deepEqual(titles(r), []);
+  assert.deepEqual(softTitles(r), ["re-bound parameter"]);
+});
+
+test("the human report the workflow prints names each unread call, with its file and line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "assert-coverage-fixture-"));
+  try {
+    writeFileSync(join(dir, "fixture.test.ts"), `
+      import test from "node:test";
+      import assert from "node:assert/strict";
+      const which = ["only"][0];
+      test("control", () => { assert.ok(1); });
+      test[which]("unreadable key", () => {});
+    `);
+    const out = execFileSync(process.execPath, [SCRIPT, dir], { cwd: process.cwd(), encoding: "utf8" });
+    assert.match(out, /1 call\(s\) to a node:test binding in a shape this tool does not read/);
+    assert.match(out, /fixture\.test\.ts:6 {2}\(a call to a test binding this tool does not read: test\[which\]\)/);
+    assert.doesNotMatch(out, /^Every test block reaches an assertion/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
