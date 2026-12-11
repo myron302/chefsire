@@ -17909,6 +17909,21 @@ async function claimGiftForUser(gift: DrinkGiftRecord, userId: string) {
   await db.transaction(async (tx) => {
     const now = new Date();
 
+    // The checks above read the gift before this transaction, so two accounts claiming at once both passed them and both got the
+    // collection: one paid gift, two owners (drinks-checkout-square Q6). Lock the row and decide again on what it holds now.
+    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${gift.id} FOR UPDATE`)) as unknown;
+    const locked = (Array.isArray(lockedRows) ? lockedRows : (lockedRows as { rows?: unknown[] }).rows ?? [])[0] as { status: string; recipientUserId: string | null } | undefined;
+    if (!locked || locked.status === "revoked") {
+      const error = new Error("This gift is no longer available to claim.");
+      (error as any).status = 410;
+      throw error;
+    }
+    if (locked.recipientUserId && locked.recipientUserId !== userId) {
+      const error = new Error("This gift has already been claimed by another account.");
+      (error as any).status = 409;
+      throw error;
+    }
+
     if (gift.targetType === "collection") {
       await tx
         .insert(drinkCollectionPurchases)

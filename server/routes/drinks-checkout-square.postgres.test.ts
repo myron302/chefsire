@@ -318,6 +318,49 @@ if (!PG_URL) {
     assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId), 1);
   });
 
+  test("Q6 a paid gift is claimed by exactly one account, even when two claim it at once", async () => {
+    const third = `xq-third-${t()}`;
+    await insert("users", { id: third, username: third, email: `${third}@test.invalid`, display_name: "Third" });
+    const col = await collection(U.creator, { price_cents: 700 });
+    const start = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", { purchaseType: "gift" });
+    assert.equal(start.status, 201, start.text);
+    fake.payOrder(start.json.squareOrderId);
+    const paid = await call("GET", `/api/drinks/collections/checkout-sessions/${start.json.checkoutSessionId}/status`, "buyer");
+    assert.equal(paid.json?.status, "completed", paid.text);
+    const code = paid.json?.gift?.giftCode as string;
+    assert.ok(code, `no gift code after payment: ${paid.text}`);
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1`, col), 0, "a gift purchase granted the purchaser");
+
+    const claim = (id: string) => realFetch(`${base()}/api/drinks/gifts/${encodeURIComponent(code)}/claim`, { method: "POST", headers: testAuthHeader(id) })
+      .then(async (r) => ({ status: r.status, text: (await r.text()).slice(0, 200) }));
+    // Make the interleaving certain rather than likely: hold the gift row, start both claims, wait until BOTH are blocked inside the
+    // database, then let go. A claim that decides before taking the row's lock has then provably decided on a stale read. (A plain
+    // Promise.all reproduced the defect 3 of 3 times on the old code but bit only 1 time in 3 under weaker mutations of the fix.)
+    const holder = await local.connect();
+    let results: Array<{ status: number; text: string }>;
+    try {
+      await holder.query("BEGIN");
+      await holder.query(`SELECT id FROM drink_gifts WHERE gift_code = $1 FOR UPDATE`, [code]);
+      const racing = Promise.all([claim(U.stranger), claim(third)]);
+      let waiting = 0;
+      for (let i = 0; i < 400 && waiting < 2; i += 1) {
+        waiting = Number((await local.query(`SELECT count(*) n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0].n);
+        if (waiting < 2) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(waiting, 2, "both claims should be waiting inside the database before the gift row is released");
+      await holder.query("COMMIT");
+      results = await racing;
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409], JSON.stringify(results));
+    const holders = (await local.query(`SELECT user_id FROM drink_collection_purchases WHERE collection_id = $1 AND status = 'completed'`, [col])).rows.map((r) => r.user_id);
+    assert.equal(holders.length, 1, `one gift was redeemed by ${holders.length} accounts: ${JSON.stringify(results)}`);
+    const recipient = (await one(`SELECT recipient_user_id FROM drink_gifts WHERE gift_code = $1`, code)).recipient_user_id;
+    assert.deepEqual(holders, [recipient]);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
