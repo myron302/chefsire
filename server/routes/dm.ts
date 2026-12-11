@@ -1,6 +1,7 @@
 // server/routes/dm.ts
 import { Router } from "express";
 import { z } from "zod";
+import { parseRequestBody } from "../lib/parse-request-body";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   lockMemberForContentWrite,
@@ -272,13 +273,12 @@ r.get("/threads/:id/messages", requireAuth, async (req, res) => {
 r.post("/threads", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
-  const body = z
-    .object({
-      participantIds: z.array(z.string()).min(1).max(99),
-      title: z.string().max(120).optional(),
-      isGroup: z.boolean().optional().default(false),
-    })
-    .parse(req.body);
+  const body = parseRequestBody(z.object({
+    participantIds: z.array(z.string()).min(1).max(99),
+    title: z.string().max(120).optional(),
+    isGroup: z.boolean().optional().default(false),
+  }), req.body, res);
+  if (!body) return;
 
   // A thread needs someone else in it. Said plainly here, so the participant lock below never has
   // to answer this case with "this account is no longer available".
@@ -351,14 +351,13 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
   const { id } = req.params;
-  const body = z
-    .object({
-      text: z.string().min(1).max(8000),
-      attachments: z
-        .array(z.object({ name: z.string(), url: z.string().url(), type: z.string().optional() }))
-        .optional(),
-    })
-    .parse(req.body);
+  const body = parseRequestBody(z.object({
+    text: z.string().min(1).max(8000),
+    attachments: z
+      .array(z.object({ name: z.string(), url: z.string().url(), type: z.string().optional() }))
+      .optional(),
+  }), req.body, res);
+  if (!body) return;
 
   const member = await db
     .select()
@@ -452,6 +451,13 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
   res.json({ ok: true, message: msg });
 });
 
+/** Is `messageId` a message of `threadId`? The read marker's only admissible values. */
+async function isMessageInThread(threadId: string, messageId: string): Promise<boolean> {
+  const [row] = await db.select({ id: dmMessages.id }).from(dmMessages)
+    .where(and(eq(dmMessages.id, messageId), eq(dmMessages.threadId, threadId))).limit(1);
+  return Boolean(row);
+}
+
 /**
  * POST /api/dm/threads/:id/read
  * body: { lastReadMessageId?: string }
@@ -460,7 +466,8 @@ r.post("/threads/:id/read", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
   const { id } = req.params;
-  const body = z.object({ lastReadMessageId: z.string().optional() }).parse(req.body);
+  const body = parseRequestBody(z.object({ lastReadMessageId: z.string().optional() }), req.body, res);
+  if (!body) return;
 
   const member = await db
     .select()
@@ -470,6 +477,12 @@ r.post("/threads/:id/read", requireAuth, async (req, res) => {
   if (member.length === 0) return res.status(403).json({ ok: false, error: "forbidden" });
 
   if (await refuseBookingLinkedThread(id, res)) return;
+
+  // A read marker must be a message in THIS thread. Before, any id was stored, including a message of another thread
+  // the caller had seen elsewhere; the catering read route already refuses that (catering-booking-communication.ts).
+  if (body.lastReadMessageId && !(await isMessageInThread(id, body.lastReadMessageId))) {
+    return res.status(400).json({ ok: false, error: "message_not_in_thread" });
+  }
 
   await db
     .update(dmParticipants)

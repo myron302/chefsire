@@ -280,6 +280,17 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // client-supplied marker with a wall-clock timestamp, defeating the monotonic booking read semantics.
           if (await refuseBookingLinkedThread(socket, threadId)) return;
 
+          // The same rule as POST /api/dm/threads/:id/read: a marker must be a message of this thread. Refused before the
+          // write and before the receipt, which would otherwise relay a foreign id to this thread's other participants.
+          if (lastReadMessageId) {
+            const [inThread] = await db.select({ id: dmMessages.id }).from(dmMessages)
+              .where(and(eq(dmMessages.id, String(lastReadMessageId)), eq(dmMessages.threadId, threadId))).limit(1);
+            if (!inThread) {
+              socket.emit("error", { error: "message_not_in_thread" });
+              return;
+            }
+          }
+
           await db
             .update(dmParticipants)
             .set({ lastReadMessageId: lastReadMessageId ?? null, lastReadAt: new Date() })

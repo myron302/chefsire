@@ -1,5 +1,6 @@
 // server/utils/mailer.ts
-import nodemailer from "nodemailer";
+import type nodemailer from "nodemailer";
+import { smtpTransport } from "../lib/outbound-clients";
 
 type Health = {
   verifyOK: boolean;
@@ -40,7 +41,7 @@ let vendorInitError: string | null = null;
 
 // Create transport once (for verification emails)
 try {
-  transport = nodemailer.createTransport({
+  transport = smtpTransport({
     host: process.env.MAIL_HOST || "smtp.ionos.com",
     port: Number(process.env.MAIL_PORT || 587),
     secure: false, // STARTTLS on 587
@@ -65,7 +66,7 @@ try {
 try {
   // Only create if separate credentials are provided, otherwise fall back to main transport
   if (process.env.WEDDING_MAIL_USER && process.env.WEDDING_MAIL_PASS) {
-    weddingTransport = nodemailer.createTransport({
+    weddingTransport = smtpTransport({
       host: process.env.WEDDING_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.WEDDING_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587
@@ -93,7 +94,7 @@ try {
 // Create vendor transport (separate credentials for vendor listing emails)
 try {
   if (process.env.VENDOR_LISTINGS_MAIL_USER && process.env.VENDOR_LISTINGS_MAIL_PASS) {
-    vendorTransport = nodemailer.createTransport({
+    vendorTransport = smtpTransport({
       host: process.env.VENDOR_LISTINGS_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.VENDOR_LISTINGS_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587

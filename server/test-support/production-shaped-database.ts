@@ -1,0 +1,63 @@
+/**
+ * A throw-away database shaped the way PRODUCTION is, not merely the way Drizzle declares it.
+ *
+ * `drizzle-kit push` (schema-template-database.ts) is not the whole production schema. This layers on what production also has, so that
+ * a 5xx in a suite built on it is a code defect and not a table this database never got:
+ *  1. the historical hand-written SQL, read from the unmanaged-table registry (derived, so a new historical file is picked up);
+ *  2. the hand-applied docs/ops SQL, also read from the registry, in date order (the file names start with the date). Every entry there
+ *     except the unapplied_draft ones; schema-table-coverage.test.ts checks each "applied" claim against the 2026-11-10 read-only
+ *     production catalog (#1581). The closure drafts are excluded: production does not have them, and applying them here would hide a
+ *     defect rather than reveal one.
+ *
+ * Moved out of owner-path-500-sweep.postgres.test.ts unchanged (#1580) so the parameterised sweep builds the same database. The rule it
+ * encodes: the database a suite builds is a claim about production. Build the database production has before believing a 500.
+ */
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import pg from "pg";
+import { cloneSchemaDatabase } from "./schema-template-database";
+
+/**
+ * The docs/ops SQL files the per-table registry cannot name, because they add no table of their own. Each has a reason; every file in
+ * docs/ops/*.sql must be named by the registry or here, so a new hand-applied file cannot be silently left out of the database tests build
+ * (#1600: deactivation was left out, and every POST /users/:id/deactivate answered 500 on the old account_status check here only).
+ */
+export const OPS_SQL_WITHOUT_A_TABLE: Record<string, { apply: boolean; why: string }> = {
+  "docs/ops/2026-11-10-account-deactivation.sql": { apply: true, why: "applied: widens account_status_status_check to allow 'deactivated'; part3b-neon-live-schema-verification.md confirms production allows exactly restricted, suspended, deactivated" },
+  "docs/ops/2026-11-09-users-phone.sql": { apply: true, why: "applied 2026-11-09 (its own header): the users.phone column is in Drizzle, but its E.164 check and partial unique index are not (users-auth.ts says so)" },
+  "docs/ops/2026-11-09-prod-schema-catchup.sql": { apply: false, why: "generated FROM shared/schema.ts: every table and column it adds is already in the Drizzle push this database starts from" },
+  "docs/ops/2026-11-10-account-closure-preparation.sql": { apply: false, why: "UNAPPLIED closure draft (owner approval required); applying it would allow 'closed', which production refuses" },
+  "docs/ops/part3b-readonly-fk-audit.sql": { apply: false, why: "a read-only catalog query, not DDL" },
+};
+
+export async function cloneProductionShapedDatabase(rawUrl: string, label: string) {
+  const scratch = await cloneSchemaDatabase(rawUrl, label);
+  const { UNMANAGED_TABLES } = await import("../../shared/schema-unmanaged-tables");
+  const historical = [...new Set(Object.values(UNMANAGED_TABLES).filter((t) => t.kind === "historical_sql").map((t) => t.origin))].sort();
+  const appliedOpsSql = [...new Set(Object.values(UNMANAGED_TABLES)
+    .filter((t) => t.kind !== "unapplied_draft" && t.origin.startsWith("docs/ops/"))
+    .map((t) => t.origin.split(" ")[0]))].sort();
+  assert.ok(appliedOpsSql.length >= 4, `only ${appliedOpsSql.length} applied ops files found in the registry`);
+  const repoRoot = new URL("../../", import.meta.url);
+  const registryNamed = new Set(Object.values(UNMANAGED_TABLES).map((t) => t.origin.split(" ")[0]).filter((o) => o.startsWith("docs/ops/")));
+  const onDisk = (await readdir(new URL("docs/ops/", repoRoot))).filter((f) => f.endsWith(".sql")).map((f) => `docs/ops/${f}`).sort();
+  const unclassified = onDisk.filter((f) => !registryNamed.has(f) && !OPS_SQL_WITHOUT_A_TABLE[f]);
+  assert.deepEqual(unclassified, [], "a docs/ops SQL file neither the unmanaged-table registry nor OPS_SQL_WITHOUT_A_TABLE names: say whether production has it");
+  const stale = Object.keys(OPS_SQL_WITHOUT_A_TABLE).filter((f) => !onDisk.includes(f) || registryNamed.has(f));
+  assert.deepEqual(stale, [], "OPS_SQL_WITHOUT_A_TABLE names a file that is gone or that the registry already names");
+  // After the registry's files, not sorted in among them: these only alter what those create (deactivation widens account-status's check,
+  // and "account-deactivation" sorts before "account-status").
+  appliedOpsSql.push(...Object.entries(OPS_SQL_WITHOUT_A_TABLE).filter(([, v]) => v.apply).map(([f]) => f));
+  const client = new pg.Client(scratch.config);
+  await client.connect();
+  try {
+    for (const file of [...historical, ...appliedOpsSql]) {
+      await client.query(await readFile(new URL(file, repoRoot), "utf8")).catch((error: Error) => {
+        throw new Error(`building the production-shaped database: ${file} failed: ${error.message}`);
+      });
+    }
+  } finally {
+    await client.end();
+  }
+  return scratch;
+}

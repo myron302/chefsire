@@ -127,8 +127,11 @@ test("a follow is never created directly around the private-account rule", () =>
 test("the other route that surfaces post content applies the same visibility policy", () => {
   // Autocomplete searches review POSTS; without the predicate it is a keyhole into private captions.
   const search = read("search.ts");
-  assert.ok(search.includes('router.get("/autocomplete", optionalAuth'));
-  assert.ok(search.includes("visiblePostsCondition(viewerIdFrom(req))"));
+  const route = search.match(/router\.get\(\s*"\/autocomplete"\s*,((?:\s*\w+\s*,)*)\s*async\s*\(/);
+  assert.ok(route, "locate the autocomplete middleware before its handler");
+  assert.ok(route[1].split(",").some((name) => name.trim() === "optionalAuth"));
+  const body = search.slice(route.index! + route[0].length).split(/\n(?:router\.|export default router)/, 1)[0];
+  assert.ok(body.includes("visiblePostsCondition(viewerIdFrom(req))"));
 });
 
 test("no follow surface flattens a pending request into 'not following'", () => {

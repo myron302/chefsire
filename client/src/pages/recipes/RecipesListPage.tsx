@@ -17,7 +17,12 @@ import {
   fetchSearchRecipes,
   getSourceFilterFromUrlParam,
   hasRecipeSearchFilters,
+  type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
+
+type RecipeLoad =
+  | { kind: "random"; source: ContentSourceFilter }
+  | { kind: "search"; source: ContentSourceFilter; term: string; filters: RecipeSearchFilters };
 
 export default function RecipesListPage() {
   const [q, setQ] = React.useState("");
@@ -29,7 +34,11 @@ export default function RecipesListPage() {
   const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
   const [hasMore, setHasMore] = React.useState(true);
-  const [offset, setOffset] = React.useState(0); // used only for q-mode
+  const [offset, setOffset] = React.useState(0); // used only for the applied search
+  const [loadingLabel, setLoadingLabel] = React.useState("Loading recipes…");
+  const firstRequest = React.useRef<AbortController | null>(null);
+  const nextRequest = React.useRef<AbortController | null>(null);
+  const appliedLoad = React.useRef<RecipeLoad | null>(null);
   const { state: filterState, setQ: setFilterQuery } = useRecipesFilters();
 
   const activeFilters = React.useMemo(
@@ -61,13 +70,20 @@ export default function RecipesListPage() {
     } else {
       startRandom(source); // initial random
     }
+    return () => {
+      firstRequest.current?.abort();
+      nextRequest.current?.abort();
+      firstRequest.current = null;
+      nextRequest.current = null;
+      appliedLoad.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {
-    // avoid override during initial load
-    if (loading) return;
+    // Don't override the initial request with the mount-time filter effect.
+    if (firstRequest.current) return;
 
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, sourceFilter);
@@ -75,93 +91,97 @@ export default function RecipesListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
 
-  // ---- mode runners
-  async function startRandom(source: ContentSourceFilter = sourceFilter) {
-    if (loading) return;
+  // A new explicit request supersedes any older load, including the default random
+  // list and pagination. An aborted or late response cannot replace newer results.
+  async function startFirstPage(intent: RecipeLoad) {
+    const controller = new AbortController();
+    firstRequest.current?.abort();
+    nextRequest.current?.abort();
+    firstRequest.current = controller;
+    nextRequest.current = null;
+    appliedLoad.current = intent;
+    setLoadingLabel(intent.kind === "search"
+      ? (intent.term ? `Searching for “${intent.term}”…` : "Searching recipes…")
+      : "Loading recipes…");
     setLoading(true);
+    setIsFetchingNext(false);
     setErr(null);
     setItems([]);
     setHasMore(true);
     setOffset(0);
+    const isCurrent = () => firstRequest.current === controller && !controller.signal.aborted;
     try {
-      const first = await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source });
+      const first = intent.kind === "random"
+        ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
+        : await fetchSearchRecipes({
+            term: intent.term,
+            pageOffset: 0,
+            pageSize: DEFAULT_PAGE_SIZE,
+            source: intent.source,
+            filters: intent.filters,
+            signal: controller.signal,
+          });
+      if (!isCurrent()) return;
       setItems(first);
-      // always allow more in random mode (you can cap if you want)
-      setHasMore(true);
+      setHasMore(intent.kind === "random" || first.length === DEFAULT_PAGE_SIZE);
+      if (intent.kind === "search") setOffset(first.length);
     } catch (e: any) {
+      if (!isCurrent()) return;
       setErr(e?.message || "Something went wrong");
       setItems([]);
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        firstRequest.current = null;
+        setLoading(false);
+      }
     }
   }
 
-  async function startNewSearch(term: string, source: ContentSourceFilter = sourceFilter) {
-    if (loading) return;
-    setLoading(true);
-    setErr(null);
-    setItems([]);
-    setHasMore(true);
-    setOffset(0);
-    try {
-      const first = await fetchSearchRecipes({
-        term,
-        pageOffset: 0,
-        pageSize: DEFAULT_PAGE_SIZE,
-        source,
-        filters: activeFilters,
-      });
-      setItems(first);
-      setOffset(first.length);
-      setHasMore(first.length === DEFAULT_PAGE_SIZE);
-    } catch (e: any) {
-      setErr(e?.message || "Something went wrong");
-      setItems([]);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
+  function startRandom(source: ContentSourceFilter = sourceFilter) {
+    return startFirstPage({ kind: "random", source });
+  }
+
+  function startNewSearch(term: string, source: ContentSourceFilter = sourceFilter) {
+    return startFirstPage({ kind: "search", source, term: term.trim(), filters: activeFilters });
   }
 
   async function loadMore() {
-    if (isFetchingNext || loading || !hasMore) return;
-    // RANDOM mode (no q) => just fetch another random page, append
-    if (!q.trim() && !hasStructuredFilters) {
-      try {
-        setIsFetchingNext(true);
-        const next = await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: sourceFilter });
-        setItems((prev) => [...prev, ...next]);
-        // keep hasMore true for endless random; cap if desired
-      } catch (e: any) {
-        setErr(e?.message || "Something went wrong");
-      } finally {
+    const intent = appliedLoad.current;
+    if (loading || !hasMore || firstRequest.current || nextRequest.current || !intent) return;
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    setIsFetchingNext(true);
+    const isCurrent = () => nextRequest.current === controller
+      && appliedLoad.current === intent && !controller.signal.aborted;
+    try {
+      const next = intent.kind === "random"
+        ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
+        : await fetchSearchRecipes({
+            term: intent.term,
+            pageOffset: offset,
+            pageSize: DEFAULT_PAGE_SIZE,
+            source: intent.source,
+            filters: intent.filters,
+            signal: controller.signal,
+          });
+      if (!isCurrent()) return;
+      setItems((prev) => [...prev, ...next]);
+      if (intent.kind === "search") {
+        setOffset((prev) => prev + next.length);
+        setHasMore(next.length === DEFAULT_PAGE_SIZE);
+      }
+    } catch (e: any) {
+      if (isCurrent()) setErr(e?.message || "Something went wrong");
+    } finally {
+      if (isCurrent()) {
+        nextRequest.current = null;
         setIsFetchingNext(false);
       }
-      return;
-    }
-
-    // SEARCH mode => use offset pagination
-    try {
-      setIsFetchingNext(true);
-      const next = await fetchSearchRecipes({
-        term: q,
-        pageOffset: offset,
-        pageSize: DEFAULT_PAGE_SIZE,
-        source: sourceFilter,
-        filters: activeFilters,
-      });
-      setItems((prev) => [...prev, ...next]);
-      setOffset((prev) => prev + next.length);
-      setHasMore(next.length === DEFAULT_PAGE_SIZE);
-    } catch (e: any) {
-      setErr(e?.message || "Something went wrong");
-    } finally {
-      setIsFetchingNext(false);
     }
   }
 
-  const sentinelRef = useInfiniteScrollSentinel(loadMore, [hasMore, loading, isFetchingNext, q, sourceFilter]);
+  const sentinelRef = useInfiniteScrollSentinel(loadMore, [hasMore, loading, isFetchingNext, offset]);
 
   // ---- Handlers
   const handleSearchClick = () => {
@@ -213,6 +233,7 @@ export default function RecipesListPage() {
 
       <RecipesResults
         loading={loading}
+        loadingLabel={loadingLabel}
         err={err}
         items={items}
         view={view}
@@ -230,7 +251,7 @@ export default function RecipesListPage() {
       ) : null}
 
       {/* No more results (for search mode) */}
-      {!q.trim() && !hasStructuredFilters ? null : !hasMore && items.length > 0 ? (
+      {appliedLoad.current?.kind === "search" && !hasMore && items.length > 0 ? (
         <div className="text-center py-8 text-muted-foreground">No more recipes to load</div>
       ) : null}
 

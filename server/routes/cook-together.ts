@@ -3,6 +3,7 @@ import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { shapeJoinedRow, shapeJoinedRows } from "../lib/shape-joined-row";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
@@ -39,11 +40,11 @@ router.get("/active", optionalAuth, async (req, res) => {
         cts.*,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as participant_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
@@ -56,7 +57,7 @@ router.get("/active", optionalAuth, async (req, res) => {
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching active sessions:", error);
     res.status(500).json({ error: "Failed to fetch active sessions" });
@@ -79,7 +80,7 @@ router.get("/scheduled", optionalAuth, async (req, res) => {
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as registered_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
@@ -93,7 +94,7 @@ router.get("/scheduled", optionalAuth, async (req, res) => {
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching scheduled sessions:", error);
     res.status(500).json({ error: "Failed to fetch scheduled sessions" });
@@ -112,9 +113,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
       SELECT
         cts.*,
         r.title as "recipe.title",
-        r.description as "recipe.description",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         r.ingredients as "recipe.ingredients",
         r.instructions as "recipe.instructions",
         u.id as "host.id",
@@ -146,8 +146,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
     `);
 
     res.json({
-      session: session.rows[0],
-      participants: participants.rows,
+      session: shapeJoinedRow(session.rows[0] as Record<string, unknown>),
+      participants: shapeJoinedRows(participants.rows as Record<string, unknown>[]),
     });
   } catch (error: any) {
     console.error("Error fetching session:", error);
@@ -406,11 +406,15 @@ router.post("/:sessionId/rate", requireAuth, async (req, res) => {
 
     const data = schema.parse(req.body);
 
-    await db.execute(sql`
+    // Scoped to the caller's own participant row. A caller with none (a stranger, or the host, who has no participant
+    // row) used to be told `success` with nothing stored, so the client thanked them for a rating that does not exist.
+    const rated = await db.execute(sql`
       UPDATE cook_together_participants
       SET rating = ${data.rating}, feedback = ${data.feedback || null}
       WHERE session_id = ${sessionId} AND user_id = ${userId}
+      RETURNING id
     `);
+    if (rated.rows.length === 0) return res.status(404).json({ error: "Not a participant of this session" });
 
     res.json({ success: true });
   } catch (error: any) {
@@ -454,7 +458,7 @@ router.get("/user/:userId/history", requireAuth, async (req, res) => {
       OFFSET ${offset}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching user session history:", error);
     res.status(500).json({ error: "Failed to fetch session history" });
