@@ -406,11 +406,15 @@ router.post("/:sessionId/rate", requireAuth, async (req, res) => {
 
     const data = schema.parse(req.body);
 
-    await db.execute(sql`
+    // Scoped to the caller's own participant row. A caller with none (a stranger, or the host, who has no participant
+    // row) used to be told `success` with nothing stored, so the client thanked them for a rating that does not exist.
+    const rated = await db.execute(sql`
       UPDATE cook_together_participants
       SET rating = ${data.rating}, feedback = ${data.feedback || null}
       WHERE session_id = ${sessionId} AND user_id = ${userId}
+      RETURNING id
     `);
+    if (rated.rows.length === 0) return res.status(404).json({ error: "Not a participant of this session" });
 
     res.json({ success: true });
   } catch (error: any) {
