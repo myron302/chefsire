@@ -153,7 +153,7 @@ const mod: CaseModule = {
           probe: rows(`SELECT c.id, (SELECT json_agg(r ORDER BY r.id) FROM drink_collection_reviews r WHERE r.collection_id = c.id) AS reviews FROM drink_collections c WHERE c.id = $1`, c),
           attempts: other(403, [
             { as: "creator", status: 403, why: "the collection's creator may not review their own collection",
-              holds: { relation: "the collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer its creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
+              holds: { relation: "the collection's creator", get: `/api/drinks/collections/${c}/ownership`, shows: { what: "owned: true (the creator owns their collection)", test: (b: any) => b.owned === true } } },
             { as: "customer", holds: "none", body: { rating: 5, userId: U.owner, user_id: U.owner }, status: 403, why: "a buyer's id in the body is not ownership" },
           ]) };
       }, ownerStatus: 201 },
@@ -249,9 +249,9 @@ const mod: CaseModule = {
           probe: rows(`SELECT g.*, (SELECT json_agg(p ORDER BY p.id) FROM drink_collection_purchases p WHERE p.collection_id = g.target_id) AS purchases FROM drink_gifts g WHERE g.id = $1`, g.id),
           attempts: other(409, [
             { as: "creator", status: 409, why: "the purchaser cannot take back a gift the recipient claimed",
-              holds: { relation: "the gift's purchaser", unproved: "a gift's code is a bearer token, so GET /api/drinks/gifts/:token answers anyone 200, and GET /api/drinks/gifts is the caller's own list, 200 to every member; the purchaser differs only in content" } },
+              holds: { relation: "the gift's purchaser", get: "/api/drinks/gifts", shows: { what: "this gift among the caller's purchased gifts", test: (b: any) => JSON.stringify(b.purchased ?? []).includes(g.id) } } },
             { as: "customer", body: { userId: U.owner }, status: 409, why: "the collection's creator, with the recipient's id in the body",
-              holds: { relation: "the gifted collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer its creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
+              holds: { relation: "the gifted collection's creator", get: `/api/drinks/collections/${c}/ownership`, shows: { what: "owned: true (the creator owns their collection)", test: (b: any) => b.owned === true } } },
           ]) };
       } },
 
