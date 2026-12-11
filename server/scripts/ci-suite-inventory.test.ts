@@ -1,75 +1,105 @@
 /**
- * Done-condition 1, as a test: every test suite in the repository runs in pr-validation, through the batch wrapper.
+ * Done-condition 1, as a test: every test suite in the repository runs in pr-validation, through the batch wrapper, in a
+ * step that can fail.
  *
  * Why this exists. On 2026-12-05 every tracked suite was named in `pr-validation.yml`. By 2026-12-11 fifteen were not:
  * they had been added with workflows of their own, each filtered to its own paths. Such a workflow runs a suite only
- * when the suite's own files change, so a change anywhere else that breaks it (a schema edit, a shared helper, the
- * route it calls) is never tested against it. Those workflows also called `node --test` directly, so a skipped test
- * there passes green -- the hole #1554 and #1570 closed in this file. Nothing failed when either happened, because
- * nothing compared the repository's suites with the workflow. This does.
+ * when the suite's own files change, so a change anywhere else that breaks it is never tested against it. Those
+ * workflows also called `node --test` directly, where a skipped test exits 0 -- the hole #1554 and #1570 closed in this
+ * file. Nothing failed when either happened, because nothing compared the repository's suites with the workflow.
  *
- * What counts as "named": an argument of a `node server/scripts/run-ci-batch.mjs` command on a non-comment line of
- * pr-validation.yml. A path that appears only in a YAML comment, or in a direct `node --test` command, does not count.
+ * How it reads the workflow. It PARSES the YAML (Codex, #1632: matching physical lines counted a wrapper command left in
+ * an unused `env:` block scalar) and holds the file to an allowlist, because the ways to make a named suite not run, or
+ * not fail, are open-ended and a denylist only ever names the ones somebody thought of:
+ *  - workflow, job and step keys are allowlisted, so `if:`, `continue-on-error:`, `shell:`, `defaults:`, `needs:` and the
+ *    like cannot appear without this test being changed in review;
+ *  - a step that runs the wrapper may contain only bare wrapper commands over suite paths, plus the exact extra lines in
+ *    WRAPPER_STEP_EXTRA_LINES (Codex, #1632: `trap 'exit 0' ERR` before a wrapper kept the suite named and the step green);
+ *  - every other `run:` is one of the exact SETUP_COMMANDS, so no step can rewrite the wrapper, the PATH or the env;
+ *  - env never sets BASH_ENV, ENV, NODE_OPTIONS, PATH or GITHUB_*, and the file never mentions GITHUB_ENV or GITHUB_PATH;
+ *  - the workflow runs on every pull request into main, with no path filter.
  *
- * The exception list is NOT_IN_PR_VALIDATION, each with its reason. It is empty, and an entry is checked to be
- * real: the file exists and really is not named.
+ * NOT_IN_PR_VALIDATION excuses a suite with a reason. It is empty, and an entry is checked to be real.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+// `yaml` is in the lockfile as a dependency of the build tooling, not of this package. If it ever disappears this import
+// fails, loudly; it cannot make the test pass by finding nothing.
+import { parse } from "yaml";
 
 const WORKFLOW = ".github/workflows/pr-validation.yml";
 const SUITE = /\.test\.(ts|tsx|mjs|cjs|js)$/;
+const WRAPPER_LINE = /^node\s+server\/scripts\/run-ci-batch\.mjs\s+(.+)$/;
 
 /** Suites that deliberately do not run in pr-validation, each with why and what would change that. */
 const NOT_IN_PR_VALIDATION: Record<string, string> = {};
 
-/** Strip a YAML comment: `#` at line start, or after whitespace, outside quotes is good enough for this file. */
-function codeOf(line: string): string {
-  if (/^\s*#/.test(line)) return "";
-  const m = line.match(/^(.*?)\s#.*$/);
-  return m ? m[1] : line;
-}
+const TOP_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
+const JOB_KEYS = new Set(["name", "runs-on", "timeout-minutes", "services", "env", "steps"]);
+const STEP_KEYS = new Set(["name", "run", "uses", "with", "env"]);
+const ACTIONS = new Set(["actions/checkout@v4", "actions/setup-node@v4"]);
+const SETUP_COMMANDS = new Set([
+  "npm ci",
+  "npm run build",
+  "npx playwright install --with-deps chromium",
+  "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg",
+]);
+/** Lines allowed beside wrapper commands in a wrapper step: plain node scripts with no shell syntax, listed exactly. */
+const WRAPPER_STEP_EXTRA_LINES = new Set([
+  "node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts",
+]);
+const FORBIDDEN_ENV = new Set(["BASH_ENV", "ENV", "NODE_OPTIONS", "PATH"]);
 
-const WRAPPER = "server/scripts/run-ci-batch.mjs";
-/** A wrapper command as the whole of a `run:` value or of a line in a `run: |` block, and nothing else on the line. */
-const WRAPPER_LINE = /^\s*(?:-\s+)?(?:run:\s+)?node\s+server\/scripts\/run-ci-batch\.mjs\s+(.+)$/;
+type Report = { named: Set<string>; problems: string[] };
 
-/**
- * Every path given to run-ci-batch.mjs as a command of its own. A line that mentions the wrapper any other way
- * (`echo node ...`, `... || true`, `...; echo`) contributes nothing, and wrapperLinesThatCannotFail names it.
- */
-export function suitesRunByWrapper(workflow: string): Set<string> {
+const codeLines = (run: string) => run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+const suiteArgs = (line: string) => {
+  const m = line.match(WRAPPER_LINE);
+  if (!m) return null;
+  const args = m[1].trim().split(/\s+/).map((a) => a.replace(/^['"]|['"]$/g, "").replace(/^\.\//, ""));
+  return args.every((a) => SUITE.test(a)) ? args : null;
+};
+
+/** Reads a workflow's source: which suites it runs through the wrapper in a step that can fail, and everything it refuses. */
+export function inspectWorkflow(source: string): Report {
   const named = new Set<string>();
-  for (const raw of workflow.split("\n")) {
-    const m = codeOf(raw).match(WRAPPER_LINE);
-    if (!m) continue;
-    const args = m[1].trim().split(/\s+/).map((a) => a.replace(/^['"]|['"]$/g, "").replace(/^\.\//, ""));
-    if (!args.every((a) => SUITE.test(a))) continue;
-    for (const a of args) named.add(a);
+  const problems: string[] = [];
+  for (const variable of ["GITHUB_ENV", "GITHUB_PATH", "BASH_ENV"]) {
+    if (source.includes(variable)) problems.push(`the workflow mentions ${variable}, which can change later steps' environment`);
   }
-  return named;
-}
-
-/** Code lines that mention the wrapper but are not a bare wrapper command over suite paths. */
-export function wrapperLinesThatCannotFail(workflow: string): string[] {
-  return workflow.split("\n").map(codeOf).filter((line) => line.includes(WRAPPER)).filter((line) => {
-    const m = line.match(WRAPPER_LINE);
-    return !m || !m[1].trim().split(/\s+/).every((a) => SUITE.test(a.replace(/^['"]|['"]$/g, "")));
-  }).map((l) => l.trim());
-}
-
-/** Settings that let a step whose command failed still leave the run green, or not run at all. */
-export function failureMaskingSettings(workflow: string): string[] {
-  return workflow.split("\n").map(codeOf)
-    .filter((line) => /^\s*(?:-\s+)?(continue-on-error|if|shell):/.test(line) || /\bset\s+\+e\b/.test(line))
-    .map((l) => l.trim());
-}
-
-/** Non-comment lines that run the Node test runner without the wrapper. */
-export function directTestRunnerLines(workflow: string): string[] {
-  return workflow.split("\n").map(codeOf).filter((line) => /\bnode\b.*\s--test(\s|$)/.test(line)).map((l) => l.trim());
+  const wf = parse(source) ?? {};
+  for (const k of Object.keys(wf)) if (!TOP_KEYS.has(k)) problems.push(`workflow key "${k}" is not allowlisted`);
+  const pr = wf.on?.pull_request;
+  if (!pr || !Array.isArray(pr.branches) || !pr.branches.includes("main")) problems.push("the workflow must run on pull requests into main");
+  for (const k of Object.keys(pr ?? {})) if (k !== "branches") problems.push(`on.pull_request.${k}: a filter would skip this workflow for some pull requests`);
+  const checkEnv = (where: string, env: Record<string, unknown> | undefined) => {
+    for (const k of Object.keys(env ?? {})) if (FORBIDDEN_ENV.has(k) || k.startsWith("GITHUB_")) problems.push(`${where}: env ${k} is not allowed`);
+  };
+  for (const [jobId, job] of Object.entries<any>(wf.jobs ?? {})) {
+    for (const k of Object.keys(job)) if (!JOB_KEYS.has(k)) problems.push(`job ${jobId}: key "${k}" is not allowlisted`);
+    checkEnv(`job ${jobId}`, job.env);
+    for (const [i, step] of (job.steps ?? []).entries()) {
+      const where = `job ${jobId}, step ${i + 1} (${step.name ?? step.uses ?? "unnamed"})`;
+      for (const k of Object.keys(step)) if (!STEP_KEYS.has(k)) problems.push(`${where}: key "${k}" is not allowlisted`);
+      checkEnv(where, step.env);
+      if (step.uses !== undefined && !ACTIONS.has(step.uses)) problems.push(`${where}: action ${step.uses} is not allowlisted`);
+      if (typeof step.run !== "string") continue;
+      const lines = codeLines(step.run);
+      if (!step.run.includes("run-ci-batch.mjs")) {
+        if (!SETUP_COMMANDS.has(step.run.trim())) problems.push(`${where}: "${step.run.trim()}" is not a wrapper step or an allowlisted setup command`);
+        continue;
+      }
+      const bad = lines.filter((l) => !suiteArgs(l) && !WRAPPER_STEP_EXTRA_LINES.has(l));
+      if (bad.length) {
+        problems.push(`${where}: a wrapper step may hold only bare wrapper commands over suite paths, but has: ${bad.join(" | ")}`);
+        continue; // a step that might not fail counts nothing
+      }
+      for (const l of lines) for (const a of suiteArgs(l) ?? []) named.add(a);
+    }
+  }
+  return { named, problems };
 }
 
 function trackedSuites(): string[] {
@@ -80,7 +110,7 @@ test("every tracked test suite runs in pr-validation through run-ci-batch, or is
   const tracked = trackedSuites();
   // A floor, so an empty `git ls-files` (no .git in the checkout) cannot make this pass by finding nothing.
   assert.ok(tracked.length > 500, `expected 500+ tracked suites, found ${tracked.length}`);
-  const named = suitesRunByWrapper(readFileSync(WORKFLOW, "utf8"));
+  const { named } = inspectWorkflow(readFileSync(WORKFLOW, "utf8"));
   const missing = tracked.filter((f) => !named.has(f) && !(f in NOT_IN_PR_VALIDATION));
   assert.deepEqual(missing, [],
     "these suites are in the repository but pr-validation never runs them. A workflow of their own, filtered to\n"
@@ -90,7 +120,7 @@ test("every tracked test suite runs in pr-validation through run-ci-batch, or is
 });
 
 test("every NOT_IN_PR_VALIDATION entry is a real suite that really is not run, so the list cannot go stale", () => {
-  const named = suitesRunByWrapper(readFileSync(WORKFLOW, "utf8"));
+  const { named } = inspectWorkflow(readFileSync(WORKFLOW, "utf8"));
   for (const [file, why] of Object.entries(NOT_IN_PR_VALIDATION)) {
     assert.ok(existsSync(file), `${file} is excused but does not exist; remove the entry`);
     assert.ok(!named.has(file), `${file} is excused but pr-validation runs it; remove the entry`);
@@ -98,43 +128,70 @@ test("every NOT_IN_PR_VALIDATION entry is a real suite that really is not run, s
   }
 });
 
-test("no pr-validation step runs node --test directly, where a skipped test exits 0", () => {
-  assert.deepEqual(directTestRunnerLines(readFileSync(WORKFLOW, "utf8")), []);
+test("pr-validation holds to the allowlist: nothing in it can stop a named suite from running or from failing its step", () => {
+  assert.deepEqual(inspectWorkflow(readFileSync(WORKFLOW, "utf8")).problems, []);
 });
 
-test("no wrapper command is written so that its failure cannot fail the step", () => {
-  assert.deepEqual(wrapperLinesThatCannotFail(readFileSync(WORKFLOW, "utf8")), []);
+/* ------------------------------------------------------------------ the inspector itself, on small workflows */
+
+const wf = (steps: string, extra = "") => `name: t
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  j:
+    runs-on: ubuntu-latest
+${extra}    steps:
+      - uses: actions/checkout@v4
+${steps}`;
+const ok = (source: string) => { const r = inspectWorkflow(source); assert.deepEqual(r.problems, [], source); return [...r.named].sort(); };
+const refused = (source: string, pattern: RegExp) => {
+  const r = inspectWorkflow(source);
+  assert.ok(r.problems.some((p) => pattern.test(p)), `expected a problem matching ${pattern}, got ${JSON.stringify(r.problems)}`);
+  return [...r.named].sort();
+};
+
+test("the inspector counts wrapper arguments in run values, and only there", () => {
+  assert.deepEqual(ok(wf(`      - run: node server/scripts/run-ci-batch.mjs a/one.test.ts './b/two.test.mjs' c/three.test.cjs
+      - name: block
+        run: |
+          # a comment line
+          node server/scripts/run-ci-batch.mjs e/five.test.tsx
+          node --max-old-space-size=6144 server/scripts/check-unresolved-names.mjs -p . -p scripts
+      - name: mentions only/in-a-name.test.ts
+        run: npm ci
+`)), ["a/one.test.ts", "b/two.test.mjs", "c/three.test.cjs", "e/five.test.tsx"]);
+  // Codex #1632 P2 (1): a wrapper command in a block scalar that is not a run value is not a suite run.
+  assert.deepEqual(ok(wf(`      - name: x
+        env:
+          UNUSED: |
+            node server/scripts/run-ci-batch.mjs f/env.test.ts
+        run: npm ci
+`)), []);
 });
 
-test("no step or job can turn a failed suite green or skip itself (continue-on-error, if:, shell:, set +e)", () => {
-  // None of these is in pr-validation today. Each would let a named suite fail, or not run, under a green check.
-  assert.deepEqual(failureMaskingSettings(readFileSync(WORKFLOW, "utf8")), []);
-});
-
-test("the parser counts only wrapper arguments on code lines", () => {
-  const sample = [
-    "      # node server/scripts/run-ci-batch.mjs only/in-a-comment.test.ts",
-    "      - name: x # mentions also/in-a-comment.test.ts",
-    "        run: node --import tsx --test direct/runner.test.ts",
-    "        run: node server/scripts/run-ci-batch.mjs a/one.test.ts './b/two.test.mjs' c/three.test.cjs # d/four.test.ts",
-    "        run: |",
-    "          node server/scripts/run-ci-batch.mjs e/five.test.tsx",
-    "          node --max-old-space-size=6144 server/scripts/not-a-suite.mjs f/six.test.ts",
-    "        run: echo server/scripts/run-ci-batch.mjs g/seven.test.ts",
-    "        run: echo node server/scripts/run-ci-batch.mjs h/eight.test.ts",
-    "        run: node server/scripts/run-ci-batch.mjs i/nine.test.ts || true",
-    "          node server/scripts/run-ci-batch.mjs j/ten.test.ts; echo done",
-  ].join("\n");
-  assert.deepEqual([...suitesRunByWrapper(sample)].sort(), ["a/one.test.ts", "b/two.test.mjs", "c/three.test.cjs", "e/five.test.tsx"]);
-  assert.deepEqual(directTestRunnerLines(sample), ["run: node --import tsx --test direct/runner.test.ts"]);
-  assert.deepEqual(wrapperLinesThatCannotFail(sample), [
-    "run: echo server/scripts/run-ci-batch.mjs g/seven.test.ts",
-    "run: echo node server/scripts/run-ci-batch.mjs h/eight.test.ts",
-    "run: node server/scripts/run-ci-batch.mjs i/nine.test.ts || true",
-    "node server/scripts/run-ci-batch.mjs j/ten.test.ts; echo done",
-  ]);
-  assert.deepEqual(failureMaskingSettings([
-    "      - name: a", "        continue-on-error: true", "        if: false", "        shell: bash {0}",
-    "        run: |", "          set +e", "    # if: commented out", "        run: echo fine",
-  ].join("\n")), ["continue-on-error: true", "if: false", "shell: bash {0}", "set +e"]);
+test("the inspector refuses each way a named suite could not fail its step", () => {
+  // Codex #1632 P2 (2): a trap before an unchanged wrapper turns its failure into exit 0.
+  assert.deepEqual(refused(wf(`      - run: |
+          trap 'exit 0' ERR
+          node server/scripts/run-ci-batch.mjs g/trap.test.ts
+`), /bare wrapper commands/), []);
+  assert.deepEqual(refused(wf(`      - run: node server/scripts/run-ci-batch.mjs h/or.test.ts || true\n`), /bare wrapper commands/), []);
+  assert.deepEqual(refused(wf(`      - run: echo node server/scripts/run-ci-batch.mjs i/echo.test.ts\n`), /bare wrapper commands/), []);
+  assert.deepEqual(refused(wf(`      - run: node server/scripts/run-ci-batch.mjs j/pipe.test.ts | tee log\n`), /bare wrapper commands/), []);
+  refused(wf(`      - run: node --import tsx --test k/direct.test.ts\n`), /not a wrapper step or an allowlisted setup command/);
+  refused(wf(`      - run: sed -i s/exit/true/ server/scripts/run-ci-batch.mjs\n`), /bare wrapper commands/);
+  refused(wf(`      - run: rm server/scripts/lib/declares-test.mjs\n`), /not a wrapper step or an allowlisted setup command/);
+  for (const key of ["continue-on-error: true", "if: false", "shell: bash {0}", "working-directory: elsewhere"]) {
+    refused(wf(`      - ${key}\n        run: node server/scripts/run-ci-batch.mjs l/key.test.ts\n`), /is not allowlisted/);
+  }
+  for (const key of ["if: false", "needs: other", "continue-on-error: true", "defaults:\n      run:\n        shell: bash {0}"]) {
+    refused(wf(`      - run: node server/scripts/run-ci-batch.mjs m/job.test.ts\n`, `    ${key}\n`), /is not allowlisted/);
+  }
+  refused(wf(`      - run: node server/scripts/run-ci-batch.mjs n/env.test.ts\n        env:\n          NODE_OPTIONS: --require ./x.cjs\n`), /env NODE_OPTIONS/);
+  refused(wf(`      - run: node server/scripts/run-ci-batch.mjs o/env.test.ts\n`, `    env:\n      BASH_ENV: /tmp/x\n`), /BASH_ENV/);
+  refused(wf(`      - run: echo PATH=/tmp >> $GITHUB_PATH\n`), /GITHUB_PATH/);
+  refused(wf(`      - uses: some/action@v1\n`), /action some\/action@v1/);
+  refused(wf("").replace("    branches: [main]", "    branches: [main]\n    paths: ['x/**']"), /on\.pull_request\.paths/);
+  refused(wf("").replace("  pull_request:\n    branches: [main]", "  push:\n    branches: [main]"), /pull requests into main/);
 });
