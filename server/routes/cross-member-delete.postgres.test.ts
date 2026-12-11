@@ -97,7 +97,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: 8, none: 2, unproved: 9 };
+  const PINNED_RELATIONS = { proved: 8, none: 2, unproved: 10 };
 
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
@@ -327,7 +327,11 @@ if (!PG_URL) {
       const r = await call("POST", `/api/meal-planner/week/shared/${f.shareToken}/comments`, "creator", { comment: "Fixture week comment" }); assert.equal(r.status, 201, `commenting on a week: ${r.text}`);
       const id = (await local.query(`SELECT id FROM shared_week_comments WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [U.creator])).rows[0].id;
       // The comment is the creator's, on the OWNER's week: the week's owner may not delete it, and nor may anyone else.
-      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM shared_week_comments WHERE id = $1`, id), attempts: other(404, [{ as: "customer", status: 404, holds: "none" }]) };
+      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM shared_week_comments WHERE id = $1`, id), attempts: other(404, [
+        { as: "customer", status: 404, holds: "none" },
+        { as: "owner", status: 404, why: "the WEEK's owner may not delete a commenter's comment on it: the delete is scoped to the comment's author",
+          holds: { relation: "the owner of the shared week", unproved: "the week is shared publicly by token, so its comments GET answers everyone 200, and GET /api/meal-planner/week/share-metadata reports the caller's own week, 200 to every member; the share was made by U.owner's own POST in test.before" } },
+      ]) };
     } },
 
     // ---------------------------------------------------------------- wedding
@@ -428,7 +432,7 @@ if (!PG_URL) {
       const c = await collection(U.creator);
       const rv = await insert("drink_collection_reviews", { user_id: U.owner, collection_id: c, rating: 5 });
       return { url: `/api/drinks/collections/${c}/reviews/${rv.id}`, probe: byId("drink_collection_reviews", rv.id), attempts: other(403, [
-        { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it", holds: { relation: "the creator of the reviewed collection", unproved: "the collection is public: GET /api/drinks/collections/:id, /reviews and /ownership answer the stranger 200 too (ownership differs only in its owned flag)" } },
+        { as: "creator", status: 403, why: "the collection's creator does not own a member's review of it (the seed gives the reviewer no purchase: the delete checks only that the caller wrote the review)", holds: { relation: "the creator of the reviewed collection", unproved: "the collection is public: GET /api/drinks/collections/:id, /reviews and /ownership answer the stranger 200 too (ownership differs only in its owned flag)" } },
       ]) };
     } },
     "/api/drinks/collections/:id/wishlist": { seed: async () => {
