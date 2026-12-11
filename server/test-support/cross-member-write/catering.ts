@@ -25,7 +25,9 @@ const mod: CaseModule = {
     /** Relation proofs (relation-proof.ts): a party's GET of the case's own booking's sub-resource answers them 200 and a stranger 404. */
     const party = (relation: string, bookingId: string, sub: string) => ({ relation, get: `/api/catering/bookings/${bookingId}${sub}` });
     /** The suite's customer is the owner's customer on the shared confirmed booking, which only its two parties can read. */
-    const ownersCustomer = () => ({ relation: "the provider's customer on a confirmed booking", get: `/api/catering/bookings/${f.booking}` }); // read at seed time: f is filled after cases()
+    const ownersCustomer = () => ({ relation: "the provider's customer on a confirmed booking", get: `/api/catering/bookings/${f.booking}`,
+      // The status proves only a party to the booking; the relation named is the PROVIDER's customer on a CONFIRMED one (Codex, #1638).
+      shows: { what: "a confirmed booking whose provider is U.owner", test: (b: any) => b.booking?.status === "confirmed" && b.booking?.providerId === U.owner } }); // read at seed time: f is filled after cases()
     /** No GET addresses one inquiry, so a party's relation to it cannot be shown by any status (relation-proof.ts, last resort). */
     const inquiryParty = (relation: string) => ({ relation, unproved: "no GET reads a single inquiry: GET /api/catering/inquiries/mine and GET /api/catering/users/:id/inquiries "
       + "are both scoped to the session user (200 to anyone for their own list, 403 for another's path) whatever inquiries exist, so no status tells this "
