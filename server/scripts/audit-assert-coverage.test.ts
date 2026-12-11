@@ -1053,3 +1053,20 @@ test("an assignment carries test provenance as a declaration does", () => {
   assert.deepEqual(titles(r), ["assigned alias", "assigned namespace"]);
   assert.deepEqual(softTitles(r), ["(a call to a test binding this tool does not read: other)"]);
 });
+
+test("a skip alias is exempt only if every value it receives skips, and taint survives a second alias", () => {
+  // Codex, #1540 round 19, both in code written the same day for rounds 13 and 8b.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    let spec = test.skip; spec = test;
+    let off = test.skip; off = test.todo;
+    const [first] = [test]; const again = first;
+    test("control", () => { assert.ok(1); });
+    spec("skip alias later runnable", () => {});
+    off("skip alias later todo", () => {});
+    again("taint through a second alias", () => {});
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["skip alias later runnable"]);
+  assert.deepEqual(softTitles(r), ["(a call to a test binding this tool does not read: again)"]);
+});

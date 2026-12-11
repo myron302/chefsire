@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 62 fixtures and
- * 98 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 63 fixtures and
+ * 101 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -79,6 +79,20 @@
  * object NAMED like an assertion API (`const assert = { equal() {} }`) counts as one, because this tool
  * judges by name and not by type -- the type-aware rewrite above is what would close it. And a subtest made
  * with `t.test(...)` is part of its parent block, not a block of its own.
+ *
+ * KNOWN INVISIBLE, by policy (2026-12-11, after nineteen review rounds on #1540). This tool is syntactic and
+ * flow-insensitive, and reads ONE file. Every round from 8 on found one more way for a value to carry a test
+ * function where a syntactic walk does not follow it, and each was fixed while it was an ordinary way to write
+ * a test. What remains, knowingly:
+ *   - a test wrapper IMPORTED from another module (`import { pgTest } from "./helpers"`) beside a plain `test`
+ *     in the same file. A file using only such a wrapper shows in `unrecognised`; a mixed file does not. This
+ *     is the most realistic gap left, and the fix is cross-file resolution, which the type-aware rewrite gives;
+ *   - provenance that passes through a function call, a container read, or control flow the taint walk does
+ *     not see. The taint backstop reports most of these as unread; deliberately obfuscated registration can
+ *     still get past it.
+ * A finding of a NEW ordinary shape is a bug to fix. A finding that needs deliberately unusual code goes on
+ * this list, because the cost of a syntactic tool chasing JavaScript's full binding semantics is unbounded
+ * and the step reports rather than gates.
  *
  * KNOWN FALSE POSITIVE, left on purpose (2026-12-11): an alias of a same-file helper is not followed, so
  * `const f = verify; run(f)` reads as handing `run` something unknown that asserts nothing -- a hard hit on a
@@ -452,19 +466,30 @@ function testAliases(sf) {
         const pa = x.parent;
         if (pa && ts.isPropertyAccessExpression(pa) && pa.name === x) return false;
         if (pa && (ts.isPropertyAssignment(pa) || ts.isBindingElement(pa)) && pa.name === x) return false;
-        return names.has(x.text) || namespaces.has(x.text);
+        // Tainted names count too, so taint survives a second alias (round 19).
+        return names.has(x.text) || namespaces.has(x.text) || tainted.has(x.text);
       }
       return ts.forEachChild(x, (c) => mentionsTest(c) || undefined) ?? false;
     };
   const skipping = new Set();
   const tainted = new Set();
+  // Names that ever receive a RUNNABLE test function. A name is exempt as skipping only if EVERY value it
+  // receives skips (Codex, #1540 round 19: `let spec = test.skip; spec = test;` ran, and was excused).
+  const runnable = new Set();
+  const isSkipChain = (x) => {
+    while (x && ts.isParenthesizedExpression(x)) x = x.expression;
+    return Boolean(x) && (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) &&
+      memberChain(x).segs.some((seg) => seg === "skip" || seg === "todo");
+  };
   // Repeat to a fixed point: an alias of an alias, of a namespace, or destructured from one.
   for (let pass = 0; pass < 5; pass += 1) {
-    const before = names.size + namespaces.size;
+    const before = names.size + namespaces.size + tainted.size + runnable.size;
     const visit = (node) => {
       if (ts.isVariableDeclaration(node) && node.initializer) {
         if (ts.isIdentifier(node.name)) {
           if (fromTest(node.initializer)) names.add(node.name.text);
+          if (fromTest(node.initializer) && !isSkipChain(node.initializer) &&
+              !(ts.isIdentifier(node.initializer) && skipping.has(node.initializer.text))) runnable.add(node.name.text);
           // `const off = test.skip` is a SKIPPING binding (Codex, #1540 round 13: it lost its status and an
           // aliased skip was a hard hit). Only a direct member chain counts; `url ? test : test.skip` is
           // conditional, runs in CI, and stays audited.
@@ -506,6 +531,7 @@ function testAliases(sf) {
         while (ts.isParenthesizedExpression(left)) left = left.expression;
         if (ts.isIdentifier(left)) {
           if (fromTest(node.right)) names.add(left.text);
+          if (fromTest(node.right) && !isSkipChain(node.right)) runnable.add(left.text);
           if (isNamespace(node.right)) namespaces.add(left.text);
         }
         if (mentionsTest(node.right)) {
@@ -521,9 +547,9 @@ function testAliases(sf) {
       ts.forEachChild(node, visit);
     };
     visit(sf);
-    if (names.size + namespaces.size === before) break;
+    if (names.size + namespaces.size + tainted.size + runnable.size === before) break;
   }
-  names.skipping = skipping;
+  names.skipping = new Set([...skipping].filter((n) => !runnable.has(n)));
   names.tainted = new Set([...tainted].filter((t) => !names.has(t) && !namespaces.has(t)));
   return names;
 }
