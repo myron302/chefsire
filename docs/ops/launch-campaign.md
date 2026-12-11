@@ -226,9 +226,15 @@ result is named. And `git add -A` swept two throwaway reproduction files into th
 **#1632's inventory guard refused on its first run**, naming both files precisely enough to fix without
 opening another log.
 
-**Next unowned items, best first** (unchanged from 16:0x except that its item 5 is now finished):
-1. Codex's question on #1636 as a sweep: every cross-member attempt named after a relation should prove the
-   fixture has it. Mechanical, and the largest remaining condition-2 class.
+**Next unowned items, best first.** The 16:0x list below had this run's own error in it, and it is corrected
+here rather than left for the next session to trip on: its item 1 named the relation-proof sweep, which
+**#1638 had already merged** as `b478faf7` ("every cross-member attempt named after a relation now proves its
+fixture gives it"), with #1640 extending it. That item was copied from the 11:0x list instead of the 14:0x one
+that had already struck it through. **Two sections of this file now disagreed about whether a merged PR was
+done** — which is what a stale list does, and the reason this file keeps the lists dated.
+
+1. **The 36 still-unproved relations** need a new read route, or a decision that none is wanted. That is the
+   remainder of #1640's work and the largest open piece of condition 2.
 2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question (Myron or GPT).
