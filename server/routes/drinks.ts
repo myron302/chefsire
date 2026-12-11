@@ -16571,12 +16571,16 @@ async function updateCollectionAccessState(
     const ledgerStatus = DRINK_COLLECTION_SALES_LEDGER_STATUS_SET.has(input.ledgerStatus) ? input.ledgerStatus : "revoked";
     const revokeTimestamp = purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
+    // Locked, and FIRST: claimGiftForUser takes this row's lock before it touches a purchase, so taking it here before the purchase
+    // keeps one lock order (no deadlock between a claim and a refund), and the recipient read below cannot go stale under a claim
+    // that commits in between (Codex P2 on #1645).
     const gift = purchaseType === "gift"
       ? await (tx as typeof db)
         .select()
         .from(drinkGifts)
         .where(eq(drinkGifts.checkoutSessionId, session.id))
         .limit(1)
+        .for("update")
         .then((rows) => rows[0] ?? null)
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
@@ -16722,12 +16726,16 @@ async function updateBundleAccessState(
     const now = new Date();
     const revokeTimestamp = input.purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
+    // Locked, and FIRST: claimGiftForUser takes this row's lock before it touches a purchase, so taking it here before the purchase
+    // keeps one lock order (no deadlock between a claim and a refund), and the recipient read below cannot go stale under a claim
+    // that commits in between (Codex P2 on #1645).
     const gift = purchaseType === "gift"
       ? await (tx as typeof db)
         .select()
         .from(drinkGifts)
         .where(eq(drinkGifts.checkoutSessionId, session.id))
         .limit(1)
+        .for("update")
         .then((rows) => rows[0] ?? null)
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;

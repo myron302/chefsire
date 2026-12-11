@@ -32,6 +32,7 @@ import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
 import { startFakeSquare } from "../test-support/fake-square";
+import { createHmac } from "node:crypto";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const SANDBOX_ORIGIN = "https://connect.squareupsandbox.com";
@@ -46,6 +47,7 @@ if (!PG_URL) {
   process.env.SQUARE_LOCATION_ID = "LOC_1";
   process.env.SQUARE_CURRENCY = "USD";
   process.env.APP_BASE_URL = "https://chefsire.test";
+  process.env.SQUARE_WEBHOOK_SIGNATURE_KEY = "drinks-checkout-test-webhook-key";
   const realFetch = globalThis.fetch;
   const strayRequests: string[] = [];
   // The SDK resolves the global fetch on every call, so this is where its Sandbox requests are turned towards the fake.
@@ -94,6 +96,22 @@ if (!PG_URL) {
   const lastLinkRequest = () => JSON.parse(linkCreates().at(-1)!.body);
 
   const t = () => randomUUID().slice(0, 8);
+  /** A webhook exactly as Square delivers one: raw snake_case JSON, signed over notification URL + body with the subscription key. */
+  const WEBHOOK_PATH = "/api/drinks/collections/payments/square/webhook";
+  const webhook = (payload: unknown) => {
+    const body = JSON.stringify(payload);
+    const signature = createHmac("sha256", process.env.SQUARE_WEBHOOK_SIGNATURE_KEY!).update(`${process.env.APP_BASE_URL}${WEBHOOK_PATH}${body}`).digest("base64");
+    return realFetch(base() + WEBHOOK_PATH, { method: "POST", headers: { "content-type": "application/json", "x-square-hmacsha256-signature": signature }, body })
+      .then(async (r) => ({ status: r.status, text: (await r.text()).slice(0, 300) }));
+  };
+  const waitingOnLocks = async (n: number) => {
+    let waiting = 0;
+    for (let i = 0; i < 400 && waiting < n; i += 1) {
+      waiting = Number((await local.query(`SELECT count(*) n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0].n);
+      if (waiting < n) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return waiting;
+  };
   const collection = async (by: string, extra: Record<string, unknown> = {}) =>
     (await insert("drink_collections", { user_id: by, name: `Collection ${t()}`, is_public: true, is_premium: true, access_type: "premium_purchase", price_cents: 700, ...extra })).id as string;
   const bundle = async (by: string, extra: Record<string, unknown> = {}) => {
@@ -359,6 +377,48 @@ if (!PG_URL) {
     assert.equal(holders.length, 1, `one gift was redeemed by ${holders.length} accounts: ${JSON.stringify(results)}`);
     const recipient = (await one(`SELECT recipient_user_id FROM drink_gifts WHERE gift_code = $1`, code)).recipient_user_id;
     assert.deepEqual(holders, [recipient]);
+  });
+
+  test("Q7 a revocation that meets a gift claim revokes the claimant: claim and revocation take the gift lock in one order", async () => {
+    // Codex P2 on #1645. The revocation path read the gift's recipient WITHOUT a lock and locked the purchase before the gift, while a
+    // claim locks the gift first. Two consequences: the two can deadlock, and a revocation that read "no recipient yet" just before a
+    // claim committed revoked nobody while the claimant kept the collection. Both paths now take the gift row first.
+    const claimant = `xq-claimant-${t()}`;
+    await insert("users", { id: claimant, username: claimant, email: `${claimant}@test.invalid`, display_name: "Claimant" });
+    const col = await collection(U.creator, { price_cents: 700 });
+    const start = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", { purchaseType: "gift" });
+    assert.equal(start.status, 201, start.text);
+    const payment = fake.payOrder(start.json.squareOrderId);
+    const paid = await call("GET", `/api/drinks/collections/checkout-sessions/${start.json.checkoutSessionId}/status`, "buyer");
+    const code = paid.json?.gift?.giftCode as string;
+    assert.ok(code, paid.text);
+
+    const holder = await local.connect();
+    let claimed: { status: number; text: string };
+    let revoked: { status: number; text: string };
+    try {
+      await holder.query("BEGIN");
+      await holder.query(`SELECT id FROM drink_gifts WHERE gift_code = $1 FOR UPDATE`, [code]);
+      // The claim queues on the gift row first, then the revocation: a real payment.updated event, as Square sends it.
+      const claim = realFetch(`${base()}/api/drinks/gifts/${encodeURIComponent(code)}/claim`, { method: "POST", headers: testAuthHeader(claimant) })
+        .then(async (r) => ({ status: r.status, text: (await r.text()).slice(0, 300) }));
+      assert.equal(await waitingOnLocks(1), 1, "the claim should be waiting on the gift row");
+      const revoke = webhook({
+        merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+        data: { type: "payment", id: payment.id, object: { payment: { id: payment.id, order_id: start.json.squareOrderId, status: "FAILED", amount_money: { amount: 700, currency: "USD" } } } },
+      });
+      assert.equal(await waitingOnLocks(2), 2, "the revocation should be waiting behind the claim");
+      await holder.query("COMMIT");
+      [claimed, revoked] = await Promise.all([claim, revoke]);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+    }
+    assert.equal(claimed.status, 200, claimed.text);
+    assert.equal(revoked.status, 200, revoked.text);
+    assert.equal((await one(`SELECT status FROM drink_gifts WHERE gift_code = $1`, code)).status, "revoked");
+    const holders = (await local.query(`SELECT user_id FROM drink_collection_purchases WHERE collection_id = $1 AND status = 'completed'`, [col])).rows;
+    assert.deepEqual(holders, [], `the gift was revoked but its claimant kept the collection: ${JSON.stringify(holders)}`);
   });
 
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
