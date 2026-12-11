@@ -251,9 +251,18 @@ point on #1544 and it is the rule this file keeps relearning: **non-reproduction
 mechanisms are structurally impossible (a fixed-port collision, an in-process race between two files);
 everything else named stays open with no evidence either way.
 
-**What changed is the cost of waiting, not the state of knowledge.** `run-ci-batch.mjs` now names the failing
-test at the end of the log, which it did not when this fired. **A tenth guess is worth less than the next real
-occurrence: do nothing until it fires again, then read the name instead of re-running the batch.**
+**#1544's recommendation was "do nothing until it fires again, then read the name" — and that is SUPERSEDED,
+not guidance.** It did fire again, on #1547 on 2026-11-28, `run-ci-batch.mjs`'s summary named it outright
+(run `46179328729`, 350 pass / 1 fail, *"payable cap: a stale form that was valid when it opened is still
+rejected by the server after a concurrent credit"*), and **#1549 fixed it** — the order-dependent billing
+assertion, replaced by three tests asserting only order-independent facts. The "CLOSED: batch 7 named itself"
+section further down this file has the whole account. Carrying the waiting instruction forward would reopen a
+solved investigation; Codex caught it on #1646, and #1549 was this session's own PR, which is the part worth
+being uncomfortable about.
+
+**What survives is the measurement and the rule, and they are why this is still here:** nine runs across four
+conditions without a reproduction, and *non-reproduction is not elimination*. Both outlived the hypothesis
+they were about.
 
 #### Reporting to GPT is not possible from a scheduled run, and that was true three runs running on 2026-11-29
 
@@ -294,6 +303,29 @@ by checking the repository or grepping this file for instructions, never by re-r
 **before writing a next-items list, `git log` the thing you are about to list.** Row 6 and row 11 are the same
 paragraph, corrected nine days apart, which is the strongest argument available that re-reading one's own prose
 does not find these.
+
+#### The rule for recovering a stale record, learned the hard way three times in one hour
+
+Of the four things this recovery tried to carry, **two were already solved and one needed its wording
+corrected** — all three caught by review or by checking the repository, none by reading the PRs:
+
+| carried | what was wrong | caught by |
+| --- | --- | --- |
+| #1573's condition-4 gap, "unowned work with a known shape" | **#1575 closed it 2026-12-05**, six days earlier | this session, reading the sweep |
+| #1573's ten routes described as "called" | understates it: measured, classified, with a tripwire | Codex, #1646 |
+| #1544's "do nothing until it fires again" | **it fired, and #1549 fixed it** — this session's own PR | Codex, #1646 |
+| #1564's cold-start routing and wrapper counts | obsolete; dropped before review | this session, before pushing |
+
+**So the rule: in a stale record, the MEASUREMENTS are what survive and the INSTRUCTIONS are what rot.** Nine
+runs over four conditions, 351 pass each; ten routes needing four fixture row types; no ChatGPT connector in
+this environment — all still true. "Do nothing until it fires again", "build those four row types", "take the
+FIRST of these" — every one dead or done. A recovery should carry the numbers and the lessons forward and
+re-derive every instruction from the repository, because an instruction is a claim about the present and the
+record is by definition out of date.
+
+That is the same split the instruction-versus-narrative table above describes, which makes **four** ways this
+file has now been caught at it in one session: a next-items list, a condition-1 paragraph, an in-code
+accounting table, and a recovery of record PRs.
 
 **What to do about the three PRs:** each has a comment saying what was carried and what was dropped, so their
 owners can close them. None was force-pushed or edited; their branches are untouched.
