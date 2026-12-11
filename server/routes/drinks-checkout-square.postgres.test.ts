@@ -452,6 +452,41 @@ if (!PG_URL) {
       `a refunded bundle purchase kept its access: ${rb.text}`);
   });
 
+  test("Q9 a refund stays a refund when Square's payment.updated for the same payment arrives after it", async () => {
+    // A refund makes Square send refund.* AND payment.updated; the payment's status stays COMPLETED and gains refunded_money, and the
+    // two are not delivered in a guaranteed order. The second must not grant the refunded purchase back.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    const pay = fake.payOrder(c.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${c.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const now = () => new Date().toISOString();
+    const r = await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, amount_money: { amount: 700, currency: "USD" } } } } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded");
+
+    const p = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" }, refunded_money: { amount: 700, currency: "USD" }, refund_ids: ["R1"] } } } });
+    assert.equal(p.status, 200, p.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded",
+      `a refunded purchase was granted back by the payment.updated that follows a refund: ${p.text}`);
+
+    // The bundle reconciler has its own copy of the same branch.
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    const bpay = fake.payOrder(b.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/bundles/checkout-sessions/${b.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    assert.equal((await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: bpay.id, order_id: bpay.order_id, amount_money: { amount: 1500, currency: "USD" } } } } })).status, 200);
+    const bp = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: now(),
+      data: { type: "payment", id: bpay.id, object: { payment: { id: bpay.id, order_id: bpay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount: 1500, currency: "USD" }, total_money: { amount: 1500, currency: "USD" }, refunded_money: { amount: 1500, currency: "USD" } } } } });
+    assert.equal(bp.status, 200, bp.text);
+    assert.equal((await one(`SELECT status FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2`, bun, U.buyer)).status, "refunded",
+      `a refunded bundle purchase was granted back: ${bp.text}`);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });

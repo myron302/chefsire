@@ -17260,6 +17260,14 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
   }
 
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
+  }
+
   if (eventType.startsWith("payment.")) {
     const paymentStatus = String(resource?.status || "").toUpperCase();
     if (paymentStatus === "COMPLETED") {
@@ -17439,6 +17447,14 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
     });
     await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
+  }
+
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
   if (eventType.startsWith("payment.")) {
