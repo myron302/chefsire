@@ -3188,7 +3188,10 @@ async function ensureDrinkCollectionsSchema() {
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_checkout_sessions_order_idx ON creator_membership_checkout_sessions(square_order_id) WHERE square_order_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_user_idx ON creator_membership_sales_ledger(user_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_creator_idx ON creator_membership_sales_ledger(creator_user_id);`);
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_idx ON creator_membership_sales_ledger(membership_id) WHERE membership_id IS NOT NULL;`);
+    // One ledger row per sale, so not unique per membership: a renewal is a second sale of the same membership. The unique index this
+    // replaces made the grant of every paid renewal fail (drinks-checkout-square Q4). Dropping it removes a constraint and no rows.
+    await db.execute(sql`DROP INDEX IF EXISTS creator_membership_sales_ledger_membership_idx;`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_lookup_idx ON creator_membership_sales_ledger(membership_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_checkout_idx ON creator_membership_sales_ledger(checkout_session_id) WHERE checkout_session_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_status_idx ON creator_membership_sales_ledger(status);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_bundles_user_idx ON drink_bundles(user_id);`);
@@ -17597,19 +17600,31 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
   });
 }
 
+async function membershipSaleRecordedForCheckout(checkoutSessionId: string) {
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db
+    .select({ id: creatorMembershipSalesLedger.id })
+    .from(creatorMembershipSalesLedger)
+    .where(eq(creatorMembershipSalesLedger.checkoutSessionId, checkoutSessionId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckoutSessionRecord) {
   if (!db) throw new Error("Database unavailable");
   const existingMembership = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
-  if (isCreatorMembershipActiveRecord(existingMembership)) {
-    await db
-      .update(creatorMembershipCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+  const active = isCreatorMembershipActiveRecord(existingMembership);
+  // A session whose SALE is recorded is spent: its one payment bought one period, granted in the same transaction that wrote the
+  // ledger row. Its Square order stays COMPLETED forever, so re-verifying it would grant a fresh period every time the creator's page
+  // polls this after the membership runs out (and turn a cancelled membership back to active), which drinks-checkout-square Q4 caught.
+  // The test is the ledger row, not `status`: before 2026-12-11 the "already a member" branch below wrote status 'completed' on
+  // sessions that were never paid, so a status-only test would strand a payment that later lands on one of those links (Codex, #1643).
+  if (session.status === "completed" && await membershipSaleRecordedForCheckout(session.id)) {
+    return { status: "completed" as CreatorMembershipCheckoutStatus, membership: active ? existingMembership : null };
+  }
+  if (active) {
+    // Already a member through another payment: report the checkout as done, but do NOT mark this session completed. It has not been
+    // paid, and marking it would make it "spent" above, so a payment that does land on its link later would never be credited.
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: existingMembership };
   }
 
