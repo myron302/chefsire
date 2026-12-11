@@ -185,19 +185,23 @@ test("a batch with neither a skip nor a todo still passes", () => {
   assert.equal(r.status, 0, r.out);
 });
 
-test("a CANCELLED test fails the batch, though the summary says `# fail 0`", () => {
+test("an aborted test fails the batch, whichever way the runner classifies it", () => {
   /*
-   * `# cancelled N` sits in the same summary as skipped and todo, and a cancelled test did not finish -- so
-   * the obvious reading is that it needs a gate of its own. It does not, and the reason is worth pinning
-   * because the summary is actively misleading here:
+   * REWRITTEN AFTER CODEX FOUND IT FLAKY ON #1642, AND THE FIRST VERSION WAS THE EXACT MISTAKE THIS CAMPAIGN
+   * ALREADY PAID FOR. It asserted `# cancelled 1` and `# fail 0`, having seen those once. On Codex's run the
+   * timeout fired after the test had started, so Node called it an ordinary failure -- `# cancelled 0`,
+   * `# fail 1` -- and my new test failed. A suite that fails at random and a suite that asserts nothing are
+   * the same failure seen from two sides, and this one was in the suite that exists to stop the second.
    *
-   *   ok 1 - a passing one
-   *   not ok 2 - aborted by signal
-   *   # pass 1 / # fail 0 / # cancelled 1
+   * The classification is a race between the abort and the runner. The INVARIANT is not: whichever side wins,
+   * a test that did not complete must make the batch red and be named. So that is what is asserted, and the
+   * classification is only read to confirm the fixture really did abort rather than pass.
    *
-   * `# fail 0` beside a `not ok` line. The batch still fails, because the failure parser reads result lines
-   * rather than the fail total -- so a fourth directive gate would have been dead code, and anyone reading
-   * `# fail 0` in a log and concluding nothing failed would be wrong.
+   * Why the case is here at all: `# cancelled N` sits in the same summary as skipped and todo, so the obvious
+   * reading is that it needs a gate of its own. It does not -- the failure parser reads `not ok` result lines
+   * before any directive gate -- and that is worth pinning, because when the runner does say `# cancelled 1`
+   * it says `# fail 0` beside a `not ok` line, and anyone reading that total in a log would conclude wrongly
+   * that nothing failed. Trusting a summary number is this file's entire history.
    */
   const r = runBatch({
     "a.test.ts":
@@ -205,10 +209,14 @@ test("a CANCELLED test fails the batch, though the summary says `# fail 0`", () 
       + `test("a passing one", () => {});\n`
       + `test("aborted by signal", { signal: AbortSignal.timeout(50) }, () => new Promise(() => {}));\n`,
   });
-  assert.match(r.out, /^# cancelled 1$/m);
-  assert.match(r.out, /^# fail 0$/m, "the fail total really is 0, which is why this case is here");
-  assert.equal(r.status, 1, `the batch must fail anyway: ${r.out}`);
-  assert.match(r.out, /FAILED: aborted by signal/);
+  const cancelled = Number(/^# cancelled (\d+)$/m.exec(r.out)?.[1] ?? 0);
+  const failed = Number(/^# fail (\d+)$/m.exec(r.out)?.[1] ?? 0);
+  assert.equal(cancelled + failed, 1, `the fixture must abort one test, either way: ${r.out}`);
+  assert.equal(r.status, 1, `and the batch must be red whichever way it was classified: ${r.out}`);
+  assert.match(r.out, /FAILED: aborted by signal/, "and name it, or the red is unactionable");
+  if (cancelled === 1) {
+    assert.match(r.out, /^# fail 0$/m, "when it IS cancelled, the fail total is 0 -- the misleading shape");
+  }
 });
 
 test("a file that throws while loading fails the batch, and is named", () => {
