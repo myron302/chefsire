@@ -77,6 +77,13 @@ jobs:
       # registration style fails HERE, in its own PR, naming itself -- not thirty minutes into a postgres job.
       - name: The batch runner's registration predicate, against every suite CI names
         run: node server/scripts/run-ci-batch.mjs server/scripts/lib/declares-test.test.ts server/scripts/lib/count-registrations.test.ts
+      # Done-condition 1 as a test: every tracked suite is an argument of run-ci-batch in this file. Fifteen suites
+      # added between 2026-12-05 and 2026-12-11 ran only in workflows filtered to their own paths, so nothing else
+      # that broke them was ever tested against them, and they ran node --test directly, where a skip exits 0.
+      - name: Every test suite in the repository runs in this workflow, through the batch wrapper
+        run: node server/scripts/run-ci-batch.mjs server/scripts/ci-suite-inventory.test.ts
+      - name: CHE-13 substitution previews and the cook-search helper, offline
+        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts
       - name: Test Square sandbox webhook signal drain
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
@@ -194,6 +201,147 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Smoke-check that the built feed actually renders
         run: node server/scripts/run-ci-batch.mjs client/src/render-smoke.browser.test.ts
+      - name: Substitutions page and recipe search replacement at phone width, on the built client
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/substitutions/SubstitutionsPage.browser.test.ts scripts/recipe-search-replacement.browser.test.mjs
+
+  che13-pinned-fixture-suites:
+    name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
+    runs-on: ubuntu-latest
+    # These suites check operator tools whose safety guard accepts exactly one pinned host:port/database@role, so each
+    # needs its own server on its own port, as in the workflow that introduced it. They were run only by those
+    # path-filtered workflows until 2026-12-11; server/scripts/ci-suite-inventory.test.ts now requires them here.
+    timeout-minutes: 15
+    services:
+      che13-fixture:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_fixture
+          POSTGRES_USER: che13_fixture
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55434:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_fixture -d chefsire_che13_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      che13-operator:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_operator_ci
+          POSTGRES_USER: che13_operator_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55436:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_operator_ci -d chefsire_che13_operator_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      che13-amount:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_amount_ci
+          POSTGRES_USER: che13_amount_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55437:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_amount_ci -d chefsire_che13_amount_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      che13-insert:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_insert_ci
+          POSTGRES_USER: che13_insert_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55438:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_insert_ci -d chefsire_che13_insert_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      che13-grouped:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_grouped_ci
+          POSTGRES_USER: che13_grouped_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_grouped_ci -d chefsire_che13_grouped_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      che13-release-27:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_release_27_ci
+          POSTGRES_USER: che13_release_27_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55440:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_release_27_ci -d chefsire_che13_release_27_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      substitution-search:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chef_substitution_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chef_substitution_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Reviewed substitutions apply atomically on a fixture
+        env:
+          CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:55434/chefsire_che13_fixture
+        run: node server/scripts/run-ci-batch.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs
+      - name: Reviewed enrichment operator
+        env:
+          CHE13_OPERATOR_TEST_FIXTURE: postgresql://che13_operator_ci:fixture-only@127.0.0.1:55436/chefsire_che13_operator_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che-13-reviewed-enrichment.test.mjs
+      - name: Amount-only operator
+        env:
+          CHE13_AMOUNT_TEST_FIXTURE: postgresql://che13_amount_ci:fixture-only@127.0.0.1:55437/chefsire_che13_amount_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che-13-amount-only.test.mjs
+      - name: Insert rehearsal
+        env:
+          DATABASE_URL: ""
+          CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:55438/chefsire_che13_insert_ci
+        run: node server/scripts/run-ci-batch.mjs server/scripts/che-13-insert-rehearsal.test.mjs
+      - name: Grouped insert release
+        env:
+          CHE13_GROUPED_INSERT_EXACT_FIXTURE: postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che-13-grouped-insert-release.test.mjs
+      - name: Reviewed 27-amount release
+        env:
+          DATABASE_URL: ""
+          CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:55440/chefsire_che13_release_27_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che13-reviewed-27-amounts.test.mjs
+      - name: Cook substitution search over HTTP on an isolated fixture
+        env:
+          CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/substitution-cook-search.postgres.test.ts
 
   wedding-square-postgres-migration-tests:
     name: Wedding Square PostgreSQL migration and Drizzle parity
