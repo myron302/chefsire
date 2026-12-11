@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 19:4x UTC by Claude (session `…KhTBN3`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 20:2x UTC by Claude (session `…KhTBxr`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 20:2x UTC from `date -u` (`…KhTBxr`), out of room rather than out of work.** Merged: #1643 (`aa92d3ce`, membership renewed forever; paid renewal could not land; **drops a unique index in production on deploy**, no rows change), #1645 (`15428c1b`, one gift redeemed twice; refund-vs-claim lock order), #1647 (`5c2f3101`, refunds never revoked drinks access; then a refund was granted back). All found by one new suite, `drinks-checkout-square`, the first test of the drinks checkout code past the Square gate. Nothing of this run's is left open except this record. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 18:53 UTC; the web-fetch permission request went unanswered).
 
 **Run end, written 19:4x UTC from `date -u` (`…KhTBN3`), out of room rather than out of work.** Merged **#1540** (`841b9ed4`, the assert-coverage audit, taken over after twelve days: twenty shapes of a block Node runs that the analysis could not see, found and fixed over nineteen review rounds; repository result unchanged at 0 hard, 276 soft). Nothing of this run's is left open except this record. **Next, best first:** see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:23 and 19:37 UTC; #1540 is test tooling only).
 
@@ -125,6 +127,46 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-11 20:2x UTC (session `session_01M8KhTBxrdBPJC7A8baeCzz`, short `…KhTBxr`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 17:52 UTC. The listed items were owned (#1642 `…T9vcsr8u`, #1540 `…KhTBN3`, both live) or waiting on a decision, so this run took an unlisted gap: **the drinks checkout code past the Square gate had never run in any test.** Every suite that reaches the three `create-checkout` routes runs with Square unconfigured and is answered 503 before anything is read. **`drinks-checkout-square.postgres.test.ts`** (in CI, `wedding-square-postgres-migration-tests` job) now runs that code end to end: the real app, the real `square` SDK, the local `fake-square.ts`, and no network. **It found six money defects in three hours. All are latent, because Square is not live (condition 5).**
+
+**#1643 MERGED as `aa92d3ce` (18:52 UTC): memberships.**
+- **One payment renewed forever.** The creator page polls `/membership/status` on every visit. After a membership ran out, that poll re-read the old Square order, which stays COMPLETED forever, and granted a fresh period. A cancellation was undone the same way. A session whose **sale is recorded** (its ledger row) is now spent. Codex P1: a status-only rule would strand legacy completed-without-sale rows that the old code wrote; that case is Q4d.
+- **A paid renewal could not land.** `creator_membership_sales_ledger` was unique on `membership_id`, so only one sale per membership was ever possible. A second paid checkout got 500 inside the grant, after Square had taken the money. **This changed the production schema on deploy:** the runtime schema drops `creator_membership_sales_ledger_membership_idx` and adds a plain `…_membership_lookup_idx`. No rows change. `server/migrations/20261211_…sql` mirrors it.
+
+**#1645 MERGED as `15428c1b` (19:34 UTC): gifts.**
+- **One paid gift could be redeemed by two accounts.** The claim checked "already claimed" on a row read before its transaction. It now locks the gift and decides again.
+- **Codex P2:** revocation locked the purchase before the gift and read the recipient unlocked. A refund racing a claim therefore revoked nobody, and the claimant kept the collection. Both paths now lock the gift first.
+
+**#1647 MERGED as `5c2f3101` (20:23 UTC): refunds.**
+- **A refund Square reports never took drinks access away.** Square's webhook bodies are snake_case (`refund.payment_id`); the reconcilers read camelCase off the raw body. A real `refund.updated` was recorded `session_not_found`. The SDK's `serialization/types/PaymentRefund.js` names the wire keys.
+- **Once refunds worked, the `payment.updated` Square sends alongside a refund granted the purchase straight back** (Q9).
+- **Codex P2:** overlapping deliveries still could, because each reconciler read the session before its transaction. Every grant and revocation now locks the session first (order: session, gift, purchase) and decides on what it holds (Q10).
+
+**How the race tests are built, because the first version of each was too weak.** Q6, Q7 and Q10 hold a row from the test, wait on `pg_stat_activity` until both requests are blocked, then release. Each is red 3/3 on the old code and under each mutation, and green 3/3 fixed.
+- A `Promise.all` version of Q6 bit only 1 run in 3 under mutation.
+- The first Q10 held its row `FOR UPDATE`. Both webhooks then blocked on the event row's **foreign-key check** (`KEY SHARE`), before either had read anything, so the release started a race rather than a sequence. Q10 now holds `FOR NO KEY UPDATE`, and **asserts where its waiters are.**
+- **If you write a lock-ordering test here, assert what the waiters are waiting on, not just how many there are.**
+
+**Lesson:** a fake that speaks the SDK's shape cannot catch a handler that reads the SDK's shape off the wire. Build webhook bodies the way Square's servers do.
+
+**Found, not fixed:**
+- `ensureGiftRecordForCheckout` upserts `status: 'pending', revoked_at: null` on conflict, so any grant that re-runs for a revoked gift session would un-revoke it. #1647's session lock and refund guard cover the webhook paths; nothing else re-runs a grant on a refunded session today. That was read, not tested.
+- The membership verifier still reads its session before granting. It is serialised by the ledger's unique `checkout_session_id`, not by a lock.
+
+**Measured 2026-12-11:** `tsc --noEmit` 969, with the same file+code signatures as `main` on each branch. One run died out of memory and printed **0**; a crash is not a measurement. Re-run with `NODE_OPTIONS=--max-old-space-size=6144`.
+
+**No deploy verified.** At 18:53 UTC the proxy refused `chefsire.com` (403), and the web-fetch permission request went unanswered. Nobody is there to answer it in a scheduled run.
+
+**Corrected:** #1572 and #1574 were **closed on 2026-12-05** (17:59 UTC). The "closing #1572 and #1574" item under "Still waiting on Myron" is stale; drop it.
+
+**Next unowned items, best first:**
+1. **Catering and Wedding Square webhooks: the same snake_case blind spot, read once and not found.** `catering-square-payments.ts` reads `payment.order_id` and `order_updated.order_id` (snake_case, correct), and the `wedding-square-*` libraries use wire names. That was a grep, not a test; a wire-shaped refund through each would settle it.
+2. The drinks **order.\*** webhook path. It now resolves by `order_id`, but Square's `order.updated` carries `order_updated: {state…}` with no tenders, so it can revoke on CANCELED and can never grant. Decide whether it should act at all.
+3. The membership checkout has no webhook, so a payment is credited only when the member's browser polls. A member who pays and closes the tab is credited at their next visit, not before. That is a product question.
+4. From earlier runs, unchanged: CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
 
 ### Status, 2026-12-11 19:4x UTC (session `session_01M8KhTBN3czpZc1ZxCSziCv`, short `…KhTBN3`, scheduled; times from `date -u`)
 
