@@ -21,7 +21,9 @@ const mod: CaseModule = {
     await local.query(await readFile(new URL("../../../docs/ops/2026-11-10-account-deactivation.sql", import.meta.url), "utf8"));
   },
   cases: (ctx) => {
-    const { U, local, insert, rows, byId, other } = ctx;
+    const { U, f, local, insert, rows, byId, other } = ctx;
+    /** The customer on the owner's confirmed catering booking (the suite's shared fixture): only its two parties may read it. */
+    const bookingCustomer = () => ({ relation: "the customer on the owner's catering booking", get: `/api/catering/bookings/${f.booking}` });
     const tag = () => randomUUID().slice(0, 8);
 
     /** Undo what an earlier control in this module did to U.owner's own account, so every case starts from the suite's owner. */
@@ -77,6 +79,7 @@ const mod: CaseModule = {
         FROM follow_requests fr WHERE fr.id = $1`, fr.id);
       return { id: fr.id as string, probe };
     };
+    const requester = { relation: "the request's requester", unproved: "no GET shows a requester their own pending request by status: posts.ts /follows/:a/:b and follows.ts /status/:targetId answer any member 200 (only the isRequested flag differs), /requests/incoming is the TARGET's list, and a pending request grants no read of the private account; the follow_requests row (status 'pending') is inserted directly above" };
     const suggestion = async () => {
       await resetOwner();
       const s = await insert("ai_suggestions", { user_id: U.owner, date: new Date(), suggestion_type: "morning_drink", title: "Fixture suggestion", reason: "fixture" });
@@ -87,7 +90,7 @@ const mod: CaseModule = {
       await resetOwner();
       await local.query(`DELETE FROM nutrition_intro_trials WHERE user_id = $1`, [U.owner]);
       return { url, body: {}, probe: trialProbe, attempts: other(403, [
-        { as: "customer", status: 403 },
+        { as: "customer", status: 403, holds: "none" },
         { as: "other", body: { userId: U.owner, id: U.owner }, status: 403, why: "the owner's id in the body is no claim; the path id must be the caller" },
       ]) };
     };
@@ -97,14 +100,14 @@ const mod: CaseModule = {
       "POST /api/dm/threads/:id/messages": { seed: async () => {
         const t = await thread();
         return { url: `/api/dm/threads/${t.id}/messages`, body: { text: `hello ${tag()}` }, probe: t.probe, attempts: other(403, [
-          { as: "customer", status: 403, why: "a member of a different thread (the attacker's own, with U.other) is no closer" },
+          { as: "customer", status: 403, why: "a member of a different thread (the attacker's own, with U.other) is no closer", holds: "none" },
           { as: "other", body: { text: "x", senderId: U.owner, userId: U.owner, threadId: t.mine }, status: 403, why: "a sender/user id or the attacker's own thread id in the body is not read" },
         ]) };
       } },
       "POST /api/dm/threads/:id/read": { seed: async () => {
         const t = await thread();
         return { url: `/api/dm/threads/${t.id}/read`, body: { lastReadMessageId: t.message }, probe: t.probe, attempts: other(403, [
-          { as: "customer", status: 403 },
+          { as: "customer", status: 403, holds: "none" },
           { as: "other", url: `/api/dm/threads/${t.mine}/read`, status: 400,
             why: "the attacker's OWN thread with the owner's message id: a read marker must be a message of the thread it marks, so nothing is written (until 2026-12-11 this stored the foreign id on the attacker's own row)" },
         ]) };
@@ -114,14 +117,14 @@ const mod: CaseModule = {
       "POST /api/follows/requests/:requestId/accept": { seed: async () => {
         const fr = await followRequest(U.creator);
         return { url: `/api/follows/requests/${fr.id}/accept`, body: {}, probe: fr.probe, attempts: other(403, [
-          { as: "creator", status: 403, why: "the REQUESTER may not accept their own request into a private account" },
+          { as: "creator", status: 403, why: "the REQUESTER may not accept their own request into a private account", holds: requester },
           { as: "other", body: { targetId: U.other, userId: U.owner }, status: 403, why: "ids in the body are not read" },
         ]) };
       } },
       "POST /api/follows/requests/:requestId/decline": { seed: async () => {
         const fr = await followRequest(U.customer);
         return { url: `/api/follows/requests/${fr.id}/decline`, body: {}, probe: fr.probe, attempts: other(403, [
-          { as: "customer", status: 403, why: "the requester may not resolve (decline) their own request" },
+          { as: "customer", status: 403, why: "the requester may not resolve (decline) their own request", holds: requester },
         ]) };
       } },
 
@@ -129,14 +132,14 @@ const mod: CaseModule = {
       "POST /api/users/:id/catering/disable": { seed: async () => {
         await resetOwner();
         return { url: `/api/users/${U.owner}/catering/disable`, body: {}, probe: ownerRow(), attempts: other(403, [
-          { as: "customer", status: 403, why: "the customer on the owner's catering booking may not switch the provider's catering off" },
+          { as: "customer", status: 403, why: "the customer on the owner's catering booking may not switch the provider's catering off", holds: bookingCustomer() },
           { as: "other", body: { userId: U.owner }, status: 403 },
         ]) };
       } },
       "POST /api/users/:id/catering/enable": { seed: async () => {
         await resetOwner();
         return { url: `/api/users/${U.owner}/catering/enable`, body: { location: "41.7658,-72.6734", radius: 25, bio: `fixture ${tag()}` }, probe: ownerRow(), attempts: other(403, [
-          { as: "customer", status: 403 },
+          { as: "customer", status: 403, holds: bookingCustomer() },
         ]) };
       } },
       "POST /api/users/:id/nutrition/trial": { seed: () => trialSeed(`/api/users/${U.owner}/nutrition/trial`) },
@@ -145,7 +148,7 @@ const mod: CaseModule = {
         await resetOwner();
         return { url: `/api/users/${U.owner}/deactivate`, body: {},
           probe: ownerRow(`, (SELECT json_agg(s) FROM account_status s WHERE s.user_id = u.id) AS status`), attempts: other(403, [
-            { as: "customer", status: 403 },
+            { as: "customer", status: 403, holds: "none" },
             { as: "other", body: { userId: U.owner, id: U.owner }, status: 403 },
           ]) };
       } },
@@ -165,7 +168,8 @@ const mod: CaseModule = {
       "POST /api/pantry/household/invites/:inviteId/decline": { seed: async () => {
         const i = await invite();
         return { url: `/api/pantry/household/invites/${i.id}/decline`, body: {}, probe: i.probe, attempts: other(404, [
-          { as: "creator", status: 404, why: "the INVITER may not answer for the invitee" },
+          { as: "creator", status: 404, why: "the INVITER may not answer for the invitee",
+            holds: { relation: "the invite's inviter (the household's owner)", unproved: "the only household reads are GET /api/pantry/household, which on this database 500s for any household member (household-utils.ts orders pantry_household_members by created_at, which the production-shaped table lacks -- see the accept entry in notSwept) and answers 200 with household:null to a stranger, and GET /household/invites, which is the INVITEE's list; the household, its owner membership and the invite are inserted directly above" } },
           { as: "other", body: { userId: U.owner, invitedUserId: U.owner }, status: 404, why: "ids in the body are not read" },
         ]) };
       } },
@@ -180,7 +184,7 @@ const mod: CaseModule = {
         return { url: `/api/stores/${s}/drops`, body: { productId: p, message: `drop ${tag()}` },
           probe: rows(`SELECT row_to_json(s) AS store, (SELECT json_agg(d ORDER BY d.id) FROM store_drops d WHERE d.store_id = s.id OR d.product_id = $2) AS drops
             FROM stores s WHERE s.id = $1`, s, p), attempts: other(403, [
-            { as: "customer", status: 403 },
+            { as: "customer", status: 403, holds: "none" },
             { as: "other", body: { productId: p, ownerId: U.owner, userId: U.owner }, status: 403, why: "an owner id in the body is not read" },
             { as: "other", url: `/api/stores/${mine}/drops`, status: 400, why: "the attacker's OWN store with the owner's product: the product must be the caller's" },
           ]) };
@@ -196,7 +200,7 @@ const mod: CaseModule = {
       "POST /api/suggestions/:id/dismiss": { seed: async () => {
         const id = await suggestion();
         return { url: `/api/suggestions/${id}/dismiss`, body: {}, probe: byId("ai_suggestions", id), attempts: other(404, [
-          { as: "customer", status: 404 },
+          { as: "customer", status: 404, holds: "none" },
         ]) };
       } },
     };

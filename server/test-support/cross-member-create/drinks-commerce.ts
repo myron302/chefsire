@@ -66,16 +66,17 @@ const mod: CaseModule = {
       const c = await collaboration(U.creator, U.owner);
       const mine = await collaboration(U.owner, U.other);
       return { url: `/api/drinks/collaborations/${c.id}/${verb}`, body: {}, probe: rows(`SELECT * FROM creator_collaborations WHERE id = ANY($1::varchar[]) ORDER BY id`, [c.id, mine.id]), attempts: other(404, [
-        { as: "creator", status: 404, why: "the inviting creator cannot answer the invite on the invitee's behalf" },
+        { as: "creator", status: 404, why: "the inviting creator cannot answer the invite on the invitee's behalf",
+          holds: { relation: "the collaboration's inviter", unproved: "the only collaboration GET is /api/drinks/collaborations/mine, a list that answers every member 200 (the inviter sees the row in its content only); no GET takes a collaboration id" } },
         { as: "other", body: { userId: U.owner, collaboratorUserId: U.owner }, status: 404, why: "the invitee's id in the body is not read" },
-        { as: "customer", status: 404 },
+        { as: "customer", holds: "none", status: 404 },
       ]) };
     } });
 
     const engagementCase = (kind: "like" | "save") => ({ seed: async () => {
       const d = await customDrink(U.owner, false);
       return { url: `/api/drinks/custom-drinks/${d.id}/${kind}`, body: {}, probe: drinkProbe(kind === "like" ? "drink_likes" : "drink_saves", d.id), attempts: other(404, [
-        { as: "customer", body: { userId: U.owner, user_id: U.owner }, status: 404, why: `a private custom drink (is_public = false) is its maker's alone; a public one may be ${kind}d by any member by design` },
+        { as: "customer", holds: "none", body: { userId: U.owner, user_id: U.owner }, status: 404, why: `a private custom drink (is_public = false) is its maker's alone; a public one may be ${kind}d by any member by design` },
       ]) };
     } });
 
@@ -85,7 +86,7 @@ const mod: CaseModule = {
         const n = await insert("notifications", { user_id: U.owner, type: "drink_creator_public_drop", title: "A drop", message: "x", read: false });
         return { url: `/api/drinks/alerts/${n.id}/read`, body: {}, probe: byId("notifications", n.id), attempts: other(404, [
           { as: "other", body: { userId: U.owner }, status: 404, why: "the UPDATE is scoped to the caller's own notifications; the owner's id in the body is not read" },
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } },
 
@@ -110,7 +111,7 @@ const mod: CaseModule = {
         return { url: `/api/drinks/challenges/${ch.slug}/join`, body: { drinkSlug: slug },
           probe: rows(`SELECT c.*, (SELECT json_agg(s ORDER BY s.id) FROM drink_challenge_submissions s WHERE s.challenge_id = c.id OR s.drink_slug = $2) AS submissions FROM drink_challenges c WHERE c.id = $1`, ch.id, slug),
           attempts: other(403, [
-            { as: "customer", body: { drinkSlug: slug, userId: U.owner }, status: 403, why: "another creator's withheld drink: the submissions list would publish it; the creator's id in the body is stripped. Any drink the caller may see (canonical, public, their own, bought) can be entered" },
+            { as: "customer", holds: "none", body: { drinkSlug: slug, userId: U.owner }, status: 403, why: "another creator's withheld drink: the submissions list would publish it; the creator's id in the body is stripped. Any drink the caller may see (canonical, public, their own, bought) can be entered" },
           ]) };
       }, ownerStatus: 201 },
 
@@ -139,7 +140,8 @@ const mod: CaseModule = {
         return { url: `/api/drinks/collections/${c}/items`, body: { drinkSlug: slug },
           probe: rows(`SELECT c.*, (SELECT json_agg(i ORDER BY i.collection_id, i.drink_slug) FROM drink_collection_items i WHERE i.collection_id = c.id) AS items FROM drink_collections c WHERE c.id = $1`, c),
           attempts: other(403, [
-            { as: "creator", status: 403, why: "the drink's own maker cannot file it into someone else's collection" },
+            { as: "creator", status: 403, why: "the drink's own maker cannot file it into someone else's collection",
+              holds: { relation: "the drink's maker", unproved: "the recipe is in no collection, so it is withheld from no one: every drinks GET that shows it answers its maker and a stranger 200 alike, and no GET answers a recipe's maker by status alone" } },
           ]) };
       }, ownerStatus: 201 },
 
@@ -150,8 +152,9 @@ const mod: CaseModule = {
         return { url: `/api/drinks/collections/${c}/reviews`, body: { rating: 4, title: "Fixture review", body: "good" },
           probe: rows(`SELECT c.id, (SELECT json_agg(r ORDER BY r.id) FROM drink_collection_reviews r WHERE r.collection_id = c.id) AS reviews FROM drink_collections c WHERE c.id = $1`, c),
           attempts: other(403, [
-            { as: "creator", status: 403, why: "the collection's creator may not review their own collection" },
-            { as: "customer", body: { rating: 5, userId: U.owner, user_id: U.owner }, status: 403, why: "a buyer's id in the body is not ownership" },
+            { as: "creator", status: 403, why: "the collection's creator may not review their own collection",
+              holds: { relation: "the collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer its creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
+            { as: "customer", holds: "none", body: { rating: 5, userId: U.owner, user_id: U.owner }, status: 403, why: "a buyer's id in the body is not ownership" },
           ]) };
       }, ownerStatus: 201 },
 
@@ -162,7 +165,7 @@ const mod: CaseModule = {
         const d = await customDrink(U.owner, true);
         return { url: `/api/drinks/custom-drinks/${d.id}/photo`, body: { imageUrl: "https://example.invalid/drink.jpg", caption: "Fixture photo" }, probe: drinkProbe("drink_photos", d.id), attempts: other(404, [
           { as: "other", body: { imageUrl: "https://example.invalid/x.jpg", userId: U.owner, user_id: U.owner }, status: 404, why: "a PUBLIC drink still takes photos only from its maker; the owner's id in the body is not read" },
-          { as: "customer", status: 404 },
+          { as: "customer", holds: "none", status: 404 },
         ]) };
       }, ownerStatus: 201 },
 
@@ -171,30 +174,38 @@ const mod: CaseModule = {
         const d = await drop(U.owner, { visibility: "members" });
         await followerOnly(U.customer, U.owner);
         await membership(U.other, U.creator);
+        const forFollowers = await drop(U.owner, { visibility: "followers" }); // only to prove the follow: a follower sees it, a stranger does not
         return { url: `/api/drinks/drops/${d.id}/events`, body: { eventType: "view_drop" }, probe: dropProbe(d.id), attempts: other(404, [
-          { as: "customer", status: 404, why: "a follower is not a member; a public drop's events may be tracked by anyone, even signed out, by design" },
+          { as: "customer", status: 404, why: "a follower is not a member; a public drop's events may be tracked by anyone, even signed out, by design",
+            holds: { relation: "a follower (not a member) of the drop's creator", get: `/api/drinks/drops/${forFollowers.id}` } },
           { as: "other", body: { eventType: "click_drop_target", targetType: "collection", targetId: "x", userId: U.owner }, status: 404, why: "an active member of ANOTHER creator, with the creator's id in the body" },
         ]) };
       }, ownerStatus: 201 },
       "POST /api/drinks/drops/:id/events #unpublished drop": { seed: async () => {
         const d = await drop(U.owner, { is_published: false });
         await membership(U.customer, U.owner);
+        const forMembers = await drop(U.owner, { visibility: "members" }); // only to prove the membership: an active member sees it, a stranger does not
         return { url: `/api/drinks/drops/${d.id}/events`, body: { eventType: "view_drop" }, probe: dropProbe(d.id), attempts: other(404, [
-          { as: "customer", status: 404, why: "an unpublished drop is the creator's alone, even to their own active members" },
+          { as: "customer", status: 404, why: "an unpublished drop is the creator's alone, even to their own active members",
+            holds: { relation: "an active member of the drop's creator", get: `/api/drinks/drops/${forMembers.id}` } },
         ]) };
       }, ownerStatus: 201 },
       "POST /api/drinks/drops/:id/rsvp": { seed: async () => {
         const d = await drop(U.owner, { visibility: "members" });
         await followerOnly(U.customer, U.owner);
+        const forFollowers = await drop(U.owner, { visibility: "followers" }); // only to prove the follow: a follower sees it, a stranger does not
         return { url: `/api/drinks/drops/${d.id}/rsvp`, body: {}, probe: dropProbe(d.id), attempts: other(404, [
-          { as: "customer", body: { userId: U.owner }, status: 404, why: "a follower is not a member; a public upcoming drop may be RSVPed by any member by design" },
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "a follower is not a member; a public upcoming drop may be RSVPed by any member by design",
+            holds: { relation: "a follower (not a member) of the drop's creator", get: `/api/drinks/drops/${forFollowers.id}` } },
         ]) };
       }, ownerStatus: 201 },
       "POST /api/drinks/drops/:id/rsvp #unpublished drop": { seed: async () => {
         const d = await drop(U.owner, { is_published: false });
         await membership(U.customer, U.owner);
+        const forMembers = await drop(U.owner, { visibility: "members" }); // only to prove the membership: an active member sees it, a stranger does not
         return { url: `/api/drinks/drops/${d.id}/rsvp`, body: {}, probe: dropProbe(d.id), attempts: other(404, [
-          { as: "customer", status: 404, why: "an unpublished drop is the creator's alone, even to their own active members" },
+          { as: "customer", status: 404, why: "an unpublished drop is the creator's alone, even to their own active members",
+            holds: { relation: "an active member of the drop's creator", get: `/api/drinks/drops/${forMembers.id}` } },
         ]) };
       }, ownerStatus: 201 },
 
@@ -220,7 +231,7 @@ const mod: CaseModule = {
             (SELECT json_agg(e ORDER BY e.id) FROM creator_campaign_variant_events e WHERE e.campaign_id = $2) AS elsewhere_variant_events`, c, elsewhere);
         return { url: `/api/drinks/drops/${d.id}/rsvp`, body, probe, attempts: [
           { as: "other", status: 201, touches: ["creator_drop_rsvps"], why: "the RSVP to a public drop is the attacker's own; the hidden campaign gets nothing" },
-          { as: "customer", body: { campaignId: c, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"], why: "the campaign alone, no variant: the surface event is refused too" },
+          { as: "customer", holds: "none", body: { campaignId: c, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"], why: "the campaign alone, no variant: the surface event is refused too" },
           { as: "other", body: { campaignId: elsewhere, variantId: elsewhereVariant, surface: "following_feed" }, status: 201, touches: ["creator_drop_rsvps"],
             why: "a campaign everyone can see, but another creator's: an RSVP to this drop is not that campaign's result" },
         ] };
@@ -237,8 +248,10 @@ const mod: CaseModule = {
         return { url: `/api/drinks/gifts/${g.gift_code}/claim`, body: {},
           probe: rows(`SELECT g.*, (SELECT json_agg(p ORDER BY p.id) FROM drink_collection_purchases p WHERE p.collection_id = g.target_id) AS purchases FROM drink_gifts g WHERE g.id = $1`, g.id),
           attempts: other(409, [
-            { as: "creator", status: 409, why: "the purchaser cannot take back a gift the recipient claimed" },
-            { as: "customer", body: { userId: U.owner }, status: 409, why: "the collection's creator, with the recipient's id in the body" },
+            { as: "creator", status: 409, why: "the purchaser cannot take back a gift the recipient claimed",
+              holds: { relation: "the gift's purchaser", unproved: "a gift's code is a bearer token, so GET /api/drinks/gifts/:token answers anyone 200, and GET /api/drinks/gifts is the caller's own list, 200 to every member; the purchaser differs only in content" } },
+            { as: "customer", body: { userId: U.owner }, status: 409, why: "the collection's creator, with the recipient's id in the body",
+              holds: { relation: "the gifted collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer its creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
           ]) };
       } },
 
@@ -246,7 +259,8 @@ const mod: CaseModule = {
       "POST /api/drinks/memberships/:id/cancel": { seed: async () => {
         const m = await membership(U.owner, U.creator);
         return { url: `/api/drinks/memberships/${m.id}/cancel`, body: {}, probe: byId("creator_memberships", m.id), attempts: other(404, [
-          { as: "creator", status: 404, why: "the creator whose plan it is cannot cancel a member's membership through the member's route" },
+          { as: "creator", status: 404, why: "the creator whose plan it is cannot cancel a member's membership through the member's route",
+            holds: { relation: "the creator whose plan the membership is of", unproved: "no GET takes a membership id; GET /api/drinks/creator-dashboard/membership and /memberships/mine are the caller's own summaries, 200 to every member, and show the member only in content" } },
           { as: "other", body: { userId: U.owner, user_id: U.owner }, status: 404, why: "the member's id in the body is not read" },
         ]) };
       } },
@@ -256,7 +270,7 @@ const mod: CaseModule = {
         const s = await insert("user_drink_stats", { user_id: U.owner, badges: JSON.stringify([]) });
         const body = { badge: `xc-badge-${tag()}` };
         return { url: `/api/drinks/user-drink-stats/${U.owner}/badge`, body, probe: byId("user_drink_stats", s.id), attempts: other(403, [
-          { as: "creator", status: 403, why: "the owner's id in the :userId segment" },
+          { as: "creator", holds: "none", status: 403, why: "the owner's id in the :userId segment" },
           { as: "other", url: `/api/drinks/user-drink-stats/me/badge`, body: { ...body, userId: U.owner, user_id: U.owner }, status: 200, touches: ["user_drink_stats"],
             why: "\"me\" with the owner's id in the body: awards the badge to the CALLER's own stats row (created on first use), never the owner's" },
         ]) };

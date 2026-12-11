@@ -30,7 +30,7 @@ const mod: CaseModule = {
     const r = await call("GET", "/api/meal-plans/xc-no-such-plan/comments", "staff");
     if (r.status !== 404) throw new Error(`initialising the meal-social tables: ${r.status} ${r.text}`);
   },
-  cases: ({ U, insert, rows, other }) => {
+  cases: ({ U, local, insert, rows, other }) => {
     const tag = () => Math.random().toString(36).slice(2, 8);
     const recipe = async (values: Record<string, unknown> = {}) => (await insert("recipes", { title: `Recipe ${tag()}`, ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]), ...values })).id as string;
     /** A private club U.owner created (and is the owner-member of), plus a recipe created for it. */
@@ -68,7 +68,7 @@ const mod: CaseModule = {
         url: `/api/remixes/${rm.id}/${kind}`, body: {}, probe: remixProbe(kind === "like" ? "remix_likes" : "remix_saves", rm.id),
         attempts: [
           { as: "other" as const, status: 404, why: `${why}; a public remix is open to any member by design` },
-          { as: "customer" as const, status: 404 },
+          { as: "customer" as const, status: 404, holds: "none" as const },
           { as: "other" as const, body: { userId: U.owner }, status: 404, why: "a userId in the body is not read; the actor is the session" },
         ],
       };
@@ -86,7 +86,7 @@ const mod: CaseModule = {
             { as: "other", status: 404, why: "a recipe made for a private club is a missing recipe to a non-member (recipes.ts canViewRecipe); an ordinary or public-club recipe may be saved by anyone" },
             { as: "other", body: { userId: U.owner }, status: 403, why: "a body userId naming the club's creator is refused, not obeyed (recipes/auth.ts)" },
             { as: "other", url: `/api/recipes/${r}/save?userId=${U.owner}`, status: 403, why: "the same as a query parameter" },
-            { as: "customer", status: 404 },
+            { as: "customer", status: 404, holds: "none" },
           ],
         };
       } },
@@ -102,12 +102,15 @@ const mod: CaseModule = {
         // private-recipe refusal is reviews-recipe-privacy.postgres.test.ts's). Every attempt and the owner's control send the same form.
         const r = (await insert("recipes", { title: `xc photo recipe ${randomUUID().slice(0, 6)}`, ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) })).id;
         const rv = await insert("recipe_reviews", { user_id: U.owner, recipe_id: r, rating: 5, review_text: "fixture review with photos" });
+        // The owner really follows the creator, so "someone the owner follows" below is a relation the fixture gives.
+        await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [U.owner, U.creator]);
         return {
           url: `/api/reviews/${rv.id}/photos`, body: await photoForm(),
           probe: rows(`SELECT r.*, (SELECT coalesce(json_agg(p.* ORDER BY p.id), '[]') FROM recipe_review_photos p WHERE p.review_id = r.id) AS photos FROM recipe_reviews r WHERE r.id = $1`, rv.id),
           attempts: other(403, [
-            { as: "customer", status: 403 },
-            { as: "creator", status: 403, why: "someone the owner follows is no closer to the owner's review" },
+            { as: "customer", status: 403, holds: "none" },
+            { as: "creator", status: 403, why: "someone the owner follows is no closer to the owner's review",
+              holds: { relation: "someone the owner follows", unproved: "the follow is the OWNER's, and the creator's account is public: no GET answers the followed member differently by status (follows.ts /status/:targetId and posts.ts /follows/:a/:b report only the caller's own outgoing follow, 200 to anyone; /requests/incoming lists pending requests only). The follows row is inserted directly above" } },
           ]),
         };
       }, ownerStatus: 201 },
@@ -123,7 +126,7 @@ const mod: CaseModule = {
           probe: rows(`SELECT r.id, r.helpful_count, (SELECT coalesce(json_agg(h.* ORDER BY h.id), '[]') FROM review_helpful h WHERE h.review_id = r.id) AS votes FROM recipe_reviews r WHERE r.id = $1`, rv.id),
           attempts: [
             { as: "other", status: 404, why: "a review of a private-club recipe is a missing review to a non-member (reviews.ts reviewRecipeReadable); a review of a public recipe may be voted on by anyone" },
-            { as: "customer", status: 404 },
+            { as: "customer", status: 404, holds: "none" },
             { as: "other", body: { userId: U.owner }, status: 404, why: "a userId in the body is not read" },
           ],
         };
@@ -138,7 +141,8 @@ const mod: CaseModule = {
           probe: rows(`SELECT id, status, creator_id FROM meal_plan_blueprints WHERE id = $1`, b.id),
           attempts: [
             { as: "other", status: 404 },
-            { as: "customer", status: 404, why: "holding an entitlement to the plan does not make you its creator" },
+            { as: "customer", status: 404, why: "holding an entitlement to the plan does not make you its creator",
+              holds: { relation: "a holder of a free entitlement to the draft plan", get: `/api/meal-plans/${b.id}` } },
             { as: "other", body: { creatorId: U.owner, userId: U.owner }, status: 404, why: "a creatorId/userId in the body is not read" },
           ],
         };
@@ -151,7 +155,8 @@ const mod: CaseModule = {
           probe: rows(`SELECT id, status, creator_id FROM meal_plan_blueprints WHERE id = $1`, b.id),
           attempts: [
             { as: "other", status: 404 },
-            { as: "customer", status: 404, why: "a buyer cannot pull the plan off the storefront" },
+            { as: "customer", status: 404, why: "a buyer cannot pull the plan off the storefront",
+              holds: { relation: "a holder of a free entitlement to the published plan", unproved: "the plan is published, so GET /api/meal-plans/:id answers every member 200 (the entitled get the contents, others the preview: the same status) and no other GET is gated on the entitlement; the same freeEntitlement row IS proved an entitlement on a draft by the publish case" } },
             { as: "other", body: { creatorId: U.owner, userId: U.owner }, status: 404, why: "a creatorId/userId in the body is not read" },
           ],
         };
@@ -167,8 +172,9 @@ const mod: CaseModule = {
           probe: blueprintProbe("meal_plan_reviews", b.id),
           attempts: [
             { as: "other", status: 403, why: "only a holder of an entitlement (free_acquired / verified_paid) may review; other's legacy unverified purchase row is not one" },
-            { as: "owner", status: 403, why: "the plan's creator holds no entitlement and cannot review their own plan" },
-            { as: "creator", status: 403 },
+            { as: "owner", status: 403, why: "the plan's creator holds no entitlement and cannot review their own plan",
+              holds: { relation: "the plan's creator", unproved: "the plan is published, so GET /api/meal-plans/:id answers its creator and a stranger 200 alike, and the creator-only reads (/my-plans, /analytics) answer every member 200 about their own plans; creator_id is inserted directly above" } },
+            { as: "creator", status: 403, holds: "none" },
             { as: "other", body: { rating: 5, comment: "fixture review", userId: U.customer }, status: 403, why: "a userId naming the buyer is not read" },
           ],
         };
@@ -185,7 +191,7 @@ const mod: CaseModule = {
             probe: blueprintProbe(kind === "like" ? "meal_plan_likes" : kind === "save" ? "meal_plan_saves" : "meal_plan_comments", b.id),
             attempts: [
               { as: "other" as const, status: 404, why: "a draft exists only for its creator and entitlement holders (meal-social.ts mealPlanExists); other's unverified purchase row is not an entitlement. A published plan is open to every member by design" },
-              { as: "customer" as const, status: 404 },
+              { as: "customer" as const, status: 404, holds: "none" as const },
               { as: "other" as const, body: { ...(kind === "comments" ? { comment: "fixture comment" } : {}), userId: U.owner, creatorId: U.owner }, status: 404, why: "a userId/creatorId in the body is not read" },
             ],
           };

@@ -97,7 +97,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: -1, none: -1, unproved: -1 };
+  const PINNED_RELATIONS = { proved: 8, none: 2, unproved: 9 };
 
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
@@ -173,7 +173,7 @@ if (!PG_URL) {
     } },
     "/api/posts/comments/:id": { seed: async () => {
       const c = await insert("comments", { post_id: await post(U.creator), user_id: U.owner, content: "fixture comment" });
-      return { url: `/api/posts/comments/${c.id}`, probe: byId("comments", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the POST's author does not own a comment on it" }]) };
+      return { url: `/api/posts/comments/${c.id}`, probe: byId("comments", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the POST's author does not own a comment on it", holds: { relation: "the author of the post the comment is on", unproved: "the post is public: GET /api/posts/:id and GET /api/posts/:postId/comments answer the stranger 200 too, and no GET answers only a post's author for one post" } }]) };
     } },
     "/api/posts/likes/:postId": { seed: async () => {
       const p = await post(U.creator); await insert("likes", { user_id: U.owner, post_id: p });
@@ -198,7 +198,7 @@ if (!PG_URL) {
     } },
     "/api/follows/:targetId": { seed: async () => {
       const target = U.creator; await follow(U.owner, target);
-      return { url: `/api/follows/${target}`, probe: rows(`SELECT * FROM follows WHERE follower_id = $1 AND following_id = $2`, U.owner, target), attempts: other(200, [{ as: "creator", url: `/api/follows/${U.owner}`, status: 200, why: "the followed member unfollowing the follower removes their own (absent) follow, never the follower's" }]) };
+      return { url: `/api/follows/${target}`, probe: rows(`SELECT * FROM follows WHERE follower_id = $1 AND following_id = $2`, U.owner, target), attempts: other(200, [{ as: "creator", url: `/api/follows/${U.owner}`, status: 200, why: "the followed member unfollowing the follower removes their own (absent) follow, never the follower's", holds: { relation: "the member the owner follows", unproved: "who follows whom is answered 200 to everyone (GET /api/follows/status/:targetId, GET /api/posts/follows/:followerId/:followingId, follower lists): only the content differs, never the status" } }]) };
     } },
     "/api/drinks/creators/:userId/follow": { seed: async () => {
       const target = U.creator; await follow(U.owner, target);
@@ -250,8 +250,10 @@ if (!PG_URL) {
       return { url: `/api/remixes/${rm.id}/save`, probe: rows(`SELECT s.*, r.saves_count FROM recipe_remixes r LEFT JOIN remix_saves s ON s.remix_id = r.id AND s.user_id = $2 WHERE r.id = $1`, rm.id, U.owner), attempts: other(200) };
     } },
     "/api/duets/:duetId": { seed: async () => {
-      const d = await insert("recipe_duets", { original_recipe_id: await recipe(), original_user_id: U.creator, duet_user_id: U.owner, caption: "x" });
-      return { url: `/api/duets/${d.id}`, probe: byId("recipe_duets", d.id), attempts: other(403, [{ as: "creator", status: 403, why: "the ORIGINAL recipe's author does not own somebody's duet of it" }]) };
+      // The original recipe is the creator's in both senses the app has: it sits on the creator's post, and the duet names them.
+      const original = (await insert("recipes", { post_id: await post(U.creator), title: "Original recipe", ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]) })).id;
+      const d = await insert("recipe_duets", { original_recipe_id: original, original_user_id: U.creator, duet_user_id: U.owner, caption: "x" });
+      return { url: `/api/duets/${d.id}`, probe: byId("recipe_duets", d.id), attempts: other(403, [{ as: "creator", status: 403, why: "the ORIGINAL recipe's author does not own somebody's duet of it", holds: { relation: "the original recipe's author (the duet's original_user_id, and the recipe sits on their post)", unproved: "duets and the recipe are public: GET /api/duets/recipe/:recipeId and /api/duets/user/:userId answer the stranger 200 too; no GET is reserved to the original author" } }]) };
     } },
 
     // ---------------------------------------------------------------- marketplace, allergies, pantry, planner
@@ -311,11 +313,11 @@ if (!PG_URL) {
       const r = await call("POST", `/api/meal-plans/${f.blueprint}/comments`, "owner", { comment: "Fixture plan comment" }); assert.equal(r.status, 201, `commenting on a plan: ${r.text}`);
       const id = (await local.query(`SELECT id FROM meal_plan_comments WHERE user_id = $1 AND blueprint_id = $2 ORDER BY created_at DESC LIMIT 1`, [U.owner, f.blueprint])).rows[0].id;
       // The plan's CREATOR does not get to delete a member's comment on it either.
-      return { url: `/api/meal-plans/${f.blueprint}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM meal_plan_comments WHERE id = $1`, id), attempts: other(404, [{ as: "creator", status: 404 }]) };
+      return { url: `/api/meal-plans/${f.blueprint}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM meal_plan_comments WHERE id = $1`, id), attempts: other(404, [{ as: "creator", status: 404, holds: { relation: "the plan's creator", unproved: "the blueprint is published, so GET /api/meal-plans/:id and its comments answer the stranger 200 too; the creator-only GETs (the meal-plans analytics and my-plans lists) are per caller, not per plan, and answer the stranger 200 as well" } }]) };
     } },
     "/api/meal-planner/week/shared/:token/like": { seed: async () => {
       const r = await call("POST", `/api/meal-planner/week/shared/${f.shareToken}/like`, "creator"); assert.equal(r.status, 200, `liking a week: ${r.text}`);
-      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/like`, probe: rows(`SELECT * FROM shared_week_likes WHERE user_id = $1 AND public_share_token = $2`, U.creator, f.shareToken), attempts: other(200, [{ as: "customer", status: 200 }]) };
+      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/like`, probe: rows(`SELECT * FROM shared_week_likes WHERE user_id = $1 AND public_share_token = $2`, U.creator, f.shareToken), attempts: other(200, [{ as: "customer", status: 200, holds: "none" }]) };
     } },
     "/api/meal-planner/week/shared/:token/save": { seed: async () => {
       const r = await call("POST", `/api/meal-planner/week/shared/${f.shareToken}/save`, "creator"); assert.equal(r.status, 200, `saving a week: ${r.text}`);
@@ -325,7 +327,7 @@ if (!PG_URL) {
       const r = await call("POST", `/api/meal-planner/week/shared/${f.shareToken}/comments`, "creator", { comment: "Fixture week comment" }); assert.equal(r.status, 201, `commenting on a week: ${r.text}`);
       const id = (await local.query(`SELECT id FROM shared_week_comments WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [U.creator])).rows[0].id;
       // The comment is the creator's, on the OWNER's week: the week's owner may not delete it, and nor may anyone else.
-      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM shared_week_comments WHERE id = $1`, id), attempts: other(404, [{ as: "customer", status: 404 }]) };
+      return { owner: "creator", url: `/api/meal-planner/week/shared/${f.shareToken}/comments/${id}`, probe: rows(`SELECT id, deleted_at FROM shared_week_comments WHERE id = $1`, id), attempts: other(404, [{ as: "customer", status: 404, holds: "none" }]) };
     } },
 
     // ---------------------------------------------------------------- wedding
@@ -365,12 +367,12 @@ if (!PG_URL) {
     "/api/catering/reviews/:reviewId": { ownerStatus: 204, seed: async () => {
       // The REVIEWER owns a review; the provider it is about may not delete it.
       const rv = await insert("catering_reviews", { provider_id: U.creator, reviewer_id: U.owner, rating: 5, body: "Fixture catering review" });
-      return { url: `/api/catering/reviews/${rv.id}`, probe: byId("catering_reviews", rv.id), attempts: other(404, [{ as: "creator", status: 404, why: "the provider reviewed" }]) };
+      return { url: `/api/catering/reviews/${rv.id}`, probe: byId("catering_reviews", rv.id), attempts: other(404, [{ as: "creator", status: 404, why: "the provider reviewed", holds: { relation: "the catering provider the review is about", unproved: "reviews are public: GET /api/catering/providers/:providerId/reviews answers the stranger 200 too, and no GET is reserved to the reviewed provider" } }]) };
     } },
     "/api/catering/reviews/:reviewId/response": { ownerStatus: 204, seed: async () => {
       // The PROVIDER owns the response; the reviewer may not delete it.
       const rv = await insert("catering_reviews", { provider_id: U.owner, reviewer_id: U.creator, rating: 5, body: "x", provider_response: "Fixture response", responded_at: new Date() });
-      return { url: `/api/catering/reviews/${rv.id}/response`, probe: rows(`SELECT id, provider_response, responded_at FROM catering_reviews WHERE id = $1`, rv.id), attempts: other(404, [{ as: "creator", status: 404, why: "the reviewer" }]) };
+      return { url: `/api/catering/reviews/${rv.id}/response`, probe: rows(`SELECT id, provider_response, responded_at FROM catering_reviews WHERE id = $1`, rv.id), attempts: other(404, [{ as: "creator", status: 404, why: "the reviewer", holds: { relation: "the author of the review the response is on", unproved: "reviews are public: GET /api/catering/providers/:providerId/reviews answers the stranger 200 too, and no GET is reserved to the reviewer" } }]) };
     } },
 
     // ---------------------------------------------------------------- catering: the booking (owner = provider, customer = customer)
@@ -380,39 +382,39 @@ if (!PG_URL) {
         { as: "other", body: version(t), status: 404, why: "a stranger to the booking" },
         // 409, not 403: the workspace answers a role refusal with 409 (refuseWorkspaceGuard), unlike the execution routes below. The row
         // is untouched either way, which is what this suite is about; the status is recorded exactly so a change to it is a decision.
-        { as: "customer", body: version(t), status: 409, why: "the customer sees shared tasks and edits none" },
+        { as: "customer", body: version(t), status: 409, why: "the customer sees shared tasks and edits none", holds: { relation: "the booking's customer, who can open its workspace", get: `/api/catering/bookings/${f.booking}/workspace` } },
       ] };
     } },
     "/api/catering/bookings/:id/execution/timeline/:itemId": { ownerStatus: 204, seed: async () => {
       const t = await bookingRow("catering_booking_execution_timeline", { title: "Fixture shared item", visibility: "shared", shared_at: new Date(), sort_order: 1 });
       return { url: `/api/catering/bookings/${f.booking}/execution/timeline/${t.id}`, body: version(t), probe: byId("catering_booking_execution_timeline", t.id), attempts: [
-        { as: "other", body: version(t), status: 404 }, { as: "customer", body: version(t), status: 403 },
+        { as: "other", body: version(t), status: 404 }, { as: "customer", body: version(t), status: 403, holds: { relation: "the booking's customer, who can read its execution plan", get: `/api/catering/bookings/${f.booking}/execution` } },
       ] };
     } },
     "/api/catering/bookings/:id/execution/staff/:staffId": { ownerStatus: 204, seed: async () => {
       const s = await bookingRow("catering_booking_staff_assignments", { worker_name: "Fixture crew", role: "chef" });
       return { url: `/api/catering/bookings/${f.booking}/execution/staff/${s.id}`, body: version(s), probe: byId("catering_booking_staff_assignments", s.id), attempts: [
-        { as: "other", body: version(s), status: 404 }, { as: "customer", body: version(s), status: 403 },
+        { as: "other", body: version(s), status: 404 }, { as: "customer", body: version(s), status: 403, holds: { relation: "the booking's customer, who can read its execution plan", get: `/api/catering/bookings/${f.booking}/execution` } },
       ] };
     } },
     "/api/catering/bookings/:id/execution/equipment/:equipmentId": { ownerStatus: 204, seed: async () => {
       const e = await bookingRow("catering_booking_equipment", { name: "Fixture tables", source_type: "rental", visibility: "shared", shared_at: new Date() });
       return { url: `/api/catering/bookings/${f.booking}/execution/equipment/${e.id}`, body: version(e), probe: byId("catering_booking_equipment", e.id), attempts: [
-        { as: "other", body: version(e), status: 404 }, { as: "customer", body: version(e), status: 403 },
+        { as: "other", body: version(e), status: 404 }, { as: "customer", body: version(e), status: 403, holds: { relation: "the booking's customer, who can read its execution plan", get: `/api/catering/bookings/${f.booking}/execution` } },
       ] };
     } },
     "/api/catering/bookings/:id/files/:fileId": { ownerStatus: 204, seed: async () => {
       const id = await uploadBookingFile("owner");
       // A tombstone, not a hard delete: the probe watches deleted_at.
       return { url: `/api/catering/bookings/${f.booking}/files/${id}`, probe: rows(`SELECT id, deleted_at, deleted_by FROM catering_booking_files WHERE id = $1`, id), attempts: [
-        { as: "other", status: 404, why: "a stranger" }, { as: "customer", status: 403, why: "the customer sees the shared file and did not upload it" },
+        { as: "other", status: 404, why: "a stranger" }, { as: "customer", status: 403, why: "the customer sees the shared file and did not upload it", holds: { relation: "the booking's customer, who can download this shared file", get: `/api/catering/bookings/${f.booking}/files/${id}/download` } },
       ] };
     } },
     // The same route the other way round: a file the CUSTOMER uploaded, which the provider -- who runs the booking -- may not delete.
     "/api/catering/bookings/:id/files/:fileId #the customer's upload": { ownerStatus: 204, seed: async () => {
       const id = await uploadBookingFile("customer");
       return { owner: "customer", url: `/api/catering/bookings/${f.booking}/files/${id}`, probe: rows(`SELECT id, deleted_at, deleted_by FROM catering_booking_files WHERE id = $1`, id), attempts: [
-        { as: "other", status: 404, why: "a stranger" }, { as: "owner", status: 403, why: "the provider runs the booking and did not upload it" },
+        { as: "other", status: 404, why: "a stranger" }, { as: "owner", status: 403, why: "the provider runs the booking and did not upload it", holds: { relation: "the booking's provider, who can download the customer's shared file", get: `/api/catering/bookings/${f.booking}/files/${id}/download` } },
       ] };
     } },
 
@@ -426,7 +428,7 @@ if (!PG_URL) {
       const c = await collection(U.creator);
       const rv = await insert("drink_collection_reviews", { user_id: U.owner, collection_id: c, rating: 5 });
       return { url: `/api/drinks/collections/${c}/reviews/${rv.id}`, probe: byId("drink_collection_reviews", rv.id), attempts: other(403, [
-        { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it" },
+        { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it", holds: { relation: "the creator of the reviewed collection", unproved: "the collection is public: GET /api/drinks/collections/:id, /reviews and /ownership answer the stranger 200 too (ownership differs only in its owned flag)" } },
       ]) };
     } },
     "/api/drinks/collections/:id/wishlist": { seed: async () => {
@@ -463,11 +465,11 @@ if (!PG_URL) {
     } },
     "/api/drinks/campaigns/:id/follow": { seed: async () => {
       const c = await campaign(U.creator); await insert("creator_campaign_follows", { user_id: U.owner, campaign_id: c });
-      return { url: `/api/drinks/campaigns/${c}/follow`, probe: rows(`SELECT * FROM creator_campaign_follows WHERE user_id = $1 AND campaign_id = $2`, U.owner, c), attempts: other(200, [{ as: "creator", status: 200, why: "the campaign's creator" }]) };
+      return { url: `/api/drinks/campaigns/${c}/follow`, probe: rows(`SELECT * FROM creator_campaign_follows WHERE user_id = $1 AND campaign_id = $2`, U.owner, c), attempts: other(200, [{ as: "creator", status: 200, why: "the campaign's creator", holds: { relation: "the campaign's creator", get: `/api/drinks/campaigns/${c}/goals` } }]) };
     } },
     "/api/drinks/collaborations/:id": { seed: async () => {
       const c = await insert("creator_collaborations", { owner_creator_user_id: U.owner, collaborator_user_id: U.creator, collaboration_type: "collection", target_id: await collection(U.owner) });
-      return { url: `/api/drinks/collaborations/${c.id}`, probe: byId("creator_collaborations", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the invited collaborator does not own the collaboration" }]) };
+      return { url: `/api/drinks/collaborations/${c.id}`, probe: byId("creator_collaborations", c.id), attempts: other(404, [{ as: "creator", status: 404, why: "the invited collaborator does not own the collaboration", holds: { relation: "the invited collaborator", unproved: "the only collaboration GET, /api/drinks/collaborations/mine, answers every member 200 and differs only in its list; there is no GET of one collaboration by id" } }]) };
     } },
     "/api/drinks/creator-dashboard/campaign-playbook-profiles/:id": { seed: async () => {
       const p = await insert("creator_campaign_playbook_profiles", { creator_user_id: U.owner, name: "Fixture playbook" });
@@ -492,14 +494,14 @@ if (!PG_URL) {
     "/api/drinks/drops/:id/rsvp": { seed: async () => {
       const d = await insert("creator_drops", { creator_user_id: U.creator, title: "Fixture drop", scheduled_for: new Date(Date.now() + 86400_000), visibility: "public", is_published: true });
       await insert("creator_drop_rsvps", { user_id: U.owner, drop_id: d.id });
-      return { url: `/api/drinks/drops/${d.id}/rsvp`, probe: rows(`SELECT * FROM creator_drop_rsvps WHERE user_id = $1 AND drop_id = $2`, U.owner, d.id), attempts: other(200, [{ as: "creator", status: 200, why: "the drop's creator" }]) };
+      return { url: `/api/drinks/drops/${d.id}/rsvp`, probe: rows(`SELECT * FROM creator_drop_rsvps WHERE user_id = $1 AND drop_id = $2`, U.owner, d.id), attempts: other(200, [{ as: "creator", status: 200, why: "the drop's creator", holds: { relation: "the drop's creator", get: `/api/drinks/drops/${d.id}/rsvps` } }]) };
     } },
     "/api/drinks/custom-drinks/:id": { seed: async () => { const d = await customDrink(U.owner); return { url: `/api/drinks/custom-drinks/${d}`, probe: byId("custom_drinks", d), attempts: other(404) }; } },
     "/api/drinks/drink-photos/:id": { seed: async () => {
       // The photo is the CREATOR's, on the OWNER's drink: the parent drink's owner may delete it (deleteOwnedDrinkPhoto), so the owner
       // is the drink's owner; the uploader who does not own the drink is an attacker here like anyone else.
       const d = await customDrink(U.owner); const p = await insert("drink_photos", { drink_id: d, user_id: U.creator, image_url: "https://example.invalid/d.jpg" });
-      return { url: `/api/drinks/drink-photos/${p.id}`, probe: byId("drink_photos", p.id), attempts: other(404, [{ as: "creator", status: 404, why: "uploaded it, does not own the drink" }]) };
+      return { url: `/api/drinks/drink-photos/${p.id}`, probe: byId("drink_photos", p.id), attempts: other(404, [{ as: "creator", status: 404, why: "uploaded it, does not own the drink", holds: { relation: "the photo's uploader", unproved: "the drink is public: GET /api/drinks/custom-drinks/:id/photos answers the stranger 200 too, and no GET is reserved to a photo's uploader" } }]) };
     } },
     "/api/drinks/custom-drinks/:id/like": { seed: async () => {
       const d = await customDrink(U.creator);

@@ -30,6 +30,12 @@ const mod: CaseModule = {
   cases: (ctx: Ctx) => {
     const { U, insert, local, call, version } = ctx;
     const B = (id: string) => `/api/catering/bookings/${id}`;
+    /** Relation proofs (relation-proof.ts): a GET of the case's own booking (or a child list of it) answers a party 200 and a stranger 404. */
+    const customerOf = (b: string, get = B(b)) => ({ relation: "the booking's customer", get });
+    const providerOf = (b: string, get = B(b)) => ({ relation: "the booking's provider", get });
+    const billingCustomer = (b: string) => ({ relation: "the booking's customer, who reads its billing", get: `${B(b)}/billing` });
+    /** SIBLING: U.creator is the customer of the sibling booking the attempt puts in the path. */
+    const siblingCustomer = (sibling: string) => ({ relation: "the customer of the sibling booking in the path (same provider)", get: B(sibling) });
 
     /** A booking of its own. Defaults: provider U.owner, customer U.customer, confirmed, 100.00 USD, event in 30 days. */
     const freshBooking = async (values: Record<string, unknown> = {}, provider = U.owner, customer = U.customer) => {
@@ -91,9 +97,9 @@ const mod: CaseModule = {
         const b = await freshBooking({ status: "pending_confirmation", provider_confirmed_at: day(-1) });
         return { owner: "customer", url: `${B(b)}/customer-confirm`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "owner", status: 404, why: "the provider is a party but not the customer: the lookup is by customer_id, so no row (404 here, not 403)" },
+          { as: "owner", holds: providerOf(b), status: 404, why: "the provider is a party but not the customer: the lookup is by customer_id, so no row (404 here, not 403)" },
           { as: "other", body: { customerId: U.customer, bookingId: b }, status: 400, why: "the customer's id in the body: strict schema, refused whole" },
-          { as: "owner", body: { customerId: U.customer }, status: 400, why: "nor can the provider name the customer" },
+          { as: "owner", holds: providerOf(b), body: { customerId: U.customer }, status: 400, why: "nor can the provider name the customer" },
         ] };
       } },
       "POST /api/catering/bookings/:id/cancel": { seed: async () => {
@@ -101,7 +107,7 @@ const mod: CaseModule = {
         const b = await freshBooking();
         return { url: `${B(b)}/cancel`, body: { reason: "Fixture cancellation" }, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "creator", status: 404, why: "another member with no part in this booking" },
+          { as: "creator", holds: "none", status: 404, why: "another member with no part in this booking" },
           { as: "other", body: { reason: "x", providerId: U.owner, customerId: U.customer }, status: 400, why: "party ids in the body: strict schema" },
         ] };
       } },
@@ -110,8 +116,8 @@ const mod: CaseModule = {
         const b = await freshBooking({ event_date: dateOnly(day(-2)) });
         return { url: `${B(b)}/complete`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 404, why: "the customer is a party but not the provider: the lookup is by provider_id, so no row (404 here, not 403)" },
-          { as: "customer", body: { providerId: U.owner }, status: 404, why: "the body is not read: an owner id in it changes nothing" },
+          { as: "customer", holds: customerOf(b), status: 404, why: "the customer is a party but not the provider: the lookup is by provider_id, so no row (404 here, not 403)" },
+          { as: "customer", holds: customerOf(b), body: { providerId: U.owner }, status: 404, why: "the body is not read: an owner id in it changes nothing" },
         ] };
       } },
 
@@ -122,7 +128,7 @@ const mod: CaseModule = {
         const body = { expectedBaseAmendmentId: null, clientRequestId: randomUUID(), guestCount: 42 };
         return { url: `${B(b)}/amendments`, body, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "creator", body: { ...body, clientRequestId: randomUUID() }, status: 404, why: "another stranger, fresh request id" },
+          { as: "creator", holds: "none", body: { ...body, clientRequestId: randomUUID() }, status: 404, why: "another stranger, fresh request id" },
           { as: "other", body: { ...body, bookingId: b, providerId: U.owner }, status: 400, why: "a booking or party id in the body: strict schema" },
         ] };
       }, ownerStatus: 201 },
@@ -134,9 +140,9 @@ const mod: CaseModule = {
         const mine = await theirs();
         return { owner: "customer", url: `${B(b)}/amendments/${a}/accept`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "owner", status: 403, why: "the proposer cannot accept their own proposal (not_counterparty)" },
+          { as: "owner", holds: providerOf(b, `${B(b)}/amendments`), status: 403, why: "the proposer cannot accept their own proposal (not_counterparty)" },
           { as: "other", url: `${B(mine)}/amendments/${a}/accept`, status: 404, why: "the attacker's OWN booking in the path with this amendment's id: looked up only among that booking's amendments" },
-          { as: "creator", url: `${B(sibling)}/amendments/${a}/accept`, status: 404, why: "SIBLING: the caller's own booking with the same provider in the path, carrying this booking's amendment: a child of a different booking is not found" },
+          { as: "creator", holds: siblingCustomer(sibling), url: `${B(sibling)}/amendments/${a}/accept`, status: 404, why: "SIBLING: the caller's own booking with the same provider in the path, carrying this booking's amendment: a child of a different booking is not found" },
           { as: "other", body: { userId: U.customer }, status: 400, why: "the customer's id in the body: the response body must be empty (strict)" },
         ] };
       } },
@@ -145,7 +151,7 @@ const mod: CaseModule = {
         const a = await propose(b, "customer", 70);
         return { url: `${B(b)}/amendments/${a}/accept`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer proposed it and cannot accept it themselves" },
+          { as: "customer", holds: customerOf(b, `${B(b)}/amendments`), status: 403, why: "the customer proposed it and cannot accept it themselves" },
         ] };
       } },
       "POST /api/catering/bookings/:id/amendments/:amendmentId/decline": { seed: async () => {
@@ -155,9 +161,9 @@ const mod: CaseModule = {
         const mine = await theirs();
         return { owner: "customer", url: `${B(b)}/amendments/${a}/decline`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "owner", status: 403, why: "the proposer cannot decline their own proposal (not_counterparty); withdraw is theirs" },
+          { as: "owner", holds: providerOf(b, `${B(b)}/amendments`), status: 403, why: "the proposer cannot decline their own proposal (not_counterparty); withdraw is theirs" },
           { as: "other", url: `${B(mine)}/amendments/${a}/decline`, status: 404, why: "the attacker's own booking with this amendment's id" },
-          { as: "creator", url: `${B(sibling)}/amendments/${a}/decline`, status: 404, why: "SIBLING: the caller's own booking with the same provider, carrying a child of a different booking" },
+          { as: "creator", holds: siblingCustomer(sibling), url: `${B(sibling)}/amendments/${a}/decline`, status: 404, why: "SIBLING: the caller's own booking with the same provider, carrying a child of a different booking" },
         ] };
       } },
       "POST /api/catering/bookings/:id/amendments/:amendmentId/withdraw": { seed: async () => {
@@ -167,7 +173,7 @@ const mod: CaseModule = {
         const mine = await theirs();
         return { url: `${B(b)}/amendments/${a}/withdraw`, body: {}, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the counterparty cannot withdraw someone else's proposal (not_proposer)" },
+          { as: "customer", holds: customerOf(b, `${B(b)}/amendments`), status: 403, why: "the counterparty cannot withdraw someone else's proposal (not_proposer)" },
           { as: "other", url: `${B(mine)}/amendments/${a}/withdraw`, status: 404, why: "the attacker's own booking with this amendment's id" },
         ] };
       } },
@@ -177,11 +183,11 @@ const mod: CaseModule = {
         const b = await freshBooking();
         return { url: `${B(b)}/billing/invoices`, body: { kind: "balance" }, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer reads billing and issues nothing" },
-          { as: "customer", body: { kind: "deposit" }, status: 403, why: "nor a deposit request" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer reads billing and issues nothing" },
+          { as: "customer", holds: billingCustomer(b), body: { kind: "deposit" }, status: 403, why: "nor a deposit request" },
           // 404, not 400: billing resolves the caller's role on the booking BEFORE it parses the body, so the smuggled ids are never read.
           { as: "other", body: { kind: "balance", bookingId: b, providerId: U.owner }, status: 404, why: "ids in the body: the participant check runs first and refuses the stranger" },
-          { as: "customer", body: { kind: "balance", providerId: U.owner }, status: 403, why: "the provider's id in the customer's body: still the customer's role" },
+          { as: "customer", holds: billingCustomer(b), body: { kind: "balance", providerId: U.owner }, status: 403, why: "the provider's id in the customer's body: still the customer's role" },
         ] };
       } },
       "POST /api/catering/bookings/:id/billing/invoices/:invoiceId/void": { seed: async () => {
@@ -191,7 +197,7 @@ const mod: CaseModule = {
         const row = (await local.query(`SELECT * FROM catering_booking_invoices WHERE id = $1`, [inv])).rows[0];
         return { url: `${B(b)}/billing/invoices/${inv}/void`, body: { reason: "Fixture withdrawal", ...version(row) }, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer cannot withdraw a request for payment" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer cannot withdraw a request for payment" },
           { as: "other", url: `${B(mine)}/billing/invoices/${inv}/void`, status: 404, why: "the attacker's own booking (they are its provider) with the owner's invoice id: looked up only among that booking's invoices" },
         ] };
       } },
@@ -202,7 +208,7 @@ const mod: CaseModule = {
         const body = paymentBody(inv);
         return { url: `${B(b)}/billing/payments`, body, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer cannot record that they paid" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer cannot record that they paid" },
           { as: "other", url: `${B(mine)}/billing/payments`, status: 409, why: "the attacker's own booking with the owner's invoice id in the body: the invoice is not on that booking (catering_billing_state), nothing written" },
         ] };
       } },
@@ -212,7 +218,7 @@ const mod: CaseModule = {
         const mine = await theirs();
         return { url: `${B(b)}/billing/payments/${p}/void`, body: { reason: "Recorded in error" }, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer cannot take back a recorded payment" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer cannot take back a recorded payment" },
           { as: "other", url: `${B(mine)}/billing/payments/${p}/void`, status: 404, why: "the attacker's own booking with the owner's payment id: scoped to that booking" },
         ] };
       } },
@@ -226,8 +232,8 @@ const mod: CaseModule = {
         await pay(mine, await issue(mine, "other"), "other");
         return { url: `${B(b)}/billing/adjustments`, body: chargeBody(), probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer cannot charge, credit or refund" },
-          { as: "customer", body: { ...chargeBody(), kind: "credit" }, status: 403, why: "in particular cannot credit themselves" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer cannot charge, credit or refund" },
+          { as: "customer", holds: billingCustomer(b), body: { ...chargeBody(), kind: "credit" }, status: 403, why: "in particular cannot credit themselves" },
           { as: "other", url: `${B(mine)}/billing/adjustments`, body: { kind: "refund", amountCents: 100, currency: "USD", reason: "x", paymentId: ownersPayment, idempotencyKey: `xc-${randomUUID()}` }, status: 409,
             why: "a refund on the attacker's own booking naming the owner's payment: payment_not_found, nothing written" },
           { as: "other", body: { ...chargeBody(), bookingId: b }, status: 404, why: "a booking id in the body: the participant check runs before the body is parsed" },
@@ -239,7 +245,7 @@ const mod: CaseModule = {
         const mine = await theirs();
         return { url: `${B(b)}/billing/adjustments/${e}/reverse`, body: { reason: "Entered in error" }, probe: probe(b), attempts: [
           { as: "other", status: 404, why: "a stranger" },
-          { as: "customer", status: 403, why: "the customer cannot reverse a charge to lower what they owe" },
+          { as: "customer", holds: billingCustomer(b), status: 403, why: "the customer cannot reverse a charge to lower what they owe" },
           { as: "other", url: `${B(mine)}/billing/adjustments/${e}/reverse`, status: 404, why: "the attacker's own booking with the owner's entry id: scoped to that booking" },
         ] };
       } },

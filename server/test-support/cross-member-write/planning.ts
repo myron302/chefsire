@@ -9,7 +9,7 @@ import type { CaseModule } from "./types";
 
 const mod: CaseModule = {
   name: "planning",
-  cases: ({ U, insert, rows, byId, other, call }) => ({
+  cases: ({ U, insert, rows, byId, other }) => ({
     // ---------------------------------------------------------------- meal planner (owner-scoped UPDATE ... WHERE user_id = me)
     "PATCH /api/meal-planner/meal-recommendations/:id/accept": { seed: async () => {
       const r = await insert("meal_recommendations", { user_id: U.owner, recommendation_type: "goal_based", score: "0.80", reason: "fixture" });
@@ -32,7 +32,7 @@ const mod: CaseModule = {
     "PATCH /api/meal-planner/grocery-list/:id": { seed: async () => {
       const g = await insert("grocery_list_items", { user_id: U.owner, ingredient_name: "Fixture milk" });
       return { url: `/api/meal-planner/grocery-list/${g.id}`, body: { ingredientName: "Oat milk", purchased: true }, probe: byId("grocery_list_items", g.id), attempts: other(404, [
-        { as: "customer", status: 404 },
+        { as: "customer", status: 404, holds: "none" },
         { as: "other", body: { ingredientName: "Oat milk", userId: U.other }, status: 400, why: "the .strict() patch contract refuses a userId outright" },
       ]) };
     } },
@@ -62,11 +62,10 @@ const mod: CaseModule = {
         user_id: U.customer, blueprint_id: b.id, price_paid_cents: 500, payment_status: "verified_paid", acquisition_type: "paid",
         payment_provider: "square", provider_payment_id: `xw-pay-${b.id}`, provider_payment_status: "COMPLETED", payment_verified_at: new Date(),
       });
-      // Proof the buyer really is entitled, so the 404 below is about editing and not about seeing: a draft is "none" to anyone else.
-      const seen = await call("GET", `/api/meal-plans/${b.id}`, "customer");
-      if (seen.status !== 200) throw new Error(`the verified buyer cannot read the draft they bought (${seen.status}), so the fixture is not an entitlement`);
       return { url: `/api/meal-plans/${b.id}`, body: { title: "Rewritten blueprint", priceInCents: 0 }, probe: byId("meal_plan_blueprints", b.id), attempts: other(404, [
-        { as: "customer", status: 404, why: "a verified buyer, who may read the whole plan, still does not get to edit it" },
+        { as: "customer", status: 404, why: "a verified buyer, who may read the whole plan, still does not get to edit it",
+          // The proof the buyer really is entitled, so the 404 is about editing and not about seeing: a draft is "none" to anyone else.
+          holds: { relation: "a verified buyer of the draft plan", get: `/api/meal-plans/${b.id}` } },
         { as: "other", body: { title: "Rewritten blueprint", creatorId: U.other }, status: 404, why: "a creatorId in the body is not read" },
       ]) };
     } },
@@ -93,7 +92,7 @@ const mod: CaseModule = {
       url: `/api/nutrition/users/${U.owner}/goals`,
       body: { dailyCalorieGoal: 1800, dietaryRestrictions: ["fixture"] },
       probe: rows(`SELECT id, daily_calorie_goal, macro_goals, dietary_restrictions FROM users WHERE id = $1`, U.owner),
-      attempts: other(403, [{ as: "customer", status: 403 }]),
+      attempts: other(403, [{ as: "customer", status: 403, holds: "none" }]),
     }) },
 
     // ---------------------------------------------------------------- pantry

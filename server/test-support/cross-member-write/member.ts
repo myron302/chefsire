@@ -42,7 +42,8 @@ const mod: CaseModule = {
         const p = await insert("club_posts", { club_id: club.id, user_id: U.owner, content: "fixture club post" });
         const theirs = await insert("clubs", { creator_id: U.other, name: `Club ${tag()}`, is_public: true });
         return { url: `/api/clubs/${club.id}/posts/${p.id}`, body: { caption: `edited ${tag()}` }, probe: byId("club_posts", p.id), attempts: other(403, [
-          { as: "creator", status: 403, why: "the club's creator (owner role) moderates the club but may not rewrite a member's post" },
+          { as: "creator", status: 403, why: "the club's creator (owner role) moderates the club but may not rewrite a member's post",
+            holds: { relation: "the club's creator, in its owner role", unproved: "the club is public, and every club GET (clubs.ts /:id, /:id/posts, /challenges, /my-clubs) answers any member 200 -- none is gated on membership or role for a public club, so no status tells the club's owner from a stranger; the creator_id and owner-role membership are inserted directly above" } },
           { as: "other", url: `/api/clubs/${theirs.id}/posts/${p.id}`, status: 404, why: "the attacker's own club with the owner's post id: the post is looked up within the path's club" },
           { as: "other", body: { content: "x", userId: U.other }, status: 403, why: "a userId in the body is ignored" },
         ]) };
@@ -51,9 +52,10 @@ const mod: CaseModule = {
       // ---------------------------------------------------------------- orders: the SELLER moves fulfillment; the buyer and strangers may not
       "PATCH /api/orders/:id/status": { seed: async () => {
         const o = await order({ status: "pending", payment_status: "unverified", inventory_status: "unreserved" });
+        const buyer = { relation: "the order's buyer", get: `/api/orders/${o.id}` };
         return { url: `/api/orders/${o.id}/status`, body: { status: "cancelled" }, probe: byId("orders", o.id), attempts: other(403, [
-          { as: "customer", status: 403, why: "the BUYER: fulfillment status is the seller's; a buyer cancelling goes through no route here" },
-          { as: "customer", body: { status: "processing" }, status: 403, why: "nor may the buyer push their own order into fulfillment" },
+          { as: "customer", status: 403, why: "the BUYER: fulfillment status is the seller's; a buyer cancelling goes through no route here", holds: buyer },
+          { as: "customer", body: { status: "processing" }, status: 403, why: "nor may the buyer push their own order into fulfillment", holds: buyer },
         ]) };
       } },
       "PATCH /api/orders/:id/status #ship a paid order": { seed: async () => {
@@ -61,10 +63,11 @@ const mod: CaseModule = {
           status: "processing", payment_status: "captured", inventory_status: "sold", payment_provider: "square", square_payment_id: `sq-${tag()}`,
           capture_idempotency_key: `cap-${tag()}`, provider_payment_status: "COMPLETED", payment_captured_at: new Date(), seller_revenue_status: "credited",
         });
+        const buyer = { relation: "the buyer of the paid order", get: `/api/orders/${o.id}` };
         return { url: `/api/orders/${o.id}/status`, body: { status: "shipped", trackingNumber: `1Z${tag()}` }, probe: byId("orders", o.id), attempts: other(403, [
-          { as: "customer", status: 403, why: "the buyer of a paid order may not mark it shipped (or add tracking)" },
-          { as: "customer", body: { status: "delivered" }, status: 403, why: "nor mark it delivered" },
-          { as: "customer", body: { status: "cancelled" }, status: 403, why: "nor cancel a captured order" },
+          { as: "customer", status: 403, why: "the buyer of a paid order may not mark it shipped (or add tracking)", holds: buyer },
+          { as: "customer", body: { status: "delivered" }, status: 403, why: "nor mark it delivered", holds: buyer },
+          { as: "customer", body: { status: "cancelled" }, status: 403, why: "nor cancel a captured order", holds: buyer },
         ]) };
       } },
 
@@ -108,19 +111,27 @@ const mod: CaseModule = {
         try { await (await import("../../routes/wedding-vendor-listings")).ensureWeddingVendorListingsTable(); }
         finally { if (previousImport === undefined) delete process.env.WEDDING_VENDOR_IMPORT; else process.env.WEDDING_VENDOR_IMPORT = previousImport; }
         const l = await insert("wedding_vendor_listings", { user_id: U.owner, business_name: `Vendor ${tag()}`, category: "catering", city: "Hartford", state: "CT", plan: "basic", status: "pending" });
+        const vendor = { relation: "the listing's own vendor", unproved: "no GET shows a vendor their own listing: GET /api/wedding/vendor-listings/:id and /vendor-listings are requireAdmin, and /vendor-listings/public lists only published listings to everyone; the listing's user_id is inserted directly above" };
         return { owner: "staff", url: `/api/wedding/vendor-listings/${l.id}/status`, body: { status: "published" }, probe: byId("wedding_vendor_listings", l.id), attempts: [
-          { as: "owner", status: 403, why: "the listing's own vendor may not approve/publish their own listing: moderation is staff-only" },
+          { as: "owner", status: 403, why: "the listing's own vendor may not approve/publish their own listing: moderation is staff-only", holds: vendor },
           { as: "other", status: 403 },
-          { as: "owner", body: { status: "published", userId: U.owner }, status: 403, why: "a userId in the body is not staff authority" },
+          { as: "owner", body: { status: "published", userId: U.owner }, status: 403, why: "a userId in the body is not staff authority", holds: vendor },
         ] };
       } },
 
       // ---------------------------------------------------------------- marketplace
       "PUT /api/marketplace/products/:id": { seed: async () => {
         const id = await product(U.owner);
+        // The customer has really bought from this seller -- this very product, paid and captured -- so "has bought" below is a relation the
+        // fixture gives, not a claim about a second stranger.
+        const bought = await order({
+          product_id: id, status: "delivered", payment_status: "captured", inventory_status: "sold", payment_provider: "square", square_payment_id: `sq-${tag()}`,
+          capture_idempotency_key: `cap-${tag()}`, provider_payment_status: "COMPLETED", payment_captured_at: new Date(), seller_revenue_status: "credited",
+        });
         return { url: `/api/marketplace/products/${id}`, body: { name: `Renamed ${tag()}`, price: "7.25" }, probe: byId("products", id), attempts: other(403, [
           { as: "other", body: { name: "x", sellerId: U.other, seller_id: U.other }, status: 403, why: "a sellerId in the body is not an ownership claim" },
-          { as: "customer", status: 403, why: "a member who has bought from this seller is no closer to their product" },
+          { as: "customer", status: 403, why: "a member who has bought from this seller is no closer to their product",
+            holds: { relation: "a paying buyer of this seller's product", get: `/api/orders/${bought.id}` } },
         ]) };
       } },
 
