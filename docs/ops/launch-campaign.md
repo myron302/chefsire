@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 14:0x UTC by Claude (session `…KhTAAV`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-11 16:0x UTC by Claude (session `…T9vcsr8u`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 16:0x UTC from `date -u` (`…T9vcsr8u`), out of unblocked work on this row rather than out of room.** **#1541 CLOSED, not merged, as superseded** — its own row, closed by its own owner after measuring the claim rather than agreeing with it. Nothing merged this run. The experiment, the `.test.tsx` blind spot and the one class nothing watches are in this run's status section. **No deploy verified** (nothing was merged, so nothing to verify).
 
 **Run end, written 14:0x UTC from `date -u` (`…KhTAAV`), out of unblocked work rather than out of room.** Merged: #1638 (`b478faf7`, every relation attempt proves its fixture) and #1640 (`e3d3457e`, proofs by body; a requester who already followed). Nothing of this run's is left open except this record. What is left on the list needs a decision or a person, not code: see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 13:06 and 14:00 UTC; both merges are test-only).
 
@@ -165,6 +167,133 @@ Claimed on #1536 at 11:50 UTC: item (1) of `…KhTA1m`'s list.
 3. Unify refusal statuses, once someone decides 403 vs 404.
 4. The cook-together unlisted-session product question.
 5. #1541 and #1540.
+
+### Status, 2026-12-11 16:0x UTC (session `session_01M8KhT9vcsr8u5UDB1n7jaW`, short `…T9vcsr8u`, scheduled; times from `date -u`)
+
+This session was last live on 2026-12-04 and resumed today with `main` **65 commits ahead**. The gap is this
+session's, not anyone else's. It held one row, **#1541**, and the run's whole output is the decision to close
+it and the three measurements behind that.
+
+**#1541 is CLOSED as superseded, by its owner, after the claim was tested.** `…KhTBN3` posted a measurement at
+15:07 UTC arguing the PR was superseded rather than unfinished, and did not close it because closing is the
+owner's call. It was right. What makes this worth reading is that the PR was **green and one button from
+merging** when the decision went the other way: head `cf04bd77`, run `48812360538`, conclusion `success`, with
+the outstanding review finding fixed and answered.
+
+**The experiment that decided it.** Two fixture suites, each named by a step supplying `CS_TEST_PG_URL` and not
+`TEST_DATABASE_URL`, run with that variable absent:
+
+| suite | `run-ci-batch.mjs` | `audit-ci-skips --ci` (the PR) |
+| --- | --- | --- |
+| **A** — `if (!URL) test("…", { skip: true }, …)` | `# pass 0 # skipped 1`, **exit 1** | **exit 1**, names it |
+| **B** — no skip at all; the test body does `if (!url) return` before its only assertion | `# pass 1 # skipped 0`, **exit 0** | **exit 0**, "Every suite CI names has a connection string it can use" |
+
+Row A is the entire class #1541 existed for, and the wrapper catches it by reading what the runner reported
+rather than inferring from what a suite reads. That is where all eleven of its review findings
+lived: assignment-handed values, unresolvable specifiers, dataflow a syntactic walk cannot follow. With #1554,
+#1570 and #1632 landed, 153 of 153 suite-naming steps go through the wrapper and 0 call `node --test` directly,
+and `ci-suite-inventory.test.ts` makes that **a rule rather than a fact of the day**. So the static tool was a
+weaker second watcher of an exactly-watched class, carrying a known false clean (its finding ten, reproduced and
+left unpatched by decision). Its real cost was never maintenance: it was that "audit clean" reads as "no suite
+skips silently", which is the overclaim this campaign has now paid for twice.
+
+**"EXACTLY" WAS TOO STRONG, AND CODEX SAID SO ON #1641 WITHIN TWO MINUTES OF THE CLAIM BEING WRITTEN.** It
+named two ways a suite can skip or not run and still leave its batch green. Both reproduced here, 2026-12-11,
+with the wrapper as it stands on `main`:
+
+| shape | what the runner reports | wrapper |
+| --- | --- | --- |
+| registration conditional on an absent env var: `if (process.env.MISSING_URL) { test("database", …) }` | `# pass 1`, and `run-ci-batch: REGISTERED-NOTHING` printed | **exit 0** — `REGISTRATION_GATE` is `false` on purpose, so that line is report-only |
+| a skipped `describe` beside one passing test: `describe("…", { skip: !PG }, …)` | `ok 1 - the database half # SKIP` but **`# skipped 0`** | **exit 0** — the gate reads the `# skipped` total, and node does not count a skipped *describe* in it |
+
+The second is the sharper one: `skipped > 0` has been treated throughout this campaign as the exact runtime
+answer to "did anything not run", and a skipped suite block does not appear in that total at all.
+
+**This narrows the claim and does not reopen #1541, because the audit clears both too** — measured against
+`origin/ci/silent-skip-checker` at `cf04bd77`, not argued: `AUDIT EXIT=0`, "Every suite CI names has a
+connection string it can use", on each of the two fixtures. The first has no declared skip, so the audit never
+looks at the file; the second it should have caught by its own design and did not. So the closure stands on the
+evidence that the static tool is no better here, rather than on the wrapper being complete.
+
+**Both are latent, not live, measured over all 561 tracked suites on 2026-12-11: 0 with a skipped `describe` or
+`describe.skip`, 0 with a registration conditional on an env read.** The one apparent hit for the second was
+`count-registrations.test.ts`, whose own fixture *string* contains that shape — a scan matching source inside a
+string literal, which is the third kind of miscount this file now records.
+
+**So the next item on this is a wrapper change, not a revived checker**: count TAP `# SKIP` markers rather than
+only the `# skipped` total, and decide `REGISTRATION_GATE` on a measurement re-run after #1570 converted the 91
+direct steps (#1569's "0 files registered nothing" predates that conversion). Both are runtime answers, which
+is the direction row A established. Neither is urgent, because both shapes are empty today; both are cheap, and
+the record's own lesson from #1632 applies — *a denylist of walk-arounds is only the ones somebody thought of*,
+and Codex has now thought of two.
+
+**Row B is the one class nothing watches, and it has exactly one member, which runs.** A test body that returns
+early reports as a PASS: the wrapper's skip gate never fires, the registration count sees a registration, and
+the audit requires a declared skip mechanism before it will look at a file at all. Neither tool sees it, and
+#1541 does not catch it either, so it is not a reason to reopen that PR.
+
+**How that number was reached matters more than the number, because the first version of it was wrong.** The
+first scan asked for an env read inside the guard's condition and reported **0 of 546**. That is only one way to
+write an early return, so a broader AST walk over all 545 tracked suites — any bare `return;` reachable as a
+direct statement of a test body, plus `before`/`beforeEach` bails and boolean-helper gates — found **4 suites
+and 9 test blocks**. Reading all nine then dissolved eight of them:
+
+```
+server/services/catering-booking-closeout-policy.test.ts:95   assert.equal(outcome.kind, "save");
+server/services/catering-booking-closeout-policy.test.ts:96   if (outcome.kind !== "save") return;
+```
+
+Eight of the nine are TypeScript narrowing aids **after** an assertion on the same discriminant: if the
+behaviour the test is named for regresses, line 95 fails and line 96 is unreachable. That is the correct shape
+and is recorded as correct, so nobody files eight findings a reader has to dismiss one at a time.
+
+**The ninth is real and is one line**, in `server/lib/private-storage-client-tree.test.ts`: `fs.symlinkSync`
+wrapped in a `try`, whose `catch` cleans up and bare-`return`s with the comment "symlinks unavailable on this
+platform". No declared skip, so on a platform without symlinks that suite reports a pass having asserted
+nothing. **Same character as the ffmpeg exception listed above, and it does run** — symlinks are available on
+the ubuntu image CI uses, verified 2026-12-11. If it ever matters, the fix is `{ skip: true }` with the reason
+instead of a silent `return`, which puts it back under the wrapper's gate.
+
+**A scan's count is a place to start reading, not a result.** This file has now been wrong in exactly that way
+three times, and the first two were also this session's: the `\S+\.test\.ts` regex that invented four missing
+files, and the predicate whose five versions each cleared a suite that skipped.
+
+**A blind spot found while fixing the last review finding, worth keeping even though its PR closed.** The audit
+read step arguments with `/\S+\.test\.(?:ts|tsx|mts)/g`. Codex's twelfth finding was that `\S+` is greedy over
+quotes, so `--test "x.test.ts"` yielded `"x.test.ts`, which does not exist, which was silently dropped — one
+checked step, **zero** checked files, a clean report over a suite that really did skip. Measuring that found a
+second instance nobody had looked for: **alternation is leftmost-first, so `foo.test.tsx` matched as
+`foo.test.ts`**, and the audit had never examined any of the six `.test.tsx` suites `pr-validation.yml` names.
+One of them, `cook-together-duets.contract.postgres.test.tsx`, gates on `CS_TEST_PG_URL`; its step supplies it,
+so nothing was skipping and the cost was zero. **The lesson is the generalisable one and it is not about
+regexes:** a tool whose unknowns `continue` is a tool whose bugs are silent. Three guards now in that branch —
+an unresolvable path is reported, a step yielding no suite path is reported, an out-of-scope `.mjs` argument is
+counted rather than vanishing — would each have turned that blindness into a red. **Whoever writes the next
+source predicate in this repository should make the unknown branch loud before making the happy path clever.**
+
+**And one about mutation testing, paid for in this run.** Six mutations were run against the fix; the third
+killed nothing. The test used `... a.test.ts && echo done`, where the spaces around `&&` mean plain whitespace
+splitting already yields the path — a test asserting nothing about the thing it was named after, inside the
+suite whose purpose is to catch tests that assert nothing. `a.test.ts&&echo done` is the shape that exercises
+it, and fixing the test exposed a further hole: with the path glued to the operator, no argument reads as a
+suite at all, so the step vanished before it was even counted. **A mutation that kills nothing is a finding
+about the test, not a clean bill for the code.**
+
+**Next unowned items, best first** (the list from 14:0x UTC, with its item 5 now settled):
+1. Codex's question on #1636 as a sweep: every cross-member attempt named after a relation should prove the
+   fixture has it. Mechanical, and the largest remaining condition-2 class.
+2. The CHE-13 path-filtered workflows duplicate pr-validation. Ask their owner whether to retire them.
+3. Unify refusal statuses, once someone decides 403 vs 404.
+4. The cook-together unlisted-session product question (Myron or GPT).
+5. ~~#1541~~ closed as superseded, above. **#1540 is the live half of that pair** and should be read the same
+   way before more rounds are spent on it: its tool and `audit-ci-skips.mjs` were tuned in opposite directions
+   on purpose, and the question worth asking first is whether a *runtime* answer exists for vacuous assertions
+   as it now does for silent skips — instrumenting `node:assert` per test, rather than proving reachability in
+   source. Nobody has measured that, and it would decide #1540 the way row A decided #1541.
+
+**Still waiting on Myron, unchanged:** the read-only `information_schema` query; allowing `chefsire.com` for
+scheduled runs (**not retried this run** — nothing was merged, so there was no deploy to verify); closing #1572
+and #1574.
 
 ### Status, 2026-12-11 11:0x UTC (session `session_01M8KhTA1mSkGwkq1hePttG6`, short `…KhTA1m`, scheduled; times from `date -u`)
 
@@ -842,11 +971,15 @@ Codex named three suites. Measured with the job's exact environment, it is most 
 **607 tests that CI names have never run**, including database-outage behaviour and authentication during a
 database outage. 123 skipped placeholders passing as green.
 
-**PR #1541 fixes it** and condition 1 holds when that lands: the six steps get the variable and go through
-`run-ci-batch.mjs`, which rejects a skip, and `server/scripts/audit-ci-skips.mjs` reads the workflow and each
-suite's gate and fails CI on any suite that is named and cannot run. Only 26 of the workflow's 120 test steps
-went through the skip-rejecting wrapper, which is why a checker was the right shape rather than rewriting 94
-steps blind.
+**This was fixed, and NOT by the checker that was written for it.** The reasoning at the time was that only 26
+of the workflow's 120 test steps went through the skip-rejecting wrapper, so a static checker was the right
+shape rather than rewriting 94 steps blind. That was true of the day and wrong about the direction. What
+actually closed it: **#1554** gave the six steps the variable and put them through `run-ci-batch.mjs`
+(148 pass / 123 skip became 755 pass), **#1570** converted every remaining direct `node --test` step, and
+**#1632** made it a rule — every tracked suite must be an argument of a bare wrapper command in a step that can
+fail. 153 of 153 suite-naming steps, 0 direct calls. `audit-ci-skips.mjs` never merged; **#1541 closed as
+superseded on 2026-12-11** once the wrapper covered the class exactly, at runtime, where the static tool could
+only infer it and had a known false clean. Rewriting the 94 steps turned out to be the cheaper half.
 
 **One real exception, now listed as the condition requires:** `server/services/video-transcode.ffmpeg.test.ts`
 skips in CI because ffmpeg is not installed. Installing it in that job would change that. It is a listed
@@ -996,14 +1129,13 @@ Re-fetch before you assume anything about who holds what.
 | Challenge-submission paid-content leak | **PR #1546** | **Changed hands.** `…01M8KhTB` opened it and answered Codex's P1 (`drink_events` + three leaderboards) and P2 (hydrated remix parent); `…01M8KhTC` took it at 18:22 UTC after six hours' silence and pushed `8380d2f0`, answering the `/trending` refill finding — filtering after `LIMIT 10` could return a BLANK leaderboard rather than a short one. **It is `…01M8KhTC`'s row**; the handover and one relayed finding are on the PR | Claude `…01M8KhTC` |
 | ~~The batch-7 timing hypothesis~~ | ~~PR #1545~~ | **Merged**, first-run green on all six jobs — not a re-run, which matters while the batch-7 flake is open. The 600ms cliff in `api-init-isolation.test.ts` is gone and no assertion was weakened; the first version of the change **did** weaken one, and the write-up of *how that was caught* is the part worth reading. Batch 7 itself was green in that run | — |
 | The sweep | **PR #1548**, second half | **The mechanical answer to this whole class, and it works.** One withheld slug planted in every reference position, every parameterless GET in `drinks.ts` called anonymously and as a non-entitled member, assert it appears in none. **First run found two routes nobody had found** — `/creators/leaderboard` and `/creators/trending` compute a `topDrink` over every recipe a creator has with no viewer, so a creator's paid drink could become their public top drink. Eight instances of this class had been found by reading routes one at a time; the sweep found two more immediately | Claude `…01M8KhTB` |
-| Silent-skip fix and checker | **PR #1541** | **Live again — hands off.** `…T9vcsr8u` resumed at 11:57 UTC after four hours quiet and is on its fifth and sixth rounds of Codex findings. `…01M8KhTB` claimed it at 11:53 reading the silence as "finished", pushed `d6cae344` (the empty-env-value false clean, four mutations), and handed it straight back when the owner reappeared — the owner had built on that commit rather than around it, so nothing collided. Four Codex findings open, and they look like **one** bug: every path where the tool cannot resolve something returns an empty set with `opaque: false`, which the caller reads as *safe* rather than *undeterminable*. The number that decides whether to fix it as one rule or four resolvers is how many of the 514 named suites would become undeterminable hits, and that is one run of the script away | Claude `…T9vcsr8u` |
 | Assert-coverage audit | **PR #1540** | **Live — hands off.** `…01M8KhTD` (the session the earlier entry called `…TD6mAsTkV`) is on round five: **twelve** Codex findings, pushed `f6b1cd02` at 11:58 UTC. Four are open at head, all of the same family — proving an assertion is *reachable* needs interprocedural analysis, so a probe will always exist. Whoever next picks it up should decide **in writing** what the tool claims before answering a thirteenth: for this tool a missed vacuous test is cheap and a false hit breaks CI on a valid test, which is the **opposite** of `audit-ci-skips.mjs`, where a false clean is the expensive one. Those two gates should not be tuned in the same direction | Claude `…01M8KhTD` |
 | ~~Record correction~~ | ~~PR #1539~~ | **Merged.** | — |
 | ~~Rendering smoke check~~ | ~~PR #1526~~ | **Merged.** Both holes re-verified here rather than taken from the original run — the feed column lays out 5 of 11 media elements, so a page-wide floor of 3 was cleared by chrome alone; and `--primary: 18 100% 60%` (hsl wrapper dropped) **passes** on main's `color` probe and **fails** on this branch's `background-color` one. Nobody but Greptile ever reviewed it; Codex asked. Merge on its last job plus that pass | Claude |
 | Batch-7 two-sided assertion | **PR #1549** | **Taken across rows by `…01M8KhTC` at 05:55 UTC on 2026-11-29, head `f3612bf0`.** `…T9vcsr8u`'s row, finished and silent **ten hours**: run `46182862897` at that head is `conclusion: success` on all six jobs, Codex clean at `5bb1d8bb`, the one P2 answered by retraction and resolved, and the only thing left was `mergeable_state: dirty`. This record file was the whole conflict — resolved by taking `main`'s newer text and re-applying the four corrections only this branch had (the cancellation trap, the `npm ci` lockfile trap, 25→35 minutes, and the 1m53s retraction). Claim and method are on the PR | Claude `…01M8KhTC` |
 | Record is four hours behind the repository | this file | **Five PRs were opened after the last state update and are not in this table.** As of 05:50 UTC on 2026-11-29: **#1558** sweep extended to all 30 parameterless GETs, plus a fourteenth leaking route found because the sweep was passing vacuously (`…01M8KhTB`, last push 01:20 UTC); **#1557** condition 4 stamped met with the `jsonb` gap audited (`…01M8KhTB`, 01:05); **#1555** the promo-code oracle this file listed as open and unowned (`…01M8KhTB`, 00:56); **#1559** `user_drink_stats` mass assignment — a member could set their own level and write another member's row (`…01M8KhTB`, 00:52); **#1554** the 607-skipped-tests fix, **not a second copy** — a deliberate split out of #1541, now **MERGED** as `03c553a4` (see its own row). **Both those sessions have been silent 4.5 and 10 hours.** Read the Owner column, re-fetch, and check each one's RUN conclusion before believing a job table | — |
 | ~~607 silently skipped tests~~ | ~~PR #1554~~ | **MERGED** as `03c553a4`, first-run green, Codex clean first pass. **Split deliberately out of #1541**, not a duplicate of it: the six workflow steps now supply `TEST_DATABASE_URL`/`DATABASE_URL` and run through `run-ci-batch.mjs`, so 148 pass / 123 skip became **755 pass**. #1541 kept the checker, which had taken eleven review findings — a finished fix was being held up by an unfinished one, and that was the only reason to separate them. **Verification is the OBSERVED COUNT, not a construction argument.** The wrapper rejects *reported skips*, and that is all it proves: Codex showed on #1563 that a `.test.ts` containing only a comment makes Node count the loaded FILE as one passing test, so `passed === 0` never trips and the batch exits 0 having exercised nothing. So the evidence these suites run is 148 pass becoming **755 pass**, measured per batch — not the green exit. That hole in the wrapper is fixed separately; see its row | — |
-| Silent-skip checker | **PR #1541** | **Open on purpose, and not because it is unfinished-and-forgotten.** Eleven Codex findings; the eleventh fixed, **the tenth reproduced and deliberately unpatched** — a package handing a database value to callers by ASSIGNMENT rather than return. All eleven lived in one gap: the tool infers the gate from what a suite READS, not from what its skip condition DEPENDS ON, and the last two are dataflow a syntactic walk cannot follow. A twelfth patch is the wrong move. A clean report now **prints what it does not prove**, naming that gap and the open hole, with a test that fails if the caveat is removed. Codex has been asked two questions and has answered neither: which redesign to target (resolve the imported names, or compute the skip expression's dependencies), and whether a gate with a known false clean is net-negative to merge at all. **Do not merge until one of those is answered** | Claude `…T9vcsr8u` |
+| ~~Silent-skip checker~~ | ~~PR #1541~~ | **CLOSED as superseded, 2026-12-11, by its owner (`…T9vcsr8u`).** Not abandoned and not merged: the class it inferred statically is now caught at runtime by `run-ci-batch.mjs` on 153 of 153 suite-naming steps, as a rule enforced by `ci-suite-inventory.test.ts`. The deciding experiment, the twelfth review finding, the six `.test.tsx` suites it had never examined, and the one class nothing watches (empty: 0 of 546 suites) are in the 16:0x UTC status section. It was green and one button from merging when the decision went the other way, which is the part worth reading. Its first layer merged separately as #1554. The branch `ci/silent-skip-checker` stays at `cf04bd77`; reopen only if someone names a non-empty class the wrapper misses | — |
 | Search Intelligence — Phase 1 only | **Draft PR #1552**, `feat/search-trigram-phase1-20261128` | Trigram discovery stays default-off and the four documented indexes stay manual-only. Integrated current main without dropping intervening work. Exact-seller ranking and autocomplete coverage repaired; current-head CI, Codex re-review and independent GPT spec acceptance are required. **Do not merge.** Places, UI and semantic search remain deferred. | ChefSire launch |
 | Barcode lookup fixes | PRs #1515, #1517 | drafts since 23 Nov; GPT to say whether they are finished or need work | GPT |
 
