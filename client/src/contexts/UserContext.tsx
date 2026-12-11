@@ -57,7 +57,9 @@ type UserContextType = {
   retrySession: () => void;
 };
 
-const UserContext = createContext<UserContextType | undefined>(undefined);
+// Exported so a render test can stand a signed-in member in front of a page without driving the session
+// controller, which needs a browser. The app itself only ever reaches it through UserProvider and useUser.
+export const UserContext = createContext<UserContextType | undefined>(undefined);
 
 const REQUIRED_CATERING_FIELDS = [
   "specialty",

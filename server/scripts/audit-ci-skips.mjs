@@ -948,8 +948,71 @@ function effectiveEnv(...layers) {
   return usable;
 }
 
+/**
+ * Suite paths a `run:` script names, tokenised as a shell would rather than matched out of the raw text.
+ *
+ * The regex this replaces was `/\S+\.test\.(?:ts|tsx|mts)/g`, and `\S+` is greedy over quotes: a quoted
+ * argument came back with its opening quote attached, so the path did not exist and the suite left no trace.
+ * Shell words are what the step actually passes to node, so they are what this reads: single quotes take
+ * everything literally, double quotes take everything but a backslash escape, and a bare backslash escapes
+ * the next character. Operators (`|`, `&`, `;`, `(`, `)`, `<`, `>`) and newlines end a word, so a path is
+ * never glued to the next command.
+ *
+ * It does NOT expand variables, globs or command substitution, and it must not: a path this cannot resolve
+ * is reported as unresolvable by the caller, which is the safe direction for this tool. Guessing what
+ * `$HOME/x.test.ts` means would be the unsafe one.
+ */
+function shellWords(script) {
+  const words = [];
+  let word = "";
+  let quote = null;
+  let started = false;
+  const flush = () => {
+    if (started) words.push(word);
+    word = "";
+    started = false;
+  };
+  for (let i = 0; i < script.length; i += 1) {
+    const c = script[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else word += c;
+      continue;
+    }
+    if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === "\\" && i + 1 < script.length) { i += 1; word += script[i]; }
+      else word += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; started = true; continue; }
+    if (c === "\\" && i + 1 < script.length) { i += 1; word += script[i]; started = true; continue; }
+    if (/\s/.test(c) || "|&;()<>".includes(c)) { flush(); continue; }
+    word += c;
+    started = true;
+  }
+  flush();
+  return words;
+}
+
+/**
+ * The shell words of a `run:` script that name a test suite, of ANY extension.
+ *
+ * Any extension, because a step naming only `.test.mjs` suites is out of this tool's scope (it reads
+ * TypeScript gates) while a step naming NOTHING recognisable is a step this tool failed to parse -- and
+ * those two must not look alike. 28 arguments in the workflows are `.test.mjs` or `.test.cjs` and 0 steps
+ * name nothing, measured 2026-12-11, so separating them costs no false positives and makes the scope visible
+ * in the summary instead of silently shrinking the denominator.
+ */
+function suitePathsIn(script) {
+  return shellWords(script).filter((w) => /\.test\.[a-z]+$/.test(w));
+}
+
+/** Whether this tool can read the suite's gate: it parses TypeScript, so those are the extensions. */
+const inScope = (file) => /\.test\.(?:ts|tsx|mts)$/.test(file);
+
 const findings = [];
-const checked = { steps: 0, files: 0 };
+const checked = { steps: 0, files: 0, outOfScope: 0 };
 
 for (const wf of WORKFLOWS) {
   if (!existsSync(wf)) continue;
@@ -960,11 +1023,34 @@ for (const wf of WORKFLOWS) {
       if (!/node .*--test|run-ci-batch\.mjs/.test(run)) continue;
       const available = effectiveEnv(doc.env, job.env, step.env);
       const viaWrapper = run.includes("run-ci-batch.mjs");
-      const files = [...run.matchAll(/\S+\.test\.(?:ts|tsx|mts)/g)].map((m) => m[0]);
-      if (files.length === 0) continue;
+      const files = suitePathsIn(run);
       checked.steps += 1;
+      // A STEP THIS TOOL COULD NOT PARSE IS REPORTED. It matched as a test step, so it names suites; if no
+      // word in it looks like one, the tokeniser lost them, and the old code's `continue` made that identical
+      // to "a step with nothing to check". `x.test.ts&&echo done` is the shape: with whitespace splitting
+      // alone the word is `x.test.ts&&echo`, which ends in no suite extension, so the step vanished whole --
+      // not even counted. Measured over every workflow on 2026-12-11: 0 steps name nothing, so this reports
+      // only a real parsing failure.
+      if (files.length === 0) {
+        findings.push({ job: jobId, step: step.name ?? "(unnamed step)", unparseableStep: true, run: run.trim().slice(0, 120), viaWrapper });
+        continue;
+      }
       for (const file of files) {
-        if (!existsSync(file)) continue;
+        if (!inScope(file)) {
+          checked.outOfScope += 1;
+          continue;
+        }
+        // A NAMED SUITE THAT DOES NOT RESOLVE IS REPORTED, NEVER DROPPED. This used to `continue`, and that
+        // was the twelfth finding (Codex, #1541, on `514d5daf`): the old `\S+\.test\.ts` match swallowed a
+        // leading quote, so `node --import tsx --test "x.test.ts"` yielded the path `"x.test.ts`, which does
+        // not exist, which was silently skipped -- one checked step, ZERO checked files, exit 0, while the
+        // suite really did skip for want of its connection string. `suitePathsIn` now tokenises the shell
+        // words so that shape resolves; this branch is the guard that makes the NEXT tokenising hole loud
+        // instead of silent, whatever shape it takes, because an unparsed path cannot exist on disk.
+        if (!existsSync(file)) {
+          findings.push({ file, job: jobId, step: step.name ?? "(unnamed step)", unresolvable: true, viaWrapper });
+          continue;
+        }
         checked.files += 1;
         const text = readFileSync(file, "utf8");
         // Only suites with a real skip MECHANISM are candidates. Matching the bare word "skip" flagged
@@ -1039,18 +1125,33 @@ const hits = findings.filter((f) => !ALLOWED.has(f.file));
 if (asJson) {
   console.log(JSON.stringify({ checked, hits, excused: findings.length - hits.length }, null, 2));
 } else {
-  console.log(`audit-ci-skips: ${checked.steps} test steps, ${checked.files} named suites examined.`);
+  const unresolvable = hits.filter((h) => h.unresolvable).length;
+  console.log(
+    `audit-ci-skips: ${checked.steps} test steps, ${checked.files} named suites examined`
+      + (checked.outOfScope > 0 ? `, ${checked.outOfScope} named suite(s) out of scope (not TypeScript)` : "")
+      + (unresolvable > 0 ? `, ${unresolvable} named path(s) that do not exist` : "")
+      + ".",
+  );
   if (hits.length === 0) {
     console.log("Every suite CI names has a connection string it can use, so none of them skips silently.");
     printKnownLimits();
   } else {
     console.log("");
-    console.log(`${hits.length} suite(s) are NAMED BY CI AND WILL NOT RUN -- they skip, and node exits 0:`);
+    console.log(`${hits.length} suite(s) CI NAMES AND CANNOT BE SHOWN TO RUN -- node exits 0 either way:`);
     console.log("");
     for (const h of hits) {
-      console.log(`  ${h.file}`);
+      console.log(`  ${h.file ?? `(step: ${h.step})`}`);
       console.log(`      in job "${h.job}", step "${h.step}"${h.viaWrapper ? " (via run-ci-batch, which will fail it)" : ""}`);
-      if (h.undeterminable) {
+      if (h.unparseableStep) {
+        console.log("      THIS TOOL COULD NOT PARSE THIS STEP: it runs tests, but no argument in it reads as");
+        console.log("      a suite path, so the suites it names were never judged. Fix the tokeniser, or write");
+        console.log(`      the paths as plain words. The step's command: ${h.run}`);
+      } else if (h.unresolvable) {
+        console.log("      this path DOES NOT EXIST, so no gate could be read and the suite is NOT cleared.");
+        console.log("      Either CI names a suite that is not there -- node reports it and still exits 0 when");
+        console.log("      another file in the step runs -- or the path is one this tool cannot work out (a");
+        console.log("      variable, a glob, a substitution). Name the file literally, or correct the step.");
+      } else if (h.undeterminable) {
         console.log("      this tool CANNOT SEE the whole of this suite's gate, so it will not clear it.");
         if (h.wants.length > 0) console.log(`      what it can see: ${h.wants.join(" or ")}`);
         if (h.unresolved?.length) console.log(`      what it cannot resolve: ${h.unresolved.join(", ")}`);

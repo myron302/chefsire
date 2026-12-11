@@ -1156,8 +1156,8 @@ export default function PublicDrinkCreatorPage() {
                           ) : !user ? (
                             <Link href="/login"><Button size="sm">Sign in to join</Button></Link>
                           ) : (
-                            <Button size="sm" onClick={() => { setMembershipError(""); setMembershipMessage(""); joinMembershipMutation.mutate(); }} disabled={joinMembershipMutation.isPending}>
-                              {joinMembershipMutation.isPending ? "Opening Square…" : "Join Membership"}
+                            <Button size="sm" onClick={startMembershipCheckout} disabled={isStartingMembershipCheckout}>
+                              {isStartingMembershipCheckout ? membershipCheckoutLoadingLabel : membershipCtaLabel}
                             </Button>
                           )}
                           <Link href="/drinks/memberships" className="text-xs underline underline-offset-2">Open memberships</Link>

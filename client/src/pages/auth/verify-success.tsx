@@ -2,18 +2,15 @@
 import { Crown, CheckCircle2, Sparkles, ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
-import { authEntryLink } from '@/lib/auth-entry';
+import { verificationLoginLink } from '@/lib/auth-entry';
 
 export default function VerifySuccessPage() {
   const [, setLocation] = useLocation();
   const [countdown, setCountdown] = useState(5);
-  const [loginUrl] = useState(() => {
-    try {
-      return authEntryLink("/login", sessionStorage.getItem("pendingVerificationSearch") ?? "");
-    } catch {
-      return "/login";
-    }
-  });
+  const [loginUrl] = useState(() => verificationLoginLink(
+    window.location.search,
+    () => sessionStorage.getItem("pendingVerificationSearch"),
+  ));
 
   const goToLogin = useCallback(() => {
     try {

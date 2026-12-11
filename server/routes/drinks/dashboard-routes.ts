@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type Router } from "express";
 import { z } from "zod";
 
@@ -61,6 +61,13 @@ export function registerDashboardRoutes(r: Router, ctx: any) {
     creatorDropRsvps,
     creatorMemberships,
     loadCreatorCampaignRetrospectives,
+    campaignActionSnoozeSchema,
+    campaignActionStateUpdateSchema,
+    drinkCollectionPurchases,
+    getCreatorDropStatus,
+    loadCreatorCampaignActionCandidate,
+    notifications,
+    upsertCreatorCampaignActionState,
   } = ctx as any;
 
 r.get("/creator-dashboard/campaign-analytics", requireAuth, async (req, res) => {

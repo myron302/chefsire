@@ -290,6 +290,29 @@ function getDrinksRouteContext() {
     creatorDropEvents,
     creatorDropRsvps,
     creatorMemberships,
+    // Sixteen names the four subrouters in ./drinks/ have called since #903 (2026-03-23) moved their routes
+    // out of this file, and nothing ever handed them. `ctx` is typed `any`, so tsc reported each as "Cannot
+    // find name" in the subrouter and nobody read it, and at runtime each was a ReferenceError inside a
+    // try/catch -- a 500 on 24 routes (a seventeenth, `campaignActionSnoozeSchema`, WAS handed over and simply
+    // never destructured), among them creating a campaign, editing one, following one, and the
+    // campaign page itself for its own creator. Found 2026-12-04 by the C sweep in
+    // drink-collection-premium-access.test.ts, which calls every GET the subrouters register.
+    assertCampaignSupportsUnlockControls,
+    campaignActionStateUpdateSchema,
+    campaignTemplateActionBodySchema,
+    deriveCreatorCampaignRollout,
+    drinkCollectionPurchases,
+    getCreatorCampaignState,
+    getCreatorDropStatus,
+    instantiateCampaignFromTemplate,
+    loadCreatorCampaignActionCandidate,
+    notifications,
+    replaceCreatorCampaignLinks,
+    requireOwnedCreatorCampaign,
+    resolveCreatorCampaignSurface,
+    shiftCampaignUnlocksForResume,
+    upsertCreatorCampaignActionState,
+    validateCreatorCampaignLinks,
   };
 }
 
@@ -309,14 +332,14 @@ type CreatorDropStatus = "upcoming" | "live" | "archived";
 type CreatorRoadmapItemType = "collection" | "promo" | "challenge" | "member_drop" | "update" | "roadmap";
 type CreatorRoadmapVisibility = "public" | "followers" | "members";
 type CreatorRoadmapStatus = "upcoming" | "live" | "archived";
-type CreatorCampaignVisibility = "public" | "followers" | "members";
+export type CreatorCampaignVisibility = "public" | "followers" | "members";
 type CreatorCampaignAudienceSegment = CreatorCampaignVisibility;
 type CreatorCampaignAudienceFitConfidence = "high" | "medium" | "low" | "none";
-type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
-type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
+export type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
+export type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
 type CreatorCampaignState = "upcoming" | "active" | "past";
-type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
-type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
+export type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
+export type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
 type CreatorCampaignPlaybookCtaDirection = "follow" | "rsvp" | "membership" | "purchase" | "drop" | "mixed";
 type CreatorCampaignPlaybookOnboardingItemStatus = "todo" | "ready" | "complete" | "warning";
 type CreatorCampaignRolloutState =
@@ -344,7 +367,7 @@ type CreatorCampaignRolloutTimelineEventType =
   | "readiness_warning"
   | "readiness_blocked"
   | "important_drop_went_live";
-type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
+export type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
 type CreatorCampaignVariantEventType = "view_variant" | "click_variant_cta" | "follow_after_variant" | "rsvp_after_variant";
 type CreatorCampaignExperimentType =
   | "strengthen_cta"
@@ -436,7 +459,7 @@ type CreatorDropRecord = typeof creatorDrops.$inferSelect;
 type CreatorDropRsvpRecord = typeof creatorDropRsvps.$inferSelect;
 type CreatorPostRecord = typeof creatorPosts.$inferSelect;
 type CreatorRoadmapRecord = typeof creatorRoadmapItems.$inferSelect;
-type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
+export type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
 type CreatorCampaignTemplateRecord = typeof creatorCampaignTemplates.$inferSelect;
 type CreatorCampaignPlaybookProfileRecord = typeof creatorCampaignPlaybookProfiles.$inferSelect;
 type CreatorCampaignLinkRecord = typeof creatorCampaignLinks.$inferSelect;
@@ -455,7 +478,7 @@ type CreatorMembershipRecord = typeof creatorMemberships.$inferSelect;
 type CreatorMembershipCheckoutSessionRecord = typeof creatorMembershipCheckoutSessions.$inferSelect;
 type CreatorCampaignPlaybookFitLabel = "strong_match" | "partial_match" | "weak_match";
 type CreatorCampaignPlaybookFitRecommendation = "apply_as_is" | "apply_with_adjustments" | "loose_inspiration";
-type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
+export type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
 type CreatorCampaignPlaybookDriftSeverity = "aligned" | "watch" | "drifted" | "misaligned";
 type CreatorCampaignPlaybookRealignAction = "realign_campaign" | "update_playbook" | "keep_new_direction";
 type CreatorCampaignPlaybookDerivedFromType = "playbook" | "campaign";
@@ -4351,11 +4374,16 @@ async function validateCreatorCampaignLinks(creatorUserId: string, links: Array<
   }
 }
 
-async function replaceCreatorCampaignLinks(campaignId: string, links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>) {
-  if (!db) throw new Error("Database unavailable");
-  await db.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
+async function replaceCreatorCampaignLinks(
+  campaignId: string,
+  links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>,
+  // The executor: `db`, or the transaction instantiateCampaignFromTemplate runs in.
+  exec: any = db,
+) {
+  if (!exec) throw new Error("Database unavailable");
+  await exec.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
   if (!links.length) return;
-  await db.insert(creatorCampaignLinks).values(
+  await exec.insert(creatorCampaignLinks).values(
     links.map((link) => insertCreatorCampaignLinkSchema.parse({
       campaignId,
       targetType: link.targetType,
@@ -6792,14 +6820,54 @@ async function instantiateCampaignFromTemplate(input: {
 
   const resetDates = input.resetDates ?? input.blueprint.defaults.resetDates;
   const copyLinkedDrafts = input.copyLinkedDrafts ?? input.blueprint.defaults.copyLinkedDrafts;
+  // Codex's P2 on #1576. "Linked drafts" are copied with their ORIGINAL visibility, and creator posts and
+  // roadmap items have no draft or unpublished state (drops do: `isPublished: false`). So copying a public post
+  // published a duplicate titled "(Draft)" to the post feeds the moment a creator cloned a campaign. Refused
+  // BEFORE anything is written, so a refusal leaves no half-made campaign behind. Cloning without linked drafts,
+  // or a blueprint whose drafts are only drops, still works.
+  if (copyLinkedDrafts && (input.blueprint.linkedDrafts.posts.length > 0 || input.blueprint.linkedDrafts.roadmap.length > 0)) {
+    const error = new Error(
+      "This campaign links posts or roadmap items, and copying them would publish them immediately: they have no draft state yet. Clone it without linked drafts (copyLinkedDrafts: false) instead.",
+    );
+    (error as any).status = 409;
+    (error as any).code = "LINKED_DRAFTS_WOULD_PUBLISH";
+    throw error;
+  }
   const copyCtaVariants = input.copyCtaVariants ?? input.blueprint.defaults.copyCtaVariants;
+  // Codex's third P2 on #1576: a template is a JSON snapshot, so a drop it copies can point at a collection that
+  // has since been deleted or made member-only. That check used to run INSIDE the copy loop, after the campaign and
+  // any earlier drops were already written, so a failure left an inactive campaign and orphan drops behind on every
+  // retry. Every linked draft is now validated before anything is written, and the writes below are one
+  // transaction, so a failure of any other kind rolls the whole instantiation back.
+  if (copyLinkedDrafts) {
+    for (const drop of input.blueprint.linkedDrafts.drops) {
+      try {
+        await validateCreatorDropLinkedEntities({
+          creatorUserId: input.creatorUserId,
+          visibility: drop.visibility,
+          dropType: drop.dropType,
+          linkedCollectionId: drop.linkedCollectionId,
+          linkedChallengeId: drop.linkedChallengeId,
+          linkedPromotionId: drop.linkedPromotionId,
+        });
+      } catch (cause) {
+        const error = new Error(
+          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+        );
+        (error as any).status = 409;
+        (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
+        throw error;
+      }
+    }
+  }
 
   const baseName = input.newName?.trim() || `${input.blueprint.campaign.name} Draft`;
   const slug = await ensureUniqueCreatorCampaignSlug(
     input.newSlug?.trim() || baseName,
   );
 
-  const insertedCampaignRows = await db.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
+  return db.transaction(async (tx) => {
+  const insertedCampaignRows = await tx.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
     creatorUserId: input.creatorUserId,
     slug,
     name: baseName,
@@ -6836,7 +6904,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedChallengeId: drop.linkedChallengeId,
         linkedPromotionId: drop.linkedPromotionId,
       });
-      const inserted = await db.insert(creatorDrops).values(insertCreatorDropSchema.parse({
+      const inserted = await tx.insert(creatorDrops).values(insertCreatorDropSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${drop.title} (Draft)`,
         description: drop.description,
@@ -6861,7 +6929,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: post.linkedCollectionId,
         linkedChallengeId: post.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorPosts).values({
+      const inserted = await tx.insert(creatorPosts).values({
         creatorUserId: input.creatorUserId,
         title: `${post.title} (Draft)`,
         body: post.body,
@@ -6884,7 +6952,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: item.linkedCollectionId,
         linkedChallengeId: item.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
+      const inserted = await tx.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${item.title} (Draft)`,
         description: item.description,
@@ -6902,13 +6970,13 @@ async function instantiateCampaignFromTemplate(input: {
     }
   }
 
-  await replaceCreatorCampaignLinks(campaign.id, nextLinks);
+  await replaceCreatorCampaignLinks(campaign.id, nextLinks, tx);
 
   if (copyCtaVariants) {
     const variants = input.blueprint.variants.slice(0, 6);
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index];
-      await db.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
+      await tx.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
         campaignId: campaign.id,
         label: variant.label,
         headline: variant.headline,
@@ -6921,6 +6989,7 @@ async function instantiateCampaignFromTemplate(input: {
   }
 
   return campaign;
+  });
 }
 function creatorRoadmapAudienceLabel(item: Pick<CreatorRoadmapRecord, "creatorUserId" | "visibility">, viewerId?: string | null) {
   if (viewerId && item.creatorUserId === viewerId) return "You";
@@ -20331,7 +20400,16 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
     // closing it means expressing the gate as a SQL predicate -- a second copy of the rule, which is the
     // thing the single boundary exists to avoid.
     const viewerId = (req as any).user?.id ?? null;
-    const withheldSubmissions = await withheldPremiumSlugsForViewer(rows.map((row) => row.drinkSlug), viewerId);
+    // The challenge row rides along in this response too, and it carries `originalDrinkSlug` -- the reference
+    // #1548 cleared in `/challenges`, `/challenges/:slug` and `/join`, and missed here. Seventeenth route of the
+    // class, found by the parameterised sweep (P1) on its first run. Judged in the same call as the submissions.
+    const submissionsOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const withheldSubmissions = await withheldPremiumSlugsForViewer(
+      [...rows.map((row) => row.drinkSlug), ...(submissionsOriginal ? [submissionsOriginal] : [])],
+      viewerId,
+    );
     const visibleRows = rows.filter((row) => !withheldSubmissions.has(row.drinkSlug));
 
     // Codex's P2 on #1546 was that a perfectly public submission could still name a withheld premium PARENT,
@@ -20357,7 +20435,11 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
 
     return res.json({
       ok: true,
-      challenge: { ...challenge, isActive: challengeIsActiveNow(challenge) },
+      challenge: {
+        ...challenge,
+        originalDrinkSlug: submissionsOriginal && withheldSubmissions.has(submissionsOriginal) ? null : challenge.originalDrinkSlug,
+        isActive: challengeIsActiveNow(challenge),
+      },
       count: submissions.length,
       limit,
       offset,
@@ -21893,10 +21975,26 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
       .values(values)
       .onConflictDoNothing({ target: [creatorDropRsvps.userId, creatorDropRsvps.dropId] });
 
+    // Attribution to a campaign named in the body. The campaign must be one this member can see (the same rule as
+    // POST /campaigns/:id/surface-events); otherwise the RSVP stands and nothing is written to that campaign's analytics.
+    // Before, any campaign id -- a followers-only one of another creator's included -- received both events.
     const campaignId = typeof req.body?.campaignId === "string" ? req.body.campaignId.trim() : "";
     const variantId = typeof req.body?.variantId === "string" ? req.body.variantId.trim() : "";
     const surface = resolveCreatorCampaignSurface(typeof req.body?.surface === "string" ? req.body.surface.trim() : null);
-    const variant = campaignId && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
+    const linkedCampaign = campaignId
+      ? (await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1))[0]
+      : undefined;
+    let attributable = false;
+    // ...and it must be the DROP's creator's campaign: an RSVP to creator A's drop is not a result of creator B's campaign, even a public
+    // one (validateCreatorCampaignLinks holds a campaign's linked drops to its own creator the same way; Codex, #1604).
+    if (linkedCampaign && linkedCampaign.creatorUserId === access.drop.creatorUserId) {
+      const [followedCreatorIds, memberCreatorIds] = await Promise.all([
+        loadFollowedCreatorIdsForUser(req.user!.id),
+        loadActiveMembershipCreatorIdsForUser(req.user!.id),
+      ]);
+      attributable = canViewerSeeCreatorCampaign({ campaign: linkedCampaign, viewerId: req.user!.id, followedCreatorIds, memberCreatorIds });
+    }
+    const variant = attributable && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
     if (variant) {
       await trackCreatorCampaignVariantEvent({
         campaignId,
@@ -21907,19 +22005,15 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
         metadata: { dropId },
       });
     }
-    if (campaignId) {
-      const campaignRows = await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1);
-      const linkedCampaign = campaignRows[0];
-      if (linkedCampaign) {
-        await trackCreatorCampaignSurfaceEvent({
-          campaignId,
-          eventType: "rsvp_after_campaign_surface",
-          surface,
-          userId: req.user!.id,
-          sessionKey: getCampaignEngagementSessionKey(req),
-          metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
-        });
-      }
+    if (attributable) {
+      await trackCreatorCampaignSurfaceEvent({
+        campaignId,
+        eventType: "rsvp_after_campaign_surface",
+        surface,
+        userId: req.user!.id,
+        sessionKey: getCampaignEngagementSessionKey(req),
+        metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
+      });
     }
 
     const countRows = await db

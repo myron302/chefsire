@@ -64,15 +64,17 @@ export function applyRecipeSearchFilters(params: URLSearchParams, filters?: Reci
 export async function fetchRandomRecipes({
   count = DEFAULT_PAGE_SIZE,
   source = "all",
+  signal,
 }: {
   count?: number;
   source?: ContentSourceFilter;
+  signal?: AbortSignal;
 }) {
   const params = new URLSearchParams();
   params.set("count", String(count));
   params.set("source", source);
 
-  const res = await fetch(`/api/recipes/random?${params.toString()}`);
+  const res = await fetch(`/api/recipes/random?${params.toString()}`, { signal });
   const json = (await res.json()) as SearchResponse;
   return parseSearchResponse(res, json);
 }
@@ -83,12 +85,14 @@ export async function fetchSearchRecipes({
   pageSize = DEFAULT_PAGE_SIZE,
   source = "all",
   filters,
+  signal,
 }: {
   term: string;
   pageOffset: number;
   pageSize?: number;
   source?: ContentSourceFilter;
   filters?: RecipeSearchFilters;
+  signal?: AbortSignal;
 }) {
   const params = new URLSearchParams();
   if (term.trim()) params.set("q", term.trim());
@@ -97,7 +101,7 @@ export async function fetchSearchRecipes({
   params.set("source", source);
   applyRecipeSearchFilters(params, filters);
 
-  const res = await fetch(`/api/recipes/search?${params.toString()}`);
+  const res = await fetch(`/api/recipes/search?${params.toString()}`, { signal });
   const json = (await res.json()) as SearchResponse;
   return parseSearchResponse(res, json);
 }

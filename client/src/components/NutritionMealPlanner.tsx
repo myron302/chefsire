@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calendar, Plus, Target, TrendingUp, Clock, ChefHat, Star, Lock, Crown,
   ShoppingCart, CheckCircle, BarChart3, Download, Filter, Save,
@@ -272,8 +272,30 @@ const RECENT_PINNED_TEMPLATE_STORAGE_KEY = 'meal-template-recent-pinned-v1';
 const TEMPLATE_MERGE_PREFERENCES_STORAGE_KEY = 'meal-template-merge-preferences-v1';
 const RECENT_PINNED_TEMPLATE_LIMIT = 3;
 
+function resolveNutritionTrialState(
+  sessionStatus: ReturnType<typeof useUser>["sessionStatus"],
+  accountId: string | undefined,
+  lookup: { accountId: string; eligible: boolean | null } | null,
+) {
+  if (sessionStatus === "anonymous") return "sign-in";
+  if (sessionStatus === "checking") return "checking";
+  if (sessionStatus !== "authenticated" || !accountId) return "unavailable";
+  if (lookup?.accountId !== accountId) return "checking";
+  if (lookup.eligible === true) return "eligible";
+  if (lookup.eligible === false) return "used";
+  return "unavailable";
+}
+
+const NUTRITION_TRIAL_COPY = {
+  "sign-in": { label: "Sign in to check trial availability", description: "A ChefSire account is required for the free trial." },
+  checking: { label: "Checking trial availability…", description: "We’ll confirm whether this account can start a trial." },
+  unavailable: { label: "Trial availability unavailable", description: "We couldn’t confirm your eligibility. Refresh or try again later." },
+  used: { label: "Free trial already used", description: "Your account’s free trial has been used. Paid Premium isn't open yet." },
+  eligible: { label: "Start 30-Day Free Trial", description: "No credit card required • Cancel anytime" },
+};
+
 const NutritionMealPlanner = () => {
-  const { user, updateUser } = useUser();
+  const { user, updateUser, sessionStatus } = useUser();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('planner');
   const [selectedDate, setSelectedDate] = useState(formatLocalDate(new Date()));
@@ -283,13 +305,13 @@ const NutritionMealPlanner = () => {
   const [dailyNutrition, setDailyNutrition] = useState<any>(null);
   const [nutritionGoals, setNutritionGoals] = useState<any>(null);
   const [isPremium, setIsPremium] = useState(false);
-  /**
-   * Whether this account still has its one cardless trial, as the server records it. `null` means
-   * we could not find out -- in which case the trial IS still offered, because the server refuses a
-   * second one with a clear message anyway, and refusing here would wrongly deny an eligible
-   * member. Only a definite `false` hides the offer.
-   */
-  const [trialEligible, setTrialEligible] = useState<boolean | null>(null);
+  // A cached profile is not confirmation that this is still the signed-in account.
+  const trialAccountId = sessionStatus === "authenticated" ? user?.id : undefined;
+  const [trialLookup, setTrialLookup] = useState<{ accountId: string; eligible: boolean | null } | null>(null);
+  const [trialStarting, setTrialStarting] = useState(false);
+  const trialRequest = useRef<AbortController | null>(null);
+  const trialState = resolveNutritionTrialState(sessionStatus, trialAccountId, trialLookup);
+  const canStartNutritionTrial = trialState === "eligible" && !trialStarting;
   const [loading, setLoading] = useState(true);
   const [weeklyMeals, setWeeklyMeals] = useState<Record<string, any>>({});
   const {
@@ -857,6 +879,36 @@ const NutritionMealPlanner = () => {
     }
   };
 
+  useEffect(() => {
+    setTrialLookup(null);
+    setTrialStarting(false);
+    if (!trialAccountId) return;
+
+    const request = new AbortController();
+    trialRequest.current = request;
+    const readTrialEligibility = async () => {
+      let eligible: boolean | null = null;
+      try {
+        const response = await fetch("/api/nutrition/subscription", {
+          credentials: "include",
+          signal: request.signal,
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (typeof data?.trial?.eligible === "boolean") eligible = data.trial.eligible;
+        }
+      } catch {
+        // Unreadable eligibility does not make a trial available.
+      }
+      if (!request.signal.aborted) setTrialLookup({ accountId: trialAccountId, eligible });
+    };
+    void readTrialEligibility();
+    return () => {
+      request.abort();
+      trialRequest.current = null;
+    };
+  }, [trialAccountId]);
+
   const fetchUserData = async () => {
     try {
       // Check if user has nutrition premium (either through trial or paid subscription)
@@ -872,26 +924,13 @@ const NutritionMealPlanner = () => {
           toast({
             variant: "destructive",
             title: "Trial Expired",
-            description: "Your nutrition trial has ended. Upgrade to continue using premium features.",
+            description: "Your nutrition trial has ended. Paid Premium isn't open yet.",
           });
           return;
         }
       }
 
       setIsPremium(hasNutritionAccess);
-
-      // Does this account still have its one trial? Isolated so a failure here cannot break the
-      // planner, and left as null (unknown) rather than guessed.
-      try {
-        const response = await fetch("/api/nutrition/subscription", { credentials: "include" });
-        if (response.ok) {
-          const data = await response.json().catch(() => ({}));
-          const eligible = (data as any)?.trial?.eligible;
-          setTrialEligible(typeof eligible === "boolean" ? eligible : null);
-        }
-      } catch {
-        setTrialEligible(null);
-      }
 
       setNutritionGoals({
         dailyCalorieGoal: 2000,
@@ -1068,26 +1107,23 @@ const NutritionMealPlanner = () => {
   };
 
   const startNutritionTrial = async () => {
-    if (!user) {
-      toast({
-        variant: "destructive",
-        description: "Please log in to start your trial",
-      });
-      return;
-    }
+    const request = trialRequest.current;
+    if (!trialAccountId || !canStartNutritionTrial || !request || request.signal.aborted) return;
 
+    setTrialStarting(true);
     try {
-      const response = await fetch(`/api/users/${user.id}/nutrition/trial`, {
+      const response = await fetch(`/api/users/${trialAccountId}/nutrition/trial`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
+        signal: request.signal,
       });
+      const data = await response.json();
+      if (request.signal.aborted) return;
 
       if (response.ok) {
-        const data = await response.json();
-
         // Update user context with new trial data
         updateUser({
           nutritionPremium: true,
@@ -1095,6 +1131,7 @@ const NutritionMealPlanner = () => {
         });
 
         // Update local state
+        setTrialLookup({ accountId: trialAccountId, eligible: false });
         setIsPremium(true);
 
         // Show confirmation toast
@@ -1102,18 +1139,23 @@ const NutritionMealPlanner = () => {
           description: "🎉 30-day nutrition trial activated! Enjoy premium features.",
         });
       } else {
-        const error = await response.json();
+        if (response.status === 409 && data?.code === "NUTRITION_TRIAL_USED") {
+          setTrialLookup({ accountId: trialAccountId, eligible: false });
+        }
         toast({
           variant: "destructive",
-          description: error.message || "Failed to start trial",
+          description: data?.message || "Failed to start trial",
         });
       }
     } catch (error) {
+      if (request.signal.aborted) return;
       console.error('Error starting trial:', error);
       toast({
         variant: "destructive",
         description: "An error occurred. Please try again.",
       });
+    } finally {
+      if (!request.signal.aborted) setTrialStarting(false);
     }
   };
 
@@ -1827,8 +1869,7 @@ const NutritionMealPlanner = () => {
             <p className="text-orange-100 text-sm sm:text-lg">Unlock advanced meal planning & nutrition tracking</p>
           </div>
           <div className="sm:text-right shrink-0">
-            <div className="text-3xl sm:text-4xl font-bold">$9.99</div>
-            <div className="text-sm text-orange-100">per month</div>
+            <div className="text-sm text-orange-100">Paid upgrades unavailable</div>
           </div>
         </div>
 
@@ -1845,35 +1886,19 @@ const NutritionMealPlanner = () => {
           <FeatureItem icon={<Target />} text="Personalized Nutrition Goals" />
         </div>
 
-        {/*
-          One call to action. There used to be a second button here, "Learn More", with no onClick
-          and nowhere to go: the card above already lists every feature and the price, and there is
-          no nutrition detail page to send anyone to, so it was a dead end dressed as a choice.
-        */}
         <div className="flex flex-col gap-3">
-          {trialEligible === false ? (
-            <Button
-              size="lg"
-              variant="outline"
-              disabled
-              className="w-full border-2 border-white/60 bg-white/10 text-white font-semibold text-base sm:text-lg h-12 sm:h-14"
-            >
-              Free trial already used
-            </Button>
-          ) : (
-            <Button
-              size="lg"
-              className="w-full bg-white text-orange-600 hover:bg-orange-50 font-semibold text-base sm:text-lg h-12 sm:h-14"
-              onClick={startNutritionTrial}
-            >
-              Start 30-Day Free Trial
-            </Button>
-          )}
+          <Button
+            size="lg"
+            variant={trialState === "eligible" ? "default" : "outline"}
+            className="w-full bg-white text-orange-600 hover:bg-orange-50 font-semibold text-base sm:text-lg h-12 sm:h-14"
+            disabled={!canStartNutritionTrial}
+            onClick={startNutritionTrial}
+          >
+            {trialStarting ? "Starting trial…" : NUTRITION_TRIAL_COPY[trialState].label}
+          </Button>
         </div>
-        <p className="text-center text-sm text-orange-100 mt-4">
-          {trialEligible === false
-            ? "Your free trial has been used. Paid Premium isn't open yet — nothing to pay today."
-            : "No credit card required • Cancel anytime"}
+        <p role="status" className="text-center text-sm text-orange-100 mt-4">
+          {NUTRITION_TRIAL_COPY[trialState].description}
         </p>
       </div>
     </div>

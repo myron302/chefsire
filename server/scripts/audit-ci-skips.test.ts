@@ -47,6 +47,11 @@ function run(
    * something rather than depend on this repository's own layout.
    */
   prepare: (root: string) => void = () => {},
+  /**
+   * Builds the step's whole `run:` value from the suite paths, for the cases about how argv is WRITTEN
+   * rather than what the suites contain: quoting, a following operator, a path that does not resolve.
+   */
+  argv?: (named: string[]) => string,
 ) {
   const dir = mkdtempSync(join(tmpdir(), "ci-skips-"));
   try {
@@ -67,7 +72,7 @@ function run(
       "    steps:",
       "      - name: the step",
       ...(Object.keys(stepEnv).length ? ["        env:", ...Object.entries(stepEnv).map(([k, v]) => `          ${k}: ${v}`)] : []),
-      `        run: node --import tsx --test ${named.join(" ")}`,
+      `        run: ${argv ? argv(named) : `node --import tsx --test ${named.join(" ")}`}`,
     ].join("\n");
     const wf = join(dir, "workflow.yml");
     writeFileSync(wf, yaml);
@@ -841,4 +846,164 @@ test("a clean report states its own known gaps, so nobody reads it as a proof", 
   assert.match(text, /What this does NOT prove/, "a clean report must say what it does not prove");
   assert.match(text, /ASSIGNMENT rather than return/, "the OPEN gap must be named, not just gestured at");
   assert.match(text, /READS, not from what its skip/, "and the gap every finding has lived in");
+});
+
+/*
+ * FINDING TWELVE (Codex, on `514d5daf`), and the second instance of it that was live on the real workflow.
+ *
+ * The step's argv was read out of the raw `run:` text with `/\S+\.test\.(?:ts|tsx|mts)/g`, and `\S+` is
+ * greedy over quotes, so a quoted argument came back with its opening quote attached. The path did not
+ * exist, the loop `continue`d, and the step was counted as checked with ZERO files -- a clean report over a
+ * suite that really did skip. Codex reproduced that with a fixture; these are the cases.
+ *
+ * The same alternation had a second hole nobody had found: `(?:ts|tsx|mts)` is leftmost-first, so
+ * `foo.test.tsx` matched as `foo.test.ts`. Six suites in `pr-validation.yml` are `.test.tsx`, so the audit
+ * was silently blind to all six -- one of them, `cook-together-duets.contract.postgres.test.tsx`, gates on
+ * `CS_TEST_PG_URL`. Its step does supply that, so nothing was skipping; the defect was the blindness, and it
+ * is only luck that it had nothing to hide yet.
+ *
+ * So there are two changes, and the second is the one that matters: argv is TOKENISED as a shell would, and
+ * a named path that does not resolve is REPORTED rather than dropped. The tokeniser can have another hole --
+ * every version of every predicate in this campaign has -- and the guard turns the next one into a red.
+ */
+
+const QUOTINGS: { label: string; wrap: (p: string) => string }[] = [
+  { label: "double-quoted", wrap: (p) => `"${p}"` },
+  { label: "single-quoted", wrap: (p) => `'${p}'` },
+  { label: "backslash-escaped", wrap: (p) => p.replace("/", "\\/") },
+];
+
+for (const { label, wrap } of QUOTINGS) {
+  test(`a ${label} suite path is still read, and its absent gate still reported`, () => {
+    const r = run(
+      { "a.test.ts": suite({ gate: "TEST_DATABASE_URL" }) },
+      { CS_TEST_PG_URL: URL_LITERAL },
+      {},
+      {},
+      () => {},
+      (named) => `node --import tsx --test ${named.map(wrap).join(" ")}`,
+    );
+    assert.equal(r.checked.files, 1, `the path must RESOLVE, not be dropped: ${JSON.stringify(r)}`);
+    assert.equal(r.hits.length, 1, "the suite is named by CI and cannot run");
+    assert.deepEqual(r.hits[0].wants, ["TEST_DATABASE_URL"]);
+    assert.equal(r.exit, 1, "a quoted path that clears a skipping suite is the false clean this fixes");
+  });
+}
+
+test("a .test.tsx path is read whole, not truncated to .test.ts", () => {
+  // The alternation's leftmost-first match turned every .tsx suite into a .ts path that does not exist.
+  const r = run({ "a.test.tsx": suite({ gate: "TEST_DATABASE_URL" }) }, { CS_TEST_PG_URL: URL_LITERAL });
+  assert.equal(r.checked.files, 1, "the .tsx suite must be examined");
+  assert.equal(r.hits.length, 1, JSON.stringify(r.hits));
+  assert.match(r.hits[0].file, /\.test\.tsx$/, "the path must keep its x");
+  assert.equal(r.exit, 1);
+});
+
+test("a named suite whose path does not exist is REPORTED, not silently dropped", () => {
+  // The guard that makes the next tokenising hole loud. A path this tool cannot work out -- a variable, a
+  // glob, a substitution, or simply a renamed file CI still names -- must not read as "nothing to check".
+  const r = run(
+    { "a.test.ts": suite({ gate: "TEST_DATABASE_URL" }) },
+    { TEST_DATABASE_URL: URL_LITERAL },
+    {},
+    {},
+    () => {},
+    (named) => `node --import tsx --test ${named.join(" ")} $HOME/moved.test.ts`,
+  );
+  assert.equal(r.hits.length, 1, `the unresolvable path is the only hit: ${JSON.stringify(r.hits)}`);
+  assert.equal(r.hits[0].unresolvable, true, "and it is reported AS unresolvable, not as a missing gate");
+  assert.match(r.hits[0].file, /moved\.test\.ts$/);
+  assert.equal(r.exit, 1, "an unknown must fail --ci, because an unknown never clears a suite");
+});
+
+test("a suite path is not glued to the command that follows it", () => {
+  // WRITTEN WRONG THE FIRST TIME, and the mutation caught it: the first version used `... x.test.ts && echo
+  // done`, where the spaces around `&&` mean whitespace splitting alone already yields the path. Removing the
+  // operator handling from the tokeniser killed nothing, so the test asserted nothing -- condition 2's
+  // failure, in the suite meant to defend condition 2. With no spaces, whitespace splitting yields
+  // `a.test.ts&&echo`, which ends in no suite extension, so the path is lost.
+  const r = run(
+    { "a.test.ts": suite({ gate: "TEST_DATABASE_URL" }) },
+    { CS_TEST_PG_URL: URL_LITERAL },
+    {},
+    {},
+    () => {},
+    (named) => `node --import tsx --test ${named.join(" ")}&&echo done`,
+  );
+  assert.equal(r.checked.files, 1, JSON.stringify(r));
+  assert.equal(r.hits.length, 1);
+  assert.equal(r.hits[0].unresolvable, undefined, "the path resolved, so this is a gate finding");
+  assert.equal(r.exit, 1);
+});
+
+test("every suite path the real workflows name resolves on disk", () => {
+  // THE CORPUS IS THE TEST. Fixtures only cover the shapes somebody thought of; this fails on the real
+  // pr-validation.yml the moment an argv shape stops resolving, which is how the .tsx truncation would have
+  // been caught. The floor stops a broken extractor from passing by finding nothing to check.
+  const out = execFileSync(process.execPath, [SCRIPT, "--json"], { encoding: "utf8" });
+  const { checked, hits } = JSON.parse(out);
+  assert.ok(checked.files > 500, `only ${checked.files} suites examined -- the extractor is finding nothing`);
+  const unresolvable = hits.filter((h: any) => h.unresolvable);
+  assert.deepEqual(unresolvable, [], "a path CI names that does not resolve is either a bad step or a hole here");
+});
+
+test("a test step this tool cannot parse is reported, not passed over", () => {
+  // The other half of the glued-operator shape: when NO argument reads as a suite path, the step used to be
+  // dropped before it was even counted. A step that matched as a test step names suites by definition, so
+  // failing to find any is a parsing failure and must be loud. Measured over every workflow on 2026-12-11:
+  // no real step names nothing, so this costs no false positives. (A glob like `./suites/*.test.ts` is NOT
+  // this case -- it ends in a suite extension, so it is collected and then reported as a path that does not
+  // exist, which is the right answer for it. This fixture uses a variable, which leaves no suite word at all.)
+  const r = run(
+    { "a.test.ts": suite({ gate: "TEST_DATABASE_URL" }) },
+    { CS_TEST_PG_URL: URL_LITERAL },
+    {},
+    {},
+    () => {},
+    () => `node --import tsx --test $SUITE_FILES`,
+  );
+  assert.equal(r.hits.length, 1, `the step must be reported: ${JSON.stringify(r)}`);
+  assert.equal(r.hits[0].unparseableStep, true);
+  assert.equal(r.exit, 1);
+});
+
+test("a .test.mjs suite is counted as out of scope, which is not the same as clean", () => {
+  // This tool reads TypeScript gates. 16 arguments in pr-validation are .mjs or .cjs, and before this they
+  // simply did not appear anywhere in the output -- the denominator shrank and the report still said
+  // "every suite CI names". Being outside the scope is now stated in the summary.
+  const r = run(
+    { "a.test.mjs": `import test from "node:test";\ntest("real", () => {});\n` },
+    { CS_TEST_PG_URL: URL_LITERAL },
+  );
+  assert.equal(r.checked.outOfScope, 1, JSON.stringify(r.checked));
+  assert.equal(r.checked.files, 0, "it is counted, not examined");
+  assert.deepEqual(r.hits, [], "and it is not a finding either");
+  const text = execFileSync(process.execPath, [SCRIPT], { encoding: "utf8" });
+  assert.match(text, /out of scope \(not TypeScript\)/, "the real report must state the out-of-scope count");
+});
+
+test("no suite pr-validation names is silently skipped", () => {
+  /*
+   * THE GATE ITSELF, AS A TEST RATHER THAN A WORKFLOW STEP OF ITS OWN.
+   *
+   * It used to be `- run: node server/scripts/audit-ci-skips.mjs --ci`. #1632 then merged
+   * `ci-suite-inventory.test.ts`, which holds `pr-validation.yml` to an allowlist: a step's `run:` must be a
+   * bare `run-ci-batch` command over suite paths, or one of four named setup commands. That step is neither,
+   * so after merging `main` the inventory refused it -- measured, not assumed:
+   *   "job schema-push-path-postgres-tests, step 15 (No suite CI names is silently skipped):
+   *    \"node server/scripts/audit-ci-skips.mjs --ci\" is not a wrapper step or an allowlisted setup command"
+   *
+   * Adding it to that allowlist was the other option and is the worse one: the allowlist exists so that a new
+   * kind of step needs a reviewed edit, and a gate that lives in a test file needs no exception at all. It
+   * also gains what the bare step never had -- it goes through `run-ci-batch.mjs`, so if this suite ever
+   * skips or registers nothing, the batch fails instead of going quietly green. A checker exempt from the
+   * rule it enforces is the shape this whole campaign keeps paying for.
+   */
+  const out = execFileSync(process.execPath, [SCRIPT, "--json"], { encoding: "utf8" });
+  const { hits } = JSON.parse(out);
+  assert.deepEqual(
+    hits.map((h: any) => ({ file: h.file ?? h.step, wants: h.wants, why: h.unresolvable ? "path does not exist" : h.unparseableStep ? "step not parsed" : h.undeterminable ? "gate not fully visible" : "gate not supplied" })),
+    [],
+    "a suite CI names that cannot be shown to run; supply its connection string, or list it in ALLOWED with the reason",
+  );
 });

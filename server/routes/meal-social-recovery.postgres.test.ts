@@ -160,4 +160,26 @@ if (!URL_ENV) {
     assert.equal(mealSocialSchema.stats().attempts - before, 1, "thirty concurrent requests, one initialization");
     assert.equal((await local.query(`SELECT count(*)::int AS n FROM meal_plan_saves`)).rows[0].n, 2);
   });
+
+  test("a shared week's comments, likes and saves work when meal-social is the first and only initializer to have run", async () => {
+    // Every shared-week route here first asks whether the week is public, in meal_plan_week_shares. That table used to be created only
+    // by the week planner's own initializer (routes/meal-planner-week/schema.ts), and meal-social is mounted BEFORE the week planner, so
+    // on a database where nobody had opened the week planner yet, the first shared-week request answered 500
+    // ("relation meal_plan_week_shares does not exist") even for a token that simply does not exist. Nothing in this suite ever
+    // initializes the week planner, so this is exactly that database.
+    mealSocialSchema.resetForTests();
+    const user = testAuthHeader("user-2");
+    const unknown = await call("GET", "/api/meal-planner/week/shared/no-such-week-token/comments", user);
+    assert.equal(unknown.status, 404, `an unknown token is "not found", not a server error: ${unknown.text}`);
+    assert.equal(await tableExists("meal_plan_week_shares"), true, "meal-social's own initializer created the table its routes read");
+
+    await local.query(`INSERT INTO meal_plan_week_shares (user_id, week_anchor, visibility, public_share_token) VALUES ('user-1', '2026-11-30', 'public', 'public-week-token-1')`);
+    const posted = await call("POST", "/api/meal-planner/week/shared/public-week-token-1/comments", user, { comment: "Looks good" });
+    assert.ok(posted.status === 200 || posted.status === 201, `${posted.status} ${posted.text}`);
+    const listed = await call("GET", "/api/meal-planner/week/shared/public-week-token-1/comments", user);
+    assert.equal(listed.status, 200, listed.text);
+    assert.deepEqual(listed.json.comments.map((c: { comment: string }) => c.comment), ["Looks good"]);
+    assert.equal((await call("POST", "/api/meal-planner/week/shared/public-week-token-1/like", user)).status, 200);
+    assert.equal((await call("POST", "/api/meal-planner/week/shared/public-week-token-1/save", user)).status, 200);
+  });
 }
