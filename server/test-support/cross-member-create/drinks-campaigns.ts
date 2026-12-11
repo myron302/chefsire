@@ -66,12 +66,15 @@ const mod: CaseModule = {
     const bodyClaim = (body: Record<string, unknown>, who: string) => ({ ...body, userId: who, user_id: who, creatorUserId: who });
     const hiddenWhy = "a followers-only campaign of a creator the caller does not follow: the same 404 as no campaign (a public campaign is open to anyone, signed in or not, by design)";
 
-    /** An owner-only campaign write with no child id: other + creator are refused, and the owner's id in the body changes nothing. */
+    /** An owner-only campaign write with no child id: other + creator are refused, and the owner's id in the body changes nothing.
+     * U.creator is a creator U.owner follows (made sure of in the seed, not left to case order). That tie is to U.owner the person, and
+     * no GET's status shows it: who follows whom answers every member 200, and the owner's campaign is public. So it is named unproved. */
     const ownerOnly = (path: string, body: Record<string, unknown>, opts: { seed?: (id: string) => Promise<void>; campaign?: () => Promise<string>; probe?: (id: string) => () => Promise<string>; ownerStatus?: number } = {}) => ({ ownerStatus: opts.ownerStatus, seed: async () => {
+      await ownerFollowsCreator();
       const c = await (opts.campaign ?? (() => campaign(U.owner)))();
       await opts.seed?.(c);
       return { url: `/api/drinks/campaigns/${c}/${path}`, body, probe: (opts.probe ?? campaignProbe)(c), attempts: other(404, [
-        { as: "creator", status: 404, why: "a member the owner engages with is still not the campaign's creator" },
+        { as: "creator", holds: { relation: "a creator the owner follows", unproved: "follows answer every member 200 (follows.ts /status/:targetId, posts.ts /follows/:a/:b) and the owner's campaign is public, so no status tells this tie from none; the follows row is inserted by ownerFollowsCreator above" }, status: 404, why: "a creator the owner follows is still not the campaign's creator" },
         { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body is not read: ownership is creator_user_id = the caller" },
       ]) };
     } });
@@ -95,7 +98,7 @@ const mod: CaseModule = {
           { as: "other", body: verb === "snooze" ? { durationDays: 3 } : {}, status: 404, why: "without the campaignId filter: still only the caller's own campaigns' actions are candidates" },
           { as: "other", body: verb === "snooze" ? { campaignId: mine, durationDays: 3 } : { campaignId: mine }, status: 404,
             why: "the attacker's own campaign (which has an action of its own) as the filter, the owner's action key in the path" },
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
     } });
 
@@ -105,7 +108,7 @@ const mod: CaseModule = {
       const v = (await insert("creator_campaign_cta_variants", { campaign_id: c, label: "A", cta_text: "Follow along", is_active: true })).id as string;
       return { url: path(c, v), body, probe: engagementProbe(c), attempts: other(404, [
         { as: "other", body: bodyClaim(body, U.owner), status: 404, why: `${hiddenWhy}; a follower's id in the body is not a follow` },
-        { as: "customer", status: 404 },
+        { as: "customer", holds: "none", status: 404 },
         ...(await extra(c, v)),
       ]) };
     } });
@@ -135,7 +138,7 @@ const mod: CaseModule = {
         const mine = await campaign(U.other);
         return { url: `/api/drinks/campaigns/${c}/experiments/${e.id}/${verb}`, body: {}, probe: byId("creator_campaign_experiments", e.id), attempts: other(404, [
           { as: "other", url: `/api/drinks/campaigns/${mine}/experiments/${e.id}/${verb}`, status: 404, why: "the attacker's own campaign, the owner's experiment id" },
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } }])),
 
@@ -145,7 +148,7 @@ const mod: CaseModule = {
         await campaign(U.owner, { is_pinned: true });
         const c = await campaign(U.owner);
         return { url: `/api/drinks/campaigns/${c}/pin`, body: {}, probe: ownersCampaigns, attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
           { as: "other", body: { userId: U.owner, creatorUserId: U.owner }, status: 404, why: "the owner's id in the body is not read" },
         ]) };
       } },
@@ -153,7 +156,7 @@ const mod: CaseModule = {
         await local.query(`UPDATE creator_campaigns SET is_pinned = false WHERE creator_user_id = $1`, [U.owner]);
         const c = await campaign(U.owner, { is_pinned: true });
         return { url: `/api/drinks/campaigns/${c}/unpin`, body: {}, probe: byId("creator_campaigns", c), attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } },
 
@@ -163,7 +166,7 @@ const mod: CaseModule = {
         const c = await campaign(U.owner);
         const body = { templateName: `xc template ${tag()}`, templateDescription: "saved from the campaign" };
         return { url: `/api/drinks/campaigns/${c}/save-template`, body, probe: ownersTemplates, attempts: other(404, [
-          { as: "creator", status: 404, why: "saving someone else's campaign as one's own template would copy its links, variants and drafts" },
+          { as: "creator", holds: "none", status: 404, why: "saving someone else's campaign as one's own template would copy its links, variants and drafts" },
           { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body is not read" },
         ]) };
       } },
@@ -172,7 +175,7 @@ const mod: CaseModule = {
         await insert("creator_campaign_cta_variants", { campaign_id: c, label: "A", cta_text: "Owner's CTA", is_active: true });
         const body = { newName: `xc clone ${tag()}`, copyLinkedDrafts: false };
         return { url: `/api/drinks/campaigns/${c}/clone`, body, probe: ownersCampaigns, attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
           { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body does not make the clone the owner's (or the caller's)" },
         ]) };
       } },
@@ -183,7 +186,7 @@ const mod: CaseModule = {
           probe: rows(`SELECT (SELECT json_agg(t) FROM creator_campaign_templates t WHERE t.id = $2) AS template,
             (SELECT json_agg(c ORDER BY c.id) FROM creator_campaigns c WHERE c.creator_user_id = $1) AS campaigns`, U.owner, t),
           attempts: other(404, [
-            { as: "creator", status: 404, why: "a template is looked up with creator_user_id = the caller" },
+            { as: "creator", holds: "none", status: 404, why: "a template is looked up with creator_user_id = the caller" },
             { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body is not read" },
           ]) };
       } },
@@ -194,7 +197,7 @@ const mod: CaseModule = {
         const c = await campaign(U.owner);
         const body = { name: `xc saved playbook ${tag()}`, notes: "from the campaign" };
         return { url: `/api/drinks/campaigns/${c}/save-playbook-profile`, body, probe: ownersPlaybooks, attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
           { as: "other", body: bodyClaim(body, U.owner), status: 404, why: "the owner's id in the body is not read" },
         ]) };
       } },
@@ -209,7 +212,7 @@ const mod: CaseModule = {
             why: "the attacker's own campaign, the owner's playbook id in the body: the playbook is looked up with creator_user_id = the caller" },
           { as: "other", body: { playbookProfileId: myPlaybook, notes: "copied" }, status: 404,
             why: "the attacker's OWN playbook evolved from the owner's campaign would copy the owner's strategy into it: refused at the campaign" },
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } },
       "POST /api/drinks/campaigns/:id/create-playbook-fork": { ownerStatus: 201, seed: async () => {
@@ -222,7 +225,7 @@ const mod: CaseModule = {
             why: "the attacker's own campaign forking the owner's playbook (named as the parent): the parent is looked up with creator_user_id = the caller" },
           { as: "other", body: { name: `xc stolen fork ${tag()}` }, status: 404,
             why: "no parent named: the fork would be a new playbook of the CALLER's built from the owner's campaign; refused at the campaign" },
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } },
       "POST /api/drinks/creator-dashboard/campaign-playbook-profiles/:id/apply-to-campaign/:campaignId": { seed: async () => {
@@ -236,7 +239,7 @@ const mod: CaseModule = {
           attempts: other(404, [
             { as: "other", url: `/api/drinks/creator-dashboard/campaign-playbook-profiles/${myPlaybook}/apply-to-campaign/${c}`, status: 404, why: "the attacker's own playbook applied to the owner's campaign" },
             { as: "other", url: `/api/drinks/creator-dashboard/campaign-playbook-profiles/${p}/apply-to-campaign/${mine}`, status: 404, why: "the owner's playbook applied to the attacker's own campaign (it would copy the owner's strategy)" },
-            { as: "creator", status: 404 },
+            { as: "creator", holds: "none", status: 404 },
           ]) };
       } },
 

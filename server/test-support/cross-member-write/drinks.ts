@@ -26,7 +26,7 @@ const mod: CaseModule = {
         const c = await campaign(U.owner);
         const body = { name: "Renamed campaign", description: "rewritten" };
         return { url: `/api/drinks/campaigns/${c}`, body, probe: campaignProbe(c), attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
           { as: "other", body: bodyClaim(body, U.other), status: 404, why: "a userId in the body is not an ownership claim" },
         ]) };
       } },
@@ -52,7 +52,7 @@ const mod: CaseModule = {
       "PATCH /api/drinks/campaigns/:id/rollout": { seed: async () => {
         const c = await campaign(U.owner);
         return { url: `/api/drinks/campaigns/${c}/rollout`, body: { rolloutNotes: "rewritten rollout notes", rolloutMode: "followers_first" }, probe: byId("creator_campaigns", c), attempts: other(404, [
-          { as: "creator", status: 404 },
+          { as: "creator", holds: "none", status: 404 },
         ]) };
       } },
 
@@ -81,7 +81,7 @@ const mod: CaseModule = {
         const body = { priceCents: 1 };
         return { url: `/api/drinks/collections/${c}`, body, probe: byId("drink_collections", c), attempts: other(403, [
           { as: "other", body: { accessType: "public", isPremium: false }, status: 403, why: "making someone else's paid collection free" },
-          { as: "customer", status: 403, why: "a member with no relation to the collection repricing it" },
+          { as: "customer", holds: "none", status: 403, why: "a member with no relation to the collection repricing it" },
         ]) };
       } },
 
@@ -92,7 +92,8 @@ const mod: CaseModule = {
         const rv = await insert("drink_collection_reviews", { user_id: U.owner, collection_id: c, rating: 5, title: "Great", body: "loved it" });
         const mine = await collection(U.other, { is_premium: true, access_type: "premium_purchase", price_cents: 500 });
         return { url: `/api/drinks/collections/${c}/reviews/${rv.id}`, body: { rating: 1, title: "Rewritten", body: "rewritten" }, probe: byId("drink_collection_reviews", rv.id), attempts: other(403, [
-          { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it" },
+          { as: "creator", status: 403, why: "the collection's creator does not own a buyer's review of it",
+            holds: { relation: "the collection's creator", unproved: "the collection is public, so GET /api/drinks/collections/:id (and its /reviews, /ownership) answer the creator and a stranger 200 alike, differing only in content; no drinks GET answers a collection's creator by status alone (the creator-dashboard views are unparameterised lists, 200 to every member)" } },
           { as: "other", url: `/api/drinks/collections/${mine}/reviews/${rv.id}`, status: 404, why: "the attacker's own collection, the owner's review id" },
         ]) };
       } },
@@ -134,7 +135,7 @@ const mod: CaseModule = {
         const s = await insert("user_drink_stats", { user_id: U.owner, active_cleanse_programs: JSON.stringify([]) });
         const body = { activeCleanseProgramIds: ["fixture-cleanse"] };
         return { url: `/api/drinks/user-drink-stats/${U.owner}`, body, probe: byId("user_drink_stats", s.id), attempts: other(403, [
-          { as: "creator", status: 403, why: "the owner's id in the :userId segment" },
+          { as: "creator", holds: "none", status: 403, why: "the owner's id in the :userId segment" },
           { as: "other", url: `/api/drinks/user-drink-stats/me`, body: { ...body, userId: U.owner }, status: 400, why: "the schema is strict: a userId in the body cannot redirect the write" },
         ]) };
       } },

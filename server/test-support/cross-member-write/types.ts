@@ -3,6 +3,7 @@
  * cases stay readable; the suite itself owns the database, the app, the checks and the ledger (X0).
  */
 import type pg from "pg";
+import type { Holds } from "../relation-proof";
 
 /** owner: whose rows are aimed at. other: a signed-in member with no relation to them. customer: the other party on the owner's catering
  * booking, who may see some of it and must change none of the provider's. creator: someone the owner follows or engages with. staff: the
@@ -19,6 +20,8 @@ export type Attempt = {
   why?: string;
   /** Tables this attempt may change. Only for an attempt that writes the ATTACKER's own row (e.g. their own bundle), never the owner's. */
   touches?: string[];
+  /** Required for every identity but "other": the relation this caller holds to the row, proved on the fixture (relation-proof.ts). */
+  holds?: Holds;
 };
 
 export type Seeded = {
@@ -47,7 +50,7 @@ export type Ctx = {
   f: Record<string, string>;
   local: pg.Pool;
   insert: (table: string, values: Record<string, unknown>) => Promise<Record<string, any>>;
-  call: (method: string, path: string, as: Who | null, body?: unknown) => Promise<{ status: number; text: string }>;
+  call: (method: string, path: string, as: Who | null, body?: unknown) => Promise<{ status: number; text: string; full?: string }>;
   rows: (sql: string, ...params: unknown[]) => () => Promise<string>;
   byId: (table: string, id: unknown) => () => Promise<string>;
   /** Whole-second now, so an updated_at the client echoes back round-trips exactly. */

@@ -64,7 +64,8 @@ const mod: CaseModule = {
           probe: rows(`SELECT * FROM club_memberships WHERE club_id = $1 AND user_id = $2`, club, U.owner), attempts: other(404, [
             { as: "other", body: { userId: U.owner, user_id: U.owner }, status: 404, why: "the owner's id in the body is not read: leave acts on the caller's membership only" },
             { as: "other", url: `/api/clubs/${theirs}/leave`, body: { userId: U.owner }, status: 400, why: "the attacker's own club (where they are the owner role) with the owner's id in the body: still the caller's own membership, refused because a club owner cannot leave" },
-            { as: "customer", status: 200, touches: ["club_memberships"], why: "a FELLOW member's leave succeeds and removes the customer's OWN membership row -- never the owner's (the probe)" },
+            { as: "customer", status: 200, touches: ["club_memberships"], why: "a FELLOW member's leave succeeds and removes the customer's OWN membership row -- never the owner's (the probe)",
+              holds: { relation: "a fellow member of the private club", get: `/api/clubs/${club}` } },
           ]) };
       } },
 
@@ -73,7 +74,7 @@ const mod: CaseModule = {
         const club = await privateClub(U.creator, [U.owner]);
         return { url: `/api/clubs/${club}/posts`, body: { content: `club post ${tag()}` }, probe: clubProbe(club), attempts: other(403, [
           { as: "other", body: { content: "x", userId: U.owner, user_id: U.owner }, status: 403, why: "the owner's (a member's) id in the body is not membership" },
-          { as: "customer", body: { postType: "recipe", recipe: { title: "x", ingredients: ["a"], instructions: ["b"] } }, status: 403, why: "the recipe template (which also creates a recipe for the club) is refused at the same membership check" },
+          { as: "customer", body: { postType: "recipe", recipe: { title: "x", ingredients: ["a"], instructions: ["b"] } }, status: 403, why: "the recipe template (which also creates a recipe for the club) is refused at the same membership check", holds: "none" },
         ]) };
       } },
 
@@ -82,7 +83,7 @@ const mod: CaseModule = {
         const club = await privateClub(U.creator, [U.owner]);
         const ch = await insert("challenges", { club_id: club, name: "Fixture challenge", goal: "cook", requirements: JSON.stringify([{ target: 5 }]), start_date: new Date(Date.now() - day), end_date: new Date(Date.now() + day) });
         return { url: `/api/clubs/challenges/${ch.id}/join`, body: {}, probe: challengeProbe(ch.id), attempts: other(404, [
-          { as: "customer", body: { userId: U.owner }, status: 404, why: "a non-member, with a member's id in the body: the same 404 as a missing challenge (a public club's challenge is joinable by anyone)" },
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "a non-member, with a member's id in the body: the same 404 as a missing challenge (a public club's challenge is joinable by anyone)", holds: "none" },
         ]) };
       } },
       "POST /api/clubs/challenges/:id/progress": { seed: async () => {
@@ -93,7 +94,7 @@ const mod: CaseModule = {
         await insert("challenge_progress", { challenge_id: ch.id, user_id: U.other, current_progress: 0, completed_steps: JSON.stringify([]) });
         return { url: `/api/clubs/challenges/${ch.id}/progress`, body: { step: "cooked it" }, probe: challengeProbe(ch.id), attempts: other(404, [
           { as: "other", body: { step: "x", userId: U.owner }, status: 404, why: "a removed member with a progress row of their own, and the owner's id in the body: club access is re-checked on every write" },
-          { as: "customer", status: 404, why: "never a member, no progress row" },
+          { as: "customer", status: 404, why: "never a member, no progress row", holds: "none" },
         ]) };
       } },
 
@@ -103,14 +104,15 @@ const mod: CaseModule = {
         const r = await recipe({ origin_club_id: club });
         const d = await insert("recipe_duets", { original_recipe_id: r, original_user_id: U.owner, duet_user_id: U.owner, caption: "x", is_public: true });
         return { url: `/api/duets/${d.id}/like`, body: {}, probe: duetProbe(d.id), attempts: other(404, [
-          { as: "customer", body: { userId: U.owner }, status: 404, why: "a duet of a recipe private to a club the caller is not in (a duet of an ordinary recipe is likeable by anyone)" },
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "a duet of a recipe private to a club the caller is not in (a duet of an ordinary recipe is likeable by anyone)", holds: "none" },
         ]) };
       } },
       "POST /api/duets/:duetId/like #unlisted duet": { seed: async () => {
         // is_public = false: no duet list shows it to anyone (duets.ts filters rd.is_public = true everywhere), so only its author may act on it.
         const d = await insert("recipe_duets", { original_recipe_id: await recipe(), original_user_id: U.creator, duet_user_id: U.owner, caption: "x", is_public: false });
         return { url: `/api/duets/${d.id}/like`, body: {}, probe: duetProbe(d.id), attempts: other(404, [
-          { as: "creator", status: 404, why: "the ORIGINAL recipe's author does not see someone's unlisted duet of it either" },
+          { as: "creator", status: 404, why: "the ORIGINAL recipe's author does not see someone's unlisted duet of it either",
+            holds: { relation: "the duet's original author (original_user_id)", unproved: "duets.ts has no per-duet GET, and every duet list (/recipe/:recipeId, /user/:userId, /feed, /trending) filters is_public = true for every viewer, the original author included, so no status can show the relation; original_user_id is inserted directly above" } },
         ]) };
       } },
 
@@ -123,7 +125,7 @@ const mod: CaseModule = {
         const b = await insert("stories", { user_id: author, image_url: "https://example.invalid/bite.jpg", media_type: "image", expires_at: new Date(Date.now() + day) });
         const probe = rows(`SELECT s.*, (SELECT json_agg(n ORDER BY n.id) FROM notifications n WHERE n.user_id = s.user_id) AS notes FROM stories s WHERE s.id = $1`, b.id);
         return { url: `/api/bites/${b.id}/like`, body: {}, probe, attempts: other(404, [
-          { as: "customer", body: { userId: U.owner }, status: 404, why: "naming the follower in the body lends nothing; the liker is the session" },
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "naming the follower in the body lends nothing; the liker is the session", holds: "none" },
         ]) };
       } },
 
@@ -135,7 +137,7 @@ const mod: CaseModule = {
         const s = await session(U.creator, await recipe({ origin_club_id: club }));
         await insert("cook_together_participants", { session_id: s, user_id: U.creator });
         return { url: `/api/cook-together/${s}/join`, body: {}, probe: sessionProbe(s), attempts: other(404, [
-          { as: "customer", body: { userId: U.owner }, status: 404, why: "a member's id in the body is not membership" },
+          { as: "customer", body: { userId: U.owner }, status: 404, why: "a member's id in the body is not membership", holds: "none" },
         ]) };
       } },
       "POST /api/cook-together/:sessionId/leave": { seed: async () => {
@@ -152,7 +154,8 @@ const mod: CaseModule = {
         return { url: `/api/cook-together/${s}/rate`, body: { rating: 2, feedback: `rated ${tag()}` }, probe: sessionProbe(s), attempts: [
           { as: "other", status: 404, why: "not a participant: the UPDATE is scoped to the caller's own participant row, and since 2026-12-11 matching none is a 404, not a false success" },
           { as: "other", body: { rating: 1, userId: U.owner }, status: 404, why: "the owner's id in the body is stripped by the schema; still not a participant" },
-          { as: "creator", status: 404, why: "the HOST, who has no participant row here, cannot rate on a participant's behalf either" },
+          { as: "creator", status: 404, why: "the HOST, who has no participant row here, cannot rate on a participant's behalf either",
+            holds: { relation: "the session's host", unproved: "the session's recipe is an ordinary one, so GET /api/cook-together/:sessionId answers any member 200 (it is gated only on the recipe's visibility), and /user/:userId/history is the caller's own; no GET is host-only. host_user_id is inserted directly above" } },
         ] };
       } },
       "POST /api/cook-together/:sessionId/complete": { seed: async () => {
@@ -160,7 +163,8 @@ const mod: CaseModule = {
         await insert("cook_together_participants", { session_id: s, user_id: U.owner });
         await insert("cook_together_participants", { session_id: s, user_id: U.customer });
         return { url: `/api/cook-together/${s}/complete`, body: { recordingUrl: "https://example.invalid/r.mp4" }, probe: sessionProbe(s), attempts: other(403, [
-          { as: "customer", status: 403, why: "a participant is not the host" },
+          { as: "customer", status: 403, why: "a participant is not the host",
+            holds: { relation: "a participant of the session", unproved: "the session's recipe is an ordinary one, so GET /api/cook-together/:sessionId answers any member 200 (participants are listed in the body, not gated), and /user/:userId/history is resolveSelfUserId-scoped to the caller, so it answers everyone 200 about themselves; the participant row is inserted directly above" } },
           { as: "other", body: { recordingUrl: "https://example.invalid/r.mp4", userId: U.owner, hostUserId: U.owner }, status: 403, why: "the host's id in the body is not read" },
         ]) };
       } },

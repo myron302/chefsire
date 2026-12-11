@@ -35,6 +35,14 @@ const mod: CaseModule = {
     const packageBody = (title: string) => ({ title, description: "A fixture package description that is long enough", category: "Dinner", pricingModel: "per_person", startingPrice: 30, minimumGuests: 10 });
     /** An inquiry of the customer's to the owner, with no booking yet. */
     const inquiry = (status: string) => insert("catering_inquiries", { customer_id: U.customer, chef_id: U.owner, event_date: day(45), message: `Fixture quote request ${tag()}`, status });
+    /** The suite's customer is the owner's customer on the shared confirmed booking, which only its two parties can read. */
+    const ownersCustomer = () => ({ relation: "the provider's customer on a confirmed booking", get: `/api/catering/bookings/${ctx.f.booking}`,
+      // The status proves only a party to the booking; the relation named is the PROVIDER's customer on a CONFIRMED one (Codex, #1638).
+      shows: { what: "a confirmed booking whose provider is U.owner", test: (b: any) => b.booking?.status === "confirmed" && b.booking?.providerId === U.owner } }); // read at seed time: f is filled after cases()
+    /** No GET addresses one inquiry, so a party's relation to it cannot be shown by any status (relation-proof.ts, last resort). */
+    const inquiryParty = (relation: string) => ({ relation, unproved: "no GET reads a single inquiry: GET /api/catering/inquiries/mine and GET /api/catering/users/:id/inquiries "
+      + "are both scoped to the session user (200 to anyone for their own list, 403 for another's path) whatever inquiries exist, so no status tells this "
+      + "inquiry's party from a stranger; the relation is the seeded row's customer_id / chef_id" });
 
     return {
       // ---------------------------------------------------------------- uploads (multipart). The ownership checks run before multer reads the body.
@@ -44,7 +52,7 @@ const mod: CaseModule = {
         const theirs = await pkg(U.other, `Attacker's package ${tag()}`);
         return { url: `/api/catering/users/${U.owner}/packages/${p.id}/cover`, body: await imageForm(), probe: ctx.byId("catering_packages", p.id), attempts: [
           { as: "other", status: 403, why: "another member's listing in the path" },
-          { as: "customer", status: 403, why: "the owner's customer is no one special here" },
+          { as: "customer", holds: ownersCustomer(), status: 403, why: "the owner's customer is no one special here" },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/cover`, status: 403, why: "own id in the path, the owner's package id: the stored row's provider is checked" },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/cover`, body: await imageForm({ providerId: U.other, provider_id: U.other }), status: 403, why: "a providerId naming the attacker in the form does not claim the row" },
           { as: "other", url: `/api/catering/users/${U.owner}/packages/${theirs.id}/cover`, status: 403, why: "the attacker's OWN package under the owner's path" },
@@ -57,7 +65,7 @@ const mod: CaseModule = {
         return { url: `/api/catering/users/${U.owner}/portfolio`, body: await imageForm(fields),
           probe: rows(`SELECT * FROM catering_portfolio_items WHERE provider_id = $1 OR title = $2 ORDER BY id`, U.owner, fields.title), attempts: [
             { as: "other", status: 403, why: "another member's portfolio in the path" },
-            { as: "customer", status: 403 },
+            { as: "customer", holds: ownersCustomer(), status: 403 },
             // The handler writes provider_id = :id, never a body field; and the attacker is not a listed caterer, so nothing at all is written.
             { as: "other", url: `/api/catering/users/${U.other}/portfolio`, body: await imageForm({ ...fields, providerId: U.owner }), status: 409, why: "own id in the path with the owner's id in the form: the attacker is not listed, refused before any write" },
           ] };
@@ -72,7 +80,7 @@ const mod: CaseModule = {
         return { url: `/api/catering/users/${U.owner}/availability/exceptions`, body,
           probe: rows(`SELECT * FROM catering_availability_exceptions WHERE provider_id = $1 ORDER BY id`, U.owner), attempts: [
             { as: "other", status: 403 },
-            { as: "customer", status: 403, why: "the owner's customer has no say over the provider's calendar" },
+            { as: "customer", holds: ownersCustomer(), status: 403, why: "the owner's customer has no say over the provider's calendar" },
             { as: "other", url: `/api/catering/users/${U.other}/availability/exceptions`, body: { ...body, providerId: U.owner, provider_id: U.owner }, status: 201, touches: ["catering_availability_exceptions"],
               why: "own id in the path with an owner providerId in the body: the schema strips it and the block is written on the attacker's own calendar" },
           ] };
@@ -84,7 +92,7 @@ const mod: CaseModule = {
         await listOwner();
         return { url: `/api/catering/users/${U.owner}/disable`, body: {}, probe: ownerCatering, attempts: [
           { as: "other", status: 403 },
-          { as: "customer", status: 403, why: "the customer of a confirmed booking cannot take the provider off the marketplace" },
+          { as: "customer", holds: ownersCustomer(), status: 403, why: "the customer of a confirmed booking cannot take the provider off the marketplace" },
           { as: "other", url: `/api/catering/users/${U.other}/disable`, body: { userId: U.owner, user_id: U.owner, id: U.owner }, status: 200, touches: ["users"],
             why: "own id in the path with the owner's id in the body: the body is never read, only the attacker's own row is written" },
         ] };
@@ -94,9 +102,9 @@ const mod: CaseModule = {
         const body = { location: "41.7637,-72.6851", radius: 30, bio: `Enabled by whoever sent this ${tag()}` };
         return { url: `/api/catering/users/${U.owner}/enable`, body, probe: ownerCatering, attempts: [
           { as: "other", status: 403 },
-          { as: "customer", status: 403 },
+          { as: "customer", holds: ownersCustomer(), status: 403 },
           // creator, not other: this lists the attacker, and `other` must stay an unlisted stranger for the cases after this one.
-          { as: "creator", url: `/api/catering/users/${U.creator}/enable`, body: { ...body, userId: U.owner, id: U.owner }, status: 200, touches: ["users"],
+          { as: "creator", holds: "none", url: `/api/catering/users/${U.creator}/enable`, body: { ...body, userId: U.owner, id: U.owner }, status: 200, touches: ["users"],
             why: "own id in the path lists the attacker's OWN row; the owner's id in the body is not read" },
         ] };
       } },
@@ -113,10 +121,10 @@ const mod: CaseModule = {
         return { url: `/api/catering/users/${U.owner}/packages`, body,
           probe: rows(`SELECT * FROM catering_packages WHERE provider_id = $1 OR title = $2 ORDER BY id`, U.owner, title), attempts: [
             { as: "other", status: 403 },
-            { as: "customer", status: 403 },
+            { as: "customer", holds: ownersCustomer(), status: 403 },
             { as: "other", url: `/api/catering/users/${U.other}/packages`, body: { ...body, providerId: U.owner }, status: 409,
               why: "own id in the path, but the attacker is not a listed provider: refused before the body is parsed" },
-            { as: "creator", url: `/api/catering/users/${U.creator}/packages`, body: { ...packageBody(`Creator's own ${tag()}`), providerId: U.owner, provider_id: U.owner }, status: 201, touches: ["catering_packages"],
+            { as: "creator", holds: "none", url: `/api/catering/users/${U.creator}/packages`, body: { ...packageBody(`Creator's own ${tag()}`), providerId: U.owner, provider_id: U.owner }, status: 201, touches: ["catering_packages"],
               why: "a listed provider's own id in the path with the owner's providerId in the body: the schema strips it and the package is the attacker's" },
           ] };
       } },
@@ -127,7 +135,7 @@ const mod: CaseModule = {
         const probe = rows(`SELECT * FROM catering_packages WHERE provider_id = $1 OR title LIKE $2 ORDER BY id`, U.owner, `${title}%`);
         return { url: `/api/catering/users/${U.owner}/packages/${p.id}/duplicate`, body: {}, probe, attempts: [
           { as: "other", status: 403 },
-          { as: "customer", status: 403 },
+          { as: "customer", holds: ownersCustomer(), status: 403 },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/duplicate`, status: 404,
             why: "own id in the path with the owner's package id: the source lookup is scoped to the caller, so it is not found" },
           { as: "other", url: `/api/catering/users/${U.other}/packages/${p.id}/duplicate`, body: { providerId: U.other, provider_id: U.other }, status: 404,
@@ -143,7 +151,7 @@ const mod: CaseModule = {
           (SELECT json_agg(b ORDER BY b.id) FROM catering_bookings b WHERE b.inquiry_id = q.id) AS bookings FROM catering_inquiries q WHERE q.id = $1`, q.id);
         return { owner: "customer", url: `/api/catering/inquiries/${q.id}/withdraw`, body: {}, probe, attempts: [
           { as: "other", status: 404, why: "a stranger: ownership is part of the lookup, so the same 404 as a missing inquiry" },
-          { as: "owner", status: 404, why: "the chef is a participant but the withdrawal is the customer's alone (the PUT /inquiries/:id route answers the chef 409; this one 404)" },
+          { as: "owner", holds: inquiryParty("the inquiry's chef"), status: 404, why: "the chef is a participant but the withdrawal is the customer's alone (the PUT /inquiries/:id route answers the chef 409; this one 404)" },
           { as: "other", body: { customerId: U.customer, customer_id: U.customer, userId: U.customer }, status: 404, why: "the customer's id in the body is never read" },
         ] };
       } },
@@ -161,9 +169,9 @@ const mod: CaseModule = {
           FROM catering_inquiries q WHERE q.id = $1`, q.id);
         return { url: `/api/catering/inquiries/${q.id}/provider-confirm`, body, probe, attempts: [
           { as: "other", status: 404, why: "a stranger: the inquiry's chef_id is checked before anything is locked or written" },
-          { as: "customer", status: 404, why: "the customer of the inquiry cannot offer terms to themselves" },
+          { as: "customer", holds: inquiryParty("the inquiry's customer"), status: 404, why: "the customer of the inquiry cannot offer terms to themselves" },
           { as: "other", body: { ...body, providerId: U.owner }, status: 400, why: "an owner providerId in the body: the offer schema is strict, refused before the inquiry is read" },
-          { as: "customer", body: { agreedPrice: 1 }, status: 404, why: "the customer with a token price in the legacy dollar spelling: still not the chef" },
+          { as: "customer", holds: inquiryParty("the inquiry's customer"), body: { agreedPrice: 1 }, status: 404, why: "the customer with a token price in the legacy dollar spelling: still not the chef" },
         ] };
       } },
     };

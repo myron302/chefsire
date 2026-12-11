@@ -35,6 +35,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
+import { emptyLedger, proveRelations } from "../test-support/relation-proof";
 // Imported before the app: it records mount paths as routers register.
 import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 import type { Attempt, CaseModule, Ctx, Who } from "../test-support/cross-member-write/types";
@@ -94,7 +95,8 @@ if (!PG_URL) {
         headers: { ...(as ? testAuthHeader(U[as]) : {}), ...(body === undefined || multipart ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
       });
-      return { status: res.status, text: (await res.text()).replace(/\s+/g, " ").slice(0, 240) };
+      const full = await res.text();
+      return { status: res.status, text: full.replace(/\s+/g, " ").slice(0, 240), full };
     } catch (error) {
       return { status: 0, text: String(error).slice(0, 240) };
     }
@@ -140,6 +142,9 @@ if (!PG_URL) {
   const DEFERRED: Record<string, { count: number; why: string }> = {
   };
   const routeOf = (key: string) => key.split(" #")[0];
+  /** What X1's relation proofs found, for X4 (relation-proof.ts). */
+  const ledger = emptyLedger();
+  const PINNED_RELATIONS = { proved: 51, none: 58, unproved: 27 };
 
   test.before(async () => {
     // The whole database's content, one hash per table (see cross-member-delete for why a primary-row probe is not enough).
@@ -204,6 +209,7 @@ if (!PG_URL) {
       let s;
       try { s = await c.seed(); } catch (error) { wrong.push(`${key}: seeding failed: ${String(error).slice(0, 300)}`); continue; }
       const owner: Who = s.owner ?? "owner";
+      wrong.push(...await proveRelations(key, s.attempts, owner, call, ledger));
       assert.ok(s.attempts.length > 0, `${key}: no attempts`);
       const before = await s.probe();
       if (before === "[]") { wrong.push(`${key}: the probe found nothing before any call -- "unchanged" would be vacuous`); continue; }
@@ -250,6 +256,15 @@ if (!PG_URL) {
     assert.deepEqual(await ask("other", hidden), { status: 404, warned: false }, "a member outside the private club learned its recipe's allergens");
     assert.deepEqual(await ask("other", open), { status: 200, warned: true }, "the attacker's own family set-up must produce a warning on a recipe they can see, or the 404 above proves nothing");
     assert.deepEqual(await ask("owner", hidden), { status: 200, warned: true }, "the club's own member must get the answer");
+  });
+
+  test("X4 every attempt by anyone but the stranger proves on its fixture the relation it is named after, or says it claims none", () => {
+    assert.equal(ONLY, undefined, "XCREATE_ONLY is set: only one module's cases ran");
+    // An attempt named after a relation (buyer, member, participant, the booking's other party) whose fixture does not give that relation
+    // is a stranger's attempt under another name, and passes whatever the route does for the real relation (#1636). X1 runs each proof
+    // (relation-proof.ts) and fails on one that does not hold; this pins how many there are, so turning a proof into "none" or "unproved"
+    // is a visible decision. Measured 2026-12-11.
+    assert.deepEqual({ proved: ledger.proved, none: ledger.none, unproved: ledger.unproved.length }, PINNED_RELATIONS, `unproved:\n${ledger.unproved.join("\n")}`);
   });
 
   test("X2 no request registered or removed a POST route after the walk", () => {

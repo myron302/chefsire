@@ -520,7 +520,7 @@ jobs:
         env:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-write.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-write.postgres.test.ts server/test-support/relation-proof.test.ts
       - name: Every parameterised POST outside drinks and catering, aimed at another member's real parent with a working body -- refused and touching nothing, and the entitled party's own call does create
         env:
           # Builds its own production-shaped database, like the sweeps above.
