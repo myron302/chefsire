@@ -17205,21 +17205,27 @@ async function recordBundleSquareWebhookEvent(input: {
   return reclaimed.length > 0;
 }
 
+/** Set by a reconciler the moment it holds the event (inserted it, or reclaimed it from 'failed'); read by reconcileMarkingFailure. */
+type WebhookEventClaim = { held: boolean };
+
 /**
  * Runs one reconciler and, if it throws part-way, marks the event 'failed' before the error reaches the route (which answers 500, so
  * Square retries). Without the mark, the retry found the event id already recorded and was acknowledged as a duplicate: one transient
  * failure lost the payment for good (drinks-checkout-square Q11). Only an event still mid-flight is marked; a finished one is left alone.
+ * And only by the invocation that HOLDS it: a concurrent copy that lost the claim and then failed must not release the claim of the
+ * copy still processing, or a third copy could reclaim the row and reconcile beside it (Codex P2 on #1652; Q12).
  */
 async function reconcileMarkingFailure<T>(
   table: typeof drinkCollectionSquareWebhookEvents | typeof drinkBundleSquareWebhookEvents,
   payload: SquareWebhookEventBody,
-  run: () => Promise<T>,
+  run: (claim: WebhookEventClaim) => Promise<T>,
 ): Promise<T> {
+  const claim: WebhookEventClaim = { held: false };
   try {
-    return await run();
+    return await run(claim);
   } catch (error) {
     const eventId = String(payload.event_id || "").trim();
-    if (db && eventId) {
+    if (db && eventId && claim.held) {
       await db
         .update(table)
         .set({ status: "failed" })
@@ -17231,10 +17237,10 @@ async function reconcileMarkingFailure<T>(
 }
 
 async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
-  return reconcileMarkingFailure(drinkCollectionSquareWebhookEvents, payload, () => reconcileSquareWebhookEventOnce(payload));
+  return reconcileMarkingFailure(drinkCollectionSquareWebhookEvents, payload, (claim) => reconcileSquareWebhookEventOnce(payload, claim));
 }
 
-async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody) {
+async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, claim: WebhookEventClaim) {
   if (!db) {
     throw new Error("Database unavailable");
   }
@@ -17271,6 +17277,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody) 
     }
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
+  claim.held = true;
 
   const lookup = await resolveWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session, lookup)) {
@@ -17446,10 +17453,10 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody) 
 }
 
 async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody) {
-  return reconcileMarkingFailure(drinkBundleSquareWebhookEvents, payload, () => reconcileBundleSquareWebhookEventOnce(payload));
+  return reconcileMarkingFailure(drinkBundleSquareWebhookEvents, payload, (claim) => reconcileBundleSquareWebhookEventOnce(payload, claim));
 }
 
-async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEventBody) {
+async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEventBody, claim: WebhookEventClaim) {
   if (!db) throw new Error("Database unavailable");
 
   const eventId = String(payload.event_id || "").trim();
@@ -17473,6 +17480,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
   if (!inserted) {
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
+  claim.held = true;
 
   const lookup = await resolveBundleWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session as any, lookup)) {
