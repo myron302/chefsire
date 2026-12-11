@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 61 fixtures and
- * 95 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 62 fixtures and
+ * 98 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -443,6 +443,19 @@ function testAliases(sf) {
     return false;
   };
   const isNamespace = (node) => Boolean(node) && ts.isIdentifier(node) && namespaces.has(node.text);
+    // A DIRECT mention only: not inside a nested function (where `it` is an ordinary parameter name) and not
+    // a property NAME (`x.it`, `{ test: 1 }`). Measured: the undirected version reported 13 calls in real
+    // suites, every one a false alarm.
+    const mentionsTest = (x) => {
+      if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) return false;
+      if (ts.isIdentifier(x)) {
+        const pa = x.parent;
+        if (pa && ts.isPropertyAccessExpression(pa) && pa.name === x) return false;
+        if (pa && (ts.isPropertyAssignment(pa) || ts.isBindingElement(pa)) && pa.name === x) return false;
+        return names.has(x.text) || namespaces.has(x.text);
+      }
+      return ts.forEachChild(x, (c) => mentionsTest(c) || undefined) ?? false;
+    };
   const skipping = new Set();
   const tainted = new Set();
   // Repeat to a fixed point: an alias of an alias, of a namespace, or destructured from one.
@@ -477,25 +490,32 @@ function testAliases(sf) {
         // TAINT, the backstop's reach for bindings: anything initialised from an expression that MENTIONS a test
         // binding and was not read as one above (`wrap(test)`, a shape nobody has listed) is remembered, and a
         // call through it is reported as unread rather than lost.
-        // A DIRECT mention only: not inside a nested function (where `it` is an ordinary parameter name) and not
-        // a property NAME (`x.it`, `{ test: 1 }`). Measured: the undirected version reported 13 calls in real
-        // suites, every one a false alarm.
-        const mentionsTest = (x) => {
-          if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) return false;
-          if (ts.isIdentifier(x)) {
-            const pa = x.parent;
-            if (pa && ts.isPropertyAccessExpression(pa) && pa.name === x) return false;
-            if (pa && (ts.isPropertyAssignment(pa) || ts.isBindingElement(pa)) && pa.name === x) return false;
-            return names.has(x.text) || namespaces.has(x.text);
-          }
-          return ts.forEachChild(x, (c) => mentionsTest(c) || undefined) ?? false;
-        };
         if (mentionsTest(node.initializer)) {
           const bind = (nm) => {
             if (ts.isIdentifier(nm)) { if (!names.has(nm.text) && !namespaces.has(nm.text)) tainted.add(nm.text); }
             else for (const el of nm.elements ?? []) if (!ts.isOmittedExpression(el)) bind(el.name);
           };
           bind(node.name);
+        }
+      }
+      // ASSIGNMENTS carry provenance as declarations do (Codex, #1540 round 18: `let spec; spec = test;` was
+      // invisible). Flow-insensitive on purpose: a name that EVER held a test function is read as one, which
+      // errs toward reading a block, never toward losing one.
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        let left = node.left;
+        while (ts.isParenthesizedExpression(left)) left = left.expression;
+        if (ts.isIdentifier(left)) {
+          if (fromTest(node.right)) names.add(left.text);
+          if (isNamespace(node.right)) namespaces.add(left.text);
+        }
+        if (mentionsTest(node.right)) {
+          const taint = (x) => {
+            // Every identifier in the target, keys included: a key tainted by mistake can only make a call
+            // through that name read as unread (soft), never hide a block.
+            if (ts.isIdentifier(x)) { if (!names.has(x.text) && !namespaces.has(x.text)) tainted.add(x.text); return; }
+            ts.forEachChild(x, taint);
+          };
+          taint(left);
         }
       }
       ts.forEachChild(node, visit);

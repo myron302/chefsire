@@ -1033,3 +1033,23 @@ test("an assigned parameter is unknown; destructured and bound test functions ar
     "assigned parameter", "destructuring-assigned parameter",
   ]);
 });
+
+test("an assignment carries test provenance as a declaration does", () => {
+  // Codex, #1540 round 18: `let spec; spec = test;` was invisible.
+  const r = audit(`
+    import test from "node:test";
+    import * as nt from "node:test";
+    import assert from "node:assert/strict";
+    let spec; spec = test;
+    let space; space = nt;
+    let other; ({ other } = { other: test.only });
+    let plain; plain = [1, 2];
+    test("control", () => { assert.ok(1); });
+    spec("assigned alias", () => {});
+    space.test("assigned namespace", () => {});
+    other("destructuring-assigned alias", () => {});
+    plain.join("not a test");
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["assigned alias", "assigned namespace"]);
+  assert.deepEqual(softTitles(r), ["(a call to a test binding this tool does not read: other)"]);
+});
