@@ -1,0 +1,40 @@
+name: CHE-13 reviewed substitution fixture
+on:
+  pull_request:
+    branches:
+      - main
+      - fix/che-13-reviewed-substitution-pilot
+    paths:
+      - '.github/workflows/che-13-reviewed-substitution-fixture.yml'
+      - 'server/scripts/*reviewed-substitutions*'
+      - 'server/data/substitutions/che-13-reviewed-pilot.json'
+permissions:
+  contents: read
+jobs:
+  postgres-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_fixture
+          POSTGRES_USER: che13_fixture
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55434:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_fixture -d chefsire_che13_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:55434/chefsire_che13_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test server/scripts/preview-reviewed-substitutions.test.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs

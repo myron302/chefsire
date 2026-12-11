@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Crown, Mail, CheckCircle2, Sparkles, ArrowRight } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { authEntryLink } from '@/lib/auth-entry';
+import { verificationCheckoutReturn } from '@shared/verification-checkout-return';
 
 export default function VerifyEmailPage() {
   const [, setLocation] = useLocation();
@@ -25,7 +26,7 @@ export default function VerifyEmailPage() {
       const response = await fetch('/api/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, checkoutReturn: verificationCheckoutReturn(new URLSearchParams(search).get('next')) }),
       });
 
       if (!response.ok) {

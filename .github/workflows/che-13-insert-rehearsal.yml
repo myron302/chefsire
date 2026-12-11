@@ -1,0 +1,43 @@
+name: CHE-13 directional insert rehearsal
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/che-13-insert-rehearsal.yml'
+      - 'server/scripts/che-13-insert-rehearsal.test.mjs'
+      - 'docs/ops/che-13-insert-rehearsal.md'
+permissions:
+  contents: read
+concurrency:
+  group: che13-insert-rehearsal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  insert-fixture-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_insert_ci
+          POSTGRES_USER: che13_insert_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55438:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_insert_ci -d chefsire_che13_insert_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: ''
+      CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:55438/chefsire_che13_insert_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --import tsx --test server/scripts/che-13-insert-rehearsal.test.mjs
