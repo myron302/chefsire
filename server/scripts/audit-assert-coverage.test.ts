@@ -913,3 +913,39 @@ test("a parameter that escapes is unknown; one that is only inspected stays know
   assert.deepEqual(titles(r), ["inspected, never called"]);
   assert.deepEqual(softTitles(r), ["bound", "returned", "stored in an object", "through a local alias"]);
 });
+
+test("an unconditional skip alias keeps its status; a conditional one is still audited", () => {
+  // Codex, #1540 round 13: `const off = test.skip` lost its status and a skipped block was a hard hit.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    const off = test.skip;
+    const later = test.todo;
+    const offAgain = off;
+    const maybe = process.env.SOME_URL ? test : test.skip;
+    off("aliased skip", () => {});
+    later("aliased todo", () => {});
+    offAgain("alias of a skip alias", () => {});
+    maybe("conditional alias, runs in CI", () => {});
+    test("control", () => { assert.ok(1); });
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["conditional alias, runs in CI"]);
+});
+
+test("a parameter default runs when its argument is omitted, and only then", () => {
+  // Codex, #1540 round 13: `function run(cb = () => assert.ok(true)) { cb(); }` with `run()` was a hard hit.
+  const r = audit(`
+    import test from "node:test";
+    import assert from "node:assert/strict";
+    function run(cb = () => assert.ok(true)) { cb(); }
+    function neverCalls(cb = () => assert.ok(true)) { return 1; }
+    function evaluates(x = assert.ok(true)) { return x; }
+    test("omitted, default invoked", () => run());
+    test("explicit undefined, default invoked", () => run(undefined));
+    test("omitted, default never invoked", () => neverCalls());
+    test("omitted, non-function default evaluated", () => evaluates());
+    test("given, default unused", () => run(() => {}));
+  `, { ci: true });
+  assert.deepEqual(titles(r), ["given, default unused", "omitted, default never invoked"]);
+  assert.deepEqual(softTitles(r), []);
+});

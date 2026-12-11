@@ -63,8 +63,8 @@
  * TypeScript checker -- which is a rewrite, not a fix, and would make most of the thirteen impossible rather
  * than corrected one at a time.
  *
- * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 55 fixtures and
- * 67 mutations as of 2026-12-11, every known hole among them.
+ * What DOES fail CI is this script's own test suite, which is the part that is trustworthy: 57 fixtures and
+ * 74 mutations as of 2026-12-11, every known hole among them.
  *
  * WHAT IS INVISIBLE, the only failure that matters now. A block in the soft list is an honest statement of
  * reach; a block in NEITHER list is a block nobody is told about. Asked on #1540 whether any such case was
@@ -339,7 +339,8 @@ function testCall(node, aliases) {
   const rendered = title
     ? (ts.isTemplateExpression(title) ? title.getText(title.getSourceFile()) : title.text)
     : "(title is not a literal)";
-  return { title: rendered, body, bodyRef, skipped: skipped || parts[1] === "skip" || parts[1] === "todo", node };
+  const viaSkippingAlias = aliases.skipping?.has(head) ?? false;
+  return { title: rendered, body, bodyRef, skipped: skipped || viaSkippingAlias || parts[1] === "skip" || parts[1] === "todo", node };
 }
 
 /**
@@ -433,6 +434,7 @@ function testAliases(sf) {
     return false;
   };
   const isNamespace = (node) => Boolean(node) && ts.isIdentifier(node) && namespaces.has(node.text);
+  const skipping = new Set();
   // Repeat to a fixed point: an alias of an alias, of a namespace, or destructured from one.
   for (let pass = 0; pass < 5; pass += 1) {
     const before = names.size + namespaces.size;
@@ -440,6 +442,14 @@ function testAliases(sf) {
       if (ts.isVariableDeclaration(node) && node.initializer) {
         if (ts.isIdentifier(node.name)) {
           if (fromTest(node.initializer)) names.add(node.name.text);
+          // `const off = test.skip` is a SKIPPING binding (Codex, #1540 round 13: it lost its status and an
+          // aliased skip was a hard hit). Only a direct member chain counts; `url ? test : test.skip` is
+          // conditional, runs in CI, and stays audited.
+          let init = node.initializer;
+          while (ts.isParenthesizedExpression(init)) init = init.expression;
+          if ((ts.isPropertyAccessExpression(init) || ts.isElementAccessExpression(init)) && fromTest(init) &&
+              memberChain(init).segs.some((seg) => seg === "skip" || seg === "todo")) skipping.add(node.name.text);
+          if (ts.isIdentifier(init) && skipping.has(init.text)) skipping.add(node.name.text);
           if (isNamespace(node.initializer)) namespaces.add(node.name.text);
         }
         if (ts.isObjectBindingPattern(node.name) && isNamespace(node.initializer)) {
@@ -456,6 +466,7 @@ function testAliases(sf) {
     visit(sf);
     if (names.size + namespaces.size === before) break;
   }
+  names.skipping = skipping;
   return names;
 }
 
@@ -824,7 +835,7 @@ function auditFile(file) {
           const helper = resolveHelper(invokedHelperName, n);
           if (helper) {
             calledParams = invokedParameters(helper.fn);
-            resolvedHelper = true;
+            resolvedHelper = helper.fn;
             if (!seen.has(helper.body)) {
               seen.add(helper.body);
               if (asserts(helper.body, seen, strict)) { found = true; return; }
@@ -869,6 +880,24 @@ function auditFile(file) {
           // pass treats it as possibly asserting and the strict pass does not -- which is exactly what files
           // the block in the soft category instead of failing the build on it.
           if (!strict) { found = true; return; }
+        }
+        // Parameter DEFAULTS run when their argument is omitted or undefined (Codex, #1540 round 13:
+        // `function run(cb = () => assert.ok(true)) { cb(); }` with `run()` asserted, and was a hard hit). A
+        // default that is a function counts where its position is invoked (or, permissively, unknown); any other
+        // default is evaluated at the call, so it counts as written.
+        if (resolvedHelper && positionsReadable) {
+          resolvedHelper.parameters.forEach((param, i) => {
+            if (found || !param.initializer) return;
+            const a = effectiveArgs[i];
+            const omitted = a === undefined || (ts.isIdentifier(a) && a.text === "undefined") || ts.isVoidExpression(a);
+            if (!omitted) return;
+            const init = param.initializer;
+            const isFnDefault = ts.isArrowFunction(init) || ts.isFunctionExpression(init);
+            const runs = !isFnDefault || Boolean(calledParams && calledParams.has(i));
+            const maybe = !strict && (calledParams === null || calledParams.unknown.has(i));
+            if ((runs || maybe) && asserts(isFnDefault ? init.body : init, seen, strict)) found = true;
+          });
+          if (found) return;
         }
         effectiveArgs.forEach((arg, i) => {
           if (found) return;
