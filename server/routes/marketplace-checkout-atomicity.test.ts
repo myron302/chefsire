@@ -35,7 +35,9 @@ test("payment preparation atomically reserves stock, capture_pending, and the im
   assert.match(prepare, /tx\.update\(orders\)/);
   assert.match(prepare, /paymentStatus: "capture_pending"/);
   assert.match(prepare, /inventoryStatus: "reserved"/);
-  assert.match(prepare, /eq\(orders\.inventoryStatus, "unreserved"\)/);
+  // Only an order whose stock is NOT held may reserve: a new one (`unreserved`), or one a definitive decline released so the buyer can
+  // pay with another card (`released`; marketplace-square-journey M2). Never a `reserved` or `sold` one.
+  assert.match(prepare, /inArray\(orders\.inventoryStatus, \["unreserved", "released"\]\)/);
   // The full CreatePayment request is written in the SAME transaction as the
   // reservation and its idempotency key -- never in a separate statement.
   assert.match(prepare, /captureIdempotencyKey,\s*captureAttemptedAt,\s*captureRequestSnapshot,/);

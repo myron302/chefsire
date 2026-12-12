@@ -68,8 +68,11 @@ router.post("/create-payment", requireAuth, async (req, res) => {
         error: "Historical payment activity must be reconciled before this order can be charged",
       });
     }
-    const expectedInventoryStatus = order.paymentStatus === "unverified" ? "unreserved" : "reserved";
-    if (order.inventoryStatus !== expectedInventoryStatus) {
+    // A declined card releases the reservation and leaves the order unverified (settleMarketplaceCaptureFailure), so the buyer can pay
+    // it with another card: a released order reserves again exactly as a new one does. A CANCELLED order is also released, and is
+    // refused below by its status (and again inside the reservation's compare-and-set).
+    const expectedInventoryStatuses = order.paymentStatus === "unverified" ? ["unreserved", "released"] : ["reserved"];
+    if (!expectedInventoryStatuses.includes(order.inventoryStatus)) {
       return res.status(409).json({
         ok: false,
         code: order.inventoryStatus === "legacy_unverified" ? "LEGACY_INVENTORY_RECONCILIATION_REQUIRED" : "INVENTORY_NOT_RESERVED",
