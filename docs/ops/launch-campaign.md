@@ -81,10 +81,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 09:4x UTC by Claude (session `…KhTAUH`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 10:2x UTC by Claude (session `…KhTAUH`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-12 09:4x UTC from `date -u` (`…KhTAUH`), still working.** Merged **#1670** (`c48daea7`, `…KhTBMZ`'s record; that run had declared its end, the PR was green and Codex-clean, and the merge is noted on it). Merged **#1671** (`95ab1276`): **a buyer whose card was declined could not pay that Marketplace order with another card.** It was found by the first test of the Marketplace's payment and refund routes run with the real Square SDK. Details are in this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 09:39 UTC). No schema change and no row changes.
+**Run end, written 2026-12-12 10:2x UTC from `date -u` (`…KhTAUH`), out of unblocked work rather than out of room.** Merged:
+- **#1670** (`c48daea7`): `…KhTBMZ`'s record, merged across rows after that run had ended. The merge is noted on the PR.
+- **#1671** (`95ab1276`): **a declined Marketplace card left the order unpayable.** This came from the first test of the Marketplace payment and refund routes with the real Square SDK.
+- **#1673** (`6c3ce582`): coverage for the drinks webhook holder token on every reachable branch. Before it, 20 writes had no test; 17 are now covered and 3 are unreachable.
+- **#1672** (`101dcc31`): the record.
+
+What is left waits on a decision; see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 09:39 UTC). Nothing this run changes schema or rows.
 
 **Run end, written 2026-12-12 08:2x UTC from `date -u` (`…KhTBMZ`), out of unblocked work rather than out of room.** Merged:
 - **#1665** (`44dd4a84`): four latent drinks money defects from one shared purchase row. **Deploy drops one unique index; no rows change.**
@@ -144,7 +150,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-12 09:4x UTC (session `session_01M8KhTAUH9NGa6kHmWEMKJQ`, short `…KhTAUH`, scheduled; times from `date -u`)
+### Status, 2026-12-12 09:4x UTC, amended 10:2x (session `session_01M8KhTAUH9NGa6kHmWEMKJQ`, short `…KhTAUH`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 09:0x UTC. Every listed item waited on a decision, so this run took an unlisted gap of the shape `…KhTBxr` found in drinks. **The Marketplace's money routes past the Square gate had never run over HTTP with the real SDK.** The capture state machine was tested only with an injected client. `POST /api/payments/refund` was tested only by source-text regexes.
 
@@ -169,10 +175,23 @@ Claimed on #1536 at 09:0x UTC. Every listed item waited on a decision, so this r
 - **A Marketplace refund has no page and no reconciler.** No client page calls `/api/payments/refund`. Square usually answers a card refund PENDING, and nothing advances `refund_pending` except calling the route again (M5). The capture side has a cron reconciler; the refund side has none. Build it when refunds get a page.
 - **A refund does not restock** and does not decrement `sales_count`. That is a product question.
 
+**#1673 MERGED as `6c3ce582` (10:2x UTC), coverage and not a defect.** All eight jobs were green, Q23 was seen passing in the CI log, and Codex was clean on the first pass.
+- **Measured on `95ab1276` before the change:** each of the 22 `heldEventRow` writes in the two drinks reconcilers was reverted alone to `event_id` only. **Only the two payment-COMPLETED writes turned anything red (Q16). The other 20 left all 27 tests green.**
+- **Q23** pauses a reclaiming retry at its session lookup with `LOCK TABLE … ACCESS EXCLUSIVE`, overtakes it, and runs ten branches for collections and bundles. **17 of the 20 are now red under their mutation.**
+- A first delivery's `INSERT` waits on that lock through the row's foreign key. That is why A is a retry of a failed delivery.
+- **The other 3 are unreachable:** collection `collection_mismatch` and `user_mismatch`, and bundle `user_mismatch`. `doesWebhookMatchSession` already refuses metadata that names another collection or buyer, so those events end as `session_not_found`.
+- **This narrows GPT's open "is a mismatch revocation final?" question:** only an amount or currency mismatch (and bundle id, for bundles) can revoke. The dead branches were left in place.
+- drinks-checkout-square: **28** pass, 0 skipped, three consecutive runs.
+
+**Measured 2026-12-12, condition 2: `audit-assert-coverage.mjs` reports 0 hard and 276 soft, read rather than counted.**
+- **275 of the 276** reach their assertions through two imported harness wrappers. `withSquareHarness` (`square-connection-harness.ts:127`) and `withCateringSquareHarness` (`catering-square-harness.ts:187`) both call their callback unconditionally (`try { await fn(h); } finally { cleanup }`), so none of the 275 can pass without running.
+- **The 276th**, `cors-http.test.ts:194`, resolves its promise only inside the response callback, after its assertions.
+- So no soft entry is vacuous today. Teaching the tool those two wrappers would shrink the list to one. That is optional, and the tool took 19 review rounds, so do it carefully if at all.
+
 **Next unowned items, best first:**
-1. **Taken by this run, next:** the drinks webhook branches other than payment-COMPLETED have no stale-holder test each (`…KhTBkM`'s "Not covered"). Mutate one write per branch and add a test only where nothing goes red.
-2. The shipping rule above: GPT's call.
-3. Unchanged and decision-bound: a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (under Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+1. The shipping rule above: GPT's call.
+2. Unchanged and decision-bound: a mismatch revocation as final (narrowed by #1673); a refund giving a promo redemption back; the closure obligation (under Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+3. Optional and low value: delete the three dead mismatch branches; a Marketplace refund reconciler, built together with a refund page.
 
 ### Status, 2026-12-12 07:0x UTC, amended 08:2x (session `session_01M8KhTBMZLvPGYHh7foRGkt`, short `…KhTBMZ`, scheduled; times from `date -u`)
 
@@ -254,7 +273,7 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
   - **The fix:** every write goes through `heldEventRow` (`claimed_at = token`).
   - **The test:** Q16 runs collection and bundle. It is red on `main`, and red under three mutations (helper ignores the token, bundle side only reverted, one collection write reverted), with Q11 to Q15 green throughout. Codex was clean, and all eight jobs were green.
   - **No money harm**, as with #1660.
-  - **Not covered:** Q16 drives the payment-COMPLETED path only. The other branches share the helper but have no stale-holder test each.
+  - **Not covered:** Q16 drives the payment-COMPLETED path only. The other branches share the helper but have no stale-holder test each. **[Superseded 2026-12-12 10:2x by #1673 (`6c3ce582`, `…KhTAUH`): Q23 covers 17 of the other 20 writes by mutation. The remaining 3 (collection `collection_mismatch` and `user_mismatch`, bundle `user_mismatch`) are unreachable, not uncovered. Do not act on this.]**
   - **Checked:** `claimed_at` is plain `timestamp`, so the token's text round-trip does not depend on the session time zone.
 - **Catering:** `attempt_count`, from #1660.
 - **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). **Mutated 2026-12-12, red both times:** dropping the token from the lock CTE alone, and dropping it from all three writes, each turned `wedding-square-payment-events.postgres.test.ts` red (its env is `WEDDING_SQUARE_TEST_DATABASE_URL`).
