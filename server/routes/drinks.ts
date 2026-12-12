@@ -1,6 +1,6 @@
 // server/routes/drinks.ts
 import { Router, type Request, type Response, type RequestHandler } from "express";
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
 import { storage } from "../storage";
@@ -3066,7 +3066,11 @@ async function ensureDrinkCollectionsSchema() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_square_webhook_events_checkout_session_idx ON drink_collection_square_webhook_events(checkout_session_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_user_idx ON drink_collection_sales_ledger(user_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_collection_idx ON drink_collection_sales_ledger(collection_id);`);
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_collection_sales_ledger_purchase_idx ON drink_collection_sales_ledger(purchase_id) WHERE purchase_id IS NOT NULL;`);
+    // One ledger row per SALE (checkout_session_id stays unique). purchase_id was unique too, but a purchase row is one per buyer and
+    // collection and is reused when a refunded buyer buys again, so that second sale failed inside the grant after Square had taken the
+    // money (drinks-checkout-square Q18). Dropping it removes a constraint and changes no rows.
+    await db.execute(sql`DROP INDEX IF EXISTS drink_collection_sales_ledger_purchase_idx;`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_purchase_lookup_idx ON drink_collection_sales_ledger(purchase_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_collection_sales_ledger_checkout_session_idx ON drink_collection_sales_ledger(checkout_session_id) WHERE checkout_session_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_status_created_at_idx ON drink_collection_sales_ledger(status, created_at);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_promotions_creator_idx ON drink_collection_promotions(creator_user_id);`);
@@ -15811,32 +15815,8 @@ async function upsertDrinkCollectionSalesLedgerEntry(
     return;
   }
 
-  if (input.purchaseId) {
-    await tx
-      .insert(drinkCollectionSalesLedger)
-      .values(values)
-      .onConflictDoUpdate({
-        target: drinkCollectionSalesLedger.purchaseId,
-        set: {
-          userId: values.userId,
-          collectionId: values.collectionId,
-          checkoutSessionId: values.checkoutSessionId,
-          promotionId: values.promotionId,
-          promotionCode: values.promotionCode,
-          originalAmountCents: values.originalAmountCents,
-          discountAmountCents: values.discountAmountCents,
-          grossAmountCents: values.grossAmountCents,
-          platformFeeCents: values.platformFeeCents,
-          creatorShareCents: values.creatorShareCents,
-          currencyCode: values.currencyCode,
-          status: values.status,
-          statusReason: values.statusReason,
-          refundedAt: values.refundedAt,
-          createdAt: values.createdAt,
-          updatedAt: values.updatedAt,
-        },
-      });
-  }
+  // A sale is identified by its checkout session. Both callers pass one; without it there is no key to keep a retry from writing the
+  // same sale twice (purchase_id is no longer unique: a purchase is bought again after a refund), so nothing is written.
 }
 
 async function backfillDrinkCollectionSalesLedger() {
@@ -15859,7 +15839,9 @@ async function backfillDrinkCollectionSalesLedger() {
     })
     .from(drinkCollectionCheckoutSessions)
     .innerJoin(drinkCollections, eq(drinkCollectionCheckoutSessions.collectionId, drinkCollections.id))
-    .where(eq(drinkCollectionCheckoutSessions.status, "completed"))
+    // A payment id is the evidence of a sale. Before #1665 the status route wrote UNPAID sessions `completed` when the buyer already
+    // owned the collection, and this made each of them a sale on the next start (drinks-checkout-square Q20, Codex P2 on #1665).
+    .where(and(eq(drinkCollectionCheckoutSessions.status, "completed"), isNotNull(drinkCollectionCheckoutSessions.squarePaymentId)))
     .orderBy(desc(drinkCollectionCheckoutSessions.verifiedAt), desc(drinkCollectionCheckoutSessions.updatedAt));
 
   for (const session of completedSessions) {
@@ -16618,6 +16600,8 @@ async function updateCollectionAccessState(
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
+    // Locked before the check below, and the check is a later statement: a grant of another sale that is writing this purchase commits
+    // first, and its sale is then visible to the check.
     const existingPurchase = purchaseUserId
       ? (await tx
         .select({
@@ -16631,10 +16615,26 @@ async function updateCollectionAccessState(
             eq(drinkCollectionPurchases.collectionId, session.collectionId),
           ),
         )
-        .limit(1))[0] ?? null
+        .limit(1)
+        .for("update"))[0] ?? null
       : null;
+    // One purchase row per buyer and collection, shared by every sale of it: a refund of one sale must not take away what another,
+    // completed sale paid for (Codex P1 on #1665; drinks-checkout-square Q19). That sale's ledger row names the purchase it backs.
+    const backedByAnotherSale = existingPurchase && purchaseStatus !== "completed"
+      ? (await tx
+        .select({ id: drinkCollectionSalesLedger.id })
+        .from(drinkCollectionSalesLedger)
+        .where(
+          and(
+            eq(drinkCollectionSalesLedger.purchaseId, existingPurchase.id),
+            eq(drinkCollectionSalesLedger.status, "completed"),
+            ne(drinkCollectionSalesLedger.checkoutSessionId, session.id),
+          ),
+        )
+        .limit(1)).length > 0
+      : false;
 
-    if (existingPurchase && purchaseUserId) {
+    if (existingPurchase && purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkCollectionPurchases)
         .set({
@@ -16781,7 +16781,24 @@ async function updateBundleAccessState(
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
-    if (purchaseUserId) {
+    // As updateCollectionAccessState: one purchase row per buyer and bundle, shared by every sale of it, so a refund of one sale does not
+    // take away what another completed sale paid for (Q19). Bundles keep no sales ledger, so "another completed sale" is another
+    // completed, PAID checkout session (a payment id: the pre-#1665 owned branch wrote unpaid sessions `completed`, Q20) whose access
+    // belongs to this buyer: their own purchase, or a gift they claimed. The purchase row is
+    // locked first, so a grant of that other sale that is writing it commits before the check reads.
+    let backedByAnotherSale = false;
+    if (purchaseUserId && input.purchaseStatus !== "completed") {
+      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${purchaseUserId} AND bundle_id = ${session.bundleId} FOR UPDATE`);
+      const other = (await tx.execute(sql`
+        SELECT 1 FROM drink_bundle_checkout_sessions s
+        LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
+        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
+          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
+        LIMIT 1`)) as unknown;
+      backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
+    }
+
+    if (purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkBundlePurchases)
         .set({
@@ -17821,16 +17838,10 @@ async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutS
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedCollectionIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedCollectionIdsForUser(session.userId);
   if (purchaseType !== "gift" && ownedCollectionIds.has(session.collectionId)) {
-    await db
-      .update(drinkCollectionCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkCollectionCheckoutSessions.id, session.id));
-
+    // Already owned through another payment, a bundle, a gift or a membership: report the checkout as done, but do NOT mark this
+    // session completed. It has not been paid. Marked, the poll below answered from the stored status once the buyer stopped owning
+    // the item and never asked Square again, so a payment on this link was credited by the webhook alone; and on the next process start
+    // backfillDrinkCollectionSalesLedger turned the unpaid session into a sale. drinks-checkout-square Q17; #1643's Q4c in this form.
     return {
       status: "completed",
       owned: true,
@@ -17922,16 +17933,7 @@ async function verifyBundleCheckoutSession(session: DrinkBundleCheckoutSessionRe
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedBundleIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedBundleIdsForUser(session.userId);
   if (purchaseType !== "gift" && ownedBundleIds.has(session.bundleId)) {
-    await db
-      .update(drinkBundleCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkBundleCheckoutSessions.id, session.id));
-
+    // As verifyCollectionCheckoutSession: owned already, so report done, but an unpaid session is not recorded as completed (Q17).
     return {
       status: "completed" as const,
       owned: true,
@@ -19072,6 +19074,7 @@ async function loadBuyerCollectionOrders(userId: string) {
       collectionName: drinkCollections.name,
       collectionUserId: drinkCollections.userId,
       ledgerId: drinkCollectionSalesLedger.id,
+      ledgerStatus: drinkCollectionSalesLedger.status,
       grossAmountCents: drinkCollectionSalesLedger.grossAmountCents,
       currencyCode: drinkCollectionSalesLedger.currencyCode,
       refundedAt: drinkCollectionSalesLedger.refundedAt,
@@ -19124,6 +19127,9 @@ async function loadBuyerCollectionOrders(userId: string) {
   const orders = [
     ...purchaseRows.map((row) => {
       const creator = creatorMap.get(row.collectionUserId);
+      // One row per SALE: a purchase bought again after a refund joins two ledger rows (Q18). Each order reports its own sale, so the
+      // refunded one is not shown as completed and owned because the purchase it shares was bought again.
+      const status = row.ledgerId ? (row.ledgerStatus ?? row.purchaseStatus) : row.purchaseStatus;
       const refundedAt = row.refundedAt ?? row.accessRevokedAt ?? null;
       return {
         orderId: row.ledgerId ?? row.purchaseId,
@@ -19135,11 +19141,11 @@ async function loadBuyerCollectionOrders(userId: string) {
         creatorUsername: creator?.username ?? null,
         grossAmountCents: Number(row.grossAmountCents ?? 0),
         currency: normalizeSquareCurrencyCode(row.currencyCode ?? squareConfig.currency ?? "USD"),
-        status: row.purchaseStatus,
+        status,
         statusReason: row.purchaseStatusReason,
         purchasedAt: (row.purchasedAt ?? row.updatedAt).toISOString(),
         refundedAt: refundedAt ? refundedAt.toISOString() : null,
-        owned: row.purchaseStatus === "completed",
+        owned: row.purchaseStatus === "completed" && status === "completed",
       };
     }),
     ...pendingCheckoutRows

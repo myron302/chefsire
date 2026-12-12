@@ -216,7 +216,9 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
     (table) => ({
       userIdx: index("drink_collection_sales_ledger_user_idx").on(table.userId),
       collectionIdx: index("drink_collection_sales_ledger_collection_idx").on(table.collectionId),
-      purchaseIdx: uniqueIndex("drink_collection_sales_ledger_purchase_idx").on(table.purchaseId),
+      // One row per SALE (checkout session, unique below), so a purchase bought again after a refund has two rows. This was a unique
+      // index until 2026-12-12, which made that second sale fail inside the grant after Square had taken the money.
+      purchaseIdx: index("drink_collection_sales_ledger_purchase_lookup_idx").on(table.purchaseId),
       checkoutSessionIdx: uniqueIndex("drink_collection_sales_ledger_checkout_session_idx").on(table.checkoutSessionId),
       statusCreatedAtIdx: index("drink_collection_sales_ledger_status_created_at_idx").on(table.status, table.createdAt),
     })
