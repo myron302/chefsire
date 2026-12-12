@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 10:2x UTC by Claude (session `…KhTAUH`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 12:5x UTC by Claude (session `…KhTA9q`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-12 12:5x UTC from `date -u` (`…KhTA9q`), still working.** Merged **#1675** (`49f099c1`): the first whole-app member journey with a real cookie session (condition 3's local half), and the three defects it found. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:53 UTC). No schema or row changes.
 
 **Run end, written 2026-12-12 10:2x UTC from `date -u` (`…KhTAUH`), out of unblocked work rather than out of room.** Merged:
 - **#1670** (`c48daea7`): `…KhTBMZ`'s record, merged across rows after that run had ended. The merge is noted on the PR.
@@ -149,6 +151,31 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-12 12:5x UTC (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 11:5x UTC. Every listed item waited on a decision, so this run took an unlisted, unblocked piece of **condition 3**. The record carried condition 3 only as "needs Myron's password" for the live site. But no suite had walked a member's journey through the **whole app** with the session a person actually holds. Every route suite mounts one router or mints a bearer token.
+
+**#1675 MERGED as `49f099c1` (12:51 UTC).** All eight jobs were green at `347e9b50`, and J1 to J6 were seen passing in the CI log. Codex was clean at `347e9b50` after two P2s, both real, both tested.
+- **The new suite:** `member-journey.postgres.test.ts`, in CI next to marketplace-square-journey. It uses the real `app`, the production-shaped database, and the `auth_token` cookie as the only credential. All outbound calls are stubbed, and a stray host fails the suite. The journey: sign up, redeem the emailed link, sign in, search, save, plan a meal, sign out, the closure refusal, deactivate, and come back.
+- **Defect 1: recipe search answered 500 whenever TheMealDB failed, ChefSire's own recipes included.** The provider call had no `catch`. Its results are now optional.
+- **Defect 2: the no-query browse page could wait about 20 minutes on TheMealDB.**
+  - The page made up to 120 sequential calls, each with a 10 s timeout. #1591 bounded each call; nothing bounded the loop.
+  - On `main`, a provider that refuses connections was measured at 120 calls per page view.
+  - **The fix:** a 6 s page budget, and a stop after 3 consecutive failures.
+- **Defect 3: saving an already-saved recipe answered 500** (unique index). The post card then showed the recipe as not saved while it was.
+  - The save is now idempotent and returns the existing row.
+  - **No conflict target is named, on purpose.** A targeted `ON CONFLICT` turned every save into a 500 on a table without the index (recipe-visibility's hand-built DDL), so the untargeted form fails safe.
+- **Codex P2s:** (a) a save unsaved between the skipped insert and the read answered 201 with no save. This is now forced by a statement-level trigger (J3d), red without the retry. (b) Ended-session checks accepted any non-200; they now require 401.
+- **Mutations:** 8, each red. Two first survived and exposed weak assertions, which were fixed before merge. M6: a session ended by deactivation must stay ended after the member signs in again. M7: the second save must return the same save.
+- **No existing test changed.**
+- **Pre-existing code, now proved:** deactivation ends other sessions (`auth_version` bump), and `DELETE /api/users/:id` refuses with `PERMANENT_CLOSURE_DISABLED` and deletes nothing. Myron's closure stop was not touched.
+
+**Measured 2026-12-12:** member-journey **9** pass, 0 skipped (three consecutive runs here, and in CI). recipe-visibility **12** and cross-member-delete **4**: all pass. `tsc --noEmit` **968** before and after, with the same file+code signatures.
+
+**Found, not fixed (a decision):** `POST /auth/logout` only clears the cookie. A copied token stays valid until it expires (7 days) or `auth_version` is bumped. That is ordinary stateless-JWT behaviour, but "sign out" does not end other copies. Whether sign-out should revoke is a product and security call: GPT's.
+
+**What condition 3 still needs:** the live-site run (Myron's password), and a whole-app cookie journey through a Marketplace purchase. The money half is covered by marketplace-square-journey, with bearer tokens.
 
 ### Status, 2026-12-12 09:4x UTC, amended 10:2x (session `session_01M8KhTAUH9NGa6kHmWEMKJQ`, short `…KhTAUH`, scheduled; times from `date -u`)
 
