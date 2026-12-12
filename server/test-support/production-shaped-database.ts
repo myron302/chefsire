@@ -30,6 +30,59 @@ export const OPS_SQL_WITHOUT_A_TABLE: Record<string, { apply: boolean; why: stri
   "docs/ops/part3b-readonly-fk-audit.sql": { apply: false, why: "a read-only catalog query, not DDL" },
 };
 
+/**
+ * Where production has something in a shape no file above builds, and the evidence for production's shape is written down. A table
+ * here is created in production's shape BEFORE any runtime CREATE TABLE IF NOT EXISTS can create the newer one, which in production
+ * leaves the older table as it is.
+ */
+export const PRODUCTION_CORRECTIONS: Array<[why: string, statement: string]> = [
+  [
+    "wedding_budget_settings in production (2026-11-09) has user_id text, no created_at and no foreign key, as " +
+      "wedding-budget-settings.postgres.test.ts reproduces; routes/wedding-budget-settings.ts's runtime DDL would create a newer shape " +
+      "(Codex on #1686: a SELECT of created_at would pass here and fail there)",
+    `CREATE TABLE IF NOT EXISTS wedding_budget_settings (
+       user_id text PRIMARY KEY,
+       budget_min integer NOT NULL DEFAULT 5000,
+       budget_max integer NOT NULL DEFAULT 50000,
+       guest_count integer NOT NULL DEFAULT 100,
+       allocations jsonb,
+       updated_at timestamptz NOT NULL DEFAULT now()
+     )`,
+  ],
+  [
+    "wedding_vendor_listings in production predates routes/wedding-vendor-listings.ts's CREATE TABLE (agreed_to_terms, integer id, " +
+      "email/category/city NOT NULL, an older status/plan vocabulary), as wedding-vendor-legacy-table.postgres.test.ts reproduces; its " +
+      "user_id and reviewed_by both reference users ON DELETE SET NULL (docs/ops/part3b-neon-full-fk-catalog.md, 2026-11-10). The " +
+      "route's own ALTERs then bring it up to what the code writes, as they do in production (Codex on #1686)",
+    `CREATE TABLE IF NOT EXISTS wedding_vendor_listings (
+       id SERIAL PRIMARY KEY,
+       user_id VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+       business_name VARCHAR NOT NULL,
+       contact_name VARCHAR,
+       email VARCHAR NOT NULL,
+       phone VARCHAR,
+       website VARCHAR,
+       instagram_handle VARCHAR,
+       category VARCHAR NOT NULL,
+       city VARCHAR NOT NULL,
+       state VARCHAR,
+       description TEXT,
+       min_price INTEGER,
+       max_price INTEGER,
+       years_in_business VARCHAR,
+       plan VARCHAR NOT NULL DEFAULT 'basic' CONSTRAINT wedding_vendor_listings_plan_check CHECK (plan IN ('basic', 'featured', 'premium')),
+       status VARCHAR NOT NULL DEFAULT 'pending' CONSTRAINT wedding_vendor_listings_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'active', 'suspended')),
+       reviewed_at TIMESTAMP,
+       reviewed_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+       admin_notes TEXT,
+       agreed_to_terms BOOLEAN NOT NULL DEFAULT false,
+       ip_address VARCHAR,
+       created_at TIMESTAMP NOT NULL DEFAULT now(),
+       updated_at TIMESTAMP NOT NULL DEFAULT now()
+     )`,
+  ],
+];
+
 export async function cloneProductionShapedDatabase(rawUrl: string, label: string) {
   const scratch = await cloneSchemaDatabase(rawUrl, label);
   const { UNMANAGED_TABLES } = await import("../../shared/schema-unmanaged-tables");
@@ -54,6 +107,11 @@ export async function cloneProductionShapedDatabase(rawUrl: string, label: strin
     for (const file of [...historical, ...appliedOpsSql]) {
       await client.query(await readFile(new URL(file, repoRoot), "utf8")).catch((error: Error) => {
         throw new Error(`building the production-shaped database: ${file} failed: ${error.message}`);
+      });
+    }
+    for (const [why, statement] of PRODUCTION_CORRECTIONS) {
+      await client.query(statement).catch((error: Error) => {
+        throw new Error(`building the production-shaped database: correction "${why}" failed: ${error.message}`);
       });
     }
   } finally {
