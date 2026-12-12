@@ -164,7 +164,7 @@ function makeRenderer(program: ts.Program) {
     if (ts.isVariableDeclaration(decl) && decl.initializer) {
       const init = unwrap(decl.initializer);
       if (!ts.isCallExpression(e)) return isSqlTag(init) && unchanged(decl) ? { template: init, bindings: new Map() } : null;
-      if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) fn = init;
+      if ((ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && unchanged(decl)) fn = init; // a `let` helper can be replaced (Codex on #1686)
     } else if (ts.isCallExpression(e) && (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl))) fn = decl;
     const body = fn && (fn as ts.FunctionLikeDeclaration).body;
     if (!fn || !body || !ts.isCallExpression(e)) return null;

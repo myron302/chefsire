@@ -271,12 +271,17 @@ if (!PG_URL) {
     ]);
   });
 
-  test("a helper that reassigns its parameter is not inlined, and a recursive type is counted, not a crash (Codex on #1686)", () => {
+  test("a helper that reassigns its parameter, or is itself replaced, is not inlined; a recursive type is counted, not a crash (Codex on #1686)", () => {
     const head = 'import { sql, type SQL } from "drizzle-orm";\n';
     const reassigned = tpl("reassign.ts", head + "function col(x: SQL) { x = sql`expiry_date`; return sql`${x}`; }\nconst q = sql`SELECT ${col(sql`id`)} FROM pantry_items`;");
     const json = tpl("json.ts", head + "type Json = string | number | boolean | null | Json[] | { [key: string]: Json };\ndeclare const data: Json;\nconst q = sql`SELECT ${data}::jsonb`;");
-    const st = [...reassigned, ...json].filter((t) => isStatement(t.text));
-    assert.deepEqual(st.map((t) => [t.file, t.unresolved, t.anyTyped]), [["reassign.ts", true, 0], ["json.ts", false, 1]]);
+    const replaced = tpl("replaced.ts", head + "let col = () => sql`id`; col = () => sql`expiry_date`;\nconst q = sql`SELECT ${col()} FROM pantry_items`;");
+    const stable = tpl("stable.ts", head + "const col = () => sql`expiry_date`;\nconst q = sql`SELECT ${col()} FROM pantry_items`;");
+    const st = [...reassigned, ...json, ...replaced, ...stable].filter((t) => isStatement(t.text));
+    assert.deepEqual(st.map((t) => [t.file, t.text, t.unresolved, t.anyTyped]), [
+      ["reassign.ts", "SELECT $1 FROM pantry_items", true, 0], ["json.ts", "SELECT $1::jsonb", false, 1],
+      ["replaced.ts", "SELECT $1 FROM pantry_items", true, 0], ["stable.ts", "SELECT expiry_date FROM pantry_items", false, 0],
+    ]);
   });
 
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
