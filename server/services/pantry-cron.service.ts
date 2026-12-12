@@ -3,15 +3,22 @@
 
 import { db } from "../db";
 import { sql } from "drizzle-orm";
-import { sendPantryExpiringNotification, sendPantryLowStockNotification } from "./notification-service";
+import {
+  pantryExpiringMessage,
+  pantryLowStockMessage,
+  sendPantryExpiringNotification,
+  sendPantryLowStockNotification,
+} from "./notification-service";
 
 /**
- * An item name as a LIKE literal. The duplicate checks below match the start of the notification message the sender writes
- * ("<name> expires ..." and "<name> is running low (..."). They used to match `%<name>%`, so a notification about "Almond Milk"
- * suppressed the one about "Milk", and a name containing % or _ matched other items' notifications.
+ * The duplicate checks below ask "was this ITEM already announced?", by the item id each notice now carries in its metadata. They used
+ * to match the item's name as `message LIKE '%<name>%'`, so a notice about "Almond Milk" suppressed the one about "Milk", and a name
+ * containing % or _ matched other items' notices; anchoring the pattern was not enough either, since an item can be NAMED
+ * "Milk expires tomorrow" (Codex on #1685). A notice written before the id was recorded has `{}` metadata, and is matched only by the
+ * exact message this item would produce, so one deploy cannot repeat a week's low-stock notices.
  */
-function likeLiteral(value: string) {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+function alreadyAnnounced(itemId: string, legacyMessage: string) {
+  return sql`(metadata->>'pantryItemId' = ${itemId} OR (metadata->>'pantryItemId' IS NULL AND message = ${legacyMessage}))`;
 }
 
 /**
@@ -61,7 +68,7 @@ export async function checkExpiringPantryItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Item Expiring Soon'
-          AND message LIKE ${`${likeLiteral(String(item.name))} expires %`}
+          AND ${alreadyAnnounced(String(item.id), pantryExpiringMessage(String(item.name), daysUntil))}
           AND created_at > CURRENT_DATE
         LIMIT 1
       `);
@@ -71,7 +78,7 @@ export async function checkExpiringPantryItems() {
       }
 
       // Send notification
-      await sendPantryExpiringNotification(userId, item.name, daysUntil);
+      await sendPantryExpiringNotification(userId, item.name, daysUntil, String(item.id));
       notifiedToday.add(notificationKey);
 
       // If it's a household item, notify all household members
@@ -89,7 +96,8 @@ export async function checkExpiringPantryItems() {
             await sendPantryExpiringNotification(
               String(member.user_id),
               item.name,
-              daysUntil
+              daysUntil,
+              String(item.id)
             );
             notifiedToday.add(memberKey);
           }
@@ -140,7 +148,7 @@ export async function checkLowStockItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Low Stock Alert'
-          AND message LIKE ${`${likeLiteral(String(item.name))} is running low (%`}
+          AND ${alreadyAnnounced(String(item.id), pantryLowStockMessage(String(item.name), Math.floor(Number(item.quantity))))}
           AND created_at > CURRENT_DATE - INTERVAL '7 days'
         LIMIT 1
       `);
@@ -153,7 +161,8 @@ export async function checkLowStockItems() {
       await sendPantryLowStockNotification(
         userId,
         item.name,
-        Math.floor(Number(item.quantity))
+        Math.floor(Number(item.quantity)),
+        String(item.id)
       );
       notifiedToday.add(notificationKey);
 
@@ -172,7 +181,8 @@ export async function checkLowStockItems() {
             await sendPantryLowStockNotification(
               String(member.user_id),
               item.name,
-              Math.floor(Number(item.quantity))
+              Math.floor(Number(item.quantity)),
+              String(item.id)
             );
             notifiedToday.add(memberKey);
           }

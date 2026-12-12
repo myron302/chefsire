@@ -731,23 +731,31 @@ export async function sendDuetNotification(
 }
 
 // Pantry Notifications
+export function pantryExpiringMessage(itemName: string, daysUntilExpiry: number) {
+  return daysUntilExpiry === 0
+    ? `${itemName} expires today!`
+    : `${itemName} expires in ${daysUntilExpiry} day${daysUntilExpiry > 1 ? 's' : ''}`;
+}
+
+export function pantryLowStockMessage(itemName: string, currentQuantity: number) {
+  return `${itemName} is running low (${currentQuantity} left)`;
+}
+
 export async function sendPantryExpiringNotification(
   userId: string,
   itemName: string,
-  daysUntilExpiry: number
+  daysUntilExpiry: number,
+  pantryItemId?: string
 ) {
   try {
-    const message = daysUntilExpiry === 0
-      ? `${itemName} expires today!`
-      : `${itemName} expires in ${daysUntilExpiry} day${daysUntilExpiry > 1 ? 's' : ''}`;
-
     await db.insert(notifications).values({
       userId,
       type: "pantry",
       title: "Item Expiring Soon",
-      message,
+      message: pantryExpiringMessage(itemName, daysUntilExpiry),
       linkUrl: `/pantry`,
       priority: daysUntilExpiry === 0 ? "high" : "normal",
+      ...(pantryItemId ? { metadata: { pantryItemId } } : {}),
     });
   } catch (error) {
     console.error("Failed to send pantry expiring notification:", error);
@@ -757,16 +765,18 @@ export async function sendPantryExpiringNotification(
 export async function sendPantryLowStockNotification(
   userId: string,
   itemName: string,
-  currentQuantity: number
+  currentQuantity: number,
+  pantryItemId?: string
 ) {
   try {
     await db.insert(notifications).values({
       userId,
       type: "pantry",
       title: "Low Stock Alert",
-      message: `${itemName} is running low (${currentQuantity} left)`,
+      message: pantryLowStockMessage(itemName, currentQuantity),
       linkUrl: `/pantry`,
       priority: "normal",
+      ...(pantryItemId ? { metadata: { pantryItemId } } : {}),
     });
   } catch (error) {
     console.error("Failed to send pantry low stock notification:", error);

@@ -8,7 +8,8 @@
  * ever told an item was about to expire.
  *
  * Its duplicate check also matched an item's name as a LIKE substring, so a notification about "Almond Milk" suppressed the one
- * about "Milk", and an item named "%" matched every earlier notification.
+ * about "Milk", and an item named "%" matched every earlier notification. Both jobs now de-duplicate by the item id each notice
+ * carries in its metadata; a notice from before that (metadata `{}`) is matched only by this item's exact message.
  *
  * Real SQL (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -108,6 +109,43 @@ if (!PG_URL) {
     await addItem(LONER, "%", { expiresInDays: 3 });
     assert.equal((await checkExpiringPantryItems()).success, true);
     assert.deepEqual(await notes(LONER, "Item Expiring Soon"), ["% expires in 3 days", "Almond Milk expires today!", "Milk expires in 1 day"]);
+  });
+
+  test("expiring and low stock: an item NAMED like another item's notice does not suppress that item's (Codex on #1685)", async () => {
+    await addItem(LONER, "Milk expires tomorrow", { expiresInDays: 0, quantity: "1" });
+    await addItem(LONER, "Milk", { expiresInDays: 1, quantity: "1" });
+    await addItem(LONER, "Oil is running low (", { quantity: "1" });
+    await addItem(LONER, "Oil", { quantity: "1" });
+    assert.equal((await checkExpiringPantryItems()).success, true);
+    assert.equal((await checkLowStockItems()).success, true);
+    assert.deepEqual(await notes(LONER, "Item Expiring Soon"), ["Milk expires in 1 day", "Milk expires tomorrow expires today!"]);
+    assert.deepEqual(await notes(LONER, "Low Stock Alert"), [
+      "Milk expires tomorrow is running low (1 left)", "Milk is running low (1 left)", "Oil is running low (1 left)", "Oil is running low ( is running low (1 left)",
+    ].sort());
+  });
+
+  test("two items with the same name are two items: each gets its own notice", async () => {
+    await addItem(LONER, "Eggs", { expiresInDays: 1, quantity: "1" });
+    await addItem(LONER, "Eggs", { expiresInDays: 1, quantity: "1" });
+    assert.equal((await checkExpiringPantryItems()).success, true);
+    assert.equal((await checkLowStockItems()).success, true);
+    assert.deepEqual(await notes(LONER, "Item Expiring Soon"), ["Eggs expires in 1 day", "Eggs expires in 1 day"]);
+    assert.deepEqual(await notes(LONER, "Low Stock Alert"), ["Eggs is running low (1 left)", "Eggs is running low (1 left)"]);
+  });
+
+  test("each notice names the item it is about, and the second run is suppressed by that id", async () => {
+    await addItem(LONER, "Tofu", { expiresInDays: 1, quantity: "1" });
+    assert.equal((await checkExpiringPantryItems()).success, true);
+    assert.equal((await checkLowStockItems()).success, true);
+    const ids = (await local.query(`SELECT DISTINCT metadata->>'pantryItemId' AS id FROM notifications WHERE user_id = $1`, [LONER])).rows.map((r) => r.id);
+    const item = (await local.query(`SELECT id FROM pantry_items WHERE user_id = $1`, [LONER])).rows[0].id;
+    assert.deepEqual(ids, [item]);
+    // Renaming the item does not make it new: the next run still knows it was announced.
+    await local.query(`UPDATE pantry_items SET name = 'Silken Tofu' WHERE id = $1`, [item]);
+    assert.equal((await checkExpiringPantryItems()).success, true);
+    assert.equal((await checkLowStockItems()).success, true);
+    assert.deepEqual(await notes(LONER, "Item Expiring Soon"), ["Tofu expires in 1 day"]);
+    assert.deepEqual(await notes(LONER, "Low Stock Alert"), ["Tofu is running low (1 left)"]);
   });
 
   test("low stock: the job runs, tells the owner and the household once a week, and an item's name does not shadow another's", async () => {
