@@ -496,10 +496,11 @@ router.post("/auth/change-password", passwordChangeLimiter, async (req, res) => 
     // The new password and the end of every session issued against the old one are one statement (see lib/password-change).
     // A token copied from this account before now -- another device, or whoever the member is changing their password to
     // shut out -- stops working here, not when it expires.
-    const replaced = await replacePasswordEndingSessions(userId, user.password, await hashPassword(newPassword));
+    const replaced = await replacePasswordEndingSessions(userId, user.password, decoded.av as number, await hashPassword(newPassword));
     if (!replaced) {
-      // The stored password changed between the check above and this write (another change won the race). Nothing was written.
-      return res.status(409).json({ error: "Your password was just changed somewhere else. Sign in again and retry." });
+      // The stored password, or the session's auth version, changed between the checks above and this write: another change won
+      // the race, or this session was ended (suspension, reclamation). Nothing was written, and no new token is issued.
+      return res.status(409).json({ error: "Your account changed while this was being saved. Sign in again and retry." });
     }
     // Live sockets authenticated with a now-revoked token must not outlive it either.
     disconnectUserSockets(userId);

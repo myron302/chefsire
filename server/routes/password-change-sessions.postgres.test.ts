@@ -15,6 +15,8 @@
  *  P4  a non-string or too-short new password is a 400 (a number used to reach bcrypt and come back 500) and changes nothing.
  *  P5  the write is a compare-and-swap on the hash the caller proved: if the stored hash changed after it was checked,
  *      nothing is written and no session ends.
+ *  P6  ...and on the version of the token the request came with: a session ended between the check and the write (a
+ *      suspension) is not bumped past, so no fresh token can be minted for it.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). The limiter
  * allows 5 change attempts and 10 sign-ins per 15 minutes per address: this suite makes 4 and 6, and asserts no 429.
@@ -179,16 +181,28 @@ if (!PG_URL) {
     const winner = await hashPassword("winner-pw-24680");
     await local.query(`UPDATE users SET password = $2 WHERE id = $1`, [userId, winner]);
 
-    const lost = await replacePasswordEndingSessions(userId, before.password, await hashPassword("loser-pw-13579"));
+    const lost = await replacePasswordEndingSessions(userId, before.password, before.auth_version, await hashPassword("loser-pw-13579"));
     assert.equal(lost, null, "a stale verified hash writes nothing");
     const after = await account();
     assert.equal(after.password, winner, "the change that won is kept");
     assert.equal(after.auth_version, before.auth_version, "and no session is ended by the one that lost");
     assert.equal(await here.whoAmI(), userId);
 
-    const won = await replacePasswordEndingSessions(userId, winner, await hashPassword("third-pw-11223"));
-    assert.ok(won, "the current hash is accepted");
+    const won = await replacePasswordEndingSessions(userId, winner, before.auth_version, await hashPassword("third-pw-11223"));
+    assert.ok(won, "the current hash at the current version is accepted");
     assert.equal(won.id, userId);
     assert.equal(won.authVersion, before.auth_version + 1, "and the returned version is the bumped one, for the re-issued token");
+  });
+
+  test("P6: a session ended between the check and the write (a suspension) is not bumped past and handed a new token", async () => {
+    const before = await account();
+    // The request's session check passed at `before.auth_version`; then staff suspend the account, which bumps the version.
+    await local.query(`UPDATE users SET auth_version = auth_version + 1 WHERE id = $1`, [userId]);
+
+    const late = await replacePasswordEndingSessions(userId, before.password, before.auth_version, await hashPassword("after-suspension-pw"));
+    assert.equal(late, null, "a write carrying an ended session's version writes nothing, so no token is minted for it");
+    const after = await account();
+    assert.equal(after.password, before.password, "the password is untouched");
+    assert.equal(after.auth_version, before.auth_version + 1, "and the version is the suspension's, not bumped past it");
   });
 }
