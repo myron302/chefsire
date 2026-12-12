@@ -47,11 +47,106 @@ async function observe(client, sourceIds) {
   };
 }
 
-function receipt(identity, plan, state) {
-  const detail = { version: "chef13-followon-185-transaction-v1", kind: "plan", identity,
-    inputSha: plan.inputSha, beforeSha: plan.beforeSha, afterSha: plan.afterSha, physicalBeforeSha: fingerprint(state.physical),
+const receiptVersion = "chef13-followon-185-transaction-v2";
+const hexSha = (x) => typeof x === "string" && /^[0-9a-f]{64}$/.test(x);
+const scopeId = (x) => typeof x === "string" && x.length > 0 && x.length <= 128;
+const unique = (xs) => new Set(xs).size === xs.length;
+const idOrder = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+function normalizedRecoveryState(physical, newIds) {
+  return {
+    ingredients: [...physical.ingredients].sort(idOrder),
+    rows: physical.rows.map((row) => {
+      if (!newIds.has(row.id)) return row;
+      // Only new rows have a timestamp not knowable when the plan is saved.
+      const { created_at: _generated, ...known } = row;
+      return known;
+    }).sort(idOrder),
+  };
+}
+
+function validNewTimestamps(rows, newIds) {
+  const inserted = rows.filter((r) => newIds.has(r.id));
+  return inserted.length === newIds.size &&
+    inserted.every((r) => typeof r.created_at === "string" && Number.isFinite(Date.parse(r.created_at)));
+}
+
+function receipt(identity, plan, state, sourceIds) {
+  const newIds = new Set(plan.inserts.map((r) => r.id));
+  const updates = new Map(plan.updates.map((r) => [r.id, r.ratio]));
+  const physicalAfter = {
+    ingredients: state.physical.ingredients,
+    rows: [...state.physical.rows.map((row) => updates.has(row.id) ? { ...row, ratio: updates.get(row.id) } : row), ...plan.inserts],
+  };
+  const detail = { version: receiptVersion, kind: "plan", identity,
+    inputSha: plan.inputSha, beforeSha: plan.beforeSha, afterSha: plan.afterSha,
+    physicalBeforeSha: fingerprint(normalizedRecoveryState(state.physical, new Set())),
+    expectedPhysicalAfterSha: fingerprint(normalizedRecoveryState(physicalAfter, newIds)),
+    sources: [...sourceIds].sort(), insertIds: [...newIds].sort(),
     amounts: plan.updates.length, inserts: plan.inserts.length };
   return { ...detail, receiptSha: fingerprint(detail) };
+}
+
+async function verifyFixtureIdentity(client, identity) {
+  const connection = (await client.query(
+    "SELECT current_database() AS database, current_user AS role, current_setting('chefsire.followon_fixture', true) AS fixture_marker",
+  )).rows[0];
+  const embedded = connection?.database === "template1" && connection.role === "postgres";
+  const dedicated = connection?.database === "chefsire_che13_followon_ci" && connection.role === "che13_followon_ci";
+  need((embedded || dedicated) && connection.fixture_marker === "isolated-che13-185" &&
+    connection.database === identity?.database && connection.role === identity.role, "wrong fixture database identity");
+}
+
+function verifyPersistedReceipt(receipt, separatelyPinnedSha) {
+  need(receipt && typeof receipt === "object" && !Array.isArray(receipt), "missing plan receipt");
+  const { receiptSha, ...detail } = receipt;
+  need(hexSha(separatelyPinnedSha) && receiptSha === separatelyPinnedSha && fingerprint(detail) === receiptSha &&
+    detail.version === receiptVersion && detail.kind === "plan" && detail.amounts === 60 && detail.inserts === 125 &&
+    [detail.inputSha, detail.beforeSha, detail.afterSha, detail.physicalBeforeSha, detail.expectedPhysicalAfterSha].every(hexSha) &&
+    Array.isArray(detail.sources) && detail.sources.length > 0 && detail.sources.length <= 300 &&
+    detail.sources.every(scopeId) && unique(detail.sources) &&
+    Array.isArray(detail.insertIds) && detail.insertIds.length === 125 && unique(detail.insertIds) &&
+    detail.insertIds.every((id) => typeof id === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-8[a-f0-9]{3}-[a-f0-9]{12}$/.test(id)),
+    "invalid or unpinned plan receipt");
+}
+
+function logicalDigestMatches(state, expected) {
+  try { assertChe13FollowOnObservation(state.logical, expected); return true; }
+  catch { return false; }
+}
+
+/**
+ * Classifies observable fixture state after an uncertain COMMIT. The caller must
+ * supply an independent connection to the same authenticated fixture target and
+ * a receipt SHA saved separately before applying. This does not authorize a retry
+ * or prove which actor reached the observed state. Never call with production.
+ */
+export async function inspectChe13FollowOnRecovery(client, approved, separatelyPinnedSha) {
+  verifyPersistedReceipt(approved, separatelyPinnedSha);
+  // A read-only transaction gives observation and global ID checks one snapshot.
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  try {
+    await client.query("SET LOCAL statement_timeout='12s'");
+    await client.query("SET LOCAL row_security=off");
+    await verifyFixtureIdentity(client, approved.identity);
+    await guard(client);
+    const state = await observe(client, approved.sources);
+    const global = (await client.query(
+      "SELECT id, ingredient_id FROM public.substitutions WHERE id=ANY($1::text[]) ORDER BY id", [approved.insertIds],
+    )).rows;
+    const newIds = new Set(approved.insertIds);
+    const outcome =
+      global.length === 0 && logicalDigestMatches(state, approved.beforeSha) &&
+        fingerprint(normalizedRecoveryState(state.physical, new Set())) === approved.physicalBeforeSha
+        ? "exact-before"
+        : global.length === approved.inserts && validNewTimestamps(state.physical.rows, newIds) &&
+          logicalDigestMatches(state, approved.afterSha) &&
+          fingerprint(normalizedRecoveryState(state.physical, newIds)) === approved.expectedPhysicalAfterSha
+          ? "exact-after" : "different-or-incomplete";
+    return { outcome, planReceiptSha: separatelyPinnedSha, automaticRetryPermitted: false };
+  } finally {
+    await client.query("ROLLBACK");
+  }
 }
 
 async function writeMixed(client, plan) {
@@ -79,29 +174,25 @@ export async function runChe13FollowOnTransaction(client, mode, scope, expected)
   need(ready.has(mode), "unsupported transaction mode");
   const { prerequisiteBytes, followOnBytes, prerequisiteSources, followOnSources, identity } = scope;
   const sourceIds = [...new Set([...prerequisiteSources, ...followOnSources])];
+  need(sourceIds.length > 0 && sourceIds.length <= 300 && sourceIds.every(scopeId), "invalid fixture scope");
   const readOnly = mode === "plan";
   let inTransaction = false, commitSent = false;
   try {
+    if (!readOnly) await verifyFixtureIdentity(client, identity);
     await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE " + (readOnly ? "READ ONLY" : "READ WRITE"));
     inTransaction = true;
     await client.query("SET LOCAL lock_timeout='2s'");
     await client.query("SET LOCAL statement_timeout='12s'");
     await client.query("SET LOCAL row_security=off");
     if (!readOnly) await client.query("LOCK TABLE public.substitution_ingredients, public.substitutions IN SHARE ROW EXCLUSIVE MODE");
-    const connection = (await client.query(
-      "SELECT current_database() AS database, current_user AS role, current_setting('chefsire.followon_fixture', true) AS fixture_marker",
-    )).rows[0];
-    const embedded = connection?.database === "template1" && connection.role === "postgres";
-    const dedicated = connection?.database === "chefsire_che13_followon_ci" && connection.role === "che13_followon_ci";
-    need((embedded || dedicated) && connection.fixture_marker === "isolated-che13-185" &&
-      connection.database === identity?.database && connection.role === identity.role, "wrong fixture database identity");
+    await verifyFixtureIdentity(client, identity);
     await guard(client);
     const before = await observe(client, sourceIds);
     const plan = planChe13FollowOn185(prerequisiteBytes, followOnBytes, before.logical, prerequisiteSources, followOnSources);
     const ids = plan.inserts.map((x) => x.id);
     need((await client.query("SELECT id FROM public.substitutions WHERE id=ANY($1::text[]) LIMIT 1", [ids])).rows.length === 0,
       "deterministic insert identity already exists");
-    const approved = receipt(identity, plan, before);
+    const approved = receipt(identity, plan, before, sourceIds);
     if (readOnly) {
       await client.query("ROLLBACK");
       inTransaction = false;
@@ -118,6 +209,10 @@ export async function runChe13FollowOnTransaction(client, mode, scope, expected)
       need(afterRows.has(row.id) && fingerprint(afterRows.get(row.id)) === fingerprint(updates.has(row.id) ? { ...row, ratio: updates.get(row.id) } : row),
         "physical pre-existing row changed unexpectedly");
     }
+    const newIds = new Set(ids);
+    need(validNewTimestamps(after.physical.rows, newIds) &&
+      fingerprint(normalizedRecoveryState(after.physical, newIds)) === approved.expectedPhysicalAfterSha,
+      "physical after-state differs from recovery receipt");
     commitSent = true;
     await client.query("COMMIT");
     inTransaction = false;

@@ -56,7 +56,7 @@ async function importFixtureTransaction() {
     },
   });
   try {
-    return (await import("./transaction-che13-followon-185.mjs")).runChe13FollowOnTransaction;
+    return await import("./transaction-che13-followon-185.mjs");
   } finally {
     hook.deregister();
   }
@@ -72,7 +72,7 @@ test("mixed release is atomic and its commit is independently observable", async
   const ident = async (c) => (await c.query("SELECT current_database() AS database, current_user AS role")).rows[0];
   assert.deepEqual(await ident(db), identity);
   assert.deepEqual(await ident(observer), identity);
-  const run = await importFixtureTransaction();
+  const { runChe13FollowOnTransaction: run, inspectChe13FollowOnRecovery: inspect } = await importFixtureTransaction();
   await db.query(`
     CREATE TABLE public.substitution_ingredients (
       id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]'
@@ -98,6 +98,13 @@ test("mixed release is atomic and its commit is independently observable", async
   const receipt = await run(db, "plan", scope);
   assert.equal(receipt.amounts, 60);
   assert.equal(receipt.inserts, 125);
+  await assert.rejects(inspect(observer, { ...receipt, version: "wrong" }, receipt.receiptSha), /unpinned plan receipt/);
+  await assert.rejects(inspect(observer, receipt, "0".repeat(64)), /unpinned plan receipt/);
+  await observer.query("SET chefsire.followon_fixture TO 'isolated-che13-185'");
+  const readRecovery = () => inspect(observer, receipt, receipt.receiptSha);
+  const assertOutcome = async (outcome) =>
+    assert.deepEqual(await readRecovery(), { outcome, planReceiptSha: receipt.receiptSha, automaticRetryPermitted: false });
+  await assertOutcome("exact-before");
   assert.deepEqual(await state(), before);
   await assert.rejects(run(db, "apply", scope, { ...receipt, physicalBeforeSha: "different" }), /exact current plan/);
 
@@ -115,9 +122,11 @@ test("mixed release is atomic and its commit is independently observable", async
   };
   await assert.rejects(run(finalInsertFault, "apply", scope, receipt), { code: "23505" });
   assert.equal(inserts, 125);
+  await assertOutcome("exact-before");
   assert.deepEqual(await state(), before);
 
   await seed([firstId, "outside", "Global collision", sha("global collision"), ""]);
+  await assertOutcome("different-or-incomplete");
   await assert.rejects(run(db, "plan", scope), /deterministic insert identity already exists/);
   await db.query("DELETE FROM public.substitutions WHERE id=$1", [firstId]);
   assert.deepEqual(await state(), before);
@@ -130,6 +139,7 @@ test("mixed release is atomic and its commit is independently observable", async
     },
   };
   await assert.rejects(run(lostCommitReply, "apply", scope, receipt), /Commit outcome uncertain; do not retry/);
+  await assertOutcome("exact-after");
   const after = await state();
   const byId = new Map(after.map((row) => [row.id, row]));
   const changed = new Set(projected.amounts.map((row) => row.id));
@@ -138,4 +148,12 @@ test("mixed release is atomic and its commit is independently observable", async
   assert.deepEqual(new Set(after.filter((x) => x.ingredient_id === "insert").map((x) => x.text)),
     new Set(projected.inserts.map((x) => x.target)));
   await assert.rejects(run(db, "apply", scope, receipt), /exact update target changed/);
+  // A pre-existing timestamp is preserved in the recovery digest even though
+  // timestamps do not enter the logical planner. A later change is not success.
+  await db.query("UPDATE public.substitutions SET created_at = created_at + interval '1 second' WHERE id='amount-60'");
+  await assertOutcome("different-or-incomplete");
+  await db.query("UPDATE public.substitutions SET created_at = created_at - interval '1 second' WHERE id='amount-60'");
+  await assertOutcome("exact-after");
+  await db.query("DELETE FROM public.substitutions WHERE id=$1", [firstId]);
+  await assertOutcome("different-or-incomplete");
 });
