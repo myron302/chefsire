@@ -784,4 +784,51 @@ if (!PG_URL) {
     assert.equal(linkCreates().length, before);
     assert.equal(await count(`SELECT count(*) n FROM creator_membership_checkout_sessions WHERE creator_user_id = ANY($1)`, [creator, U.creator]), 0);
   });
+
+  test("Q16 a holder that went stale and was overtaken does not, when it finally SUCCEEDS, write its result over the copy that overtook it", async () => {
+    // Q14's rule, for every other write the reconcilers make (Codex P2 on #1662). Q14 covered the 'failed' mark; the 'processed',
+    // 'ignored', 'rejected' and 'processing' writes went by event_id alone, so a stale holder that resumed and succeeded marked the
+    // reclaimer's row 'processed' while the reclaimer still held it. A copy arriving then was told "duplicate" (200) instead of
+    // "in flight" (503). Same shape as Q14: A is real and waits on the session row the test holds; B is the row it would have written.
+    const event = (pay: { id: string; order_id?: string }, amount: number, eventId: string) => ({
+      merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: new Date().toISOString(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, total_money: { amount, currency: "USD" } } } },
+    });
+    for (const kind of ["collection", "bundle"] as const) {
+      const isBundle = kind === "bundle";
+      const events = isBundle ? "drink_bundle_square_webhook_events" : "drink_collection_square_webhook_events";
+      const sessions = isBundle ? "drink_bundle_checkout_sessions" : "drink_collection_checkout_sessions";
+      const amount = isBundle ? 1500 : 700;
+      const id = isBundle ? await bundle(U.creator, { price_cents: amount }) : await collection(U.creator, { price_cents: amount });
+      const c = await call("POST", `/api/drinks/${isBundle ? "bundles" : "collections"}/${id}/create-checkout`, "buyer", {});
+      assert.equal(c.status, 201, `${kind}: ${c.text}`);
+      const eventId = `evt-overtaken-ok-${kind}-${t()}`;
+      // To reach the bundle reconciler, the collection side must already have found no session for this event (as in Q12 and Q13).
+      if (isBundle) await local.query(`INSERT INTO drink_collection_square_webhook_events (event_id, event_type, status) VALUES ($1, 'payment.updated', 'ignored')`, [eventId]);
+      const holder = await local.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query(`SELECT id FROM ${sessions} WHERE id = $1 FOR NO KEY UPDATE`, [c.json.checkoutSessionId]);
+        const a = webhook(event(fake.payOrder(c.json.squareOrderId), amount, eventId));
+        assert.equal(await waitingOnLocks(1), 1, `${kind}: copy A should be waiting on the session row`);
+        const waiting = (await local.query(`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.map((r) => String(r.query));
+        assert.ok(waiting.every((q) => q.includes(sessions) && !/webhook_events/.test(q)), `${kind}: ${JSON.stringify(waiting)}`);
+        assert.equal((await one(`SELECT status FROM ${events} WHERE event_id = $1`, eventId)).status, "processing");
+        // B overtakes: a newer claim on the same row, still processing.
+        await local.query(`UPDATE ${events} SET claimed_at = claimed_at + interval '10 minutes' WHERE event_id = $1`, [eventId]);
+        await holder.query("COMMIT");
+        const aResult = await a;
+        assert.equal(aResult.status, 200, `${kind}: copy A was meant to succeed: ${aResult.text}`);
+      } finally {
+        await holder.query("ROLLBACK").catch(() => undefined);
+        holder.release();
+      }
+      assert.equal((await one(`SELECT status FROM ${events} WHERE event_id = $1`, eventId)).status, "processing",
+        `${kind}: a holder that was overtaken wrote its result over the row of the copy that overtook it`);
+      // So a further copy is still told the event is in flight, not done.
+      const copy = await webhook(event({ id: `PAY_${t()}`, order_id: c.json.squareOrderId }, amount, eventId));
+      assert.equal(copy.status, 503, `${kind}: a copy during B's hold was answered ${copy.status}: ${copy.text}`);
+    }
+  });
 }
