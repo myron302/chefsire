@@ -115,7 +115,49 @@ test("both transports use the one schema object", () => {
   const socket = fs.readFileSync(path.join(here, "dmSocket.ts"), "utf8");
   assert.match(http, /parseRequestBody\(dmMessageBodySchema, req\.body, res\)/);
   assert.match(socket, /dmMessageBodySchema\.safeParse\(payload\)/);
+  assert.match(http, /parseRequestBody\(dmReadBodySchema, req\.body, res\)/);
+  assert.match(socket, /dmReadBodySchema\.safeParse\(payload\)/);
   // And the schema is the one the HTTP route documented: same bounds.
   assert.equal(dmMessageBodySchema.safeParse({ text: "x".repeat(8000) }).success, true);
   assert.equal(dmMessageBodySchema.safeParse({ text: "x".repeat(8001) }).success, false);
 });
+
+/** Emits `read` and resolves with the server's `error` answer. */
+function read(payload: unknown): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no answer within 5s")), 5_000);
+    client.once("error", (answer: unknown) => {
+      clearTimeout(timer);
+      resolve(answer);
+    });
+    client.emit("read", payload);
+  });
+}
+
+// The read marker, held to POST /api/dm/threads/:id/read's rule (a string or absent) by dmReadBodySchema. What the
+// raw value used to do to the stored marker is proved against PostgreSQL in dm-read-marker-thread R2.
+for (const [label, payload] of [
+  ["a marker that is an array", { threadId: THREAD, lastReadMessageId: ["m-1"] }],
+  ["a marker that is 0", { threadId: THREAD, lastReadMessageId: 0 }],
+  ["a marker that is false", { threadId: THREAD, lastReadMessageId: false }],
+  ["a marker that is an object", { threadId: THREAD, lastReadMessageId: { id: "m-1" } }],
+  ["a read with no threadId", { lastReadMessageId: "m-1" }],
+  ["a read whose threadId is not a string", { threadId: ["t"], lastReadMessageId: "m-1" }],
+] as [string, unknown][]) {
+  test(`read refused before the membership check: ${label}`, async () => {
+    asked = [];
+    assert.deepEqual(await read(payload), { error: "invalid_read" });
+    assert.deepEqual(asked, [], "the server asked nothing about the thread");
+  });
+}
+
+for (const [label, payload] of [
+  ["a string marker", { threadId: THREAD, lastReadMessageId: "m-1" }],
+  ["no marker", { threadId: THREAD }],
+] as [string, unknown][]) {
+  test(`a valid read still reaches the membership check: ${label}`, async () => {
+    asked = [];
+    assert.deepEqual(await read(payload), { error: "forbidden" });
+    assert.deepEqual(asked, [THREAD]);
+  });
+}

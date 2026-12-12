@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { parseRequestBody } from "../lib/parse-request-body";
-import { dmMessageBodySchema } from "../lib/dm-message-body";
+import { dmMessageBodySchema, dmReadBodySchema } from "../lib/dm-message-body";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   lockMemberForContentWrite,
@@ -462,7 +462,7 @@ r.post("/threads/:id/read", requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
   const { id } = req.params;
-  const body = parseRequestBody(z.object({ lastReadMessageId: z.string().optional() }), req.body, res);
+  const body = parseRequestBody(dmReadBodySchema, req.body, res);
   if (!body) return;
 
   const member = await db

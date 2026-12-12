@@ -97,6 +97,19 @@ if (!PG_URL) {
       const after = await marker();
       assert.equal(after.m, "rm-here");
       assert.ok(after.at, "last_read_at is set");
+
+      // R2: a marker that is not a string is refused, as POST /api/dm/threads/:id/read refuses it (z.string()). Before
+      // 2026-12-12 the socket checked `String(marker)` against the thread and then stored and relayed the RAW value: an
+      // array holding this thread's own message id passed the check, and a falsy marker skipped it altogether.
+      for (const bad of [["rm-here"], 0, false, { id: "rm-here" }]) {
+        const kept = await marker();
+        const refusedBad = nextEvent(me, "error", 5000);
+        const relayedBad = nextEvent(them, "read", 1500);
+        me.emit("read", { threadId: "rm-thread", lastReadMessageId: bad });
+        assert.deepEqual(await refusedBad, { error: "invalid_read" }, `marker ${JSON.stringify(bad)}`);
+        assert.equal(await relayedBad, null, `marker ${JSON.stringify(bad)} was relayed`);
+        assert.deepEqual(await marker(), kept, `marker ${JSON.stringify(bad)} was stored`);
+      }
     } finally {
       for (const s of sockets) s.disconnect();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));

@@ -17,3 +17,13 @@ export const dmMessageBodySchema = z.object({
 });
 
 export type DmMessageBody = z.infer<typeof dmMessageBodySchema>;
+
+/**
+ * A read marker, for POST /api/dm/threads/:id/read and the socket `read` event alike.
+ *
+ * The socket used to check `String(marker)` against the thread and then store and relay the RAW value. So an array
+ * holding this thread's own message id passed the check and was stored as the Postgres array literal `{"<id>"}`, and a
+ * falsy marker (`0`, `false`) skipped the check altogether and was stored as "0" or "false" -- each relayed to the
+ * other participants as a read receipt. A marker is a string or absent, as the HTTP route always required.
+ */
+export const dmReadBodySchema = z.object({ lastReadMessageId: z.string().optional() });
