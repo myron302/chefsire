@@ -115,7 +115,8 @@ export async function reserveMarketplaceCapture(
     }).where(and(
       eq(orders.id, order.id),
       eq(orders.paymentStatus, "unverified"),
-      eq(orders.inventoryStatus, "unreserved"),
+      // `released`: a definitive decline put the stock back and left the order payable with another card.
+      inArray(orders.inventoryStatus, ["unreserved", "released"]),
       notInArray(orders.status, ["cancelled", "refunded"]),
     )).returning();
     if (!preparedOrder) throw codedError("Order state changed; reload and retry", "PAYMENT_STATE_CONFLICT");
