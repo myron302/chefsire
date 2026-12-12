@@ -273,7 +273,7 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
   - **The fix:** every write goes through `heldEventRow` (`claimed_at = token`).
   - **The test:** Q16 runs collection and bundle. It is red on `main`, and red under three mutations (helper ignores the token, bundle side only reverted, one collection write reverted), with Q11 to Q15 green throughout. Codex was clean, and all eight jobs were green.
   - **No money harm**, as with #1660.
-  - **Not covered:** Q16 drives the payment-COMPLETED path only. The other branches share the helper but have no stale-holder test each.
+  - **Not covered:** Q16 drives the payment-COMPLETED path only. The other branches share the helper but have no stale-holder test each. **[Superseded 2026-12-12 10:2x by #1673 (`6c3ce582`, `…KhTAUH`): Q23 covers 17 of the other 20 writes by mutation. The remaining 3 (collection `collection_mismatch` and `user_mismatch`, bundle `user_mismatch`) are unreachable, not uncovered. Do not act on this.]**
   - **Checked:** `claimed_at` is plain `timestamp`, so the token's text round-trip does not depend on the session time zone.
 - **Catering:** `attempt_count`, from #1660.
 - **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). **Mutated 2026-12-12, red both times:** dropping the token from the lock CTE alone, and dropping it from all three writes, each turned `wedding-square-payment-events.postgres.test.ts` red (its env is `WEDDING_SQUARE_TEST_DATABASE_URL`).
