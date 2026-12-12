@@ -14,6 +14,7 @@
  *      J3b-J3e: the outside recipe and drink providers being down, hanging or slow never costs a member ChefSire's own results,
  *      and (J3e) never leaves an unhandled rejection, which the production server answers by exiting.
  *  J4  plan a meal: a saved recipe goes onto this week's plan and reads back on the week, attached to the recipe.
+ *  J4b buy from the Marketplace: browse, open the product, check out (idempotently), and see the order as the cookie's member's.
  *  J5  sign out clears the cookie, so the browser is signed out.
  *  J6  closing the account: permanent closure answers its documented refusal (Myron's closure stop), deactivation signs the
  *      member out EVERYWHERE (a token issued before it no longer works), and signing in again brings the account and its data back.
@@ -310,6 +311,33 @@ if (!PG_URL) {
     assert.ok(haystack.includes(state.entryId!), "the entry is on this week's plan");
     const row = await one(`SELECT e.recipe_id, e.meal_type, p.user_id FROM meal_plan_entries e JOIN meal_plans p ON p.id = e.meal_plan_id WHERE e.id = $1`, state.entryId);
     assert.deepEqual(row, { recipe_id: state.recipeId, meal_type: "breakfast", user_id: state.userId }, "stored on the member's own plan, linked to the recipe");
+  });
+
+  test("J4b: buy from the Marketplace with the session cookie: browse, open the product, check out, see the order", async () => {
+    // The payment past the Square gate is marketplace-square-journey's (bearer tokens); this is the member's side of the journey
+    // with the credential a browser actually holds.
+    const productId = (await insert("products", {
+      seller_id: state.strangerId, name: `Journey Knife ${tag}`, price: "20.00", category: "tool", inventory: 3, is_active: true,
+      shipping_enabled: true, local_pickup_enabled: true, shipping_cost: "0", is_digital: false, in_store_only: false,
+    })).id as string;
+    const listing = await browser("GET", "/api/marketplace/products");
+    assert.equal(listing.status, 200, listing.text);
+    assert.ok(listing.text.includes(productId), "the product is listed");
+    const product = await browser("GET", `/api/marketplace/products/${productId}`);
+    assert.equal(product.status, 200, product.text);
+
+    const key = randomUUID();
+    const order = { productId, quantity: 1, fulfillmentMethod: "local_pickup", checkoutIdempotencyKey: key };
+    const first = await browser("POST", "/api/orders/checkout", order);
+    assert.equal(first.status, 200, first.text);
+    const again = await browser("POST", "/api/orders/checkout", order);
+    assert.equal(again.json?.order?.id, first.json.order.id, "a repeated checkout (double click, retry) is the same order");
+    const row = await one(`SELECT buyer_id, seller_id, payment_status FROM orders WHERE id = $1`, first.json.order.id);
+    assert.equal(row.buyer_id, state.userId, "the order is the cookie's member's");
+    assert.equal(row.seller_id, state.strangerId);
+    const mine = await browser("GET", "/api/orders/my-purchases");
+    assert.equal(mine.status, 200, mine.text);
+    assert.deepEqual((mine.json.orders as { order: { id: string } }[]).map((o) => o.order.id), [first.json.order.id]);
   });
 
   test("J5: signing out clears the cookie, so the browser is signed out", async () => {
