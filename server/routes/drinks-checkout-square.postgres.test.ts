@@ -20,6 +20,11 @@
  *      Before the fix, `verifyMembershipCheckoutSession` re-read the old, still-COMPLETED Square order on every poll of an expired member
  *      and called `grantCreatorMembership` again, so one payment renewed forever -- and a cancelled membership came back as active.
  *  Q5  a membership checkout cannot be started for a creator's INACTIVE plan, nor by the creator for themselves, and neither reaches Square.
+ *  Q6-Q16 gifts, refunds in Square's wire shape, webhook retries, stale holders: see each test's own comment.
+ *  Q17-Q21 one purchase row per buyer and item is shared by every sale of it: an owned buyer's unpaid checkout is not recorded as paid;
+ *      a refunded buyer can buy again; a refund of one sale keeps what another completed sale (or a claimed gift) paid for; an unpaid
+ *      session the old owned branch marked completed is not a sale.
+ *  Q22 a promo code is counted once per sale, on its first grant, whatever re-runs that grant or however the grants interleave.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
