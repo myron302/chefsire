@@ -293,6 +293,9 @@ if (!PG_URL) {
       "decl.ts": "function col() { return sql`id`; }\n// @ts-ignore\ncol = () => sql`expiry_date`;\nconst q = sql`SELECT ${col()} FROM pantry_items`;",
       "bracket.ts": "const q = sql`SELECT id FROM pantry_items`; q[\"append\"](sql` WHERE expiry_date > NOW()`);",
       "computed.ts": "declare const k: string; const q = sql`SELECT id FROM pantry_items`; (q as any)[k](sql` WHERE expiry_date > NOW()`);",
+      "destructure.ts": "const q = sql`SELECT id FROM pantry_items`; const { queryChunks } = q; queryChunks.push(sql` WHERE expiry_date > NOW()`);",
+      "destructure-append.ts": "const q = sql`SELECT id FROM pantry_items`; const { append } = q; append.call(q, sql` WHERE expiry_date > NOW()`);",
+      "reflect.ts": "const q = sql`SELECT id FROM pantry_items`; Reflect.apply(Reflect.get(q, 'app' + 'end'), q, [sql` WHERE expiry_date > NOW()`]);",
       "method.ts": "const helper = { col() { return sql`id`; } }; helper.col = () => sql`expiry_date`;\nconst q = sql`SELECT ${helper.col()} FROM pantry_items`;",
     };
     for (const [file, body] of Object.entries(cases)) {

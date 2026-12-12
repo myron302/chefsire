@@ -247,20 +247,34 @@ function makeRenderer(program: ts.Program) {
   /** SQL-shaped, or untyped (any/unknown, or a type parameter): a URLSearchParams or FormData `.append` is not a SQL change. */
   const mayBeSqlObject = (type: ts.Type): boolean =>
     (type.isUnion() ? type.types : [type]).some((t) => !!(t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter)) || classifyOne(t) === "sql");
+  const sqlShaped = (type: ts.Type) => (type.isUnion() ? type.types : [type]).some((t) => classifyOne(t) === "sql");
   const mutations = (sf: ts.SourceFile) => {
     const found: string[] = [];
     const visit = (n: ts.Node) => {
       if (ts.isPropertyAccessExpression(n) && /^(append|queryChunks)$/.test(n.name.text) && mayBeSqlObject(checker.getTypeAtLocation(n.expression))) {
         found.push(`${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} .${n.name.text}`);
       }
+      const at = () => `${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+      // queryChunks has no use but changing a SQL object's insides: its name anywhere is a finding.
+      if ((ts.isIdentifier(n) || ts.isStringLiteralLike(n)) && n.text === "queryChunks" && !ts.isPropertyAccessExpression(n.parent)) found.push(`${at()} queryChunks`);
+      // Destructuring a member out of a value that may be SQL (Codex on #1686): `const { append } = q`, or a rest element that keeps them.
+      // On a SQL-typed value any member taken counts; on an untyped one (rest elements of `req.body` are everywhere) only the two names.
+      if (ts.isObjectBindingPattern(n) && ts.isVariableDeclaration(n.parent) && n.parent.initializer) {
+        const type = checker.getTypeAtLocation(n.parent.initializer);
+        const named = n.elements.some((el) => /^(append|queryChunks)$/.test((el.propertyName ?? el.name).getText()));
+        if ((sqlShaped(type) && n.elements.length > 0) || (named && mayBeSqlObject(type))) found.push(`${at()} destructured`);
+      }
+      // Reflection over a value that may be SQL: Reflect.get(q, "append"), Object.assign(q, ...), and the like.
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^(Reflect|Object)$/.test(n.expression.expression.getText())
+        && n.arguments.some((a) => sqlShaped(checker.getTypeAtLocation(a)))) {
+        found.push(`${at()} ${n.expression.getText()}`);
+      }
       // Bracket access: a literal naming either member, or any computed name, on a value that may be SQL (Codex on #1686).
       if (ts.isElementAccessExpression(n) && mayBeSqlObject(checker.getTypeAtLocation(n.expression))) {
         const arg = n.argumentExpression;
         const literal = ts.isStringLiteralLike(arg) ? arg.text : null;
-        const type = checker.getTypeAtLocation(n.expression);
-        const sqlShaped = (type.isUnion() ? type.types : [type]).some((t) => classifyOne(t) === "sql");
         // A computed name on an untyped value is everywhere (`(req as any)[key]`); only a CALL through one could be `append`.
-        const computedCall = literal === null && (sqlShaped || (ts.isCallExpression(n.parent) && n.parent.expression === n));
+        const computedCall = literal === null && (sqlShaped(checker.getTypeAtLocation(n.expression)) || (ts.isCallExpression(n.parent) && n.parent.expression === n));
         if (computedCall || (literal !== null && /^(append|queryChunks)$/.test(literal))) found.push(`${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} [${arg.getText()}]`);
       }
       ts.forEachChild(n, visit);
