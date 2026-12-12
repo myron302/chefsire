@@ -84,9 +84,11 @@ function makeRenderer(program: ts.Program) {
     if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "any";
     return maybeSql(type) ? "sql" : "value";
   };
-  const maybeSql = (type: ts.Type) => {
+  const maybeSql = (type: ts.Type): boolean => {
     const parts = type.isUnion() ? type.types : [type];
     return parts.some((t) => {
+      // An array of SQL chunks is rendered by Drizzle as a parenthesised list of them (Codex on #1686).
+      if (checker.isArrayType(t) || checker.isTupleType(t)) return checker.getTypeArguments(t as ts.TypeReference).some((el) => el.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown) || maybeSql(el));
       const name = (t.aliasSymbol ?? t.getSymbol())?.getName() ?? "";
       if (/^(SQL|SQLWrapper|Aliased|Placeholder|Param|Name|View|Subquery)$/.test(name)) return true;
       return !!checker.getPropertyOfType(t, "getSQL"); // anything Drizzle renders through getSQL(): columns, tables, SQL objects
@@ -99,6 +101,24 @@ function makeRenderer(program: ts.Program) {
     return symbol;
   };
   /**
+   * Is this variable's SQL exactly its initializer? Only a `const` whose every use is a plain read: a `let` can be reassigned, and a
+   * use like `x.append(...)` changes the object (Codex on #1686: `cols.append(sql\`, expiry_date\`)` was dropped). Any property
+   * access on it counts as a possible change, since the SQL object's own methods are how it is changed.
+   */
+  const unchanged = (decl: ts.VariableDeclaration) => {
+    if (!(ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) || !ts.isIdentifier(decl.name)) return false;
+    const symbol = checker.getSymbolAtLocation(decl.name);
+    let changed = false;
+    const visit = (n: ts.Node) => {
+      if (changed) return;
+      if (ts.isIdentifier(n) && n !== decl.name && checker.getSymbolAtLocation(n) === symbol && ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n) changed = true;
+      ts.forEachChild(n, visit);
+    };
+    visit(decl.getSourceFile());
+    return !changed;
+  };
+
+  /**
    * The single `sql` template a SQL-valued expression stands for, or null: a const initialised with one, or a call to a function whose
    * body returns exactly one. For a call, the function's parameters are bound to the call's arguments, so `helper(sql.raw("r.id"))`
    * renders the helper's template with `r.id` where its parameter was.
@@ -109,7 +129,7 @@ function makeRenderer(program: ts.Program) {
     let fn: ts.SignatureDeclaration | undefined;
     if (ts.isVariableDeclaration(decl) && decl.initializer) {
       const init = unwrap(decl.initializer);
-      if (!ts.isCallExpression(e)) return isSqlTag(init) ? { template: init, bindings: new Map() } : null;
+      if (!ts.isCallExpression(e)) return isSqlTag(init) && unchanged(decl) ? { template: init, bindings: new Map() } : null;
       if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) fn = init;
     } else if (ts.isCallExpression(e) && (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl))) fn = decl;
     const body = fn && (fn as ts.FunctionLikeDeclaration).body;

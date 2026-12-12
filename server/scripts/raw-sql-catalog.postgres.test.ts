@@ -242,6 +242,22 @@ if (!PG_URL) {
     assert.equal(checked, 2, "the typed fragment that cannot be resolved is not counted as checked");
   });
 
+  test("an array of SQL chunks, and a SQL object changed after it was made, are not counted clean (Codex on #1686)", async () => {
+    const head = 'import { sql } from "drizzle-orm";\n';
+    const arr = tpl("array.ts", head + "const q = sql`SELECT ${[sql`expiry_date`]} FROM pantry_items`;");
+    const mutated = tpl("append.ts", head + "const cols = sql`id`; cols.append(sql`, expiry_date`);\nconst q = sql`SELECT ${cols} FROM pantry_items`;");
+    const kept = tpl("kept.ts", head + "const cols = sql`expiry_date`;\nconst q = sql`SELECT ${cols} FROM pantry_items`;");
+    const statements = [...arr, ...mutated, ...kept].filter((t) => isStatement(t.text));
+    assert.deepEqual(statements.map((t) => [t.file, t.text, t.unresolved]), [
+      ["array.ts", "SELECT $1 FROM pantry_items", true],
+      ["append.ts", "SELECT $1 FROM pantry_items", true],
+      ["kept.ts", "SELECT expiry_date FROM pantry_items", false],
+    ]);
+    const { findings, checked } = await prepareAll(client, statements);
+    assert.deepEqual(findings.map((f) => f.key), ["kept.ts :: column \"expiry_date\" does not exist"]);
+    assert.equal(checked, 1);
+  });
+
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
     assert.deepEqual(shippedUnrecognizedSqlTags(REPO), []);
   });
