@@ -30,6 +30,27 @@ export const OPS_SQL_WITHOUT_A_TABLE: Record<string, { apply: boolean; why: stri
   "docs/ops/part3b-readonly-fk-audit.sql": { apply: false, why: "a read-only catalog query, not DDL" },
 };
 
+/**
+ * Where production has something in a shape no file above builds, and the evidence for production's shape is written down. A table
+ * here is created in production's shape BEFORE any runtime CREATE TABLE IF NOT EXISTS can create the newer one, which in production
+ * leaves the older table as it is.
+ */
+export const PRODUCTION_CORRECTIONS: Array<[why: string, statement: string]> = [
+  [
+    "wedding_budget_settings in production (2026-11-09) has user_id text, no created_at and no foreign key, as " +
+      "wedding-budget-settings.postgres.test.ts reproduces; routes/wedding-budget-settings.ts's runtime DDL would create a newer shape " +
+      "(Codex on #1686: a SELECT of created_at would pass here and fail there)",
+    `CREATE TABLE IF NOT EXISTS wedding_budget_settings (
+       user_id text PRIMARY KEY,
+       budget_min integer NOT NULL DEFAULT 5000,
+       budget_max integer NOT NULL DEFAULT 50000,
+       guest_count integer NOT NULL DEFAULT 100,
+       allocations jsonb,
+       updated_at timestamptz NOT NULL DEFAULT now()
+     )`,
+  ],
+];
+
 export async function cloneProductionShapedDatabase(rawUrl: string, label: string) {
   const scratch = await cloneSchemaDatabase(rawUrl, label);
   const { UNMANAGED_TABLES } = await import("../../shared/schema-unmanaged-tables");
@@ -54,6 +75,11 @@ export async function cloneProductionShapedDatabase(rawUrl: string, label: strin
     for (const file of [...historical, ...appliedOpsSql]) {
       await client.query(await readFile(new URL(file, repoRoot), "utf8")).catch((error: Error) => {
         throw new Error(`building the production-shaped database: ${file} failed: ${error.message}`);
+      });
+    }
+    for (const [why, statement] of PRODUCTION_CORRECTIONS) {
+      await client.query(statement).catch((error: Error) => {
+        throw new Error(`building the production-shaped database: correction "${why}" failed: ${error.message}`);
       });
     }
   } finally {

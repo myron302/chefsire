@@ -26,30 +26,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { isRuntimeDdl, isStatement, rawSqlTemplatesIn, shippedRawSqlTemplates, type RawSqlTemplate } from "../test-support/raw-sql-templates";
+import { isRuntimeDdl, isStatement, rawSqlTemplatesIn, shippedRawSqlTemplates, shippedUnrecognizedSqlTags, unrecognizedSqlTags, type RawSqlTemplate } from "../test-support/raw-sql-templates";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const REPO = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
 
 /**
- * Undefined tables or columns that are expected, keyed `file :: PostgreSQL message`. Each says why and what would end it.
- * Keyed by message rather than line, so an edit above a known statement does not fail the suite, and a NEW undefined name in the
- * same file does.
+ * Undefined tables or columns that are expected, keyed `file :: PostgreSQL message`, with how many statements (variants) produce it
+ * and why. Keyed by message rather than line, so an edit above a known statement does not fail the suite; counted, so a SECOND
+ * statement with the same message cannot hide behind the first's entry (Codex on #1686).
  */
-const KNOWN: Record<string, string> = {
-  "server/routes/pantry/household-utils.ts :: column m.created_at does not exist":
+const KNOWN: Record<string, { count: number; why: string }> = {
+  "server/routes/pantry/household-utils.ts :: column m.created_at does not exist": { count: 2, why:
     "OPEN SCHEMA QUESTION (docs/ops/launch-campaign.md, the pantry_household_members row): Drizzle declares joined_at, so this " +
     "database has joined_at; the runtime DDL (pantry/household-schema.ts) declares created_at, and production almost certainly has " +
     "created_at (its two foreign keys are ON DELETE CASCADE, which only the created_at definitions declare). So the live route most " +
-    "likely works and Drizzle has drifted. Ends when the read-only information_schema query in the record is run and Drizzle corrected.",
-  "server/lib/closure-media-candidates.ts :: relation \"closure_media_candidates\" does not exist":
+    "likely works and Drizzle has drifted. Ends when the read-only information_schema query in the record is run and Drizzle corrected." },
+  "server/lib/closure-media-candidates.ts :: relation \"closure_media_candidates\" does not exist": { count: 1, why:
     "UNAPPLIED closure draft: the table is in docs/ops/2026-11-10-account-closure-preparation.sql, which production does not have " +
-    "and which needs Myron's approval (permanent account closure stop). The code is behind the closure hard switch.",
-  "server/lib/closure-media-outbox.ts :: relation \"account_closure_media_cleanup\" does not exist":
-    "UNAPPLIED closure draft, as above.",
+    "and which needs Myron's approval (permanent account closure stop). The code is behind the closure hard switch." },
+  "server/lib/closure-media-outbox.ts :: relation \"account_closure_media_cleanup\" does not exist": { count: 1, why:
+    "UNAPPLIED closure draft, as above." },
 };
 
-/** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 468 on 2026-12-12. */
+/** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 485 on 2026-12-12 (468 before branches were checked). */
 const MIN_CHECKED = 440;
 
 type Finding = { key: string; at: string };
@@ -84,16 +84,39 @@ async function prepareAll(client: pg.Client, templates: RawSqlTemplate[]) {
 
 test("the extractor renders nested, conditional and raw templates, and flags what it cannot render", () => {
   const src = [
+    'import { sql } from "drizzle-orm";',
     "const a = sql`SELECT id FROM users WHERE id = ${id} ${flag ? sql`AND name = ${n}` : sql``} LIMIT ${sql.raw('5')}`;",
     "const b = sql`SELECT * FROM ${sql.identifier(t)}`;",
     "const c = sql`SELECT 1 FROM users WHERE ${sql`id = ${x}`}`;",
   ].join("\n");
   const got = rawSqlTemplatesIn("x.ts", src);
   assert.deepEqual(got.map((g) => [g.line, g.text, g.unresolved]), [
-    [1, "SELECT id FROM users WHERE id = $1 AND name = $2 LIMIT 5", false],
-    [2, "SELECT * FROM $1", true],
-    [3, "SELECT 1 FROM users WHERE id = $1", false],
+    [2, "SELECT id FROM users WHERE id = $1 AND name = $2 LIMIT 5", false],
+    [2, "SELECT id FROM users WHERE id = $1  LIMIT 5", false],
+    [3, "SELECT * FROM $1", true],
+    [4, "SELECT 1 FROM users WHERE id = $1", false],
   ]);
+});
+
+test("the extractor finds a renamed or namespaced sql import, and every branch of a conditional (Codex on #1686)", () => {
+  const renamed = rawSqlTemplatesIn("r.ts", 'import { sql as q } from "drizzle-orm";\nconst a = q`SELECT expiry_date FROM pantry_items WHERE id = ${q.raw("1")}`;');
+  assert.deepEqual(renamed.map((g) => g.text), ["SELECT expiry_date FROM pantry_items WHERE id = 1"]);
+  const spaced = rawSqlTemplatesIn("n.ts", 'import * as d from "drizzle-orm";\nconst a = d.sql`SELECT 1 FROM users`;');
+  assert.deepEqual(spaced.map((g) => g.text), ["SELECT 1 FROM users"]);
+  const branches = rawSqlTemplatesIn("b.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`} AND ${g ? sql`a = ${x}` : sql`b`}`;');
+  assert.deepEqual(branches.map((g) => g.text), [
+    "SELECT id FROM pantry_items WHERE id = $1 AND a = $2", "SELECT id FROM pantry_items WHERE id = $1 AND b",
+    "SELECT id FROM pantry_items WHERE expiry_date > NOW() AND a = $1", "SELECT id FROM pantry_items WHERE expiry_date > NOW() AND b",
+  ]);
+  assert.ok(branches.every((g) => !g.unresolved));
+  assert.deepEqual(unrecognizedSqlTags("u.ts", 'import { sql } from "drizzle-orm";\nconst a = other`SELECT 1`; const b = sql`SELECT 2`; const c = html`<p>`;'), ["u.ts:2 other"]);
+});
+
+test("a statement is classified by its first keyword after leading comments (Codex on #1686)", () => {
+  const t = rawSqlTemplatesIn("c.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`\n  -- why\n  /* more */ UPDATE pantry_items SET expiry_date = NOW()`;');
+  assert.equal(t.length, 1);
+  assert.equal(isStatement(t[0].text), true);
+  assert.equal(isRuntimeDdl("-- note\nCREATE TABLE x (id int)"), true);
 });
 
 if (!PG_URL) {
@@ -117,19 +140,39 @@ if (!PG_URL) {
   });
 
   test("the check catches a statement naming a column its table does not have (the #1685 defect, planted)", async () => {
-    const planted = rawSqlTemplatesIn("planted.ts", "const q = sql`SELECT pi.id FROM pantry_items pi WHERE pi.expiry_date >= CURRENT_DATE AND pi.user_id = ${u}`;");
+    const planted = rawSqlTemplatesIn("planted.ts", 'import { sql } from "drizzle-orm";\n' + "const q = sql`SELECT pi.id FROM pantry_items pi WHERE pi.expiry_date >= CURRENT_DATE AND pi.user_id = ${u}`;");
     const { findings, checked } = await prepareAll(client, planted);
     assert.equal(checked, 1);
     assert.deepEqual(findings.map((f) => f.key), ["planted.ts :: column pi.expiry_date does not exist"]);
+  });
+
+  test("a comment-led statement, a false branch, and a column only the newer runtime shape has are all caught (Codex on #1686)", async () => {
+    const planted = [
+      ...rawSqlTemplatesIn("comment.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`-- note\nUPDATE pantry_items SET expiry_date = NOW()`;'),
+      ...rawSqlTemplatesIn("branch.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`}`;'),
+      ...rawSqlTemplatesIn("legacy.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT created_at FROM wedding_budget_settings WHERE user_id = ${u}`;'),
+    ];
+    const { findings } = await prepareAll(client, planted);
+    assert.deepEqual(findings.map((f) => f.key).sort(), [
+      "branch.ts :: column \"expiry_date\" does not exist",
+      "comment.ts :: column \"expiry_date\" of relation \"pantry_items\" does not exist",
+      "legacy.ts :: column \"created_at\" does not exist",
+    ]);
+  });
+
+  test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
+    assert.deepEqual(shippedUnrecognizedSqlTags(REPO), []);
   });
 
   test("every raw SQL statement in shipped server code names only tables and columns that exist, or is KNOWN", async () => {
     const { findings, uncheckable, checked } = await prepareAll(client, templates);
     console.log(`raw-sql-catalog: ${checked} statements PREPAREd; ${uncheckable.length} not checkable:\n  ${uncheckable.join("\n  ")}`);
     assert.ok(checked >= MIN_CHECKED, `only ${checked} statements were checked (floor ${MIN_CHECKED}); the rest were not checkable`);
-    const unexpected = findings.filter((f) => !(f.key in KNOWN)).map((f) => `${f.at}  ${f.key}`);
+    const counted = new Map<string, string[]>();
+    for (const f of findings) counted.set(f.key, [...(counted.get(f.key) ?? []), f.at]);
+    const unexpected = [...counted].filter(([k, at]) => KNOWN[k]?.count !== at.length).map(([k, at]) => `${k}  x${at.length} at ${at.join(", ")}`);
     assert.deepEqual(unexpected, [], "a raw statement names a table or column the production-shaped database does not have");
-    const stale = Object.keys(KNOWN).filter((k) => !findings.some((f) => f.key === k));
+    const stale = Object.keys(KNOWN).filter((k) => !counted.has(k));
     assert.deepEqual(stale, [], "a KNOWN entry no longer happens: delete it");
   });
 }
