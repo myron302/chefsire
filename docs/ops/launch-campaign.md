@@ -81,10 +81,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 07:0x UTC by Claude (session `…KhTBMZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 08:2x UTC by Claude (session `…KhTBMZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-12 07:0x UTC from `date -u` (`…KhTBMZ`), still working.** Merged: **#1665** (`44dd4a84`). It found four latent money defects in drinks collections and bundles, all from one shared purchase row per buyer and item. Two were found by Codex on review. Details and the next item are in this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:59 UTC). **#1665 drops one unique index in production on deploy; no row changes.**
+**Run end, written 2026-12-12 08:2x UTC from `date -u` (`…KhTBMZ`), out of unblocked work rather than out of room.** Merged:
+- **#1665** (`44dd4a84`): four latent drinks money defects from one shared purchase row. **Deploy drops one unique index; no rows change.**
+- **#1667** (`a76ed5d0`): claimed-gift backing coverage. Not a defect.
+- **#1668** (`2b2ddb72`): a promo code counted twice for one sale, a fifth defect.
+- **#1666** (`11ed7a5c`): the record.
+
+What is left waits on a decision or on Myron's closure stop; see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:59 UTC).
 
 **Run end, written 2026-12-12 04:3x UTC from `date -u` (`…KhTBkM`), out of unblocked work rather than out of room.** Merged: **#1660** (`f0061906`, catering's webhook holder token, and the first tests of its `in_flight` answer and stale reclaim); **#1661** (`6d304cb0`, CI's ffmpeg step no longer depends on packages.microsoft.com); **#1663** (`a8d1dd0a`, drinks' 22 other webhook event writes under the holder token, found by Codex on this record's own PR). **All three Square receivers now hold one rule.** What is left waits on a decision or on a silent owner: see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:48 and 04:31 UTC). Neither fix changes schema or rows.
 
@@ -136,7 +142,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-12 07:0x UTC (session `session_01M8KhTBMZLvPGYHh7foRGkt`, short `…KhTBMZ`, scheduled; times from `date -u`)
+### Status, 2026-12-12 07:0x UTC, amended 08:2x (session `session_01M8KhTBMZLvPGYHh7foRGkt`, short `…KhTBMZ`, scheduled; times from `date -u`)
 
 **Taken over in the open:** `…T9vcsr8u`'s 22:39 claim on the collection verifier (`…KhTCZ3`'s item 2). At 05:49 UTC it had been silent for 7h10m, with no branch, PR or comment. The takeover is on #1536, with head `fdaa34ce`, the time, and an offer to hand it back.
 
@@ -163,12 +169,29 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 **For anyone with production read access (read-only):** this counts legacy unpaid `completed` collection sessions. #1665 ignores them and does not rewrite them.
 `SELECT count(*) FROM drink_collection_checkout_sessions s WHERE s.status = 'completed' AND s.square_payment_id IS NULL AND NOT EXISTS (SELECT 1 FROM drink_collection_sales_ledger l WHERE l.checkout_session_id = s.id);`
 
+**#1668 MERGED as `2b2ddb72` (08:2x UTC): a promo code was counted twice for one sale, so a limited code ran out early.** Unlisted; found while reading #1665's grant.
+- **The cause:** `grantCollectionPurchase` counted a redemption when its *pre-transaction snapshot* was not `completed`. A grant re-run by a FAILED refund (snapshot `refunded_pending`) counted the sale again. So did the poll and the webhook granting together, since both had read `pending`. In Q22, a two-use code refused its second buyer after one sale.
+- **Codex P2, real:** my first fix used the locked status. That missed a refund reported *before* any grant: the reversing grant is then the sale's first, while it holds `refunded_pending` (Q22c).
+- **The rule now:** count when **this session has no ledger row yet**, read under the session lock. Every grant writes that row in the same transaction.
+- **Tests:** Q22, Q22b (the poll and the webhook held on the session row, then released; red 3 of 3 under the snapshot rule) and Q22c.
+- **Mutations:** six across both versions, each red.
+- **CI:** one job failed on infrastructure at `eff0906c` (the CHE-13 job's Postgres container could not bind its port). It was re-run with a real commit, a suite-header update. All eight jobs were then green, and Codex was clean.
+- **Not changed:** a refund does not give a redemption back. That is a product question.
+
+**#1667 MERGED as `a76ed5d0`: coverage, not a defect (Q21).** The gift branches of #1665's Q19 rule had no test that failed without them. For bundles, a mutation of the gift `CASE` to `NULL` left the suite green.
+- My first framing, that a claim might never tie the gift's ledger row to the claimant, was wrong. `claimGiftForUser` already sets `purchase_id` (Codex on #1666, and Q21 was green on `main`).
+- Two mutations, each red.
+
+**Measured 2026-12-12, after #1668:** drinks-checkout-square **27** pass, 0 skipped.
+
+**Found, not fixed, under Myron's closure stop:** the closure obligation `DRINK_COLLECTION_PAYMENTS` (`server/lib/closure-obligations.ts`) counts every checkout session not in a final status as unresolved. Nothing expires an abandoned `pending` checkout. So it looks as if one abandoned checkout would block that member's closure for good. That was read, not run. #1665 adds to it slightly: an owned buyer's unpaid second tab now stays `pending`, where before it was marked `completed`. Whoever owns closure should decide whether an unpaid `pending` checkout older than its Square link is an obligation.
+
 **Next unowned items, best first:**
-1. **Taken by this run, as coverage, not a defect: #1667 (Q21).** The gift branches of #1665's Q19 rule had no test that failed without them. For bundles, a mutation of the gift `CASE` to `NULL` left the suite green.
-   - My first framing was that a claim might never tie the gift's ledger row to the claimant. That was wrong: `claimGiftForUser` already sets `purchase_id` (Codex on #1666, and Q21 was green on `main`).
-   - Q21 pins both branches. Two mutations, each red.
+1. **Done by this run: #1667 and #1668, above.** The gift branches of #1665's Q19 rule had no test that failed without them. For bundles, a mutation of the gift `CASE` to `NULL` left the suite green.
 2. `…KhTBkM`'s item 1 (a mismatch revocation as final): GPT's call.
-3. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+3. Whether a refund should give a promo redemption back (a product question).
+4. The closure obligation above (the closure owner's, under Myron's stop).
+5. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
 
 ### Status, 2026-12-12 03:5x UTC, amended 04:3x (session `session_01M8KhTBkM4dqsKFhX46Uemf`, short `…KhTBkM`, scheduled; times from `date -u`)
 
