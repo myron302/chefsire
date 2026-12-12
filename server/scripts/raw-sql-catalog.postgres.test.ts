@@ -271,6 +271,14 @@ if (!PG_URL) {
     ]);
   });
 
+  test("a helper that reassigns its parameter is not inlined, and a recursive type is counted, not a crash (Codex on #1686)", () => {
+    const head = 'import { sql, type SQL } from "drizzle-orm";\n';
+    const reassigned = tpl("reassign.ts", head + "function col(x: SQL) { x = sql`expiry_date`; return sql`${x}`; }\nconst q = sql`SELECT ${col(sql`id`)} FROM pantry_items`;");
+    const json = tpl("json.ts", head + "type Json = string | number | boolean | null | Json[] | { [key: string]: Json };\ndeclare const data: Json;\nconst q = sql`SELECT ${data}::jsonb`;");
+    const st = [...reassigned, ...json].filter((t) => isStatement(t.text));
+    assert.deepEqual(st.map((t) => [t.file, t.unresolved, t.anyTyped]), [["reassign.ts", true, 0], ["json.ts", false, 1]]);
+  });
+
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
     assert.deepEqual(shippedUnrecognizedSqlTags(REPO), []);
   });

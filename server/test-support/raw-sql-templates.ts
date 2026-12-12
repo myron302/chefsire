@@ -87,15 +87,23 @@ function makeRenderer(program: ts.Program) {
   const kindOf = (e: ts.Expression): "sql" | "value" | "any" => classify(checker.getTypeAtLocation(e));
   const PRIMITIVE = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike |
     ts.TypeFlags.EnumLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never;
+  const classifying = new Set<ts.Type>();
   const classify = (type: ts.Type): "sql" | "value" | "any" => {
-    const parts = type.isUnion() ? type.types : [type];
-    let result: "sql" | "value" | "any" = "value";
-    for (const t of parts) {
-      const k = classifyOne(t);
-      if (k === "sql") return "sql";
-      if (k === "any") result = "any";
+    // A recursive type (JSON, say) is not proved a value by going round it again (Codex on #1686: it overflowed the stack).
+    if (classifying.has(type)) return "any";
+    classifying.add(type);
+    try {
+      const parts = type.isUnion() ? type.types : [type];
+      let result: "sql" | "value" | "any" = "value";
+      for (const t of parts) {
+        const k = classifyOne(t);
+        if (k === "sql") return "sql";
+        if (k === "any") result = "any";
+      }
+      return result;
+    } finally {
+      classifying.delete(type);
     }
-    return result;
   };
   const classifyOne = (t: ts.Type): "sql" | "value" | "any" => {
     if (t.flags & PRIMITIVE) return "value";
@@ -119,16 +127,28 @@ function makeRenderer(program: ts.Program) {
    * use like `x.append(...)` changes the object (Codex on #1686: `cols.append(sql\`, expiry_date\`)` was dropped). Any property
    * access on it counts as a possible change, since the SQL object's own methods are how it is changed.
    */
-  const unchanged = (decl: ts.VariableDeclaration) => {
-    if (!(ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) || !ts.isIdentifier(decl.name)) return false;
-    const symbol = checker.getSymbolAtLocation(decl.name);
+  const unchanged = (decl: ts.VariableDeclaration) =>
+    !!(ts.getCombinedNodeFlags(decl) & ts.NodeFlags.Const) && ts.isIdentifier(decl.name) && untouched(decl.name, decl.getSourceFile());
+  /**
+   * Is the binding named here only ever READ within `scope`? Not assigned (`x = ...`, `x += ...`, `x++`), and no property of it touched.
+   * Used for consts (whole file) and for a helper's parameters (its body: Codex on #1686, `x = sql\`...\`` before the return).
+   */
+  const untouched = (name: ts.Identifier, scope: ts.Node) => {
+    const symbol = checker.getSymbolAtLocation(name);
     let changed = false;
     const visit = (n: ts.Node) => {
       if (changed) return;
-      if (ts.isIdentifier(n) && n !== decl.name && checker.getSymbolAtLocation(n) === symbol && ts.isPropertyAccessExpression(n.parent) && n.parent.expression === n) changed = true;
+      if (ts.isIdentifier(n) && n !== name && checker.getSymbolAtLocation(n) === symbol) {
+        const parent = n.parent;
+        if (ts.isPropertyAccessExpression(parent) && parent.expression === n) changed = true;
+        if (ts.isElementAccessExpression(parent) && parent.expression === n) changed = true;
+        if (ts.isBinaryExpression(parent) && parent.left === n && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) changed = true;
+        if ((ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) && (parent.operator === ts.SyntaxKind.PlusPlusToken || parent.operator === ts.SyntaxKind.MinusMinusToken)) changed = true;
+        if (ts.isShorthandPropertyAssignment(parent) || ts.isArrayLiteralExpression(parent) && ts.isBinaryExpression(parent.parent) && parent.parent.left === parent) changed = true;
+      }
       ts.forEachChild(n, visit);
     };
-    visit(decl.getSourceFile());
+    visit(scope);
     return !changed;
   };
 
@@ -151,6 +171,7 @@ function makeRenderer(program: ts.Program) {
     // Only plain positional parameters are bound. A rest parameter, a default, or a spread argument would need their semantics (Codex on
     // #1686: binding `...xs` to one argument dropped the rest), so such a call is not resolved and its statement is unresolved.
     if (fn.parameters.some((param) => param.dotDotDotToken || param.initializer || !ts.isIdentifier(param.name))) return null;
+    if (fn.parameters.some((param) => !untouched(param.name as ts.Identifier, body))) return null;
     if (e.arguments.some((a) => ts.isSpreadElement(a))) return null;
     let result: ts.Expression | undefined;
     if (ts.isExpression(body)) result = unwrap(body);
