@@ -543,6 +543,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-square-journey.postgres.test.ts
+      - name: A new member's journey through the whole app with a real cookie session -- sign up, verify, sign in, browse and save a recipe while the recipe provider is down, plan a meal, sign out, and deactivate (signed out everywhere) and come back
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/member-journey.postgres.test.ts
       - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
         env:
           # Builds its own production-shaped database, like the sweeps above.

@@ -255,6 +255,8 @@ router.post("/:id/save", requireAuth, async (req, res) => {
     if (!(await canViewRecipe(recipeId, userId))) return res.status(404).json({ ok: false, error: "Recipe not found" });
 
     const save = await storage.saveRecipe(userId, recipeId);
+    // Only when unsaves elsewhere keep removing the row as fast as this saves it: say so rather than report a save with no row.
+    if (!save) return res.status(409).json({ ok: false, error: "This recipe's saved state changed while saving. Try again." });
     res.status(201).json({ ok: true, save });
   } catch (err: any) {
     console.error("recipe save error:", err);
