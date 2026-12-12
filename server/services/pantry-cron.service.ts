@@ -6,31 +6,37 @@ import { sql } from "drizzle-orm";
 import { sendPantryExpiringNotification, sendPantryLowStockNotification } from "./notification-service";
 
 /**
+ * An item name as a LIKE literal. The duplicate checks below match the start of the notification message the sender writes
+ * ("<name> expires ..." and "<name> is running low (..."). They used to match `%<name>%`, so a notification about "Almond Milk"
+ * suppressed the one about "Milk", and a name containing % or _ matched other items' notifications.
+ */
+function likeLiteral(value: string) {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
  * Check for items expiring soon and send notifications
  * Should run daily (e.g., at 9 AM)
  */
 export async function checkExpiringPantryItems() {
   try {
 
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const threeDaysFromNow = new Date(today);
-    threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
-
-    // Get items expiring in next 3 days (0, 1, 2, or 3 days)
+    // Items expiring today through three days from now, by the database's own calendar day. The column is expiration_date (Drizzle's
+    // pantryItems.expirationDate, and what every pantry route writes); this read used expiry_date, which pantry_items has never had, so
+    // every run failed on this statement and no member was ever told (pantry-cron.postgres.test.ts).
     const expiringItems = await db.execute(sql`
       SELECT
         pi.id,
         pi.name,
         pi.user_id,
         pi.household_id,
-        pi.expiry_date,
-        EXTRACT(DAY FROM (pi.expiry_date - CURRENT_DATE)) as days_until_expiry
+        pi.expiration_date,
+        (pi.expiration_date::date - CURRENT_DATE) AS days_until_expiry
       FROM pantry_items pi
-      WHERE pi.expiry_date IS NOT NULL
-        AND pi.expiry_date >= CURRENT_DATE
-        AND pi.expiry_date <= ${threeDaysFromNow.toISOString().split('T')[0]}
-      ORDER BY pi.expiry_date ASC
+      WHERE pi.expiration_date IS NOT NULL
+        AND pi.expiration_date >= CURRENT_DATE
+        AND pi.expiration_date < CURRENT_DATE + 4
+      ORDER BY pi.expiration_date ASC
     `);
 
     const items = (expiringItems as any)?.rows || [];
@@ -55,7 +61,7 @@ export async function checkExpiringPantryItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Item Expiring Soon'
-          AND message LIKE ${`%${item.name}%`}
+          AND message LIKE ${`${likeLiteral(String(item.name))} expires %`}
           AND created_at > CURRENT_DATE
         LIMIT 1
       `);
@@ -134,7 +140,7 @@ export async function checkLowStockItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Low Stock Alert'
-          AND message LIKE ${`%${item.name}%`}
+          AND message LIKE ${`${likeLiteral(String(item.name))} is running low (%`}
           AND created_at > CURRENT_DATE - INTERVAL '7 days'
         LIMIT 1
       `);
