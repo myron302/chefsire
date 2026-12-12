@@ -15839,7 +15839,9 @@ async function backfillDrinkCollectionSalesLedger() {
     })
     .from(drinkCollectionCheckoutSessions)
     .innerJoin(drinkCollections, eq(drinkCollectionCheckoutSessions.collectionId, drinkCollections.id))
-    .where(eq(drinkCollectionCheckoutSessions.status, "completed"))
+    // A payment id is the evidence of a sale. Before #1665 the status route wrote UNPAID sessions `completed` when the buyer already
+    // owned the collection, and this made each of them a sale on the next start (drinks-checkout-square Q20, Codex P2 on #1665).
+    .where(and(eq(drinkCollectionCheckoutSessions.status, "completed"), isNotNull(drinkCollectionCheckoutSessions.squarePaymentId)))
     .orderBy(desc(drinkCollectionCheckoutSessions.verifiedAt), desc(drinkCollectionCheckoutSessions.updatedAt));
 
   for (const session of completedSessions) {
@@ -16781,7 +16783,8 @@ async function updateBundleAccessState(
 
     // As updateCollectionAccessState: one purchase row per buyer and bundle, shared by every sale of it, so a refund of one sale does not
     // take away what another completed sale paid for (Q19). Bundles keep no sales ledger, so "another completed sale" is another
-    // completed checkout session whose access belongs to this buyer: their own purchase, or a gift they claimed. The purchase row is
+    // completed, PAID checkout session (a payment id: the pre-#1665 owned branch wrote unpaid sessions `completed`, Q20) whose access
+    // belongs to this buyer: their own purchase, or a gift they claimed. The purchase row is
     // locked first, so a grant of that other sale that is writing it commits before the check reads.
     let backedByAnotherSale = false;
     if (purchaseUserId && input.purchaseStatus !== "completed") {
@@ -16789,7 +16792,7 @@ async function updateBundleAccessState(
       const other = (await tx.execute(sql`
         SELECT 1 FROM drink_bundle_checkout_sessions s
         LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
-        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed'
+        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
           AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
         LIMIT 1`)) as unknown;
       backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
