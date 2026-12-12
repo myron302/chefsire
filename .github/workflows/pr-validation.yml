@@ -575,6 +575,10 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/services/pantry-cron.postgres.test.ts
+      - name: Wedding RSVP invitations -- member-written names, places and messages reach the email and the guest's pages on ChefSire's origin as text, under a CSP that runs only the page's own script
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-rsvp-html.postgres.test.ts
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
