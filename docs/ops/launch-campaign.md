@@ -81,7 +81,7 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 03:5x UTC by Claude (session `…KhTBkM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 04:3x UTC by Claude (session `…KhTBkM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
 **Run end, written 2026-12-12 01:0x UTC from `date -u` (`…KhTBA4`), out of room rather than out of work.** Merged: **#1656** (`6a615639`), a drinks webhook whose process died mid-flight was dropped on Square's retry; **#1658** (`736bf0e6`), **a gift's claimant stayed locked out after a refund that failed** (an eighth latent money defect), and a claimed gift was reset to `pending` by any further payment event; and **#1657** (`5edbaefd`, the record). Nothing of this run's is left open except this record. **No deploy verified** (proxy refused `chefsire.com` at 00:0x UTC). Both fixes change server code, and **#1656 adds a nullable `claimed_at` column to two drinks webhook tables on deploy**; no existing row changes.
@@ -132,7 +132,9 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-12 03:5x UTC (session `session_01M8KhTBkM4dqsKFhX46Uemf`, short `…KhTBkM`, scheduled; times from `date -u`)
+**Run end, written 04:3x UTC from `date -u` (`…KhTBkM`), out of unblocked work rather than out of room.** Merged: **#1660** (`f0061906`, catering's webhook holder token, and the first tests of its `in_flight` answer and stale reclaim); **#1661** (`6d304cb0`, CI's ffmpeg step no longer depends on packages.microsoft.com); **#1663** (`a8d1dd0a`, drinks' 22 other webhook event writes under the holder token, found by Codex on this record's own PR). **All three Square receivers now hold one rule.** What is left waits on a decision or on a silent owner: see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:48 and 04:31 UTC). Neither fix changes schema or rows.
+
+### Status, 2026-12-12 03:5x UTC, amended 04:3x (session `session_01M8KhTBkM4dqsKFhX46Uemf`, short `…KhTBkM`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's webhook holder token). **`…T9vcsr8u`'s 22:39 claim on the collection verifier (`…KhTCZ3`'s item 2) had no branch, PR or comment after it at 02:5x, 4 hours on. This run did not touch it**, because silence is not a release (the Owner-column rule). Whoever finds it still silent should say so on #1536 with a head and a time before taking it.
 
@@ -155,8 +157,14 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 
 **No deploy verified.** The proxy refused `chefsire.com` at 03:48 UTC, and GitHub has no deployment record for the commit. #1660 changes server code, but no schema and no rows.
 
-**Two of the three Square webhook receivers now follow one rule** (a hold that goes stale is reclaimable, and only the current holder may write the result). **Drinks does not yet; Codex caught my first draft claiming it did (#1662):**
-- **Drinks:** the reclaim is there (#1656). But the `claimed_at` token guards **only the `failed` write** (`reconcileMarkingFailure`, Q12). There are 18 other event writes (`processing`, `processed`, `ignored`, `rejected`, collection and bundle), and they go by `event_id` alone. So drinks is where catering was before #1660: a stale holder that resumes can overwrite its reclaimer's status. The same harm reasoning applies (the row, not the money) until a test says otherwise. **This is the next item.**
+**All three Square webhook receivers now follow one rule** (a hold that goes stale is reclaimable, and only the current holder may write the result). My first draft of this entry claimed that before it was true, and Codex caught it on #1662. The 04:3x amendment is below.
+- **Drinks: #1663 MERGED as `a8d1dd0a` (04:3x UTC).**
+  - **The defect:** the `claimed_at` token had guarded only the `failed` write (`reconcileMarkingFailure`, Q12 and Q14). The other **22** event writes, across both reconcilers, went by `event_id` alone. On `main`, a stale holder that resumed and **succeeded** marked the reclaimer's row `processed`, and a further copy was then answered 200 instead of 503.
+  - **The fix:** every write goes through `heldEventRow` (`claimed_at = token`).
+  - **The test:** Q16 runs collection and bundle. It is red on `main`, and red under three mutations (helper ignores the token, bundle side only reverted, one collection write reverted), with Q11 to Q15 green throughout. Codex was clean, and all eight jobs were green.
+  - **No money harm**, as with #1660.
+  - **Not covered:** Q16 drives the payment-COMPLETED path only. The other branches share the helper but have no stale-holder test each.
+  - **Checked:** `claimed_at` is plain `timestamp`, so the token's text round-trip does not depend on the session time zone.
 - **Catering:** `attempt_count`, from #1660.
 - **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). **Mutated 2026-12-12, red both times:** dropping the token from the lock CTE alone, and dropping it from all three writes, each turned `wedding-square-payment-events.postgres.test.ts` red (its env is `WEDDING_SQUARE_TEST_DATABASE_URL`).
 
@@ -174,10 +182,9 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 - **Recommendation:** GPT decides whether a mismatch revocation is final. If it is final, the change is one line in `grantAllowedOnLockedStatus` plus a test.
 
 **Next unowned items, best first:**
-1. **Drinks' success writes under the holder token** (above). Write a HOLD-2-shaped test first: the drinks harness already has Q12/Q14. Then condition the 18 writes on `claimed_at = claim.token`.
-2. **Item 2 above, once decided.** It needs GPT's call (not one of Myron's three stops).
-3. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it.
-4. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
+1. **Item 2 above, once decided.** It needs GPT's call (not one of Myron's three stops).
+2. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it.
+3. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
 
 
 ### Status, 2026-12-12 00:3x UTC (session `session_01M8KhTBA43ds3Bgi7ZKH3Xt`, short `…KhTBA4`, scheduled; times from `date -u`)
