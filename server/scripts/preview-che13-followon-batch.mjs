@@ -16,7 +16,12 @@ const fields = (value, names) => value && Object.keys(value).sort().join(",") ==
  * The prerequisite digest binds the input's scope, not proof of a live production release.
  */
 export function previewChe13FollowOnBatch(inputBytes, snapshot) {
-  needs(sha(inputBytes) === pinnedInput, "sealed input digest mismatch");
+  return previewSealedChe13FollowOn(inputBytes, snapshot, pinnedInput);
+}
+
+// A pure projection primitive lets CI exercise a sealed synthetic bundle without shipping live data.
+export function previewSealedChe13FollowOn(inputBytes, snapshot, expectedDigest) {
+  needs(sha(inputBytes) === expectedDigest, "sealed input digest mismatch");
   const input = JSON.parse(inputBytes);
   needs(fields(input, ["schema", "mode", "prerequisite233InputSha256", "amount", "inserts"]) &&
     input.schema === "chef13-followon-185-preview-v1" && input.mode === "review-only" &&
@@ -85,7 +90,7 @@ export function previewChe13FollowOnBatch(inputBytes, snapshot) {
     });
   });
   needs(allUsed.size === buckets.size, "unexpected extra snapshot bucket");
-  return { mode: "review-only-no-write", inputSha256: pinnedInput, amounts, inserts };
+  return { mode: "review-only-no-write", inputSha256: expectedDigest, amounts, inserts };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
