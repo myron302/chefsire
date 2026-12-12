@@ -48,19 +48,11 @@ const NOT_IN_PRODUCTION_CATALOG =
 /** `production only:` is in production and not here; `here only:` is here and not in production. Keys to users carry their column. */
 const pair = (prod: string, here: string, why: string): Array<[string, string]> => [[`production only: ${prod}`, why], [`here only: ${here}`, why]];
 const KNOWN: Record<string, string> = Object.fromEntries([
-  // Delete actions: Drizzle says NO ACTION, production says otherwise. Each pair is one key.
-  ...[
-    "body_metrics.user_id -> users(id) CASCADE", "challenge_progress.user_id -> users(id) CASCADE", "club_memberships.user_id -> users(id) CASCADE",
-    "club_posts.user_id -> users(id) CASCADE", "clubs.creator_id -> users(id) CASCADE", "comment_likes.user_id -> users(id) CASCADE",
-    "commissions -> orders CASCADE", "commissions.seller_id -> users(id) CASCADE", "drink_collection_events.user_id -> users(id) SET NULL",
-    "email_verification_tokens.user_id -> users(id) CASCADE", "family_members.user_id -> users(id) CASCADE",
-    "follow_requests.requester_id -> users(id) CASCADE", "follow_requests.target_id -> users(id) CASCADE", "meal_favorites.user_id -> users(id) CASCADE",
-    "meal_streaks.user_id -> users(id) CASCADE", "pantry_household_members -> pantry_households CASCADE",
-    "pantry_household_members.user_id -> users(id) CASCADE", "pantry_households.owner_id -> users(id) CASCADE", "payouts.seller_id -> users(id) CASCADE",
-    "pet_food_events.user_id -> users(id) SET NULL", "user_badges -> badges CASCADE", "user_badges.user_id -> users(id) CASCADE",
-    "user_substitution_preferences.user_id -> users(id) CASCADE", "water_logs.user_id -> users(id) CASCADE",
-    "wedding_event_details.user_id -> users(id) CASCADE", "wedding_rsvp_invitations.user_id -> users(id) CASCADE",
-  ].flatMap((edge) => pair(edge, edge.replace(/ (CASCADE|SET NULL)$/, " NO ACTION"), DRIZZLE_NO_ON_DELETE)),
+  // Delete actions: Drizzle says NO ACTION, production says otherwise. Each pair is one key. The rest of this list was corrected in Drizzle
+  // (#1692's follow-up); these two are money tables, left for the retention decision (see the record): production CASCADEs a seller's
+  // payouts and commissions away with the seller, which the closure policy's "never hard-delete users" is all that prevents.
+  ...["commissions -> orders CASCADE", "commissions.seller_id -> users(id) CASCADE", "payouts.seller_id -> users(id) CASCADE"]
+    .flatMap((edge) => pair(edge, edge.replace(/ (CASCADE|SET NULL)$/, " NO ACTION"), DRIZZLE_NO_ON_DELETE)),
   // The key exists in production and not here at all.
   [`production only: creator_campaigns -> creator_campaign_playbook_profiles SET NULL`, `${ADD_COLUMN_IF_NOT_EXISTS} (server/drizzle/20260323_campaign_playbook_outcomes.sql)`],
   [`production only: recipes -> clubs NO ACTION`, `${ADD_COLUMN_IF_NOT_EXISTS} (recipes.origin_club_id)`],

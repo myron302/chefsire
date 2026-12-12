@@ -203,7 +203,7 @@ export const commentLikes = pgTable(
       .primaryKey()
       .default(sql`gen_random_uuid()`),
     userId: varchar("user_id")
-      .references(() => users.id)
+      .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
     commentId: varchar("comment_id")
       .references(() => comments.id, { onDelete: "cascade" })
@@ -251,10 +251,10 @@ export const followRequests = pgTable("follow_requests", {
     .primaryKey()
     .default(sql`gen_random_uuid()`),
   requesterId: varchar("requester_id")
-    .references(() => users.id)
+    .references(() => users.id, { onDelete: "cascade" })
     .notNull(),
   targetId: varchar("target_id")
-    .references(() => users.id)
+    .references(() => users.id, { onDelete: "cascade" })
     .notNull(),
   status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at").defaultNow(),

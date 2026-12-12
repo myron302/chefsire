@@ -255,7 +255,7 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
       id: bigserial("id", { mode: "number" }).primaryKey(),
       collectionId: varchar("collection_id").references(() => drinkCollections.id, { onDelete: "cascade" }).notNull(),
       eventType: text("event_type").notNull(),
-      userId: varchar("user_id").references(() => users.id),
+      userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
       createdAt: timestamp("created_at").defaultNow().notNull(),
     },
     (table) => ({
