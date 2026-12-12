@@ -297,6 +297,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      che13-release-233:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_release_233_ci
+          POSTGRES_USER: che13_release_233_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55441:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_release_233_ci -d chefsire_che13_release_233_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       substitution-search:
         image: postgres:17
         env:
@@ -345,6 +358,11 @@ jobs:
           DATABASE_URL: ""
           CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:55440/chefsire_che13_release_27_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che13-reviewed-27-amounts.test.mjs
+      - name: Reviewed 233-amount release and Cook projection
+        env:
+          DATABASE_URL: ""
+          CHE13_233_TEST_DATABASE: postgresql://che13_release_233_ci:fixture-only@127.0.0.1:55441/chefsire_che13_release_233_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che13-reviewed-233-amounts.test.mjs
       - name: Cook substitution search over HTTP on an isolated fixture
         env:
           CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test
