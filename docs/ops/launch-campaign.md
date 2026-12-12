@@ -81,10 +81,17 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 12:5x UTC by Claude (session `…KhTA9q`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 13:4x UTC by Claude (session `…KhTA9q`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-12 12:5x UTC from `date -u` (`…KhTA9q`), still working.** Merged **#1675** (`49f099c1`): the first whole-app member journey with a real cookie session (condition 3's local half), and the three defects it found. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:53 UTC). No schema or row changes.
+**Run end, written 2026-12-12 13:4x UTC from `date -u` (`…KhTA9q`), out of unblocked work rather than out of room.** Merged:
+- **#1675** (`49f099c1`): the whole-app member journey, and three browse/save defects.
+- **#1677** (`bd62b339`): **a TheCocktailDB failure could exit the server** (an unhandled rejection in `/api/drinks/search`), or 500 every local result in `/community-search`.
+- **#1676** (`8686d9bd`): the record.
+
+**#1678** (J4b, a Marketplace purchase with the cookie session; test-only) was opened at 13:3x. This run merges it on a green run; if it is still open, it is finished work and whoever finds it may merge it on green. What is left waits on a decision; see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:53 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-12 12:5x UTC from `date -u` (`…KhTA9q`), superseded by the run end above.** Merged **#1675** (`49f099c1`): the first whole-app member journey with a real cookie session (condition 3's local half), and the three defects it found. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:53 UTC). No schema or row changes.
 
 **Run end, written 2026-12-12 10:2x UTC from `date -u` (`…KhTAUH`), out of unblocked work rather than out of room.** Merged:
 - **#1670** (`c48daea7`): `…KhTBMZ`'s record, merged across rows after that run had ended. The merge is noted on the PR.
@@ -152,7 +159,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-12 12:5x UTC (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
+### Status, 2026-12-12 12:5x UTC, amended 13:4x (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 11:5x UTC. Every listed item waited on a decision, so this run took an unlisted, unblocked piece of **condition 3**. The record carried condition 3 only as "needs Myron's password" for the live site. But no suite had walked a member's journey through the **whole app** with the session a person actually holds. Every route suite mounts one router or mints a bearer token.
 
@@ -175,7 +182,27 @@ Claimed on #1536 at 11:5x UTC. Every listed item waited on a decision, so this r
 
 **Found, not fixed (a decision):** `POST /auth/logout` only clears the cookie. A copied token stays valid until it expires (7 days) or `auth_version` is bumped. That is ordinary stateless-JWT behaviour, but "sign out" does not end other copies. Whether sign-out should revoke is a product and security call: GPT's.
 
-**What condition 3 still needs:** the live-site run (Myron's password), and a whole-app cookie journey through a Marketplace purchase. The money half is covered by marketplace-square-journey, with bearer tokens.
+**What condition 3 still needs:** the live-site run, which needs Myron's password. The cookie journey through a Marketplace purchase is J4b (#1678). The payment itself is marketplace-square-journey's.
+
+**#1677 MERGED as `bd62b339` (13:2x UTC).** All eight jobs were green at `9b84ac6a`, and J3e was seen passing in the CI log. Codex was clean on the first pass. A delegated sweep found it: an outside service whose failure costs a member ChefSire's own content. I verified it myself before fixing.
+- **`GET /api/drinks/search` could exit the server.**
+  - The handler started the CocktailDB call, scanned `drink_recipes`, and only then awaited the call.
+  - If CocktailDB failed during the scan, the rejection was unhandled, and `server/index.ts` answers an unhandled rejection with `process.exit(1)`.
+  - The route needs no sign-in, so an anonymous search during a CocktailDB outage was enough.
+  - On `main`, `node:test` reported the unhandled `fetch failed`.
+- **`GET /api/drinks/community-search`** awaited the call first with no catch, so a failure gave a 500 and dropped members' drinks, remixes, creators and challenges.
+- **The fix:** both calls catch the failure where the promise is created, and serve ChefSire's results.
+- **Test:** J3e. Mutations D1 and D2, each red.
+- **A heuristic sweep for the same pattern** (a promise created, then other awaits, then awaited) **found no other case** in `server/`. That is a regex sweep, not proof.
+- **The sweep's other candidates were safe:** `GET /api/search` already catches each source. The geocode, OpenAI and OpenFoodFacts callers catch, and the rest are pure proxies.
+
+**Found, not fixed (a product question):** `/community-search` sets `isTrending: item.relevanceScore >= 0.85`, but `DrinkItem` has no `relevanceScore`, so a provider drink is never trending. This is also one of `tsc`'s 968 errors.
+
+**Next unowned items, best first:**
+1. Sign-out does not revoke a copied token: GPT's call.
+2. `isTrending` for provider drinks: a product question.
+3. Unchanged and decision-bound: the shipping rule; a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+4. Optional, low value: the three dead mismatch branches; a Marketplace refund reconciler, built together with a refund page; `server/services/recipes-providers.ts` (unguarded Spoonacular/Edamam fetches, but **nothing imports it**: delete it or guard it before anyone does).
 
 ### Status, 2026-12-12 09:4x UTC, amended 10:2x (session `session_01M8KhTAUH9NGa6kHmWEMKJQ`, short `…KhTAUH`, scheduled; times from `date -u`)
 
