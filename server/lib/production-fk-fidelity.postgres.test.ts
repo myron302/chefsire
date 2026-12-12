@@ -13,9 +13,10 @@
  * Source of truth: docs/ops/part3b-neon-full-fk-catalog.md, section 4, the read-only production catalog of 2026-11-10 (353 foreign
  * keys). It is a dated snapshot, so this suite is exactly as current as that file.
  *
- * Compared as (table, referenced table, delete action), over the tables production's catalog has a foreign key on; constraint names
- * are not compared (Drizzle and hand-written SQL name them differently). Tables with foreign keys here and NONE in production's
- * catalog are listed separately.
+ * Compared as (table, referencing column, referenced table, delete action) for keys to users, whose columns the catalog gives
+ * (section 1), and for every key on a table production's catalog has no key on; as (table, referenced table, delete action) for the
+ * rest. Constraint names are not compared (Drizzle and hand-written SQL name them
+ * differently).
  *
  * KNOWN must equal the difference exactly: a new difference fails, and so does an entry that has stopped being true, so the list
  * shrinks as Drizzle or the builder is corrected. Nothing here changes production or the builder; it makes the gap visible.
@@ -44,73 +45,105 @@ const NOT_IN_PRODUCTION_CATALOG =
   "no foreign key on this table in production's 2026-11-10 catalog: the table did not exist there then, or exists without its keys. " +
   "Same open question as `competitions` in the record (the read-only information_schema query, which needs Myron)";
 
-/** `production only:` is in production and not here; `here only:` is here and not in production. */
-const KNOWN: Record<string, string> = {
-  // Delete actions: Drizzle says NO ACTION, production says otherwise.
-  ...Object.fromEntries([
-    "body_metrics -> users CASCADE", "challenge_progress -> users CASCADE", "club_memberships -> users CASCADE", "club_posts -> users CASCADE",
-    "clubs -> users CASCADE", "comment_likes -> users CASCADE", "commissions -> orders CASCADE", "commissions -> users CASCADE",
-    "drink_collection_events -> users SET NULL", "email_verification_tokens -> users CASCADE", "family_members -> users CASCADE",
-    "follow_requests -> users CASCADE x2", "meal_favorites -> users CASCADE", "meal_streaks -> users CASCADE",
-    "pantry_household_members -> pantry_households CASCADE", "pantry_household_members -> users CASCADE", "pantry_households -> users CASCADE",
-    "payouts -> users CASCADE", "pet_food_events -> users SET NULL", "user_badges -> badges CASCADE", "user_badges -> users CASCADE",
-    "user_substitution_preferences -> users CASCADE", "water_logs -> users CASCADE", "wedding_event_details -> users CASCADE",
-    "wedding_rsvp_invitations -> users CASCADE",
-  ].flatMap((edge) => {
-    const [, t, r, a, n] = edge.match(/^(\S+) -> (\S+) (.+?)( x\d+)?$/)!;
-    return [[`production only: ${t} -> ${r} ${a}${n ?? ""}`, DRIZZLE_NO_ON_DELETE], [`here only: ${t} -> ${r} NO ACTION${n ?? ""}`, DRIZZLE_NO_ON_DELETE]];
-  })),
+/** `production only:` is in production and not here; `here only:` is here and not in production. Keys to users carry their column. */
+const pair = (prod: string, here: string, why: string): Array<[string, string]> => [[`production only: ${prod}`, why], [`here only: ${here}`, why]];
+const KNOWN: Record<string, string> = Object.fromEntries([
+  // Delete actions: Drizzle says NO ACTION, production says otherwise. Each pair is one key.
+  ...[
+    "body_metrics.user_id -> users CASCADE", "challenge_progress.user_id -> users CASCADE", "club_memberships.user_id -> users CASCADE",
+    "club_posts.user_id -> users CASCADE", "clubs.creator_id -> users CASCADE", "comment_likes.user_id -> users CASCADE",
+    "commissions -> orders CASCADE", "commissions.seller_id -> users CASCADE", "drink_collection_events.user_id -> users SET NULL",
+    "email_verification_tokens.user_id -> users CASCADE", "family_members.user_id -> users CASCADE",
+    "follow_requests.requester_id -> users CASCADE", "follow_requests.target_id -> users CASCADE", "meal_favorites.user_id -> users CASCADE",
+    "meal_streaks.user_id -> users CASCADE", "pantry_household_members -> pantry_households CASCADE",
+    "pantry_household_members.user_id -> users CASCADE", "pantry_households.owner_id -> users CASCADE", "payouts.seller_id -> users CASCADE",
+    "pet_food_events.user_id -> users SET NULL", "user_badges -> badges CASCADE", "user_badges.user_id -> users CASCADE",
+    "user_substitution_preferences.user_id -> users CASCADE", "water_logs.user_id -> users CASCADE",
+    "wedding_event_details.user_id -> users CASCADE", "wedding_rsvp_invitations.user_id -> users CASCADE",
+  ].flatMap((edge) => pair(edge, edge.replace(/ (CASCADE|SET NULL)$/, " NO ACTION"), DRIZZLE_NO_ON_DELETE)),
   // The key exists in production and not here at all.
-  "production only: creator_campaigns -> creator_campaign_playbook_profiles SET NULL": `${ADD_COLUMN_IF_NOT_EXISTS} (server/drizzle/20260323_campaign_playbook_outcomes.sql)`,
-  "production only: recipes -> clubs NO ACTION": `${ADD_COLUMN_IF_NOT_EXISTS} (recipes.origin_club_id)`,
-  "production only: expiry_reminders -> pantry_items_enhanced CASCADE": LEGACY_TABLE,
-  "production only: expiry_reminders -> users NO ACTION": LEGACY_TABLE,
-  "production only: pantry_items_enhanced -> households NO ACTION": LEGACY_TABLE,
-  "production only: pantry_items_enhanced -> users NO ACTION": LEGACY_TABLE,
-  "production only: recipe_matches -> recipes NO ACTION": LEGACY_TABLE,
-  "production only: recipe_matches -> users NO ACTION": LEGACY_TABLE,
-  // A key pointing somewhere else, or acting differently the other way round.
-  "production only: wedding_planning_tasks -> users NO ACTION":
+  [`production only: creator_campaigns -> creator_campaign_playbook_profiles SET NULL`, `${ADD_COLUMN_IF_NOT_EXISTS} (server/drizzle/20260323_campaign_playbook_outcomes.sql)`],
+  [`production only: recipes -> clubs NO ACTION`, `${ADD_COLUMN_IF_NOT_EXISTS} (recipes.origin_club_id)`],
+  ...["expiry_reminders -> pantry_items_enhanced CASCADE", "expiry_reminders.user_id -> users NO ACTION", "pantry_items_enhanced -> households NO ACTION",
+    "pantry_items_enhanced.user_id -> users NO ACTION", "recipe_matches -> recipes NO ACTION", "recipe_matches.user_id -> users NO ACTION",
+  ].map((edge): [string, string] => [`production only: ${edge}`, LEGACY_TABLE]),
+  // Acting differently the other way round.
+  ...pair("wedding_planning_tasks.user_id -> users NO ACTION", "wedding_planning_tasks.user_id -> users CASCADE",
     "production's table predates the runtime DDL's ON DELETE CASCADE (routes/wedding-planning-tasks.ts), and CREATE TABLE IF NOT EXISTS " +
-    "never changes an existing table",
-  "here only: wedding_planning_tasks -> users CASCADE": "the other half of the entry above",
-  // Tables with keys here and none in production's catalog.
-  ...Object.fromEntries([
-    "competitions", "competition_entries", "competition_judges", "competition_votes", "cook_together_participants", "cook_together_sessions",
-    "duet_likes", "event_leaderboard", "event_participants", "recipe_duets", "wedding_vendor_claims",
-    "wedding_vendor_quotes", "wedding_vendor_reports",
-  ].map((t) => [`not in production's catalog: ${t}`, NOT_IN_PRODUCTION_CATALOG])),
-};
+    "never changes an existing table"),
+  // Keys on tables production's catalog has no key on, each one listed (Codex on #1692), so a change to any of them is seen.
+  ...[
+    "competition_entries.competition_id -> competitions CASCADE", "competition_entries.recipe_id -> recipes NO ACTION",
+    "competition_entries.user_id -> users CASCADE", "competition_judges.competition_id -> competitions CASCADE",
+    "competition_judges.user_id -> users CASCADE", "competition_votes.competition_id -> competitions CASCADE",
+    "competition_votes.entry_id -> competition_entries CASCADE", "competition_votes.user_id -> users CASCADE",
+    "competitions.created_by -> users NO ACTION", "cook_together_participants.session_id -> cook_together_sessions CASCADE",
+    "cook_together_participants.user_id -> users CASCADE", "cook_together_sessions.host_user_id -> users CASCADE",
+    "cook_together_sessions.recipe_id -> recipes CASCADE", "duet_likes.duet_id -> recipe_duets CASCADE", "duet_likes.user_id -> users CASCADE",
+    "event_leaderboard.event_id -> seasonal_events CASCADE", "event_leaderboard.user_id -> users CASCADE",
+    "event_participants.event_id -> seasonal_events CASCADE", "event_participants.user_id -> users CASCADE",
+    "recipe_duets.duet_user_id -> users CASCADE", "recipe_duets.original_recipe_id -> recipes CASCADE",
+    "recipe_duets.original_user_id -> users CASCADE", "wedding_vendor_claims.listing_id -> wedding_vendor_listings CASCADE",
+    "wedding_vendor_claims.user_id -> users CASCADE", "wedding_vendor_quotes.user_id -> users CASCADE",
+    "wedding_vendor_reports.listing_id -> wedding_vendor_listings CASCADE", "wedding_vendor_reports.user_id -> users CASCADE",
+  ].map((edge): [string, string] => [`here only: ${edge}`, NOT_IN_PRODUCTION_CATALOG]),
+]);
 
 const ACTION: Record<string, string> = { a: "NO ACTION", r: "RESTRICT", c: "CASCADE", n: "SET NULL", d: "SET DEFAULT" };
 const ACTION_NAMES = new Set(Object.values(ACTION));
-type Edge = { t: string; r: string; a: string };
-const edgeKey = (e: Edge) => `${e.t} -> ${e.r} ${e.a}`;
-const counts = (edges: Edge[]) => edges.reduce((m, e) => m.set(edgeKey(e), (m.get(edgeKey(e)) ?? 0) + 1), new Map<string, number>());
+/** A foreign key: table, referencing column (known for every key here, and for production's keys to users), referenced table, action. */
+type Edge = { t: string; c: string | null; r: string; a: string };
+/**
+ * Keys to users carry their column (Codex on #1692: two keys from one table to users with swapped actions would otherwise cancel out).
+ * The catalog gives columns only for those (section 1); a key to anything else is compared without its column. Outside users,
+ * production has two keys from one table to the same target only twice (leftovers and recipe_remixes, both to recipes), and both of
+ * each pair are NO ACTION, so there is no action to swap.
+ */
+const edgeKey = (e: Edge, withColumn: boolean) => (withColumn ? `${e.t}.${e.c} -> ${e.r} ${e.a}` : `${e.t} -> ${e.r} ${e.a}`);
 const over = (a: Map<string, number>, b: Map<string, number>, label: string) =>
   [...a].filter(([k, n]) => (b.get(k) ?? 0) < n).map(([k, n]) => { const d = n - (b.get(k) ?? 0); return `${label}: ${k}${d > 1 ? ` x${d}` : ""}`; });
 
+const section = (markdown: string, from: string, to: string) => {
+  const start = markdown.indexOf(from);
+  const end = markdown.indexOf(to, start);
+  assert.ok(start >= 0 && end > start, `${CATALOG}: "${from}" not found`);
+  return markdown.slice(start, end);
+};
+
 export function productionCatalogEdges(markdown: string): Edge[] {
-  const start = markdown.indexOf("## 4. Full PostgreSQL FK catalog");
-  const end = markdown.indexOf("## Required release checks");
-  assert.ok(start > 0 && end > start, `${CATALOG}: section 4 not found`);
-  return [...markdown.slice(start, end).matchAll(/^\| `([^`]+)` \| `([^`]+)` \| ([A-Z ]+?) \| `[^`]+` \|$/gm)].map((m) => ({ t: m[1], r: m[2], a: m[3] }));
+  const all = [...section(markdown, "## 4. Full PostgreSQL FK catalog", "## Required release checks")
+    .matchAll(/^\| `([^`]+)` \| `([^`]+)` \| ([A-Z ]+?) \| `[^`]+` \|$/gm)].map((m) => ({ t: m[1], c: null, r: m[2], a: m[3] }));
+  const toUsers = [...section(markdown, "## 1. Every direct FK to users.id", "## 2.")
+    .matchAll(/^\| `([^`]+)` \| \*\*([A-Z ]+?)\*\* \| `FOREIGN KEY \((\w+)\) REFERENCES users\(id\)[^`]*` \|$/gm)]
+    .map((m) => ({ t: m[1], c: m[3], r: "users", a: m[2] }));
+  // Section 1 and section 4 must describe the same keys to users, or one of them was misread.
+  const pairs = (edges: Edge[]) => edges.filter((e) => e.r === "users").map((e) => `${e.t} ${e.a}`).sort();
+  assert.deepEqual(pairs(toUsers), pairs(all), "section 1 and section 4 disagree about the keys to users");
+  return [...all.filter((e) => e.r !== "users"), ...toUsers];
 }
 
 export function fkDifference(production: Edge[], here: Edge[]) {
+  // A table production's catalog has no key on is compared key by key, with columns (Codex on #1692: one entry per table would accept
+  // any later change to its keys).
   const productionTables = new Set(production.map((e) => e.t));
+  const key = (e: Edge) => edgeKey(e, e.r === "users" || !productionTables.has(e.t));
+  const counts = (edges: Edge[]) => edges.reduce((m, e) => m.set(key(e), (m.get(key(e)) ?? 0) + 1), new Map<string, number>());
   const P = counts(production);
-  const H = counts(here.filter((e) => productionTables.has(e.t)));
-  const extraTables = [...new Set(here.filter((e) => !productionTables.has(e.t)).map((e) => e.t))].map((t) => `not in production's catalog: ${t}`);
-  return [...over(P, H, "production only"), ...over(H, P, "here only"), ...extraTables].sort();
+  const H = counts(here);
+  return [...over(P, H, "production only"), ...over(H, P, "here only")].sort();
 }
 
-test("the comparison names a missing key, a different delete action, a duplicate, and a table production has no key on", () => {
-  const production = [{ t: "a", r: "users", a: "CASCADE" }, { t: "b", r: "users", a: "NO ACTION" }, { t: "b", r: "users", a: "NO ACTION" }, { t: "c", r: "x", a: "SET NULL" }];
-  const here = [{ t: "a", r: "users", a: "NO ACTION" }, { t: "b", r: "users", a: "NO ACTION" }, { t: "z", r: "users", a: "CASCADE" }];
+test("the comparison names a missing key, a different delete action, a duplicate, and swapped actions on two keys to users", () => {
+  const E = (t: string, c: string | null, r: string, a: string): Edge => ({ t, c, r, a });
+  const production = [E("a", "user_id", "users", "CASCADE"), E("b", "user_id", "users", "NO ACTION"), E("b", "user_id", "users", "NO ACTION"),
+    E("c", null, "x", "SET NULL"), E("s", "user_id", "users", "CASCADE"), E("s", "decided_by", "users", "SET NULL")];
+  const here = [E("a", "user_id", "users", "NO ACTION"), E("b", "user_id", "users", "NO ACTION"), E("z", "user_id", "users", "CASCADE"),
+    E("s", "user_id", "users", "SET NULL"), E("s", "decided_by", "users", "CASCADE")];
   assert.deepEqual(fkDifference(production, here), [
-    "here only: a -> users NO ACTION", "not in production's catalog: z",
-    "production only: a -> users CASCADE", "production only: b -> users NO ACTION", "production only: c -> x SET NULL",
+    "here only: a.user_id -> users NO ACTION", "here only: s.decided_by -> users CASCADE", "here only: s.user_id -> users SET NULL",
+    "here only: z.user_id -> users CASCADE",
+    "production only: a.user_id -> users CASCADE", "production only: b.user_id -> users NO ACTION", "production only: c -> x SET NULL",
+    "production only: s.decided_by -> users SET NULL", "production only: s.user_id -> users CASCADE",
   ].sort());
   assert.deepEqual(fkDifference(production, production), []);
 });
@@ -118,6 +151,8 @@ test("the comparison names a missing key, a different delete action, a duplicate
 test("the production catalog parses to all 353 of its foreign keys", () => {
   const edges = productionCatalogEdges(readFileSync(`${REPO}/${CATALOG}`, "utf8"));
   assert.equal(edges.length, 353, "the file's own header says 353 foreign keys");
+  assert.equal(edges.filter((e) => e.r === "users").length, 192, "and 192 of them to users, each with its column from section 1");
+  assert.ok(edges.filter((e) => e.r === "users").every((e) => e.c));
   assert.ok(edges.every((e) => ACTION_NAMES.has(e.a)), "every delete action is one PostgreSQL has");
 });
 
@@ -139,8 +174,10 @@ if (!PG_URL) {
         pending = next;
       }
       const here: Edge[] = (await client.query(
-        `SELECT conrelid::regclass::text AS t, confrelid::regclass::text AS r, confdeltype AS d FROM pg_constraint WHERE contype = 'f' AND connamespace = 'public'::regnamespace`,
-      )).rows.map((x) => ({ t: x.t, r: x.r, a: ACTION[x.d] }));
+        `SELECT conrelid::regclass::text AS t, confrelid::regclass::text AS r, confdeltype AS d,
+                (SELECT string_agg(attname, ',' ORDER BY attnum) FROM pg_attribute WHERE attrelid = conrelid AND attnum = ANY(conkey)) AS c
+           FROM pg_constraint WHERE contype = 'f' AND connamespace = 'public'::regnamespace`,
+      )).rows.map((x) => ({ t: x.t, c: x.c, r: x.r, a: ACTION[x.d] }));
       assert.ok(here.length > 300, `only ${here.length} foreign keys here: the database was not built`);
       const difference = fkDifference(productionCatalogEdges(readFileSync(`${REPO}/${CATALOG}`, "utf8")), here);
       assert.deepEqual(difference.filter((d) => !(d in KNOWN)), [], "a foreign-key difference from production that KNOWN does not explain");
