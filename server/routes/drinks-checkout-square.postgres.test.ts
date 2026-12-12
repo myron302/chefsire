@@ -127,6 +127,8 @@ if (!PG_URL) {
     // Production has the ledger's old one-sale-per-membership unique index (created by the runtime schema since 2026-03). Put it back
     // here, so Q4's paid renewal proves the app's own schema upkeep removes it, not merely that a fresh database never had it.
     await local.query(`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_idx ON creator_membership_sales_ledger(membership_id) WHERE membership_id IS NOT NULL`);
+    // The same for the collection ledger's old one-sale-per-purchase unique index (Q18): production has it, so the app must remove it.
+    await local.query(`CREATE UNIQUE INDEX IF NOT EXISTS drink_collection_sales_ledger_purchase_idx ON drink_collection_sales_ledger(purchase_id) WHERE purchase_id IS NOT NULL`);
   });
 
   test.after(async () => {
@@ -830,5 +832,93 @@ if (!PG_URL) {
       const copy = await webhook(event({ id: `PAY_${t()}`, order_id: c.json.squareOrderId }, amount, eventId));
       assert.equal(copy.status, 503, `${kind}: a copy during B's hold was answered ${copy.status}: ${copy.text}`);
     }
+  });
+  test("Q17 a second checkout polled while the buyer already owns the item is not recorded as paid, so paying it later is still credited: collection and bundle", async () => {
+    // Q4c's rule for collections and bundles. Two tabs: the buyer pays in the first, and the second tab's return page polls its own,
+    // unpaid session. The "already owned" branch of the status route used to write that session `completed`, so once the buyer stopped
+    // owning the item (here a refund of the first payment) the poll answered from the stored status, never asked Square again, and a
+    // payment on the second link was credited by nothing but the webhook. And a `completed` collection session whose buyer has a
+    // purchase row is what backfillDrinkCollectionSalesLedger turns into a sale on the next process start, unpaid or not.
+    const refund = (pay: { id: string; order_id?: string }, amount: number) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    for (const kind of ["collection", "bundle"] as const) {
+      const amount = kind === "collection" ? 700 : 1500;
+      const item = kind === "collection" ? await collection(U.creator, { price_cents: amount }) : await bundle(U.creator, { price_cents: amount });
+      const sessions = `drink_${kind}_checkout_sessions`;
+      const purchases = `drink_${kind}_purchases`;
+      const status = (id: string) => `/api/drinks/${kind}s/checkout-sessions/${id}/status`;
+      const first = await call("POST", `/api/drinks/${kind}s/${item}/create-checkout`, "buyer", {});
+      const second = await call("POST", `/api/drinks/${kind}s/${item}/create-checkout`, "buyer", {});
+      assert.equal(first.status, 201, `${kind}: ${first.text}`);
+      assert.equal(second.status, 201, `${kind}: ${second.text}`);
+      const firstPay = fake.payOrder(first.json.squareOrderId);
+      assert.equal((await call("GET", status(first.json.checkoutSessionId), "buyer")).json?.status, "completed");
+
+      const whileOwned = await call("GET", status(second.json.checkoutSessionId), "buyer");
+      assert.equal(whileOwned.status, 200, `${kind}: ${whileOwned.text}`);
+      assert.equal(whileOwned.json.status, "completed", `${kind}: a buyer who owns the item is told the checkout is done`);
+      assert.equal(whileOwned.json.owned, true, `${kind}: ${whileOwned.text}`);
+      assert.equal((await one(`SELECT status FROM ${sessions} WHERE id = $1`, second.json.checkoutSessionId)).status, "pending",
+        `${kind}: an unpaid session was recorded as completed because the buyer owned the item through another one`);
+
+      // The first payment is refunded, so the buyer no longer owns the item; then the buyer pays on the second link.
+      const r = await webhook(refund(firstPay, amount));
+      assert.equal(r.status, 200, `${kind}: ${r.text}`);
+      assert.equal((await one(`SELECT status FROM ${purchases} WHERE ${kind}_id = $1 AND user_id = $2`, item, U.buyer)).status, "refunded");
+      const secondPay = fake.payOrder(second.json.squareOrderId);
+      const late = await call("GET", status(second.json.checkoutSessionId), "buyer");
+      assert.equal(late.json?.status, "completed", `${kind}: ${late.text}`);
+      assert.equal((await one(`SELECT status FROM ${purchases} WHERE ${kind}_id = $1 AND user_id = $2`, item, U.buyer)).status, "completed",
+        `${kind}: a payment on the second link was not credited by the poll: ${late.text}`);
+      assert.equal((await one(`SELECT square_payment_id FROM ${sessions} WHERE id = $1`, second.json.checkoutSessionId)).square_payment_id, secondPay.id,
+        `${kind}: the second session does not record the payment that landed on it`);
+      if (kind === "collection") {
+        assert.equal(await count(`SELECT count(*) n FROM drink_collection_sales_ledger WHERE checkout_session_id = $1 AND status = 'completed'`, second.json.checkoutSessionId), 1,
+          "collection: the second payment is not in the sales ledger");
+      }
+    }
+  });
+  test("Q18 a buyer whose purchase was refunded can buy the collection again, and the history shows both sales as they are", async () => {
+    // A purchase row is one per buyer and collection, and a grant reuses it. The sales ledger was unique on purchase_id as well as on
+    // checkout_session_id, so the second sale of the same purchase failed inside the grant, with 500, after Square had the money.
+    const refund = (pay: { id: string; order_id?: string }, amount: number) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    const col = await collection(U.creator, { price_cents: 700 });
+    const first = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(first.status, 201, first.text);
+    const firstPay = fake.payOrder(first.json.squareOrderId);
+    assert.equal((await call("GET", `/api/drinks/collections/checkout-sessions/${first.json.checkoutSessionId}/status`, "buyer")).json?.status, "completed");
+    const r = await webhook(refund(firstPay, 700));
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "refunded");
+
+    const again = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(again.status, 201, `a refunded buyer could not start a new checkout: ${again.text}`);
+    fake.payOrder(again.json.squareOrderId);
+    const paid = await call("GET", `/api/drinks/collections/checkout-sessions/${again.json.checkoutSessionId}/status`, "buyer");
+    assert.equal(paid.status, 200, `the second, paid sale of a refunded purchase was not granted: ${paid.text}`);
+    assert.equal(paid.json?.status, "completed", paid.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer)).status, "completed");
+    const sales = (await local.query(`SELECT checkout_session_id, status FROM drink_collection_sales_ledger WHERE collection_id = $1 ORDER BY status`, [col])).rows;
+    assert.deepEqual(sales, [
+      { checkout_session_id: again.json.checkoutSessionId, status: "completed" },
+      { checkout_session_id: first.json.checkoutSessionId, status: "refunded" },
+    ]);
+
+    // The buyer's order history lists each sale with its own outcome: the refunded one is not owned because the purchase was bought again.
+    const history = await call("GET", "/api/drinks/orders", "buyer");
+    assert.equal(history.status, 200, history.text);
+    const mine = history.json.orders.filter((o: any) => o.collectionId === col).map((o: any) => ({ status: o.status, owned: o.owned })).sort((a: any, b: any) => a.status.localeCompare(b.status));
+    assert.deepEqual(mine, [{ status: "completed", owned: true }, { status: "refunded", owned: false }]);
   });
 }
