@@ -1238,6 +1238,113 @@ if (!URL_ENV) {
     });
   });
 
+  /* ----------------------------------------------------------------------------------------------------------- *
+   * The webhook event row's hold: a copy of an event in flight, a holder that went silent, and the holder's token
+   * ----------------------------------------------------------------------------------------------------------- */
+
+  /** Stops the next settlement just BEFORE it reads a payment from Square, so a failure set while it waits reaches it. */
+  function holdControl() {
+    const ctl = {
+      reached: Promise.resolve(),
+      release: () => undefined as void,
+      armed: null as { reached: () => void; gate: Promise<void> } | null,
+      wrap: (api: ReturnType<typeof createSquareCheckoutApi>): ReturnType<typeof createSquareCheckoutApi> => ({
+        ...api,
+        retrievePayment: async (token, id) => {
+          if (ctl.armed) {
+            const { reached, gate } = ctl.armed;
+            ctl.armed = null;
+            reached();
+            await gate;
+          }
+          return api.retrievePayment(token, id);
+        },
+      }),
+      arm() {
+        ctl.reached = new Promise<void>((resolve) => {
+          const gate = new Promise<void>((open) => { ctl.release = open as () => void; });
+          ctl.armed = { reached: resolve, gate };
+        });
+      },
+    };
+    return ctl;
+  }
+  const webhookHoldRun = (fn: (h: CateringSquareHarness, ctl: ReturnType<typeof holdControl>) => Promise<void>) => {
+    const ctl = holdControl();
+    return withCateringSquareHarness(URL_ENV!, { wrapCheckout: ctl.wrap }, (h) => fn(h, ctl));
+  };
+  const webhookEventRow = async (h: CateringSquareHarness, eventId: string) => {
+    const rows = await h.q(`SELECT state, outcome, attempt_id, attempt_count, processed_at FROM catering_square_webhook_events WHERE event_id = $1`, [eventId]);
+    assert.equal(rows.length, 1, `one row for ${eventId}`);
+    return rows[0];
+  };
+  const HOLD_T0 = new Date("2030-05-02T09:00:00Z");
+
+  test("HOLD: a copy that arrives while the first is still settling is told in_flight (the route answers 503), not duplicate, and settles nothing", async () => {
+    await webhookHoldRun(async (h, ctl) => {
+      const s = await scene(h);
+      const attempt = await open(h, s);
+      h.setClock(HOLD_T0);
+      h.fake.payOrder(attempt.squareOrderId!, { id: "HOLD_P1", ...first });
+      const hook = () => h.payments.handleWebhookEvent({ eventId: "evt-hold", eventType: "payment.updated", merchantId: s.connection.merchantId, orderId: attempt.squareOrderId, paymentId: null });
+      ctl.arm();
+      const a = hook();
+      await withTimeout(ctl.reached, "A reached Square");
+      // One minute on: inside the stale window, so A's hold is still good.
+      h.setClock(new Date(HOLD_T0.getTime() + 60_000));
+      assert.deepEqual(await withTimeout(hook(), "copy while A holds"), { kind: "in_flight" }, "a 2xx here would make Square stop retrying an event nobody has finished");
+      const held = await webhookEventRow(h, "evt-hold");
+      assert.equal(held.state, "processing");
+      assert.equal(Number(held.attempt_count), 1, "the copy did not take the hold");
+      assert.equal((await h.processorLedger(s.bookingId)).length, 0, "the copy settled nothing");
+      ctl.release();
+      assert.deepEqual(await withTimeout(a, "A settles"), { kind: "processed", outcome: "completed" });
+      assert.deepEqual(await hook(), { kind: "duplicate" }, "once finished, a copy is a duplicate");
+      assert.equal((await h.processorLedger(s.bookingId)).length, 1);
+    });
+  });
+
+  test("HOLD: a holder silent past the stale window is reclaimed by exactly one copy, and when it finally fails it cannot overwrite the reclaimer's result", async () => {
+    await webhookHoldRun(async (h, ctl) => {
+      const s = await scene(h);
+      const attempt = await open(h, s);
+      h.setClock(HOLD_T0);
+      h.fake.payOrder(attempt.squareOrderId!, { id: "HOLD_P2", ...first });
+      const hook = () => h.payments.handleWebhookEvent({ eventId: "evt-stale", eventType: "payment.updated", merchantId: s.connection.merchantId, orderId: attempt.squareOrderId, paymentId: null });
+      ctl.arm();
+      const a = hook();
+      await withTimeout(ctl.reached, "A reached Square");
+      // Three minutes on: A's hold (2 minutes) has gone stale. Two copies arrive together; exactly one reclaims.
+      h.setClock(new Date(HOLD_T0.getTime() + 3 * 60_000));
+      const copies = await withTimeout(Promise.all([hook(), hook()]), "two copies after the stale window");
+      const processed = copies.filter((result) => result.kind === "processed");
+      assert.equal(processed.length, 1, `exactly one copy reclaims and settles: ${JSON.stringify(copies)}`);
+      assert.deepEqual(processed[0], { kind: "processed", outcome: "completed" });
+      assert.ok(copies.every((result) => result.kind === "processed" || result.kind === "in_flight" || result.kind === "duplicate"), JSON.stringify(copies));
+      const settled = await webhookEventRow(h, "evt-stale");
+      assert.equal(settled.state, "processed");
+      assert.equal(settled.outcome, "completed");
+      assert.equal(settled.attempt_id, attempt.id);
+      assert.equal(Number(settled.attempt_count), 2, "one reclaim, not two");
+      assert.ok(settled.processed_at);
+
+      // A wakes up to Square failing, long after its own caller gave up. Its result belongs to a hold it no longer has.
+      h.fake.state.evidenceFailure = 503;
+      ctl.release();
+      const late = await withTimeout(a, "A finishes");
+      h.fake.state.evidenceFailure = undefined;
+      assert.notEqual(late.kind, "processed", "A did fail");
+      const after = await webhookEventRow(h, "evt-stale");
+      assert.deepEqual(
+        { state: after.state, outcome: after.outcome, attemptId: after.attempt_id, attemptCount: Number(after.attempt_count), processedAt: after.processed_at?.toISOString() },
+        { state: "processed", outcome: "completed", attemptId: attempt.id, attemptCount: 2, processedAt: settled.processed_at.toISOString() },
+        "the overtaken holder must not turn a processed event into a failed one, or erase which attempt it served",
+      );
+      assert.equal((await h.processorLedger(s.bookingId)).length, 1, "credited once");
+      assert.deepEqual(await hook(), { kind: "duplicate" }, "the event stays done");
+    });
+  });
+
   test("RACE: a later P1+P2+P3 preserves P3 exactly once, and the same id arriving by webhook and by poll is one row", async () => {
     await raceRun(async (h, ctl) => {
       const { s, attempt } = await lostRace(h, ctl, "poll");
