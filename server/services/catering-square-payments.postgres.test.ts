@@ -1242,11 +1242,12 @@ if (!URL_ENV) {
    * The webhook event row's hold: a copy of an event in flight, a holder that went silent, and the holder's token
    * ----------------------------------------------------------------------------------------------------------- */
 
-  /** Stops the next settlement just BEFORE it reads a payment from Square, so a failure set while it waits reaches it. */
+  /**
+   * Stops the next settlement just BEFORE it reads a payment from Square, so a failure set while it waits reaches it. Each `arm()`
+   * returns its own handle, so two settlements can be held at once.
+   */
   function holdControl() {
     const ctl = {
-      reached: Promise.resolve(),
-      release: () => undefined as void,
       armed: null as { reached: () => void; gate: Promise<void> } | null,
       wrap: (api: ReturnType<typeof createSquareCheckoutApi>): ReturnType<typeof createSquareCheckoutApi> => ({
         ...api,
@@ -1261,10 +1262,10 @@ if (!URL_ENV) {
         },
       }),
       arm() {
-        ctl.reached = new Promise<void>((resolve) => {
-          const gate = new Promise<void>((open) => { ctl.release = open as () => void; });
-          ctl.armed = { reached: resolve, gate };
-        });
+        let release = () => undefined as void;
+        const gate = new Promise<void>((open) => { release = open as () => void; });
+        const reached = new Promise<void>((resolve) => { ctl.armed = { reached: resolve, gate }; });
+        return { reached, release };
       },
     };
     return ctl;
@@ -1287,9 +1288,9 @@ if (!URL_ENV) {
       h.setClock(HOLD_T0);
       h.fake.payOrder(attempt.squareOrderId!, { id: "HOLD_P1", ...first });
       const hook = () => h.payments.handleWebhookEvent({ eventId: "evt-hold", eventType: "payment.updated", merchantId: s.connection.merchantId, orderId: attempt.squareOrderId, paymentId: null });
-      ctl.arm();
+      const holdA = ctl.arm();
       const a = hook();
-      await withTimeout(ctl.reached, "A reached Square");
+      await withTimeout(holdA.reached, "A reached Square");
       // One minute on: inside the stale window, so A's hold is still good.
       h.setClock(new Date(HOLD_T0.getTime() + 60_000));
       assert.deepEqual(await withTimeout(hook(), "copy while A holds"), { kind: "in_flight" }, "a 2xx here would make Square stop retrying an event nobody has finished");
@@ -1297,30 +1298,36 @@ if (!URL_ENV) {
       assert.equal(held.state, "processing");
       assert.equal(Number(held.attempt_count), 1, "the copy did not take the hold");
       assert.equal((await h.processorLedger(s.bookingId)).length, 0, "the copy settled nothing");
-      ctl.release();
+      holdA.release();
       assert.deepEqual(await withTimeout(a, "A settles"), { kind: "processed", outcome: "completed" });
       assert.deepEqual(await hook(), { kind: "duplicate" }, "once finished, a copy is a duplicate");
       assert.equal((await h.processorLedger(s.bookingId)).length, 1);
     });
   });
 
-  test("HOLD: a holder silent past the stale window is reclaimed by exactly one copy, and when it finally fails it cannot overwrite the reclaimer's result", async () => {
+  test("HOLD: a holder silent past the stale window is reclaimed by one copy, a copy during that reclaim is in_flight, and when the old holder finally fails it cannot overwrite the reclaimer's result", async () => {
     await webhookHoldRun(async (h, ctl) => {
       const s = await scene(h);
       const attempt = await open(h, s);
       h.setClock(HOLD_T0);
       h.fake.payOrder(attempt.squareOrderId!, { id: "HOLD_P2", ...first });
       const hook = () => h.payments.handleWebhookEvent({ eventId: "evt-stale", eventType: "payment.updated", merchantId: s.connection.merchantId, orderId: attempt.squareOrderId, paymentId: null });
-      ctl.arm();
+      const holdA = ctl.arm();
       const a = hook();
-      await withTimeout(ctl.reached, "A reached Square");
-      // Three minutes on: A's hold (2 minutes) has gone stale. Two copies arrive together; exactly one reclaims.
+      await withTimeout(holdA.reached, "A reached Square");
+      // Three minutes on: A's hold (2 minutes) has gone stale, and B reclaims it. B is held at Square in turn.
       h.setClock(new Date(HOLD_T0.getTime() + 3 * 60_000));
-      const copies = await withTimeout(Promise.all([hook(), hook()]), "two copies after the stale window");
-      const processed = copies.filter((result) => result.kind === "processed");
-      assert.equal(processed.length, 1, `exactly one copy reclaims and settles: ${JSON.stringify(copies)}`);
-      assert.deepEqual(processed[0], { kind: "processed", outcome: "completed" });
-      assert.ok(copies.every((result) => result.kind === "processed" || result.kind === "in_flight" || result.kind === "duplicate"), JSON.stringify(copies));
+      const holdB = ctl.arm();
+      const b = hook();
+      await withTimeout(holdB.reached, "B reclaimed A's stale hold and reached Square");
+      const reclaimed = await webhookEventRow(h, "evt-stale");
+      assert.equal(reclaimed.state, "processing");
+      assert.equal(Number(reclaimed.attempt_count), 2, "B's claim is the second");
+      // C arrives while B holds: B's hold is fresh, so C must neither reclaim it nor be told the event is done.
+      assert.deepEqual(await withTimeout(hook(), "C while B holds"), { kind: "in_flight" }, "exactly one copy reclaims a stale hold");
+      assert.equal(Number((await webhookEventRow(h, "evt-stale")).attempt_count), 2, "C took no hold");
+      holdB.release();
+      assert.deepEqual(await withTimeout(b, "B settles"), { kind: "processed", outcome: "completed" });
       const settled = await webhookEventRow(h, "evt-stale");
       assert.equal(settled.state, "processed");
       assert.equal(settled.outcome, "completed");
@@ -1330,7 +1337,7 @@ if (!URL_ENV) {
 
       // A wakes up to Square failing, long after its own caller gave up. Its result belongs to a hold it no longer has.
       h.fake.state.evidenceFailure = 503;
-      ctl.release();
+      holdA.release();
       const late = await withTimeout(a, "A finishes");
       h.fake.state.evidenceFailure = undefined;
       assert.notEqual(late.kind, "processed", "A did fail");
