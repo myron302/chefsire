@@ -1047,6 +1047,29 @@ if (!PG_URL) {
     assert.equal(second.status, 201, `a two-use code was refused after one sale: ${second.text}`);
   });
 
+  test("Q22c a sale whose refund was reported before it was ever granted, and then failed, is still counted once", async () => {
+    // Codex P2 on #1668: a PENDING refund can reach a session the poll and the payment webhook have not granted yet. When that refund
+    // FAILS, the grant that follows is the sale's first, though the status it holds is 'refunded_pending'. "First" therefore means
+    // "this sale has no ledger row yet", which every grant writes in the same transaction, not any status.
+    const col = await collection(U.creator, { price_cents: 1000 });
+    const code = `LATE${t()}`.toUpperCase();
+    const promo = (await insert("drink_collection_promotions", { creator_user_id: U.creator, collection_id: col, code, discount_type: "percent", discount_value: 10, is_active: true })).id as string;
+    const start = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", { promoCode: code });
+    assert.equal(start.status, 201, start.text);
+    const pay = fake.payOrder(start.json.squareOrderId);
+    const refundId = `REFUND_${t()}`;
+    const refund = (status: string) => webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: refundId, object: { refund: { id: refundId, status, payment_id: pay.id, order_id: pay.order_id, amount_money: { amount: 900, currency: "USD" } } } } });
+    const pending = await refund("PENDING");
+    assert.equal(pending.status, 200, pending.text);
+    assert.equal((await one(`SELECT status FROM drink_collection_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).status, "refunded_pending",
+      `the refund did not reach the ungranted session: ${pending.text}`);
+    assert.equal((await refund("FAILED")).status, 200);
+    assert.equal((await one(`SELECT status FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, col, U.buyer))?.status, "completed", "the failed refund did not grant the sale");
+    assert.equal(Number((await one(`SELECT redemption_count FROM drink_collection_promotions WHERE id = $1`, promo)).redemption_count), 1,
+      "a discounted sale granted first by a failed refund's reversal was never counted");
+  });
+
   test("Q22b the poll and the webhook granting one sale at the same moment count its promo redemption once", async () => {
     // Both read the session as 'pending' before their transactions. Made certain as in Q10: the test holds the session row, both grants
     // queue on it having read 'pending', and only then is it released. Deciding on the snapshot counted the sale twice.
