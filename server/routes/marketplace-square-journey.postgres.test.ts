@@ -220,9 +220,13 @@ if (!PG_URL) {
 
     // The retry carries no card: it is recovered from Square, by the payment's reference.
     const listsBefore = sent("GET", "/v2/payments").length;
+    const createsBefore = sent("POST", "/v2/payments").length;
     const recovered = await pay(order.id, "buyer", undefined);
     assert.equal(recovered.status, 200, recovered.text);
     assert.equal(sent("GET", "/v2/payments").length, listsBefore + 1, "the retry searched Square first");
+    // And the search's answer IS the recovery: a replayed CreatePayment under the same key would also find one payment at the fake,
+    // so the proof that the match was used is that nothing was sent again (Codex P2 on #1671).
+    assert.equal(sent("POST", "/v2/payments").length, createsBefore, "the found payment was used, not replayed");
     row = await orderRow(order.id);
     assert.equal(row.payment_status, "captured");
     assert.equal(fake.payments.size, before.payments + 1, "one payment at Square, not two");
