@@ -53,7 +53,10 @@ async function refuseBookingLinkedThread(socket: any, threadId: string): Promise
  * Registers an async socket listener behind an error boundary.
  *
  * Socket.IO does not consume the promise an async listener returns, so a rejection inside one becomes an unhandled
- * rejection -- and this process exits on those. A typing indicator must never be able to restart ChefSire. The
+ * rejection -- and this process exits on those. Nor does it consume a synchronous throw, which exits the process the
+ * same way; running the handler inside `.then` turns both into a rejection this boundary catches, including a TypeError
+ * from destructuring a missing payload. Every listener in this file that takes a payload is registered through it.
+ * No socket event, typing indicator included, must ever be able to restart ChefSire. The
  * boundary answers with the same bounded `error` event shape the other handlers use and never forwards the
  * underlying message, so a database failure cannot become a disclosure either.
  */
@@ -72,6 +75,12 @@ function onAsyncSocketEvent<T>(socket: any, event: string, failure: string, hand
  * never about a user named in the event payload. It is a named dependency so the authorization
  * rule can be exercised directly in tests rather than only through a live database.
  */
+type DmSendPayload = {
+  threadId: string;
+  text: string;
+  attachments?: Array<{ name: string; url: string; type?: string }>;
+};
+
 export type DmThreadMembershipCheck = (threadId: string, userId: string) => Promise<boolean>;
 
 const isThreadParticipantInDatabase: DmThreadMembershipCheck = async (threadId, userId) => {
@@ -108,8 +117,14 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     // state, so no handler can be tricked into taking an actor from a payload or a handshake.
     const userId = socketUserId(socket);
 
+    // Every listener below is registered through onAsyncSocketEvent, not raw `socket.on`. Each handler destructures
+    // its payload in its parameter list, which runs BEFORE its own try/catch: a client that emits "join" (or send,
+    // read, leave) with no payload or `null` threw a TypeError there, and Socket.IO consumes neither a listener's
+    // throw nor its promise, so the process-level handler exited ChefSire. One signed-in member could restart the
+    // server for everyone. socket-malformed-payload.test.ts emits every registered event with malformed payloads.
+
     // Join a thread room (only if member)
-    socket.on("join", async ({ threadId }: { threadId: string }) => {
+    onAsyncSocketEvent<{ threadId: string }>(socket, "join", "join failed", async ({ threadId }) => {
       try {
         if (!(await isThreadParticipant(threadId, userId))) {
           socket.emit("error", { error: "forbidden" });
@@ -128,8 +143,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     });
 
     // Leave a thread room
-    socket.on("leave", ({ threadId }: { threadId: string }) => {
-      socket.leave(threadId);
+    onAsyncSocketEvent<{ threadId: string }>(socket, "leave", "leave failed", async ({ threadId }) => {
+      await socket.leave(threadId);
     });
 
     // Typing indicator
@@ -157,17 +172,11 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     });
 
     // Send message over socket (persists + broadcasts)
-    socket.on(
+    onAsyncSocketEvent<DmSendPayload>(
+      socket,
       "send",
-      async ({
-        threadId,
-        text,
-        attachments,
-      }: {
-        threadId: string;
-        text: string;
-        attachments?: Array<{ name: string; url: string; type?: string }>;
-      }) => {
+      "send failed",
+      async ({ threadId, text, attachments }) => {
         try {
           // Auth: the AUTHENTICATED user must be a participant. The payload carries the thread
           // and the text; it does not get to say who is sending.
@@ -267,9 +276,11 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     );
 
     // Mark read via socket
-    socket.on(
+    onAsyncSocketEvent<{ threadId: string; lastReadMessageId?: string }>(
+      socket,
       "read",
-      async ({ threadId, lastReadMessageId }: { threadId: string; lastReadMessageId?: string }) => {
+      "read failed",
+      async ({ threadId, lastReadMessageId }) => {
         try {
           if (!(await isThreadParticipant(threadId, userId))) {
             socket.emit("error", { error: "forbidden" });
