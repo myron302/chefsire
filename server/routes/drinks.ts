@@ -17230,6 +17230,15 @@ async function claimSquareWebhookEvent(
 }
 
 /**
+ * The WHERE for any write to an event row a reconciler holds: that row, and only while the claim on it is still this invocation's.
+ * A holder that went stale and was overtaken by a reclaim (Q13) must not, when it resumes, write its result over the row of the copy
+ * now holding it, whether it failed (Q14, in reconcileMarkingFailure) or succeeded (Q16, every other write; Codex P2 on #1662).
+ */
+function heldEventRow(table: DrinkSquareWebhookEventsTable, eventId: string, claim: WebhookEventClaim) {
+  return and(eq(table.eventId, eventId), sql`${table.claimedAt} = ${claim.token}::timestamp`);
+}
+
+/**
  * Runs one reconciler and, if it throws part-way, marks the event 'failed' before the error reaches the route (which answers 500, so
  * Square retries). Without the mark, the retry found the event id already recorded and was acknowledged as a duplicate: one transient
  * failure lost the payment for good (drinks-checkout-square Q11). Only an event still mid-flight is marked; a finished one is left alone.
@@ -17308,7 +17317,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         checkoutSessionId: lookup.session?.id ?? null,
         status: "ignored",
       })
-      .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      .where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
 
     return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
   }
@@ -17320,7 +17329,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
       checkoutSessionId: session.id,
       status: "processing",
     })
-    .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    .where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
 
   const metadata = resource?.metadata ?? null;
   if (metadata?.collectionId && metadata.collectionId !== session.collectionId) {
@@ -17332,7 +17341,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected collection.",
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "collection_mismatch" } as const;
   }
 
@@ -17345,7 +17354,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected purchaser.",
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "user_mismatch" } as const;
   }
 
@@ -17365,7 +17374,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         ? `Square reported ${paymentDetails.amountCents} cents, which is less than the expected ${session.amountCents} cents.`
         : `Square reported ${paymentDetails.currencyCode}, which did not match ${normalizeSquareCurrencyCode(session.currencyCode)}.`,
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
   }
 
@@ -17373,7 +17382,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
   // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
   // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
   if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
@@ -17384,7 +17393,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "completed" } as const;
     }
 
@@ -17399,7 +17408,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
           ? `Square reported the payment as failed (${paymentStatus}).`
           : "Square reported the payment as failed.",
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "failed" } as const;
     }
 
@@ -17412,7 +17421,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
         reason: "Square checkout was canceled before payment completed.",
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "canceled" } as const;
     }
   }
@@ -17445,7 +17454,7 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         .where(eq(drinkCollectionCheckoutSessions.id, session.id));
     }
 
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getCollectionCheckoutPollStatus(session) } as const;
   }
 
@@ -17465,11 +17474,11 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
       }, { reversesRefund: true });
     }
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
   }
 
-  await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+  await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
   return { ok: true, ignored: true, eventId, eventType, reason: "unsupported_event" } as const;
 }
 
@@ -17508,7 +17517,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
     await db
       .update(drinkBundleSquareWebhookEvents)
       .set({ checkoutSessionId: lookup.session?.id ?? null, status: "ignored" })
-      .where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+      .where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
 
     return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
   }
@@ -17517,7 +17526,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
   await db
     .update(drinkBundleSquareWebhookEvents)
     .set({ checkoutSessionId: session.id, status: "processing" })
-    .where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    .where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
 
   const metadata = resource?.metadata ?? null;
   if (metadata?.bundleId && metadata.bundleId !== session.bundleId) {
@@ -17528,7 +17537,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected bundle.",
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "bundle_mismatch" } as const;
   }
 
@@ -17540,7 +17549,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected purchaser.",
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "user_mismatch" } as const;
   }
 
@@ -17559,7 +17568,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
         ? `Square reported ${paymentDetails.amountCents} cents, which is less than the expected ${session.amountCents} cents.`
         : `Square reported ${paymentDetails.currencyCode}, which did not match ${normalizeSquareCurrencyCode(session.currencyCode)}.`,
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
   }
 
@@ -17567,7 +17576,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
   // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
   // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
   if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
@@ -17596,7 +17605,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
   }
 
@@ -17617,7 +17626,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
   }
 
@@ -17641,11 +17650,11 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       }, { reversesRefund: true });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
   }
 
-  await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+  await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
   return { ok: true, ignored: true, eventId, eventType, reason: "unsupported_event" } as const;
 }
 
