@@ -15,6 +15,7 @@ import { users, notifications } from "../../shared/schema";
 import { CATERING_BOOKING_THREAD_CODE, CATERING_BOOKING_THREAD_MESSAGE } from "../../shared/catering-booking-communication";
 import { bookingLinkedThread } from "../services/catering-booking-conversation";
 import { authenticateSocket, socketUserId } from "./socket-auth";
+import { dmMessageBodySchema, dmReadBodySchema } from "../lib/dm-message-body";
 import { socketIoServerFor } from "./socket-server";
 
 /**
@@ -176,8 +177,19 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
       socket,
       "send",
       "send failed",
-      async ({ threadId, text, attachments }) => {
+      async (payload) => {
         try {
+          // The same rules as POST /api/dm/threads/:id/messages, from the same schema, checked first -- before the
+          // membership lookup, exactly as the HTTP route parses its body before anything else. This event used to
+          // validate nothing (see dm-message-body.ts). The refusal says nothing about the thread, so it is no oracle.
+          const threadId = payload?.threadId;
+          const body = dmMessageBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_message" });
+            return;
+          }
+          const { text, attachments } = body.data;
+
           // Auth: the AUTHENTICATED user must be a participant. The payload carries the thread
           // and the text; it does not get to say who is sending.
           if (!(await isThreadParticipant(threadId, userId))) {
@@ -280,8 +292,17 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
       socket,
       "read",
       "read failed",
-      async ({ threadId, lastReadMessageId }) => {
+      async (payload) => {
         try {
+          // The HTTP route's rules, from the same schema, before anything else (see dmReadBodySchema).
+          const threadId = payload?.threadId;
+          const body = dmReadBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_read" });
+            return;
+          }
+          const { lastReadMessageId } = body.data;
+
           if (!(await isThreadParticipant(threadId, userId))) {
             socket.emit("error", { error: "forbidden" });
             return;
@@ -295,7 +316,7 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // write and before the receipt, which would otherwise relay a foreign id to this thread's other participants.
           if (lastReadMessageId) {
             const [inThread] = await db.select({ id: dmMessages.id }).from(dmMessages)
-              .where(and(eq(dmMessages.id, String(lastReadMessageId)), eq(dmMessages.threadId, threadId))).limit(1);
+              .where(and(eq(dmMessages.id, lastReadMessageId), eq(dmMessages.threadId, threadId))).limit(1);
             if (!inThread) {
               socket.emit("error", { error: "message_not_in_thread" });
               return;
