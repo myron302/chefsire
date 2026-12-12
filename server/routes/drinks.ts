@@ -16467,6 +16467,11 @@ async function grantCollectionPurchase(
     const now = new Date();
     const purchaseType = normalizePurchaseType(session.purchaseType);
     let purchase: { id: string; createdAt: Date | null } | null = null;
+    const saleAlreadyRecorded = (await tx
+      .select({ id: drinkCollectionSalesLedger.id })
+      .from(drinkCollectionSalesLedger)
+      .where(eq(drinkCollectionSalesLedger.checkoutSessionId, session.id))
+      .limit(1)).length > 0;
 
     // Whose access this payment buys: the buyer's own, or, for a gift somebody has already claimed, the claimant's. A grant re-runs on a
     // refund that failed (reversesRefund) and on any further payment event; for a claimed gift it restored only the gift row, so the
@@ -16559,7 +16564,12 @@ async function grantCollectionPurchase(
       refundedAt: null,
     });
 
-    if (session.promotionId && session.status !== "completed") {
+    // One redemption per sale, counted by the grant that first records it. A sale is recorded by its ledger row, which every grant
+    // writes in this same transaction, so "first" is "no ledger row for this session yet", read under the session lock taken above.
+    // Not the snapshot status read before the transaction: a grant re-runs on a refund that FAILED and on any further payment event,
+    // and the poll and the webhook can both have read 'pending' (Q22, Q22b). And not the locked status either: a refund can reach a
+    // session before any grant, so the grant that reverses it may be the sale's first (Codex P2 on #1668, Q22c).
+    if (session.promotionId && !saleAlreadyRecorded) {
       await tx
         .update(drinkCollectionPromotions)
         .set({
