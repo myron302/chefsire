@@ -16397,7 +16397,9 @@ async function ensureGiftRecordForCheckout(
         targetId: input.targetId,
         provider: input.provider ?? "square",
         recipientIdentifier: input.recipientIdentifier ?? null,
-        status: "pending",
+        // A gift somebody already claimed stays claimed ('completed'): a grant re-runs on every further payment event for the session and
+        // on a refund that failed, and resetting it to 'pending' told the purchaser their gift was unclaimed (drinks-checkout-square Q15).
+        status: sql`CASE WHEN ${drinkGifts.recipientUserId} IS NULL THEN 'pending' ELSE 'completed' END`,
         revokedAt: null,
         updatedAt: now,
       },
@@ -16484,19 +16486,25 @@ async function grantCollectionPurchase(
     const purchaseType = normalizePurchaseType(session.purchaseType);
     let purchase: { id: string; createdAt: Date | null } | null = null;
 
+    // Whose access this payment buys: the buyer's own, or, for a gift somebody has already claimed, the claimant's. A grant re-runs on a
+    // refund that failed (reversesRefund) and on any further payment event; for a claimed gift it restored only the gift row, so the
+    // claimant stayed locked out of what had been paid for and the ledger lost its purchase (drinks-checkout-square Q15).
+    let accessUserId: string | null = session.userId;
     if (purchaseType === "gift") {
-      await ensureGiftRecordForCheckout(tx as typeof db, {
+      const gift = await ensureGiftRecordForCheckout(tx as typeof db, {
         purchaserUserId: session.userId,
         targetType: "collection",
         targetId: session.collectionId,
         checkoutSessionId: session.id,
         provider: session.provider,
       });
-    } else {
+      accessUserId = gift?.recipientUserId ?? null;
+    }
+    if (accessUserId) {
       const insertedPurchase = await tx
         .insert(drinkCollectionPurchases)
         .values({
-          userId: session.userId,
+          userId: accessUserId,
           collectionId: session.collectionId,
           status: "completed",
           statusReason: null,
@@ -16525,7 +16533,7 @@ async function grantCollectionPurchase(
         .from(drinkCollectionPurchases)
         .where(
           and(
-            eq(drinkCollectionPurchases.userId, session.userId),
+            eq(drinkCollectionPurchases.userId, accessUserId),
             eq(drinkCollectionPurchases.collectionId, session.collectionId),
           ),
         )
@@ -16562,7 +16570,8 @@ async function grantCollectionPurchase(
       discountAmountCents: session.discountAmountCents ?? 0,
       grossAmountCents: Number(session.amountCents ?? collection.priceCents ?? 0),
       currencyCode: session.currencyCode,
-      createdAt: purchase?.createdAt ?? session.verifiedAt ?? session.updatedAt ?? new Date(),
+      // A gift's sale is not dated by its claimant's purchase (made at claim time): unchanged from before Q15.
+      createdAt: (purchaseType === "gift" ? null : purchase?.createdAt) ?? session.verifiedAt ?? session.updatedAt ?? new Date(),
       status: "completed",
       statusReason: null,
       refundedAt: null,
@@ -16689,19 +16698,23 @@ async function grantBundlePurchase(
     const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
     if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
     const now = new Date();
+    // As grantCollectionPurchase: a claimed gift's access belongs to its claimant, and a re-run grant restores it (Q15).
+    let accessUserId: string | null = session.userId;
     if (normalizePurchaseType(session.purchaseType) === "gift") {
-      await ensureGiftRecordForCheckout(tx as typeof db, {
+      const gift = await ensureGiftRecordForCheckout(tx as typeof db, {
         purchaserUserId: session.userId,
         targetType: "bundle",
         targetId: session.bundleId,
         checkoutSessionId: session.id,
         provider: session.provider,
       });
-    } else {
+      accessUserId = gift?.recipientUserId ?? null;
+    }
+    if (accessUserId) {
       await tx
         .insert(drinkBundlePurchases)
         .values({
-          userId: session.userId,
+          userId: accessUserId,
           bundleId: session.bundleId,
           status: "completed",
           statusReason: null,
