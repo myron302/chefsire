@@ -34,10 +34,39 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   const page = await context.newPage();
   const requests: URL[] = [];
   const base = { id: "m1", ingredient: "Miso", text: "Soy sauce", ratio: "1 tsp for 1 tbsp", context: "Soup", components: [{ item: "soy sauce", amount: 1, unit: "tsp" }], method: {}, dietTags: [], allergenFlags: ["soy"], provenance: [{ source: "reviewed-pilot" }] };
+  let nextOutcome: "ok" | "error" | "changed" | "hold" = "error";
+  const firstDirect = Array.from({ length: 24 }, (_, idx) => ({
+    ...base, id: `chili-${idx + 1}`, ingredient: "Chili powder", text: `Direct swap ${idx + 1}`,
+  }));
+  let release: () => void = () => {};
   await page.route("**/api/substitutions?*", async (route) => {
     const url = new URL(route.request().url());
     requests.push(url);
     const q = url.searchParams.get("q");
+    if (q === "Scan limit") return route.fulfill({ json: {
+      ingredient: q, direct: [{ ...base, ingredient: q }], related: [],
+      supportedDietTags: ["dairy-free"], suggestion: null,
+      directPage: { nextCursor: null, limited: true },
+    } });
+    if (q === "Chili powder") {
+      if (!url.searchParams.has("directCursor")) {
+        const filtered = url.searchParams.has("diet");
+        return route.fulfill({ json: {
+          ingredient: q, direct: filtered ? [] : firstDirect,
+          related: filtered ? [] : [{ ...base, text: q, ingredient: "Cumin" }],
+          suggestion: null, supportedDietTags: ["dairy-free"],
+          directPage: { nextCursor: filtered ? null : "cursor-one", limited: false },
+        } });
+      }
+      assert.equal(url.searchParams.get("directCursor"), "cursor-one");
+      if (nextOutcome === "error") return route.fulfill({ status: 503 });
+      if (nextOutcome === "changed") return route.fulfill({ status: 409 });
+      if (nextOutcome === "hold") await new Promise<void>((resolve) => { release = resolve; });
+      return route.fulfill({ json: {
+        direct: [{ ...firstDirect[0], id: "chili-25", text: "Previously displaced swap" }],
+        directPage: { nextCursor: null, limited: false },
+      } }).catch(() => {/* Navigation deliberately can abort the held response. */});
+    }
     const response = q === "butermilk"
       ? { ingredient: null, direct: [], related: [], suggestion: "buttermilk" }
       : url.searchParams.has("diet")
@@ -73,4 +102,55 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   await page.getByText("Did you mean", { exact: false }).waitFor();
   await page.getByRole("button", { name: "buttermilk", exact: true }).last().click();
   assert.equal(await input.inputValue(), "buttermilk");
+
+  await input.fill("Chili powder");
+  const chili = page.getByRole("region", { name: "Swaps for Chili powder", exact: true });
+  const expand = chili.getByText("Show 19 more direct swaps", { exact: true });
+  const more = chili.getByRole("button", { name: "Load more direct swaps", exact: true });
+  const old = chili.getByRole("heading", { name: "Direct swap 24", exact: true });
+  const added = chili.getByRole("heading", { name: "Previously displaced swap", exact: true });
+  const related = page.getByText("Related and reverse matches (1)", { exact: true });
+  await expand.tap();
+  assert.equal(requests.at(-1)?.searchParams.get("directPages"), "1");
+  assert.equal(requests.at(-1)?.searchParams.has("directCursor"), false, "expanding loaded cards does not fetch");
+  assert.ok(await old.isVisible());
+  await more.tap();
+  await chili.getByRole("alert").getByText("Couldn’t load more swaps.", { exact: false }).waitFor();
+  assert.ok(await old.isVisible());
+
+  nextOutcome = "changed";
+  await chili.getByRole("button", { name: "Try loading more again", exact: true }).tap();
+  await chili.getByRole("button", { name: "Refresh swaps", exact: true }).tap();
+  await expand.tap();
+  nextOutcome = "ok";
+  await more.tap();
+  await added.waitFor();
+  assert.ok(await old.isVisible());
+  assert.equal(await more.count(), 0);
+  assert.equal(await chili.getByRole("article").count(), 25);
+  assert.equal(await chili.getByRole("article").last().evaluate((el) => el === document.activeElement), true);
+  assert.ok(await related.isVisible());
+  const afterExpansion = await page.evaluate(() => ({ width: window.innerWidth, documentWidth: document.documentElement.scrollWidth }));
+  assert.equal(afterExpansion.documentWidth, afterExpansion.width);
+
+  await input.fill("Miso");
+  await direct.waitFor();
+  await input.fill("Chili powder");
+  await expand.tap();
+  nextOutcome = "hold";
+  const incoming = page.waitForRequest((req) => new URL(req.url()).searchParams.has("directCursor"));
+  await more.tap();
+  await incoming;
+  await page.getByRole("checkbox", { name: "Dairy-free" }).check();
+  await page.getByText("No results carry all the selected tags.", { exact: false }).waitFor();
+  release();
+  assert.equal(await added.count(), 0);
+  assert.equal(await more.count(), 0);
+  await page.getByRole("button", { name: "Clear dietary filters" }).tap();
+  await input.fill("Scan limit");
+  const capped = page.getByRole("region", { name: "Swaps for Scan limit", exact: true });
+  await capped.waitFor();
+  assert.equal(await capped.getByRole("article").count(), 1);
+  await page.getByText("There are more catalog entries than this search can show.", { exact: false }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Load more direct swaps", exact: true }).count(), 0);
 });
