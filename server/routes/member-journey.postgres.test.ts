@@ -322,9 +322,13 @@ if (!PG_URL) {
     })).id as string;
     const listing = await browser("GET", "/api/marketplace/products");
     assert.equal(listing.status, 200, listing.text);
-    assert.ok(listing.text.includes(productId), "the product is listed");
+    assert.ok((listing.json.products as { id: string }[]).some((p) => p.id === productId), "the product is listed");
     const product = await browser("GET", `/api/marketplace/products/${productId}`);
     assert.equal(product.status, 200, product.text);
+    // The page shows what this answer says, so it must be THIS product (Codex on #1678: status alone passed for `{}`).
+    assert.equal(product.json?.id, productId, product.text);
+    assert.equal(product.json?.name, `Journey Knife ${tag}`);
+    assert.equal(Number(product.json?.price), 20);
 
     const key = randomUUID();
     const order = { productId, quantity: 1, fulfillmentMethod: "local_pickup", checkoutIdempotencyKey: key };
