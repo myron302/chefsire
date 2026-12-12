@@ -9,6 +9,7 @@ import { weddingRsvpInvitations, users } from "../../shared/schema";
 import { sendWeddingRsvpEmail, sendRsvpNotificationEmail } from "../utils/mailer";
 import { sendWeddingRSVPNotification } from "../services/notification-service";
 import { requireAuth } from "../middleware/auth";
+import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
 
 const router = Router();
 
@@ -150,6 +151,8 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
  */
 // GET handler: Render RSVP page or record RSVP directly
 router.get("/rsvp", async (req, res) => {
+  // Every answer here is a page on ChefSire's own origin that shows text a member typed (the guest's name).
+  setServerPageHeaders(res);
   try {
     const token = String(req.query.token || "");
     const response = String(req.query.response || "");
@@ -207,10 +210,11 @@ router.get("/rsvp", async (req, res) => {
     const isAccepting = acceptingResponses.includes(response);
     const alreadySubmitted = req.query.submitted === "yes";
     if (isAccepting && invitation.plusOne && !alreadySubmitted) {
+      const nonce = setServerPageHeaders(res, { script: true });
       return res.send(`
         <html>
           <head>
-            <title>RSVP for ${invitation.guestName}</title>
+            <title>RSVP for ${escapeHtml(invitation.guestName)}</title>
             <style>
               body {
                 font-family: system-ui, -apple-system, sans-serif;
@@ -255,11 +259,11 @@ router.get("/rsvp", async (req, res) => {
           </head>
           <body>
             <div class="card">
-              <h2>RSVP for ${invitation.guestName}</h2>
+              <h2>RSVP for ${escapeHtml(invitation.guestName)}</h2>
               <p>You may bring a guest. Tell us below so the couple can plan accurately.</p>
-              <form method="post" action="/api/wedding/rsvp" onsubmit="return window.__weddingRsvpValidate?.() ?? true;">
-                <input type="hidden" name="token" value="${token}" />
-                <input type="hidden" name="response" value="${response}" />
+              <form id="rsvpForm" method="post" action="/api/wedding/rsvp">
+                <input type="hidden" name="token" value="${escapeHtml(token)}" />
+                <input type="hidden" name="response" value="${escapeHtml(response)}" />
                 <label style="display:flex;align-items:center;gap:10px;margin:16px 0 10px 0;">
                   <input type="checkbox" id="bringingGuest" name="bringingGuest" />
                   <span style="color:#333;">I’m bringing a guest</span>
@@ -268,7 +272,7 @@ router.get("/rsvp", async (req, res) => {
                 <input type="text" id="plusOneName" name="plusOneName" placeholder="Enter your guest's full name" />
                 <button type="submit">Submit RSVP</button>
               </form>
-              <script>
+              <script nonce="${nonce}">
                 (function(){
                   var cb = document.getElementById('bringingGuest');
                   var inp = document.getElementById('plusOneName');
@@ -291,13 +295,15 @@ router.get("/rsvp", async (req, res) => {
                     });
                   }
                   sync();
-                  window.__weddingRsvpValidate = function(){
+                  // Registered here, not as an onsubmit attribute: the CSP runs only this nonce'd element. Double quotes inside
+                  // the message, because a backslash-escaped quote in the server's template literal reaches the browser bare.
+                  var form = document.getElementById('rsvpForm');
+                  if (form) form.addEventListener('submit', function(event){
                     if (cb && cb.checked && inp && !String(inp.value||'').trim()) {
-                      alert('Please enter your guest\'s name, or uncheck “I\'m bringing a guest”.');
-                      return false;
+                      event.preventDefault();
+                      alert("Please enter your guest's name, or uncheck \u201cI'm bringing a guest\u201d.");
                     }
-                    return true;
-                  };
+                  });
                 })();
               </script>
             </div>
@@ -415,7 +421,7 @@ router.get("/rsvp", async (req, res) => {
           <div class="card">
             <div class="icon">${statusIcon}</div>
             <h1>RSVP ${statusText}!</h1>
-            <p><span class="guest-name">${invitation.guestName}</span></p>
+            <p><span class="guest-name">${escapeHtml(invitation.guestName)}</span></p>
             <p>${statusMessage}</p>
             <p>Your response has been recorded. The couple has been notified.</p>
             <p style="margin-top: 30px; font-size: 14px; color: #999;">
@@ -443,6 +449,7 @@ router.get("/rsvp", async (req, res) => {
  * plusOneName if provided.
  */
 router.post("/rsvp", async (req, res) => {
+  setServerPageHeaders(res);
   try {
     const token = String(req.body.token || "");
     const response = String(req.body.response || "");
@@ -551,7 +558,7 @@ router.post("/rsvp", async (req, res) => {
 
     // After recording the RSVP, redirect to the GET handler with a submitted flag
     // This allows the GET handler to display the success page without showing the form again
-    return res.redirect(`/api/wedding/rsvp?token=${token}&response=${response}&submitted=yes`);
+    return res.redirect(`/api/wedding/rsvp?token=${encodeURIComponent(token)}&response=${encodeURIComponent(response)}&submitted=yes`);
   } catch (error) {
     console.error("rsvp submission error:", error);
     return res.status(500).send("Internal server error.");
