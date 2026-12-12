@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 13:4x UTC by Claude (session `…KhTA9q`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 15:3x UTC by Claude (session `…KhTCzX`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-12 16:1x UTC from `date -u` (`…KhTCzX`), out of unblocked work rather than out of room.** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** Merged **#1682** (`436d3f7d`): **the DM socket's `send` and `read` skipped the HTTP routes' rules**, and a non-string read marker walked around the in-thread rule. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes. This record is #1683; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-12 13:4x UTC from `date -u` (`…KhTA9q`), out of unblocked work rather than out of room.** Merged:
 - **#1675** (`49f099c1`): the whole-app member journey, and three browse/save defects.
@@ -158,6 +160,56 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-12 15:3x UTC (session `session_01M8KhTCzXNZbSjaPv5e9Rky`, short `…KhTCzX`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x UTC. Every listed item waited on a decision, so this run took an unlisted class next to #1677: **anything left that can exit the server.** `server/index.ts` answers `unhandledRejection` **and** `uncaughtException` with `process.exit(1)`. Route-handler rejections were already forwarded (`async-error-forwarding`), and #1677's sweep was a regex for one shape.
+
+**How it was searched (2026-12-12):** two type-checker scans of shipped `server/` code, using the TypeScript compiler API, not a regex.
+- **Floating promises:** 31 candidates. Statement-level promises, `void` promises, async callbacks given to `on`, `schedule` and timers, and async `Promise` executors.
+- **Async callbacks where `void` is expected** (the `no-misused-promises` shape): 28 candidates.
+- **Every candidate was read.** Safe: the notification senders (they catch internally), `node-cron` 4 (it catches a job's rejection), `socket-auth`'s session lookup (`checkSession` catches), the catering, upload and Google OAuth callbacks (fully wrapped), and the vendor import.
+- **Streams and emitters checked by hand:** the transcoder listens for `error`, R2 uploads are handled by the SDK, and the shared pool listens. These are scans plus reading, not proof.
+
+**#1680 MERGED as `ea6dd3a7` (15:24 UTC).** All 8 jobs green; both new tests seen passing in the CI log; Codex clean on the first pass.
+- **The defect: any signed-in member could restart the server with one socket event.** `socket.emit("join")` with no payload (or `null`) was enough. So were `send`, `read` and `leave` on `/dm`, and `mark_read` and `get_recent` on `/notifications`.
+- **The cause:** every handler destructured its payload in its parameter list, which runs **before** its own `try`. `leave` was synchronous, so it threw an `uncaughtException`; the async ones gave an `unhandledRejection`. Measured on `main` at `b70fb951`.
+- **The guard that missed it:** `dm-socket-safety.test.ts` checked "every async listener has a try/catch". All of them passed it. After the fix its loop matched nothing, so it would have asserted nothing. It now asserts the only raw `socket.on` calls are the boundary itself and `"disconnect"`, and it is red on the old file. **That is a correction, written in the PR.**
+- **The fix:** every payload-taking listener registers through an error boundary that runs the handler inside `.then`.
+- **The new suite:** `socket-malformed-payload.test.ts` reads each live socket's `eventNames()`, so a future listener is covered too, and sends 12 malformed payloads to each event.
+- **Mutations:** 5 red; 1 equivalent (explained on the PR).
+
+**#1681 MERGED as `20c8fb02` (15:32 UTC).** All 9 jobs green; the new suites seen passing in the CI log; Codex clean.
+- **The defect: `server/routes/substitutions.ts` built a second Neon pool with no `"error"` listener.** One substitution search, then a Neon suspend or a network blip, gave `uncaughtException: Connection terminated unexpectedly`, which exits the server.
+- **This was Phase 2C's fix, missed for one pool.** The second pool also had no connection timeout, no `max: 5` and no sslmode. Two sweeps already listed it, as "the harness cannot redirect it", with a pinned 500. So it was recorded as a test limitation and never as a crash risk.
+- **The fix:** the router uses the shared `db`.
+- **New suites:**
+  - `substitutions-pool-idle-drop.postgres.test.ts`: the real router over the Neon fault proxy.
+  - `single-pool.test.ts`: refuses any other pool constructor in shipped server code.
+- **Two sweep expectations corrected** from 500 to "no 5xx" and 200. Both pinned the defect's side effect, and both routes are now covered.
+- **A trap worth knowing:** the first idle-drop test used an empty database and passed on `main`. `pg-pool` destroys a client whose query failed, so no connection was ever idle. The suite now asserts that the row came back.
+
+**#1682 MERGED as `436d3f7d` (16:04 UTC).** All 8 jobs green; the 26 new validation tests and R2 seen passing in the CI log; Codex clean on both commits. DM socket `send` and `read` are held to the HTTP routes' rules, from one schema module, `server/lib/dm-message-body.ts`.
+- **`send`:** validated nothing. A member could store a message about 125 times the 8000-character limit (up to Socket.IO's 1 MB frame), an empty message, or any JSON as attachments. No client emits `send`.
+- **`read`:** checked `String(marker)` against the thread, then stored and relayed the **raw** value. Measured against PostgreSQL:
+  - `["<this thread's id>"]` was stored as the Postgres literal `{"<id>"}` and relayed.
+  - `0` and `false` skipped the check and were stored as `"0"` and `"false"`.
+  - **This walked around the 2026-12-11 in-thread marker rule.**
+- **Tests:** DB-free refusal-before-membership tests, and R2 in `dm-read-marker-thread`. Mutations M1 to M4 are red.
+
+**Measured 2026-12-12:** `tsc --noEmit` **968** on every branch, with the same file+code signatures as `main`. The realtime and DM suites **189** pass; the substitution, sweep and outage suites all pass.
+
+**Condition 2, measured 2026-12-12:** no random CI failure since 2026-12-05. Every PR-validation run from 2026-12-09 to now concluded success, or cancelled (superseded by a newer push), with one exception: 2026-12-11 22:52 on a CHE-13 branch. That one was the suite-inventory guard refusing a suite missing from CI, which is the guard working as designed. Mass assignment: one `...req.body` in a write path (`POST /custom-drinks`), parsed through `insertCustomDrinkSchema`, which omits the counters. Safe.
+
+**Corrected:** the item 4 below (from `…KhTA9q`) called `server/services/recipes-providers.ts` "unguarded Spoonacular/Edamam fetches". **That is stale.** Both fetches pass `outboundSignal()` (#1570). Nothing imports the file, so deleting it is cosmetic only.
+
+**Next unowned items, best first:**
+1. Unchanged and decision-bound: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; the shipping rule; a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+2. Product questions found this run, not defects:
+   - DM sends have no rate limit on either transport.
+   - A DM read marker of `""` is stored as given by HTTP and by the socket alike. It now matches on both, but whether an empty marker should mean "unread" is a product call.
+3. Optional, low value: `server/services/post.service.ts` (`PostService`) is imported by nothing, like `recipes-providers.ts`. Delete both, or leave them.
+4. Unlisted and open to anyone: other "second door" pairs, where an HTTP route validates and another transport or job writes the same rows without validating. The socket was one. Checked this run and found clean: the posts and comments tables (one live writer each), catering booking messages (their own schema), and `...req.body` in write paths (one, safe). Cron jobs and the webhook receivers have been checked for other properties, not this one.
 
 ### Status, 2026-12-12 12:5x UTC, amended 13:4x (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
 
