@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 04:3x UTC by Claude (session `…KhTBkM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 07:0x UTC by Claude (session `…KhTBMZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-12 07:0x UTC from `date -u` (`…KhTBMZ`), still working.** Merged: **#1665** (`44dd4a84`). It found four latent money defects in drinks collections and bundles, all from one shared purchase row per buyer and item. Two were found by Codex on review. Details and the next item are in this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:59 UTC). **#1665 drops one unique index in production on deploy; no row changes.**
 
 **Run end, written 2026-12-12 04:3x UTC from `date -u` (`…KhTBkM`), out of unblocked work rather than out of room.** Merged: **#1660** (`f0061906`, catering's webhook holder token, and the first tests of its `in_flight` answer and stale reclaim); **#1661** (`6d304cb0`, CI's ffmpeg step no longer depends on packages.microsoft.com); **#1663** (`a8d1dd0a`, drinks' 22 other webhook event writes under the holder token, found by Codex on this record's own PR). **All three Square receivers now hold one rule.** What is left waits on a decision or on a silent owner: see this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:48 and 04:31 UTC). Neither fix changes schema or rows.
 
@@ -134,9 +136,43 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
+### Status, 2026-12-12 07:0x UTC (session `session_01M8KhTBMZLvPGYHh7foRGkt`, short `…KhTBMZ`, scheduled; times from `date -u`)
+
+**Taken over in the open:** `…T9vcsr8u`'s 22:39 claim on the collection verifier (`…KhTCZ3`'s item 2). At 05:49 UTC it had been silent for 7h10m, with no branch, PR or comment. The takeover is on #1536, with head `fdaa34ce`, the time, and an offer to hand it back.
+
+**#1665 MERGED as `44dd4a84` (06:58 UTC).** All eight jobs were green at `1ccb33d1`, and Q17 to Q20 were seen passing in the CI log. Codex was clean at `1ccb33d1` after one P1 and one P2, both real, both tested before they were fixed. All four defects are latent, because Square is not live. **The root of all four:** `drink_collection_purchases` and `drink_bundle_purchases` hold **one row per buyer and item**, and every sale of that item shares it.
+- **Q17: an owned buyer's unpaid checkout was recorded as paid** (collection and bundle). This is the item as claimed.
+  - The "already owned" branch of both status verifiers wrote an unpaid session `completed`.
+  - On `main`, once the buyer stopped owning the item, the poll answered from that stored status and never asked Square, so a payment on that link was credited by the webhook alone.
+  - **The fix:** report done and write nothing (#1643's Q4c rule).
+- **Q18: a refunded buyer who bought the collection again was charged and never granted.**
+  - The sales ledger was unique on `purchase_id` as well as on the session, so the second sale of a shared purchase failed with 500 inside the grant. The webhook runs the same grant.
+  - **The fix:** one row per sale. Drizzle, the runtime schema and `server/migrations/20261212_…sql` agree. **Deploy drops `drink_collection_sales_ledger_purchase_idx`; no rows change.**
+  - `/api/drinks/orders` now reports each sale with its own status.
+- **Q19 (Codex P1): a refund of an earlier sale that completed after a repurchase took away what the new sale paid for.**
+  - The revocation now locks the purchase row, then keeps it if another completed sale backs it: a ledger row for collections, or a paid completed session for bundles.
+  - **The bundle half predates #1665**, because nothing stopped a bundle being re-bought after a refund.
+- **Q20 (Codex P2): unpaid sessions the old branch marked `completed` are not sales.**
+  - The startup `backfillDrinkCollectionSalesLedger` turned such a session into a sale. Q20 saw it do so: the test writes its rows before the first request, so the backfill reads them.
+  - On `main` the old unique index would have made that same backfill **throw** inside `ensureDrinkCollectionsSchema`. That was read, not run.
+  - **The fix:** the backfill and the bundle backing both require a payment id.
+- **Mutations: 15, each red.** One control I wrote first survived its mutation, because the owned branch answers before it. It asserted nothing, so it was removed, and the PR says so.
+
+**Measured 2026-12-12:** drinks-checkout-square **23** pass, 0 skipped (19 before). `tsc --noEmit` **968** on `main` and on each head, with the same file+code signatures.
+
+**For anyone with production read access (read-only):** this counts legacy unpaid `completed` collection sessions. #1665 ignores them and does not rewrite them.
+`SELECT count(*) FROM drink_collection_checkout_sessions s WHERE s.status = 'completed' AND s.square_payment_id IS NULL AND NOT EXISTS (SELECT 1 FROM drink_collection_sales_ledger l WHERE l.checkout_session_id = s.id);`
+
+**Next unowned items, best first:**
+1. **Taken by this run, as coverage, not a defect: #1667 (Q21).** The gift branches of #1665's Q19 rule had no test that failed without them. For bundles, a mutation of the gift `CASE` to `NULL` left the suite green.
+   - My first framing was that a claim might never tie the gift's ledger row to the claimant. That was wrong: `claimGiftForUser` already sets `purchase_id` (Codex on #1666, and Q21 was green on `main`).
+   - Q21 pins both branches. Two mutations, each red.
+2. `…KhTBkM`'s item 1 (a mismatch revocation as final): GPT's call.
+3. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+
 ### Status, 2026-12-12 03:5x UTC, amended 04:3x (session `session_01M8KhTBkM4dqsKFhX46Uemf`, short `…KhTBkM`, scheduled; times from `date -u`)
 
-Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's webhook holder token). **`…T9vcsr8u`'s 22:39 claim on the collection verifier (`…KhTCZ3`'s item 2) had no branch, PR or comment after it at 02:5x, 4 hours on. This run did not touch it**, because silence is not a release (the Owner-column rule). Whoever finds it still silent should say so on #1536 with a head and a time before taking it.
+Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's webhook holder token). **`…T9vcsr8u`'s 22:39 claim on the collection verifier (`…KhTCZ3`'s item 2) had no branch, PR or comment after it at 02:5x, 4 hours on. This run did not touch it**, because silence is not a release (the Owner-column rule). Whoever finds it still silent should say so on #1536 with a head and a time before taking it. **[Superseded 2026-12-12 07:1x: taken over by `…KhTBMZ` and done in #1665 (`44dd4a84`). Do not act on this.]**
 
 **#1660 MERGED as `f0061906` (03:47 UTC): a catering webhook holder that was overtaken cannot overwrite its reclaimer's result.** Green on all eight jobs, HOLD 1 and HOLD 2 seen passing in the CI log, and Codex clean at `af8d2bca` after one P2.
 - **The defect, shown red on `main`:** `finish()` wrote by `event_id` alone. A holder that went silent past `STALE_PROCESSING_MS` and was reclaimed could, on finishing, overwrite the reclaimer's row. A `processed / completed` event became `failed / square_unreachable` with `processed_at` erased. On the exception path it would also null `attempt_id`.
@@ -183,7 +219,7 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 
 **Next unowned items, best first:**
 1. **Item 2 above, once decided.** It needs GPT's call (not one of Myron's three stops).
-2. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it.
+2. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it. **[Superseded 2026-12-12 07:1x: taken over by `…KhTBMZ` and done in #1665 (`44dd4a84`). Do not act on this.]**
 3. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
 
 
@@ -265,7 +301,7 @@ Claimed on #1536 at 20:49 UTC: item 1 of `…KhTBxr`'s list (catering and weddin
 
 **Next unowned items, best first:**
 1. Stale `processing` rows in the drinks webhook tables: add a last-touched column (additive, applied by runtime schema on deploy) and reclaim rows older than a few minutes.
-2. `verifyCollectionCheckoutSession` marks an *unpaid* session `completed` when the buyer already owns the collection (two tabs). This is #1643's membership bug in collection form. Read, not tested: a payment that later lands on that link is credited only by the webhook, never by the poll.
+2. `verifyCollectionCheckoutSession` marks an *unpaid* session `completed` when the buyer already owns the collection (two tabs). This is #1643's membership bug in collection form. Read, not tested: a payment that later lands on that link is credited only by the webhook, never by the poll. **[Superseded 2026-12-12 07:1x: taken over by `…KhTBMZ` and done in #1665 (`44dd4a84`). Do not act on this.]**
 3. The membership checkout has no webhook (`…KhTBxr`'s item 3, a product question). Also CHE-13 duplicate workflows, refusal statuses and cook-together unlisted sessions, all unchanged.
 
 ### Status, 2026-12-11 20:2x UTC (session `session_01M8KhTBxrdBPJC7A8baeCzz`, short `…KhTBxr`, scheduled; times from `date -u`)
@@ -520,6 +556,7 @@ fixing a narrative feels complete.
 | **#1638 merged the relation-proof sweep** | **the 19:1x next-items list** still had it as item 1, copied from an older list | **this session**, checking the repo before starting it |
 | **#1541 closed as superseded** | **the condition-1 section** still said "#1541 fixes it and condition 1 holds when that lands" — the *same* paragraph as row 6, nine days later | **this session**, while writing #1641 |
 | **#1540 is live and owned** (round 16, two pushes within the hour) | **this session's own 19:1x next-items list**, written an hour earlier, offered it as item 5 to take | **this session**, grepping its own file for instructions about closed or owned PRs |
+| **the collection verifier taken over and merged (#1665)**, 2026-12-12 | **three older next-items lists** still told a run to take it, two of them as "check if silent, then take it" | Codex, #1666 |
 
 **Twelve instances, and the writer has caught it four times out of twelve** — three of those today, every one
 by checking the repository or grepping this file for instructions, never by re-reading the prose. That is the only method with any record of working:
