@@ -37,6 +37,13 @@ export const OPS_SQL_WITHOUT_A_TABLE: Record<string, { apply: boolean; why: stri
  */
 export const PRODUCTION_CORRECTIONS: Array<[why: string, statement: string]> = [
   [
+    "pantry_items.household_id references pantry_households in production (docs/ops/part3b-neon-full-fk-catalog.md, 2026-11-10); " +
+      "server/drizzle/20260106_household_pantry.sql points it at the older households table. Checked by production-fk-fidelity",
+    `ALTER TABLE pantry_items DROP CONSTRAINT IF EXISTS pantry_items_household_id_fkey;
+     ALTER TABLE pantry_items ADD CONSTRAINT pantry_items_household_id_fkey
+       FOREIGN KEY (household_id) REFERENCES pantry_households(id) ON DELETE SET NULL`,
+  ],
+  [
     "wedding_budget_settings in production (2026-11-09) has user_id text, no created_at and no foreign key, as " +
       "wedding-budget-settings.postgres.test.ts reproduces; routes/wedding-budget-settings.ts's runtime DDL would create a newer shape " +
       "(Codex on #1686: a SELECT of created_at would pass here and fail there)",
