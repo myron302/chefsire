@@ -3059,6 +3059,9 @@ async function ensureDrinkCollectionsSchema() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_gifts_target_idx ON drink_gifts(target_type, target_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_gifts_checkout_session_idx ON drink_gifts(checkout_session_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_gifts_status_idx ON drink_gifts(status);`);
+    // Additive, nullable, no default: no existing row changes. Read by claimSquareWebhookEvent (drinks-checkout-square Q13, Q14).
+    await db.execute(sql`ALTER TABLE drink_collection_square_webhook_events ADD COLUMN IF NOT EXISTS claimed_at timestamp;`);
+    await db.execute(sql`ALTER TABLE drink_bundle_square_webhook_events ADD COLUMN IF NOT EXISTS claimed_at timestamp;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_square_webhook_events_object_idx ON drink_collection_square_webhook_events(object_type, object_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_square_webhook_events_checkout_session_idx ON drink_collection_square_webhook_events(checkout_session_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_user_idx ON drink_collection_sales_ledger(user_id);`);
@@ -17133,103 +17136,113 @@ function mapSquareRefundState(refundStatus: string): CollectionAccessStatusInput
   return null;
 }
 
-async function recordSquareWebhookEvent(input: {
-  eventId: string;
-  eventType: string;
-  objectType?: string | null;
-  objectId?: string | null;
-  checkoutSessionId?: string | null;
-  createdAt?: string | null;
-  status?: string;
-}) {
-  if (!db) throw new Error("Database unavailable");
+/**
+ * How long a reconciler may hold a webhook event before a retry presumes the holder dead and reclaims it. A live reconciler holds an
+ * event for seconds (every Square call it makes is bounded); Square itself gives up on an unanswered delivery after about ten seconds and
+ * retries for days. So a hold this old belongs to a process that died mid-flight (a deploy, an out-of-memory kill), which marks nothing.
+ */
+const SQUARE_WEBHOOK_STALE_HOLD = sql`interval '5 minutes'`;
 
-  const insertResult = await db
-    .insert(drinkCollectionSquareWebhookEvents)
+type DrinkSquareWebhookEventsTable = typeof drinkCollectionSquareWebhookEvents | typeof drinkBundleSquareWebhookEvents;
+
+/** The holder's mark on the row: the claimed_at it wrote, as text so it round-trips exactly. Null until this invocation holds the event. */
+type WebhookEventClaim = { token: string | null };
+
+type SquareWebhookEventClaimResult =
+  | { claimed: true; token: string }
+  | { claimed: false; inFlight: boolean; seen: { status: string; checkoutSessionId: string | null } | null };
+
+/**
+ * Takes hold of a webhook event for this invocation, or says why it cannot.
+ *
+ * First sight inserts the row. A row seen before is reclaimed in two cases, by exactly one copy (the claim moves the row out of the
+ * case): it is 'failed' (a reconciler threw part-way and said so; drinks-checkout-square Q11), or it is still 'received' or
+ * 'processing' with a hold older than SQUARE_WEBHOOK_STALE_HOLD (a reconciler died and could not say so; Q13). Rows from before
+ * claimed_at existed are aged by received_at.
+ *
+ * Anything else seen before is not ours. If it is still in flight (held, and fresh) the caller must NOT answer 2xx: Square stops
+ * retrying on a 2xx, and if the holder then dies the event is lost. Before Q13 a crashed holder's event was acknowledged as a duplicate.
+ */
+async function claimSquareWebhookEvent(
+  table: DrinkSquareWebhookEventsTable,
+  input: {
+    eventId: string;
+    eventType: string;
+    objectType?: string | null;
+    objectId?: string | null;
+    createdAt?: string | null;
+  },
+): Promise<SquareWebhookEventClaimResult> {
+  if (!db) throw new Error("Database unavailable");
+  const token = sql<string>`${table.claimedAt}::text`;
+
+  const inserted = await db
+    .insert(table)
     .values({
       eventId: input.eventId,
       eventType: input.eventType,
       objectType: input.objectType ?? null,
       objectId: input.objectId ?? null,
-      checkoutSessionId: input.checkoutSessionId ?? null,
-      status: input.status ?? "processed",
+      checkoutSessionId: null,
+      status: "received",
       createdAt: input.createdAt ? new Date(input.createdAt) : null,
+      claimedAt: sql`clock_timestamp()`,
     })
-    .onConflictDoNothing({ target: drinkCollectionSquareWebhookEvents.eventId })
-    .returning({ id: drinkCollectionSquareWebhookEvents.id });
+    .onConflictDoNothing({ target: table.eventId })
+    .returning({ token });
+  if (inserted.length > 0) return { claimed: true, token: inserted[0].token };
 
-  if (insertResult.length > 0) return true;
-  // Seen before. Square retries a delivery it was not answered 2xx for, with the same event_id; if our first attempt failed part-way
-  // (marked 'failed' below), this retry is the event's only other chance, so it reclaims the row. Exactly one retry can: the claim
-  // moves the row out of 'failed'. Anything else seen before is a true duplicate. drinks-checkout-square Q11.
   const reclaimed = await db
-    .update(drinkCollectionSquareWebhookEvents)
-    .set({ status: "received" })
-    .where(and(eq(drinkCollectionSquareWebhookEvents.eventId, input.eventId), eq(drinkCollectionSquareWebhookEvents.status, "failed")))
-    .returning({ id: drinkCollectionSquareWebhookEvents.id });
-  return reclaimed.length > 0;
+    .update(table)
+    .set({ status: "received", claimedAt: sql`clock_timestamp()` })
+    .where(and(
+      eq(table.eventId, input.eventId),
+      or(
+        eq(table.status, "failed"),
+        and(
+          inArray(table.status, ["received", "processing"]),
+          sql`coalesce(${table.claimedAt}, ${table.receivedAt}) < now() - ${SQUARE_WEBHOOK_STALE_HOLD}`,
+        ),
+      ),
+    ))
+    .returning({ token });
+  if (reclaimed.length > 0) return { claimed: true, token: reclaimed[0].token };
+
+  const [seen] = await db
+    .select({ status: table.status, checkoutSessionId: table.checkoutSessionId })
+    .from(table)
+    .where(eq(table.eventId, input.eventId))
+    .limit(1);
+  return { claimed: false, inFlight: seen?.status === "received" || seen?.status === "processing", seen: seen ?? null };
 }
-
-async function recordBundleSquareWebhookEvent(input: {
-  eventId: string;
-  eventType: string;
-  objectType?: string | null;
-  objectId?: string | null;
-  checkoutSessionId?: string | null;
-  createdAt?: string | null;
-  status?: string;
-}) {
-  if (!db) throw new Error("Database unavailable");
-
-  const insertResult = await db
-    .insert(drinkBundleSquareWebhookEvents)
-    .values({
-      eventId: input.eventId,
-      eventType: input.eventType,
-      objectType: input.objectType ?? null,
-      objectId: input.objectId ?? null,
-      checkoutSessionId: input.checkoutSessionId ?? null,
-      status: input.status ?? "processed",
-      createdAt: input.createdAt ? new Date(input.createdAt) : null,
-    })
-    .onConflictDoNothing({ target: drinkBundleSquareWebhookEvents.eventId })
-    .returning({ id: drinkBundleSquareWebhookEvents.id });
-
-  if (insertResult.length > 0) return true;
-  // As recordSquareWebhookEvent: a retry of a delivery that failed part-way reclaims it, once.
-  const reclaimed = await db
-    .update(drinkBundleSquareWebhookEvents)
-    .set({ status: "received" })
-    .where(and(eq(drinkBundleSquareWebhookEvents.eventId, input.eventId), eq(drinkBundleSquareWebhookEvents.status, "failed")))
-    .returning({ id: drinkBundleSquareWebhookEvents.id });
-  return reclaimed.length > 0;
-}
-
-/** Set by a reconciler the moment it holds the event (inserted it, or reclaimed it from 'failed'); read by reconcileMarkingFailure. */
-type WebhookEventClaim = { held: boolean };
 
 /**
  * Runs one reconciler and, if it throws part-way, marks the event 'failed' before the error reaches the route (which answers 500, so
  * Square retries). Without the mark, the retry found the event id already recorded and was acknowledged as a duplicate: one transient
  * failure lost the payment for good (drinks-checkout-square Q11). Only an event still mid-flight is marked; a finished one is left alone.
- * And only by the invocation that HOLDS it: a concurrent copy that lost the claim and then failed must not release the claim of the
- * copy still processing, or a third copy could reclaim the row and reconcile beside it (Codex P2 on #1652; Q12).
+ * And only by the invocation that HOLDS it, by its own claim: a concurrent copy that never held it (Q12), or a holder that went stale and
+ * was overtaken by a reclaim (Q14), must not release the claim of the copy now processing, or a third copy could reclaim the row and
+ * reconcile beside it (Codex P2 on #1652).
  */
 async function reconcileMarkingFailure<T>(
-  table: typeof drinkCollectionSquareWebhookEvents | typeof drinkBundleSquareWebhookEvents,
+  table: DrinkSquareWebhookEventsTable,
   payload: SquareWebhookEventBody,
   run: (claim: WebhookEventClaim) => Promise<T>,
 ): Promise<T> {
-  const claim: WebhookEventClaim = { held: false };
+  const claim: WebhookEventClaim = { token: null };
   try {
     return await run(claim);
   } catch (error) {
     const eventId = String(payload.event_id || "").trim();
-    if (db && eventId && claim.held) {
+    if (db && eventId && claim.token) {
       await db
         .update(table)
         .set({ status: "failed" })
-        .where(and(eq(table.eventId, eventId), inArray(table.status, ["received", "processing"])))
+        .where(and(
+          eq(table.eventId, eventId),
+          inArray(table.status, ["received", "processing"]),
+          sql`${table.claimedAt} = ${claim.token}::timestamp`,
+        ))
         .catch(() => undefined);
     }
     throw error;
@@ -17254,30 +17267,25 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
     return { ok: false, ignored: true, reason: "invalid_event" } as const;
   }
 
-  const inserted = await recordSquareWebhookEvent({
+  const held = await claimSquareWebhookEvent(drinkCollectionSquareWebhookEvents, {
     eventId,
     eventType,
     objectType,
     objectId,
     createdAt: payload.created_at ?? null,
-    status: "received",
   });
 
-  if (!inserted) {
+  if (!held.claimed) {
     // An event this reconciler already found no collection session for may be a bundle's. The route sends a "session_not_found" on
     // to the bundle reconciler, which keeps its own record and its own duplicate check; answering "duplicate" here instead stopped a
     // retried bundle delivery from ever reaching it (drinks-checkout-square Q11).
-    const [seen] = await db
-      .select({ status: drinkCollectionSquareWebhookEvents.status, checkoutSessionId: drinkCollectionSquareWebhookEvents.checkoutSessionId })
-      .from(drinkCollectionSquareWebhookEvents)
-      .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId))
-      .limit(1);
-    if (seen?.status === "ignored" && !seen.checkoutSessionId) {
+    if (held.seen?.status === "ignored" && !held.seen.checkoutSessionId) {
       return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
     }
+    if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
-  claim.held = true;
+  claim.token = held.token;
 
   const lookup = await resolveWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session, lookup)) {
@@ -17468,19 +17476,19 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
     return { ok: false, ignored: true, reason: "invalid_event" } as const;
   }
 
-  const inserted = await recordBundleSquareWebhookEvent({
+  const held = await claimSquareWebhookEvent(drinkBundleSquareWebhookEvents, {
     eventId,
     eventType,
     objectType,
     objectId,
     createdAt: payload.created_at ?? null,
-    status: "received",
   });
 
-  if (!inserted) {
+  if (!held.claimed) {
+    if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
-  claim.held = true;
+  claim.token = held.token;
 
   const lookup = await resolveBundleWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session as any, lookup)) {
@@ -28758,9 +28766,13 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
     }
 
     const payload = (req.body ?? {}) as SquareWebhookEventBody;
-    let result = await reconcileSquareWebhookEvent(payload);
-    if ((result as any)?.reason === "session_not_found") {
-      result = await reconcileBundleSquareWebhookEvent(payload);
+    const collectionResult = await reconcileSquareWebhookEvent(payload);
+    const result = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    if (result.reason === "in_flight") {
+      // Another delivery of this event holds it and has not finished. Not a 2xx: Square stops retrying on one, and if that holder dies
+      // the event would be lost. A later retry finds it finished (a duplicate) or abandoned (reclaimed). drinks-checkout-square Q13.
+      res.set("Retry-After", "60");
+      return res.status(503).json({ ok: false, error: "This event is still being processed", result });
     }
     return res.status(200).json({ ok: true, result });
   } catch (error) {

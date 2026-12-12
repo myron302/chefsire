@@ -608,6 +608,103 @@ if (!PG_URL) {
     }
   });
 
+  test("Q13 a delivery whose process died mid-flight is processed by a later retry; one still in flight is not acknowledged", async () => {
+    // #1652 made a delivery that THROWS retryable: it marks its event 'failed' and the retry reclaims it. A process that DIES mid-flight
+    // (a deploy, an out-of-memory kill) marks nothing: its row stays 'received' or 'processing', Square gets no answer and retries, and the
+    // retry was acknowledged 200 as a duplicate. Square stops retrying on a 2xx, so the buyer who paid was never granted by the webhook.
+    // Two things change. A copy that finds the event held by another and still FRESH answers 503, not 200, so Square keeps retrying; and a
+    // hold left STALE (no live reconciler takes minutes) is reclaimed. The crash is simulated by the row it leaves, as Q12 simulates a holder.
+    const now = () => new Date().toISOString();
+    const paymentUpdated = (pay: { id: string; order_id?: string }, amount: number, eventId: string) => ({
+      merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: now(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, total_money: { amount, currency: "USD" } } } },
+    });
+    const granted = (table: string, column: string, id: string) =>
+      count(`SELECT count(*) n FROM ${table} WHERE ${column} = $1 AND user_id = $2 AND status = 'completed'`, id, U.buyer);
+
+    // Collection. First, a copy of the event that is genuinely still in flight elsewhere (held moments ago).
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(c.status, 201, c.text);
+    const cEvent = paymentUpdated(fake.payOrder(c.json.squareOrderId), 700, `evt-crash-c-${t()}`);
+    // Only columns that exist before this change, so the test means the same thing on the old code: a row with no claimed_at is aged by
+    // received_at.
+    await local.query(`INSERT INTO drink_collection_square_webhook_events (event_id, event_type, checkout_session_id, status, received_at)
+      VALUES ($1, 'payment.updated', $2, 'processing', now())`, [cEvent.event_id, c.json.checkoutSessionId]);
+    const inFlight = await webhook(cEvent);
+    assert.equal(inFlight.status, 503,
+      `a copy of an event another delivery is still processing was answered ${inFlight.status}; a 2xx tells Square to stop retrying: ${inFlight.text}`);
+    assert.equal(await granted("drink_collection_purchases", "collection_id", col), 0);
+    assert.equal((await one(`SELECT status FROM drink_collection_square_webhook_events WHERE event_id = $1`, cEvent.event_id)).status, "processing",
+      "a copy that found the event held must leave the holder's row alone");
+
+    // Now the holder is dead: the same row, last touched long ago.
+    await local.query(`UPDATE drink_collection_square_webhook_events SET received_at = now() - interval '1 hour' WHERE event_id = $1`, [cEvent.event_id]);
+    const afterCrash = await webhook(cEvent);
+    assert.equal(afterCrash.status, 200, afterCrash.text);
+    assert.equal(await granted("drink_collection_purchases", "collection_id", col), 1,
+      `Square's retry of a delivery whose process died was acknowledged and dropped; the buyer who paid has nothing: ${afterCrash.text}`);
+    const replay = await webhook(cEvent);
+    assert.equal(replay.status, 200, replay.text);
+    assert.match(replay.text, /"duplicate":true/, "a finished event is still a duplicate");
+
+    // Bundle: the collection side already found no session for this event; the bundle side died holding it. Its crash was before
+    // 'processing', so the row it left says 'received'.
+    const bun = await bundle(U.creator, { price_cents: 1500 });
+    const b = await call("POST", `/api/drinks/bundles/${bun}/create-checkout`, "buyer", {});
+    assert.equal(b.status, 201, b.text);
+    const bEvent = paymentUpdated(fake.payOrder(b.json.squareOrderId), 1500, `evt-crash-b-${t()}`);
+    await local.query(`INSERT INTO drink_collection_square_webhook_events (event_id, event_type, status) VALUES ($1, 'payment.updated', 'ignored')`, [bEvent.event_id]);
+    await local.query(`INSERT INTO drink_bundle_square_webhook_events (event_id, event_type, status, received_at) VALUES ($1, 'payment.updated', 'received', now())`, [bEvent.event_id]);
+    const bInFlight = await webhook(bEvent);
+    assert.equal(bInFlight.status, 503, `bundle: ${bInFlight.text}`);
+    assert.equal(await granted("drink_bundle_purchases", "bundle_id", bun), 0);
+    await local.query(`UPDATE drink_bundle_square_webhook_events SET received_at = now() - interval '1 hour' WHERE event_id = $1`, [bEvent.event_id]);
+    const bAfterCrash = await webhook(bEvent);
+    assert.equal(bAfterCrash.status, 200, bAfterCrash.text);
+    assert.equal(await granted("drink_bundle_purchases", "bundle_id", bun), 1, `bundle: the retry after a crash was dropped: ${bAfterCrash.text}`);
+  });
+
+  test("Q14 a holder that went stale and was overtaken does not, when it finally fails, release the claim of the copy that overtook it", async () => {
+    // Q12's rule, for the claim Q13 adds. Copy A holds the event, then stalls long enough to be presumed dead; copy B reclaims it. If A
+    // then throws, its failure handler must not mark B's row 'failed', or a third copy could reclaim it and reconcile beside B. A is real:
+    // it waits on the session row the test holds. B is simulated by the row it would have written: a newer claim.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const c = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", {});
+    assert.equal(c.status, 201, c.text);
+    const pay = fake.payOrder(c.json.squareOrderId);
+    const eventId = `evt-overtaken-${t()}`;
+    const fn = `xq_refuse_${t()}`;
+    await local.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.collection_id = '${col}' THEN RAISE EXCEPTION 'transient failure (test)'; END IF; RETURN NEW; END $$`);
+    await local.query(`CREATE TRIGGER ${fn} BEFORE INSERT OR UPDATE ON drink_collection_purchases FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+    const holder = await local.connect();
+    try {
+      await holder.query("BEGIN");
+      // NO KEY UPDATE, as in Q10: A's event row write needs KEY SHARE on this session and must get through; only A's grant waits here.
+      await holder.query(`SELECT id FROM drink_collection_checkout_sessions WHERE id = $1 FOR NO KEY UPDATE`, [c.json.checkoutSessionId]);
+      const a = webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: new Date().toISOString(),
+        data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+          amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" } } } } });
+      assert.equal(await waitingOnLocks(1), 1, "copy A should be waiting on the session row");
+      const waiting = (await local.query(`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.map((r) => String(r.query));
+      assert.ok(waiting.every((q) => /drink_collection_checkout_sessions/.test(q) && !/webhook_events/.test(q)), JSON.stringify(waiting));
+      assert.equal((await one(`SELECT status FROM drink_collection_square_webhook_events WHERE event_id = $1`, eventId)).status, "processing");
+      // B overtakes: a newer claim on the same row.
+      await local.query(`UPDATE drink_collection_square_webhook_events SET claimed_at = claimed_at + interval '10 minutes' WHERE event_id = $1`, [eventId]);
+      await holder.query("COMMIT");
+      const aResult = await a;
+      assert.equal(aResult.status, 500, `copy A was meant to fail at its purchase write: ${aResult.text}`);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      holder.release();
+      await local.query(`DROP TRIGGER ${fn} ON drink_collection_purchases`);
+      await local.query(`DROP FUNCTION ${fn}()`);
+    }
+    assert.equal((await one(`SELECT status FROM drink_collection_square_webhook_events WHERE event_id = $1`, eventId)).status, "processing",
+      "a holder that was overtaken released the claim of the copy that overtook it");
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });

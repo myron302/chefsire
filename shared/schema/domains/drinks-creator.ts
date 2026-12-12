@@ -437,6 +437,8 @@ export const drinkBundleSquareWebhookEvents = pgTable(
     status: text("status").default("processed").notNull(),
     receivedAt: timestamp("received_at").defaultNow().notNull(),
     createdAt: timestamp("created_at"),
+    // As drink_collection_square_webhook_events.claimed_at.
+    claimedAt: timestamp("claimed_at"),
   },
   (table) => ({
     objectIdx: index("drink_bundle_square_webhook_events_object_idx").on(table.objectType, table.objectId),
