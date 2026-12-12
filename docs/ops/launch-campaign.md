@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 15:3x UTC by Claude (session `…KhTCzX`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 18:3x UTC by Claude (session `…KhTAxj`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-12 20:0x UTC from `date -u` (`…KhTAxj`), still working.** Merged **#1685** (`cab14105`): **the pantry "item expiring soon" job had never worked.** It read a column `pantry_items` does not have, failed on every run, and swallowed the error. Open: **#1686**, a CI guard that PREPAREs every raw SQL statement against the production-shaped database (seven Codex rounds, all answered with tests). Next behind it, unpushed: the foreign-key fidelity suite (branch `test/production-fk-fidelity`). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 18:33 UTC). No row changes; #1685 changes server code only.
 
 **Run end, written 2026-12-12 16:1x UTC from `date -u` (`…KhTCzX`), out of unblocked work rather than out of room.** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** Merged **#1682** (`436d3f7d`): **the DM socket's `send` and `read` skipped the HTTP routes' rules**, and a non-string read marker walked around the in-thread rule. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes. This record is #1683; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -160,6 +162,36 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-12 18:3x UTC (session `session_01M8KhTAxjMrDY81A42311ad`, short `…KhTAxj`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 17:5x UTC: item 4 of `…KhTCzX`'s list ("second door" pairs: a cron job or receiver writing what an HTTP route validates). Started with `server/cron.ts`, and found something worse than a second door in the first job read.
+
+**#1685 MERGED as `cab14105` (18:32 UTC).** All 8 jobs green at `ca17f6d1`; the new suite was seen passing in the CI log (8 pass, 0 skipped); Codex clean at `ca17f6d1` after one P2, which was real and was tested.
+- **The defect: no member was ever told a pantry item was about to expire.** `checkExpiringPantryItems` read `pantry_items.expiry_date`. The column is `expiration_date`. (`expiry_date` is on `leftovers`.) Every 09:00 and 18:00 run failed on its first statement. The function returns `{ success: false }`, and `cron.ts` ignores the return value, so a job that always fails looked exactly like a job with nothing to say. No test had ever called either pantry job.
+- **Second defect, both jobs:** they de-duplicated with `message LIKE '%<name>%'`. So a notice about "Almond Milk" suppressed the one about "Milk", and a name containing `%` matched every notice.
+- **Codex P2:** anchoring the pattern was not enough, because an item can be *named* "Milk expires tomorrow". Each pantry notice now carries `metadata.pantryItemId`, and the jobs de-duplicate by the item. Notices from before the deploy (metadata `{}`) match only on this item's exact message, so the deploy cannot repeat a week of low-stock notices.
+- **The new suite** is `pantry-cron.postgres.test.ts` (8 tests), in CI. On `main`, 3 were red. Eleven mutations, each red.
+- **What a member will see after the deploy:** expiring-soon notices start arriving, for the first time. That is the feature working, not a change of rules.
+
+**#1686 OPEN: the guard for the class.** `raw-sql-catalog.postgres.test.ts` PREPAREs every raw SQL statement in shipped server code against a fresh production-shaped database. PREPARE resolves every table and column and runs nothing. Green in CI at `9ee004d0` (seen in the log: 461 checked).
+- **What it claims, written on the PR:** every statement it counts as checked names only tables and columns that exist. Every statement it cannot render completely is either in `UNCHECKABLE` (exact count per file, each with why) or, if its only gap is an `any`-typed substitution, under a ratcheted ceiling.
+- **How:** the TypeScript **type checker** decides what each substitution is. A value must be *proved* by its type (primitives, Date, buffers). SQL-typed helpers and consts are inlined with their parameters bound. Anything it cannot resolve is listed, not passed.
+- **Measured 2026-12-12:** 461 statements checked; 38 uncheckable with dispositions; 99 statements with an `any`-typed substitution (the ceiling).
+- **Three KNOWN entries, each with why:** the `pantry_household_members.created_at` question (below), and two unapplied closure-draft tables (Myron's stop).
+- **Codex: seven rounds, 16 P2 findings, every one real, every one fixed with a planted case and a mutation** (comments, renamed imports, conditional branches, counts, legacy shapes, `sql.join`, parentheses, helpers, arrays, mutation, rest/default parameters, generics, recursive types, reassignment). Codex's own mutation in `meal-plan-entitlement.ts` now fails in 8 statements.
+- **The builder changed with it:** `PRODUCTION_CORRECTIONS` in `production-shaped-database.ts` now creates `wedding_budget_settings` and `wedding_vendor_listings` in production's older shapes, from the evidence in their own suites. All 15 suites built on the builder pass.
+- **Its sweep found no defect beyond #1685's.**
+- **If this run ends with #1686 open:** it is finished work once Codex is clean on the head. Merge it on green.
+
+**Next, unpushed, on branch `test/production-fk-fidelity` (rebased on #1686): the test database's foreign keys.** Measured against production's 2026-11-10 catalog (353 keys): **36 edges production has that the test database lacks, and 27 the other way.** Most are delete actions: Drizzle declares no `onDelete`, so the test database says NO ACTION where production CASCADEs. That matters most for account closure (condition 6): a closure test there would see the wrong cascade.
+- `production-fk-fidelity.postgres.test.ts` compares the two and requires the difference to equal a `KNOWN` list, each entry with its cause, so new drift fails.
+- It also corrects `pantry_items.household_id` in the builder.
+- **The push guard already covers the production side:** `classifyPushPlan` reviews a dropped constraint unless the live definition, actions included, is identical. So a `db:push` cannot silently drop production's cascades.
+
+**Measured 2026-12-12:** `tsc --noEmit` **968**, with the same file+code signatures as `main`. `ci-suite-inventory` passes.
+
+**Item 4 ("second door"), where it stands:** cron jobs are now read. The pantry jobs write only notifications. The catering cleanup, Marketplace reconciliation and Wedding jobs write rows no HTTP route validates differently (Wedding is off by default). Webhook receivers have not been checked for this property.
 
 ### Status, 2026-12-12 15:3x UTC (session `session_01M8KhTCzXNZbSjaPv5e9Rky`, short `…KhTCzX`, scheduled; times from `date -u`)
 
