@@ -143,6 +143,16 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   const hasAmount = sql`(NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL OR jsonb_path_exists(${substitutions.components}, '$[*] ? (@.amount != null && exists(@.amount))'))`;
   const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
   const imported = sql`${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb`;
+  // The source import mislabeled a single Brazil nut direction as "broiler".
+  // Match the full imported identity; leave raw data and other broiler entries intact.
+  const keepReviewedCatalogRows = sql`(
+    ${baseName} = 'brazil nut'
+    AND ${substitutions.signature} = 'brazil nut => broiler | context:general'
+    AND ${substitutions.text} = 'broiler (general)'
+    AND ${substitutions.context} IS NOT DISTINCT FROM 'general'
+    AND ${substitutions.components} = '[{"item":"broiler"}]'::jsonb
+    AND ${substitutions.provenance} @> '[{"source":"substitution_pairs.json","ingredient_original_id":"452bbbb4","ingredient_processed_id":"218b567d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]'::jsonb
+  ) IS NOT TRUE`;
   const group = (await dbClient
     .select({ ingredient: substitutionIngredients.ingredient, normalized: sql<string>`${baseName}` })
     .from(substitutionIngredients)
@@ -184,16 +194,6 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.dietTags}) ORDER BY 1)`,
     sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.allergenFlags}) ORDER BY 1)`,
   ];
-  // The source import mislabeled a single Brazil nut direction as "broiler".
-  // Match the full imported identity; leave raw data and other broiler entries intact.
-  const reviewedImportError = sql`(
-    ${baseName} = 'brazil nut'
-    AND ${substitutions.signature} = 'brazil nut => broiler | context:general'
-    AND ${substitutions.text} = 'broiler (general)'
-    AND ${substitutions.context} IS NOT DISTINCT FROM 'general'
-    AND ${substitutions.components} = '[{"item":"broiler"}]'::jsonb
-    AND ${substitutions.provenance} @> '[{"source":"substitution_pairs.json","ingredient_original_id":"452bbbb4","ingredient_processed_id":"218b567d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]'::jsonb
-  ) IS NOT TRUE`;
   const loadRows = (where: ReturnType<typeof and>) => {
     const candidates = dbClient.selectDistinctOn(sameFormulation, {
       ...cookRowWindow(),
@@ -203,7 +203,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     })
       .from(substitutions)
       .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
-      .where(and(where, reviewedImportError))
+      .where(and(where, keepReviewedCatalogRows))
       // Collapse copies before the cap. Within identical formulations prefer the curated row.
       .orderBy(...sameFormulation, priority, originPriority, formatOnlyCopy, substitutions.id)
       .as("cook_display_candidates");
