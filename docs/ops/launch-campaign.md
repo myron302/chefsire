@@ -158,7 +158,7 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 **All three Square webhook receivers now follow one rule** (a hold that goes stale is reclaimable, and only the current holder may write the result):
 - **Drinks:** `claimed_at`, from #1652 and #1656.
 - **Catering:** `attempt_count`, from #1660.
-- **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). I checked this by reading and found the test, but **did not mutate it**.
+- **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). **Mutated 2026-12-12, red both times:** dropping the token from the lock CTE alone, and dropping it from all three writes, each turned `wedding-square-payment-events.postgres.test.ts` red (its env is `WEDDING_SQUARE_TEST_DATABASE_URL`).
 
 **Re-read, not changed: the membership verifier's missing lock** (`…KhTBxr`'s found-not-fixed).
 - Two concurrent polls on a just-paid session can both pass the "sale recorded" check and both grant.
