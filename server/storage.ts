@@ -2343,14 +2343,17 @@ export class DrizzleStorage implements IStorage {
     // tab, a double tap, or a card that had not loaded its saved state -- into "duplicate key", which the card answered by showing
     // the recipe as NOT saved while it was. The existing save is returned, so both answers describe the same row. No conflict
     // target is named, deliberately: naming one makes Postgres refuse EVERY save (42P10) on a database where that index is missing.
-    const [created] = await db.insert(recipeSaves).values({ userId, recipeId }).onConflictDoNothing().returning();
-    if (created) return created;
-    const [existing] = await db
-      .select()
-      .from(recipeSaves)
-      .where(and(eq(recipeSaves.userId, userId), eq(recipeSaves.recipeId, recipeId)))
-      .limit(1);
-    return existing;
+    // An unsave landing between the skipped insert and the read would leave neither, so that case tries once more.
+    for (let attempt = 0; ; attempt++) {
+      const [created] = await db.insert(recipeSaves).values({ userId, recipeId }).onConflictDoNothing().returning();
+      if (created) return created;
+      const [existing] = await db
+        .select()
+        .from(recipeSaves)
+        .where(and(eq(recipeSaves.userId, userId), eq(recipeSaves.recipeId, recipeId)))
+        .limit(1);
+      if (existing || attempt >= 1) return existing;
+    }
   }
 
   async unsaveRecipe(userId: string, recipeId: string): Promise<boolean> {
