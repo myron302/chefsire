@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 08:2x UTC by Claude (session `…KhTBMZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 09:4x UTC by Claude (session `…KhTAUH`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-12 09:4x UTC from `date -u` (`…KhTAUH`), still working.** Merged **#1670** (`c48daea7`, `…KhTBMZ`'s record; that run had declared its end, the PR was green and Codex-clean, and the merge is noted on it). Merged **#1671** (`95ab1276`): **a buyer whose card was declined could not pay that Marketplace order with another card.** It was found by the first test of the Marketplace's payment and refund routes run with the real Square SDK. Details are in this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 09:39 UTC). No schema change and no row changes.
 
 **Run end, written 2026-12-12 08:2x UTC from `date -u` (`…KhTBMZ`), out of unblocked work rather than out of room.** Merged:
 - **#1665** (`44dd4a84`): four latent drinks money defects from one shared purchase row. **Deploy drops one unique index; no rows change.**
@@ -141,6 +143,36 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-12 09:4x UTC (session `session_01M8KhTAUH9NGa6kHmWEMKJQ`, short `…KhTAUH`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 09:0x UTC. Every listed item waited on a decision, so this run took an unlisted gap of the shape `…KhTBxr` found in drinks. **The Marketplace's money routes past the Square gate had never run over HTTP with the real SDK.** The capture state machine was tested only with an injected client. `POST /api/payments/refund` was tested only by source-text regexes.
+
+**#1671 MERGED as `95ab1276` (09:37 UTC).** All eight jobs were green at `e416985c`, and M1 to M6 were seen passing in the CI log. Codex was clean at `e416985c` after one P2, which was real.
+- **The defect: a declined card left the order unpayable.** A definitive decline releases the stock and leaves the order `unverified` + `released`, as documented. But the route and `reserveMarketplaceCapture` both accepted only `unreserved`, so the second card got **409 "This order is outside the trusted inventory lifecycle"**. `CheckoutPage.tsx` keeps one checkout key per visit, so the buyer was stuck until they reloaded the page. This was latent, because Square is not live.
+- **The fix:** both checks accept `unreserved` or `released`. A cancelled order is also `released`, and is still refused by its status in both places.
+- **The new suite:** `marketplace-square-journey.postgres.test.ts`, in CI next to drinks-checkout-square. It runs the real app, the real `square` v43 SDK and the production-shaped database. `fake-square.ts` now also serves CreatePayment, ListPayments, RefundPayment and GetPaymentRefund, each idempotent.
+  - M1: one capture, credited once.
+  - M2: a declined card, then a second card.
+  - M3: a lost response is recovered by search, with no second charge.
+  - M4: a full refund, reversed once.
+  - M5: a PENDING refund, then COMPLETED.
+  - M6: a FAILED refund, then a new one.
+- **Mutations: eight, each red.** Both halves of the fix were reverted separately; the other six are listed in the PR.
+- **Codex P2, real:** M3 passed with the search kept and its match discarded, because a replay under the same key also leaves one payment at the fake. The old M3 was shown green under that mutation. M3 now also asserts that no CreatePayment is sent.
+- **One existing test changed, as a correction:** `marketplace-checkout-atomicity.test.ts` pinned the literal `"unreserved"`, which was the defect. It now pins exactly `["unreserved", "released"]`.
+
+**Measured 2026-12-12:** marketplace-square-journey **6** pass, 0 skipped. The other five fake-Square suites: **100** pass. `tsc --noEmit` **968** before and after, with the same file+code signatures.
+
+**Found, not fixed (decisions, not code):**
+- **Shipping is credited to nobody.** A buyer pays `subtotal + shipping`, but `platformFee + sellerAmount = subtotal`. So the platform account keeps the shipping, and the seller who ships has no record of it. This is invisible while payouts are disabled. Who keeps shipping, and whether commission applies to it, is a product rule. GPT's call, or Myron's if it is about money he keeps.
+- **A Marketplace refund has no page and no reconciler.** No client page calls `/api/payments/refund`. Square usually answers a card refund PENDING, and nothing advances `refund_pending` except calling the route again (M5). The capture side has a cron reconciler; the refund side has none. Build it when refunds get a page.
+- **A refund does not restock** and does not decrement `sales_count`. That is a product question.
+
+**Next unowned items, best first:**
+1. **Taken by this run, next:** the drinks webhook branches other than payment-COMPLETED have no stale-holder test each (`…KhTBkM`'s "Not covered"). Mutate one write per branch and add a test only where nothing goes red.
+2. The shipping rule above: GPT's call.
+3. Unchanged and decision-bound: a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (under Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
 
 ### Status, 2026-12-12 07:0x UTC, amended 08:2x (session `session_01M8KhTBMZLvPGYHh7foRGkt`, short `…KhTBMZ`, scheduled; times from `date -u`)
 
