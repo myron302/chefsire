@@ -1013,4 +1013,45 @@ if (!PG_URL) {
     assert.equal((await one(`SELECT status FROM drink_bundle_purchases WHERE bundle_id = $1 AND user_id = $2`, bun, U.buyer)).status, "refunded",
       `bundle: the buyer's only paid sale was refunded and an unpaid legacy session kept the access: ${rb.text}`);
   });
+  test("Q21 a claimed gift backs its claimant's purchase: refunding the claimant's own earlier sale leaves the access the gift paid for: collection and bundle", async () => {
+    // Q19's rule from the gift side. The gift's ledger row is written at payment time, before anyone has claimed it (no purchase_id);
+    // the claim fills it in, and only then does the gift count as a sale behind the claimant's purchase. For bundles the backing is the
+    // gift's paid session, whose access is the claimant's through drink_gifts. Neither path had a test that would fail without it.
+    const refund = (pay: { id: string; order_id?: string }, amount: number) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    for (const kind of ["collection", "bundle"] as const) {
+      const amount = kind === "collection" ? 700 : 1500;
+      const item = kind === "collection" ? await collection(U.creator, { price_cents: amount }) : await bundle(U.creator, { price_cents: amount });
+      const purchase = async () => (await one(`SELECT status FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2`, item, U.buyer)).status;
+      const buy = async (who: Who, body: Record<string, unknown> = {}) => {
+        const c = await call("POST", `/api/drinks/${kind}s/${item}/create-checkout`, who, body);
+        assert.equal(c.status, 201, `${kind}: ${c.text}`);
+        const pay = fake.payOrder(c.json.squareOrderId);
+        const polled = await call("GET", `/api/drinks/${kind}s/checkout-sessions/${c.json.checkoutSessionId}/status`, who);
+        assert.equal(polled.json?.status, "completed", `${kind}: ${polled.text}`);
+        return { session: c.json.checkoutSessionId as string, pay, giftCode: polled.json?.gift?.giftCode as string | undefined };
+      };
+      const own = await buy("buyer");
+      const gift = await buy("stranger", { purchaseType: "gift" });
+      assert.ok(gift.giftCode, `${kind}: no gift code`);
+      const claimed = await realFetch(`${base()}/api/drinks/gifts/${encodeURIComponent(gift.giftCode!)}/claim`, { method: "POST", headers: testAuthHeader(U.buyer) });
+      assert.equal(claimed.status, 200, `${kind}: ${await claimed.text()}`);
+      if (kind === "collection") {
+        const backing = await one(`SELECT l.purchase_id FROM drink_collection_sales_ledger l WHERE l.checkout_session_id = $1`, gift.session);
+        const mine = await one(`SELECT id FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, item, U.buyer);
+        assert.equal(backing?.purchase_id, mine.id, "collection: the claim did not tie the gift's sale to the claimant's purchase");
+      }
+
+      assert.equal((await webhook(refund(own.pay, amount))).status, 200);
+      assert.equal(await purchase(), "completed", `${kind}: refunding the claimant's own sale took away the access a claimed gift paid for`);
+      // And when the gift is refunded too, nothing backs the purchase any more.
+      assert.equal((await webhook(refund(gift.pay, amount))).status, 200);
+      assert.equal(await purchase(), "refunded", `${kind}: with both sales refunded, the claimant kept the access`);
+    }
+  });
 }
