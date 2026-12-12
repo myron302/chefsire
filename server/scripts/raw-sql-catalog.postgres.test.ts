@@ -38,9 +38,10 @@ const REPO = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
  */
 const KNOWN: Record<string, string> = {
   "server/routes/pantry/household-utils.ts :: column m.created_at does not exist":
-    "OPEN SCHEMA QUESTION, recorded in docs/ops/launch-campaign.md: Drizzle declares pantry_household_members with joined_at; the " +
-    "runtime DDL (pantry/household-schema.ts) declares created_at, and production is believed to have created_at. Settled only by a " +
-    "read-only query of production's catalog, which needs Myron. If production has joined_at, every household read 500s there too.",
+    "OPEN SCHEMA QUESTION (docs/ops/launch-campaign.md, the pantry_household_members row): Drizzle declares joined_at, so this " +
+    "database has joined_at; the runtime DDL (pantry/household-schema.ts) declares created_at, and production almost certainly has " +
+    "created_at (its two foreign keys are ON DELETE CASCADE, which only the created_at definitions declare). So the live route most " +
+    "likely works and Drizzle has drifted. Ends when the read-only information_schema query in the record is run and Drizzle corrected.",
   "server/lib/closure-media-candidates.ts :: relation \"closure_media_candidates\" does not exist":
     "UNAPPLIED closure draft: the table is in docs/ops/2026-11-10-account-closure-preparation.sql, which production does not have " +
     "and which needs Myron's approval (permanent account closure stop). The code is behind the closure hard switch.",
