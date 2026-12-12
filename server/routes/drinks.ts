@@ -16559,7 +16559,10 @@ async function grantCollectionPurchase(
       refundedAt: null,
     });
 
-    if (session.promotionId && session.status !== "completed") {
+    // One redemption per sale, counted by the grant that first completes it. The status that decides is the one held under this
+    // transaction's lock, not the snapshot read before it: a grant re-runs on a refund that FAILED (locked 'refunded_pending') and on
+    // any further payment event, and two first grants (the poll and the webhook) can both have read 'pending' (drinks-checkout-square Q22).
+    if (session.promotionId && lockedStatus !== "completed" && !isRefundRelatedStatus(lockedStatus)) {
       await tx
         .update(drinkCollectionPromotions)
         .set({
