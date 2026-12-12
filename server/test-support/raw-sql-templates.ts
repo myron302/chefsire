@@ -1,24 +1,38 @@
 /**
- * Every drizzle `sql` tagged template in shipped server code, rendered to text PostgreSQL can PREPARE: each substitution becomes a
- * `$n` placeholder, a nested `sql` template is inlined, and `sql.raw("literal")` is inlined. A conditional whose branches are `sql`
- * templates yields one VARIANT per branch (Codex on #1686: checking one branch left the other unchecked), up to MAX_VARIANTS per
- * template. Anything else that builds SQL (`sql.raw(variable)`, `sql.join`, `sql.identifier`, too many variants) marks the template
- * `unresolved`, and a substitution that is really a fragment in a variable usually makes the text a syntax error. Both are reported as
- * "not checkable", never as clean.
+ * Every drizzle `sql` tagged template in shipped server code, rendered to text PostgreSQL can PREPARE.
  *
- * The tag is found through the file's imports from drizzle-orm, so `import { sql as q }` and `import * as d` (`d.sql`) are found too
- * (Codex on #1686). Tagged templates with any OTHER tag whose text starts like a statement are returned by `unrecognizedSqlTags`, so a
- * SQL tag this file does not know about cannot hide statements.
+ * How a substitution `${e}` is rendered, using the TypeScript TYPE CHECKER for what `e` is (Codex on #1686: a SQL-valued helper call
+ * rendered as a bound value made its whole predicate disappear):
+ *  - a nested `sql` template (also through `(...)`, `as`, `!`, `satisfies`): inlined;
+ *  - a conditional whose branches are `sql` templates: one VARIANT per branch, up to MAX_VARIANTS per template;
+ *  - `sql.raw("literal")`: inlined;
+ *  - a SQL-valued expression (Drizzle's SQL or anything with getSQL(), or any/unknown) that can be RESOLVED: a const whose
+ *    initializer is a `sql` template, or a call to a function whose body returns exactly one `sql` template, is inlined, with the
+ *    function's parameters bound to the call's arguments;
+ *  - a TYPED SQL-valued expression that cannot be resolved (`sql.join`, a computed `sql.raw`, a column object, a helper with several
+ *    returns): `$n`, and the template is marked `unresolved`;
+ *  - an UNTYPED (`any`/`unknown`) expression that cannot be resolved: `$n` as a value, and COUNTED in `anyTyped`. Most are plain values
+ *    (`req.user.id`), but one could be a fragment, so the suite holds the number of such statements to a ceiling;
+ *  - anything else (a string, number, date, boolean...): a bound value, `$n`.
+ * An `unresolved` template is reported as "not checkable", never as clean.
  *
- * Parsed with the TypeScript compiler API, not a regex, so template boundaries and nesting are the compiler's.
+ * The tag is found through the file's imports from drizzle-orm, so `import { sql as q }` and `import * as d` (`d.sql`) are found
+ * too. Tagged templates with any OTHER tag whose text starts like a statement are returned by `unrecognizedSqlTags`.
  */
 import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 
-export type RawSqlTemplate = { file: string; line: number; text: string; unresolved: boolean; variant: number };
+export type RawSqlTemplate = { file: string; line: number; text: string; unresolved: boolean; variant: number; anyTyped: number };
 
 const MAX_VARIANTS = 32;
+const MAX_DEPTH = 6;
+
+const COMPILER_OPTIONS: ts.CompilerOptions = {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  skipLibCheck: true, noEmit: true, esModuleInterop: true, resolveJsonModule: true, strict: false, types: ["node"],
+};
 
 /** The expressions that name drizzle's `sql` in this file: `sql`, a renamed import, or `<namespace>.sql`. */
 function sqlNames(sf: ts.SourceFile) {
@@ -37,26 +51,91 @@ const withoutLeadingComments = (text: string) => text.replace(/^(?:\s+|--[^\n]*(
 export const isRuntimeDdl = (text: string) => /^(CREATE|ALTER|DO\s)/i.test(withoutLeadingComments(text));
 export const isStatement = (text: string) => /^(SELECT|WITH|INSERT|UPDATE|DELETE)\b/i.test(withoutLeadingComments(text));
 
-/** Templates in one source text: one entry per outermost `sql` template per variant. */
-export function rawSqlTemplatesIn(file: string, source: string): RawSqlTemplate[] {
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const names = sqlNames(sf);
-  const isSqlTag = (n: ts.Node): n is ts.TaggedTemplateExpression => ts.isTaggedTemplateExpression(n) && names.has(n.tag.getText());
-  const sqlCall = (e: ts.Expression) => {
+/** `(x)`, `x as T`, `x!`, `x satisfies T`, `<T>x` are the same expression to Drizzle (Codex on #1686). */
+const unwrap = (e: ts.Expression): ts.Expression => {
+  while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
+  return e;
+};
+
+/** A program over the given absolute file paths; `virtual` supplies in-memory sources (unit tests). */
+export function sqlProgram(files: string[], virtual: Record<string, string> = {}) {
+  const host = ts.createCompilerHost(COMPILER_OPTIONS);
+  const getSourceFile = host.getSourceFile.bind(host);
+  host.getSourceFile = (name, lang, ...rest) => (name in virtual ? ts.createSourceFile(name, virtual[name], lang, true) : getSourceFile(name, lang, ...rest));
+  const fileExists = host.fileExists.bind(host);
+  host.fileExists = (name) => name in virtual || fileExists(name);
+  const readFile = host.readFile.bind(host);
+  host.readFile = (name) => (name in virtual ? virtual[name] : readFile(name));
+  return ts.createProgram([...files, ...Object.keys(virtual)], COMPILER_OPTIONS, host);
+}
+
+function makeRenderer(program: ts.Program) {
+  const checker = program.getTypeChecker();
+  const namesBySource = new Map<ts.SourceFile, Set<string>>();
+  const namesFor = (sf: ts.SourceFile) => { let n = namesBySource.get(sf); if (!n) namesBySource.set(sf, (n = sqlNames(sf))); return n; };
+  const isSqlTag = (n: ts.Node): n is ts.TaggedTemplateExpression => ts.isTaggedTemplateExpression(n) && namesFor(n.getSourceFile()).has(n.tag.getText());
+  const sqlCallName = (e: ts.Expression) => {
     if (!ts.isCallExpression(e) || !ts.isPropertyAccessExpression(e.expression)) return null;
-    return names.has(e.expression.expression.getText()) ? e.expression.name.text : null;
+    return namesFor(e.getSourceFile()).has(e.expression.expression.getText()) ? e.expression.name.text : null;
+  };
+  /** Is this expression's value SQL ("sql"), a bound value ("value"), or untyped ("any": `any`/`unknown`, which could be either)? */
+  const kindOf = (e: ts.Expression): "sql" | "value" | "any" => {
+    const type = checker.getTypeAtLocation(e);
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "any";
+    return maybeSql(type) ? "sql" : "value";
+  };
+  const maybeSql = (type: ts.Type) => {
+    const parts = type.isUnion() ? type.types : [type];
+    return parts.some((t) => {
+      const name = (t.aliasSymbol ?? t.getSymbol())?.getName() ?? "";
+      if (/^(SQL|SQLWrapper|Aliased|Placeholder|Param|Name|View|Subquery)$/.test(name)) return true;
+      return !!checker.getPropertyOfType(t, "getSQL"); // anything Drizzle renders through getSQL(): columns, tables, SQL objects
+    });
+  };
+  type Bindings = Map<ts.Symbol, { expr: ts.Expression; bindings: Bindings }>;
+  const symbolOf = (e: ts.Expression) => {
+    let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(e) ? e.name : e);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    return symbol;
+  };
+  /**
+   * The single `sql` template a SQL-valued expression stands for, or null: a const initialised with one, or a call to a function whose
+   * body returns exactly one. For a call, the function's parameters are bound to the call's arguments, so `helper(sql.raw("r.id"))`
+   * renders the helper's template with `r.id` where its parameter was.
+   */
+  const resolve = (e: ts.Expression, bindings: Bindings): { template: ts.TaggedTemplateExpression; bindings: Bindings } | null => {
+    const decl = symbolOf(ts.isCallExpression(e) ? e.expression : e)?.valueDeclaration;
+    if (!decl) return null;
+    let fn: ts.SignatureDeclaration | undefined;
+    if (ts.isVariableDeclaration(decl) && decl.initializer) {
+      const init = unwrap(decl.initializer);
+      if (!ts.isCallExpression(e)) return isSqlTag(init) ? { template: init, bindings: new Map() } : null;
+      if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) fn = init;
+    } else if (ts.isCallExpression(e) && (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl))) fn = decl;
+    const body = fn && (fn as ts.FunctionLikeDeclaration).body;
+    if (!fn || !body || !ts.isCallExpression(e)) return null;
+    let result: ts.Expression | undefined;
+    if (ts.isExpression(body)) result = unwrap(body);
+    else {
+      const returns: ts.ReturnStatement[] = [];
+      const find = (n: ts.Node) => { if (ts.isReturnStatement(n)) returns.push(n); else if (!ts.isFunctionLike(n)) ts.forEachChild(n, find); };
+      ts.forEachChild(body, find);
+      if (returns.length === 1 && returns[0].expression) result = unwrap(returns[0].expression);
+    }
+    if (!result || !isSqlTag(result)) return null;
+    const bound: Bindings = new Map();
+    fn.parameters.forEach((param, k) => {
+      const sym = ts.isIdentifier(param.name) ? checker.getSymbolAtLocation(param.name) : undefined;
+      const arg = (e as ts.CallExpression).arguments[k] ?? param.initializer;
+      if (sym && arg) bound.set(sym, { expr: arg, bindings });
+    });
+    return { template: result, bindings: bound };
   };
 
-  /** `(x)`, `x as T`, `x!`, `x satisfies T`, `<T>x` are the same expression to Drizzle (Codex on #1686). */
-  const unwrap = (e: ts.Expression): ts.Expression => {
-    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
-    return e;
-  };
-
-  // Each rendering is a list of variants; `counter` numbers placeholders per variant.
   type Partial = { text: string; n: number };
   const rendered = new Set<ts.Node>();
-  const render = (tpl: ts.TaggedTemplateExpression, state: { unresolved: boolean }, startN: number): Partial[] => {
+  type State = { unresolved: boolean; anyTyped: number };
+  const render = (tpl: ts.TaggedTemplateExpression, state: State, startN: number, depth: number, bindings: Bindings): Partial[] => {
     rendered.add(tpl);
     const t = tpl.template;
     if (ts.isNoSubstitutionTemplateLiteral(t)) return [{ text: t.text, n: startN }];
@@ -65,18 +144,33 @@ export function rawSqlTemplatesIn(file: string, source: string): RawSqlTemplate[
       const e = unwrap(span.expression);
       const next: Partial[] = [];
       for (const p of acc) {
+        const value = (): Partial => ({ text: `$${p.n + 1}`, n: p.n + 1 });
         const pieces: Partial[] = [];
-        if (isSqlTag(e)) pieces.push(...render(e, state, p.n));
-        else if (ts.isConditionalExpression(e) && (isSqlTag(unwrap(e.whenTrue)) || isSqlTag(unwrap(e.whenFalse)))) {
-          for (const branch of [unwrap(e.whenTrue), unwrap(e.whenFalse)]) {
-            if (isSqlTag(branch)) pieces.push(...render(branch, state, p.n));
-            else { pieces.push({ text: `$${p.n + 1}`, n: p.n + 1 }); state.unresolved = true; }
+        const sub = (x: ts.Expression, scope: Bindings): void => {
+          x = unwrap(x);
+          if (isSqlTag(x)) { pieces.push(...render(x, state, p.n, depth, scope)); return; }
+          // A parameter of a helper being inlined stands for the argument its caller passed.
+          const bound = ts.isIdentifier(x) ? scope.get(symbolOf(x) as ts.Symbol) : undefined;
+          if (bound && depth < MAX_DEPTH) { sub(bound.expr, bound.bindings); return; }
+          const call = sqlCallName(x);
+          if (call) {
+            const a = (x as ts.CallExpression).arguments[0];
+            if (call === "raw" && a && (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))) pieces.push({ text: a.text, n: p.n });
+            else { state.unresolved = true; pieces.push(value()); }
+            return;
           }
-        } else if (sqlCall(e)) {
-          const a = (e as ts.CallExpression).arguments[0];
-          if (sqlCall(e) === "raw" && a && (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))) pieces.push({ text: a.text, n: p.n });
-          else { state.unresolved = true; pieces.push({ text: `$${p.n + 1}`, n: p.n + 1 }); }
-        } else pieces.push({ text: `$${p.n + 1}`, n: p.n + 1 });
+          const kind = kindOf(x);
+          if (kind === "value") { pieces.push(value()); return; }
+          const target = depth < MAX_DEPTH ? resolve(x, scope) : null;
+          if (target) { pieces.push(...render(target.template, state, p.n, depth + 1, target.bindings)); return; }
+          // Typed SQL that cannot be resolved is unresolved. An untyped (`any`) one is far more often a plain value (`req.user.id`),
+          // so it is bound as a value and COUNTED, and the suite holds that count to a ceiling (the known blind spot, ratcheted).
+          if (kind === "sql") state.unresolved = true;
+          else state.anyTyped++;
+          pieces.push(value());
+        };
+        if (ts.isConditionalExpression(e) && (isSqlTag(unwrap(e.whenTrue)) || isSqlTag(unwrap(e.whenFalse)))) { sub(e.whenTrue, bindings); sub(e.whenFalse, bindings); }
+        else sub(e, bindings);
         for (const piece of pieces) next.push({ text: p.text + piece.text + span.literal.text, n: piece.n });
       }
       acc = next;
@@ -84,20 +178,36 @@ export function rawSqlTemplatesIn(file: string, source: string): RawSqlTemplate[
     }
     return acc;
   };
+  return { render, rendered, isSqlTag };
+}
 
-  // A template inside another is skipped only if the outer one's rendering actually included it; one hidden inside, say, a function
-  // call in a substitution is returned on its own, so no template disappears.
+/** Templates in the given source files of a program: one entry per outermost `sql` template per variant. */
+export function rawSqlTemplatesOf(program: ts.Program, fileNames: string[], label: (fileName: string) => string): RawSqlTemplate[] {
+  const { render, rendered, isSqlTag } = makeRenderer(program);
   const out: RawSqlTemplate[] = [];
-  const visit = (n: ts.Node, insideSql: boolean) => {
-    if (isSqlTag(n) && !rendered.has(n)) {
-      const state = { unresolved: false };
-      const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
-      render(n, state, 0).forEach((v, variant) => out.push({ file, line, text: v.text, unresolved: state.unresolved, variant }));
-    }
-    ts.forEachChild(n, (c) => visit(c, false));
-  };
-  visit(sf, false);
+  for (const fileName of fileNames) {
+    const sf = program.getSourceFile(fileName);
+    if (!sf) throw new Error(`not in the program: ${fileName}`);
+    // A template inside another is skipped only if the outer one's rendering actually included it; one hidden inside, say, a function
+    // call in a substitution is returned on its own, so no template disappears.
+    const visit = (n: ts.Node) => {
+      if (isSqlTag(n) && !rendered.has(n)) {
+        const state = { unresolved: false, anyTyped: 0 };
+        const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+        render(n, state, 0, 0, new Map()).forEach((v, variant) =>
+          out.push({ file: label(fileName), line, text: v.text, unresolved: state.unresolved, variant, anyTyped: state.anyTyped }));
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
   return out;
+}
+
+/** For unit tests: templates in one in-memory source, type-checked against the repository's node_modules. */
+export function rawSqlTemplatesIn(repoRoot: string, file: string, source: string) {
+  const name = path.join(repoRoot, "server", "__virtual__", file);
+  return rawSqlTemplatesOf(sqlProgram([], { [name]: source }), [name], () => file);
 }
 
 /** Tagged templates whose tag is NOT drizzle's `sql` but whose text starts like a SQL statement: `file:line tag`. */
@@ -123,7 +233,8 @@ export function shippedServerFiles(repoRoot: string) {
 }
 
 export function shippedRawSqlTemplates(repoRoot: string) {
-  return shippedServerFiles(repoRoot).flatMap((f) => rawSqlTemplatesIn(f, readFileSync(`${repoRoot}/${f}`, "utf8")));
+  const files = shippedServerFiles(repoRoot).map((f) => path.join(repoRoot, f));
+  return rawSqlTemplatesOf(sqlProgram(files), files, (f) => path.relative(repoRoot, f));
 }
 
 export function shippedUnrecognizedSqlTags(repoRoot: string) {

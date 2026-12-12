@@ -16,7 +16,10 @@
  * happens fails it too, so the list cannot go stale.
  *
  * What it does NOT check, said plainly so nobody reads its green as more:
- *  - fragments (a `sql` template that is not a whole statement, e.g. inside a Drizzle `.where()`): about 400, not checked;
+ *  - fragments (a `sql` template that is not a whole statement, e.g. inside a Drizzle `.where()`) on their own; a fragment a statement
+ *    uses through a const or a single-return helper IS checked, inlined into that statement;
+ *  - a substitution typed `any` that cannot be resolved is bound as a value. Nearly all are values (`req.user.id`), but one could be
+ *    a fragment; the number of such statements is held to MAX_ANY_TYPED_STATEMENTS, so it can only go down without a review;
  *  - statements whose text PostgreSQL cannot parse once substitutions are placeholders (a fragment held in a variable, `sql.join`):
  *    counted and printed, not checked; a floor on the checked count stops that number from quietly swallowing everything;
  *  - SQL built outside `sql` templates (`pool.query("...")` strings), and code under server/scripts.
@@ -30,6 +33,12 @@ import { isRuntimeDdl, isStatement, rawSqlTemplatesIn, shippedRawSqlTemplates, s
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const REPO = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
+
+/** A planted source, type-checked like shipped code. Its free names are declared at the END, so line numbers are the source's own. */
+const DECLS = "\ndeclare const id: string, n: string, t: string, x: string, i: string, u: string;\n" +
+  "declare const flag: boolean, f: boolean, g: boolean, c0: boolean, c1: boolean, c2: boolean, c3: boolean, c4: boolean, c5: boolean;\n" +
+  "declare function wrap(x: unknown): string;\n";
+const tpl = (file: string, source: string) => rawSqlTemplatesIn(REPO, file, source + DECLS);
 
 /**
  * Undefined tables or columns that are expected, keyed `file :: PostgreSQL message`, with how many statements (variants) produce it
@@ -49,7 +58,13 @@ const KNOWN: Record<string, { count: number; why: string }> = {
     "UNAPPLIED closure draft, as above." },
 };
 
-/** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 485 on 2026-12-12 (468 before branches were checked). */
+/**
+ * The known blind spot, ratcheted: statements with a substitution typed `any`/`unknown` that cannot be resolved. Each is bound as a
+ * value; nearly all are (`req.user.id`), but a fragment typed `any` would hide its SQL. Measured 2026-12-12. Lower it as code is typed.
+ */
+const MAX_ANY_TYPED_STATEMENTS = 99;
+
+/** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 461 on 2026-12-12, after incomplete renderings stopped counting. */
 /**
  * Statements this suite cannot check, per file, each with why. Measured 2026-12-12. A new uncheckable statement fails the suite until
  * it is given a disposition here (Codex on #1686: an incomplete rendering must not quietly count as clean).
@@ -58,13 +73,17 @@ const UNCHECKABLE: Record<string, number> = {
   "server/lib/closure-cascade-risks.ts": 1, // sql.join over a computed list
   "server/lib/closure-private-content-erasure.ts": 1, // table and predicate are fragments in variables (closure, behind the hard switch)
   "server/lib/closure-private-content-inventory.ts": 1, // the same
+  "server/lib/dm-notification-recipients.ts": 2, // IN (${ids}) where ids is sql.join over values
   "server/lib/member-content-write-lock.ts": 2, // sql.join / computed fragments
   "server/lib/recipe-visibility.ts": 2, // computed fragments
+  "server/lib/sample-post-counts.ts": 1, // sql.join
   "server/lib/staff-recovery.ts": 1, // computed fragment
-  "server/lib/staff-session.ts": 1, // computed fragment
+  "server/lib/staff-session.ts": 2, // computed fragments
   "server/lib/wedding-vendor-import.ts": 1, // VALUES list built with sql.join
   "server/routes/analytics.ts": 1, // column list is a fragment in a variable
+  "server/routes/cook-together.ts": 6, // recipeVisibleToViewer (recipe-visibility.ts) builds its predicate from computed fragments
   "server/routes/drinks.ts": 1, // table name is a fragment in a variable
+  "server/routes/duets.ts": 6, // DUET_COLUMNS is sql.raw over a computed string; recipeVisibleToViewer as above
   "server/routes/ops-auth.ts": 1, // parameter type PostgreSQL cannot infer without the value
   "server/routes/ops-staff-users.ts": 2, // one computed fragment; one parameter type PostgreSQL cannot infer
   "server/routes/substitutions.ts": 1, // VALUES list and column are fragments in variables
@@ -113,7 +132,7 @@ test("the extractor renders nested, conditional and raw templates, and flags wha
     "const b = sql`SELECT * FROM ${sql.identifier(t)}`;",
     "const c = sql`SELECT 1 FROM users WHERE ${sql`id = ${x}`}`;",
   ].join("\n");
-  const got = rawSqlTemplatesIn("x.ts", src);
+  const got = tpl("x.ts", src);
   assert.deepEqual(got.map((g) => [g.line, g.text, g.unresolved]), [
     [2, "SELECT id FROM users WHERE id = $1 AND name = $2 LIMIT 5", false],
     [2, "SELECT id FROM users WHERE id = $1  LIMIT 5", false],
@@ -123,11 +142,11 @@ test("the extractor renders nested, conditional and raw templates, and flags wha
 });
 
 test("the extractor finds a renamed or namespaced sql import, and every branch of a conditional (Codex on #1686)", () => {
-  const renamed = rawSqlTemplatesIn("r.ts", 'import { sql as q } from "drizzle-orm";\nconst a = q`SELECT expiry_date FROM pantry_items WHERE id = ${q.raw("1")}`;');
+  const renamed = tpl("r.ts", 'import { sql as q } from "drizzle-orm";\nconst a = q`SELECT expiry_date FROM pantry_items WHERE id = ${q.raw("1")}`;');
   assert.deepEqual(renamed.map((g) => g.text), ["SELECT expiry_date FROM pantry_items WHERE id = 1"]);
-  const spaced = rawSqlTemplatesIn("n.ts", 'import * as d from "drizzle-orm";\nconst a = d.sql`SELECT 1 FROM users`;');
+  const spaced = tpl("n.ts", 'import * as d from "drizzle-orm";\nconst a = d.sql`SELECT 1 FROM users`;');
   assert.deepEqual(spaced.map((g) => g.text), ["SELECT 1 FROM users"]);
-  const branches = rawSqlTemplatesIn("b.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`} AND ${g ? sql`a = ${x}` : sql`b`}`;');
+  const branches = tpl("b.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`} AND ${g ? sql`a = ${x}` : sql`b`}`;');
   assert.deepEqual(branches.map((g) => g.text), [
     "SELECT id FROM pantry_items WHERE id = $1 AND a = $2", "SELECT id FROM pantry_items WHERE id = $1 AND b",
     "SELECT id FROM pantry_items WHERE expiry_date > NOW() AND a = $1", "SELECT id FROM pantry_items WHERE expiry_date > NOW() AND b",
@@ -137,7 +156,7 @@ test("the extractor finds a renamed or namespaced sql import, and every branch o
 });
 
 test("a statement is classified by its first keyword after leading comments (Codex on #1686)", () => {
-  const t = rawSqlTemplatesIn("c.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`\n  -- why\n  /* more */ UPDATE pantry_items SET expiry_date = NOW()`;');
+  const t = tpl("c.ts", 'import { sql } from "drizzle-orm";\nconst a = sql`\n  -- why\n  /* more */ UPDATE pantry_items SET expiry_date = NOW()`;');
   assert.equal(t.length, 1);
   assert.equal(isStatement(t[0].text), true);
   assert.equal(isRuntimeDdl("-- note\nCREATE TABLE x (id int)"), true);
@@ -169,7 +188,7 @@ if (!PG_URL) {
   });
 
   test("the check catches a statement naming a column its table does not have (the #1685 defect, planted)", async () => {
-    const planted = rawSqlTemplatesIn("planted.ts", 'import { sql } from "drizzle-orm";\n' + "const q = sql`SELECT pi.id FROM pantry_items pi WHERE pi.expiry_date >= CURRENT_DATE AND pi.user_id = ${u}`;");
+    const planted = tpl("planted.ts", 'import { sql } from "drizzle-orm";\n' + "const q = sql`SELECT pi.id FROM pantry_items pi WHERE pi.expiry_date >= CURRENT_DATE AND pi.user_id = ${u}`;");
     const { findings, checked } = await prepareAll(client, planted);
     assert.equal(checked, 1);
     assert.deepEqual(findings.map((f) => f.key), ["planted.ts :: column pi.expiry_date does not exist"]);
@@ -177,9 +196,9 @@ if (!PG_URL) {
 
   test("a comment-led statement, a false branch, and a column only the newer runtime shape has are all caught (Codex on #1686)", async () => {
     const planted = [
-      ...rawSqlTemplatesIn("comment.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`-- note\nUPDATE pantry_items SET expiry_date = NOW()`;'),
-      ...rawSqlTemplatesIn("branch.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`}`;'),
-      ...rawSqlTemplatesIn("legacy.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT created_at FROM wedding_budget_settings WHERE user_id = ${u}`;'),
+      ...tpl("comment.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`-- note\nUPDATE pantry_items SET expiry_date = NOW()`;'),
+      ...tpl("branch.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT id FROM pantry_items WHERE ${f ? sql`id = ${i}` : sql`expiry_date > NOW()`}`;'),
+      ...tpl("legacy.ts", 'import { sql } from "drizzle-orm";\nconst q = sql`SELECT created_at FROM wedding_budget_settings WHERE user_id = ${u}`;'),
     ];
     const { findings } = await prepareAll(client, planted);
     assert.deepEqual(findings.map((f) => f.key).sort(), [
@@ -191,12 +210,12 @@ if (!PG_URL) {
 
   test("a parenthesised or call-wrapped nested template is still checked, and an incomplete rendering is not counted clean (Codex on #1686)", async () => {
     const head = 'import { sql } from "drizzle-orm";\n';
-    const paren = rawSqlTemplatesIn("paren.ts", head + "const q = sql`SELECT ${(sql`expiry_date` as any)} FROM pantry_items`;");
+    const paren = tpl("paren.ts", head + "const q = sql`SELECT ${(sql`expiry_date` as any)} FROM pantry_items`;");
     assert.deepEqual(paren.map((t) => [t.text, t.unresolved]), [["SELECT expiry_date FROM pantry_items", false]]);
-    const wrapped = rawSqlTemplatesIn("wrapped.ts", head + "const q = sql`SELECT ${f(sql`SELECT expiry_date FROM pantry_items`)} FROM users`;");
+    const wrapped = tpl("wrapped.ts", head + "const q = sql`SELECT ${wrap(sql`SELECT expiry_date FROM pantry_items`)} FROM users`;");
     assert.deepEqual(wrapped.map((t) => t.text), ["SELECT $1 FROM users", "SELECT expiry_date FROM pantry_items"]);
-    const joined = rawSqlTemplatesIn("join.ts", head + "const q = sql`SELECT ${sql.join([sql`expiry_date`], sql`, `)} FROM pantry_items`;");
-    const many = rawSqlTemplatesIn("many.ts", head + "const q = sql`SELECT id FROM pantry_items WHERE " +
+    const joined = tpl("join.ts", head + "const q = sql`SELECT ${sql.join([sql`expiry_date`], sql`, `)} FROM pantry_items`;");
+    const many = tpl("many.ts", head + "const q = sql`SELECT id FROM pantry_items WHERE " +
       Array.from({ length: 6 }, (_, i) => `\${c${i} ? sql\`a${i} = 1\` : sql\`b${i} = 1\`}`).join(" AND ") + "`;");
     assert.equal(many.length, 32);
     assert.ok(many.every((t) => t.unresolved), "more variants than the cap marks the template unresolved");
@@ -204,6 +223,23 @@ if (!PG_URL) {
     assert.deepEqual(findings.map((f) => f.key).sort(), ["paren.ts :: column \"expiry_date\" does not exist", "wrapped.ts :: column \"expiry_date\" does not exist"]);
     assert.deepEqual(uncheckable.map((u) => u.at), ["join.ts:2"]);
     assert.equal(checked, 3, "paren, the wrapped inner statement, and the wrapped outer one (whose substitution is a plain value)");
+  });
+
+  test("a SQL-valued helper is inlined with its arguments, and an untyped substitution is counted (Codex on #1686)", async () => {
+    const helper = tpl("helper.ts", 'import { sql, type SQLWrapper } from "drizzle-orm";\n' +
+      "function pred(owner: SQLWrapper) { return sql`EXISTS (SELECT 1 FROM nonexistent_purchases p WHERE p.user_id = ${owner})`; }\n" +
+      "const q = sql`SELECT id FROM users r WHERE ${pred(sql.raw('r.id'))}`;\n" +
+      "const loose: any = 1; const q2 = sql`SELECT id FROM users WHERE id = ${loose}`;\n" +
+      "declare const frag: ReturnType<typeof sql>; const q3 = sql`SELECT id FROM users WHERE ${frag}`;");
+    const statements = helper.filter((t) => isStatement(t.text));
+    assert.deepEqual(statements.map((t) => [t.text, t.unresolved, t.anyTyped]), [
+      ["SELECT id FROM users r WHERE EXISTS (SELECT 1 FROM nonexistent_purchases p WHERE p.user_id = r.id)", false, 0],
+      ["SELECT id FROM users WHERE id = $1", false, 1],
+      ["SELECT id FROM users WHERE $1", true, 0],
+    ]);
+    const { findings, checked } = await prepareAll(client, statements);
+    assert.deepEqual(findings.map((f) => f.key), ["helper.ts :: relation \"nonexistent_purchases\" does not exist"]);
+    assert.equal(checked, 2, "the typed fragment that cannot be resolved is not counted as checked");
   });
 
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
@@ -217,6 +253,10 @@ if (!PG_URL) {
     for (const u of uncheckable) perFile.set(u.file, (perFile.get(u.file) ?? 0) + 1);
     assert.deepEqual(Object.fromEntries([...perFile].sort()), UNCHECKABLE, "statements this suite cannot check, per file: a new one needs a disposition in UNCHECKABLE");
     assert.ok(checked >= MIN_CHECKED, `only ${checked} statements were checked (floor ${MIN_CHECKED}); the rest were not checkable`);
+    const anyTyped = new Set(templates.filter((t) => isStatement(t.text) && t.anyTyped > 0).map((t) => `${t.file}:${t.line}`)).size;
+    console.log(`raw-sql-catalog: ${anyTyped} statements bind an untyped (any) substitution as a value`);
+    assert.ok(anyTyped <= MAX_ANY_TYPED_STATEMENTS, `${anyTyped} statements bind an untyped substitution as a value (ceiling ` +
+      `${MAX_ANY_TYPED_STATEMENTS}). One of them could be a SQL fragment this suite cannot see: type the new one, or raise the ceiling in review`);
     const counted = new Map<string, string[]>();
     for (const f of findings) counted.set(f.key, [...(counted.get(f.key) ?? []), f.at]);
     const unexpected = [...counted].filter(([k, at]) => KNOWN[k]?.count !== at.length).map(([k, at]) => `${k}  x${at.length} at ${at.join(", ")}`);
