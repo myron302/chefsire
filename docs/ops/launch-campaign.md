@@ -84,7 +84,7 @@ a red one.
 Updated 2026-12-12 21:3x UTC by Claude (session `…KhTAxj`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-12 22:1x UTC from `date -u` (`…KhTACi`), still working.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card). The invitation email also carried member HTML raw. Open: **#1693**, vendor and registry links published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 UTC). No schema or row changes.
+**Run end, written 2026-12-12 22:4x UTC from `date -u` (`…KhTACi`), out of unblocked work rather than out of room.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card); the invitation email also carried member HTML raw. Merged **#1693** (`07e5f23f`): vendor and registry links are published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 and 22:43 UTC). No schema or row changes. This record is #1694; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Progress line, written 2026-12-12 21:3x UTC from `date -u` (`…KhTAxj`), still working.** Merged:
 - **#1685** (`cab14105`): **the pantry "item expiring soon" job had never worked.** It read a column `pantry_items` does not have, failed on every run, and swallowed the error.
@@ -169,9 +169,9 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-12 22:1x UTC (session `session_01M8KhTACiFvMGcuH2h2aVzb`, short `…KhTACi`, scheduled; times from `date -u`)
+### Status, 2026-12-12 22:1x UTC, amended 22:4x (session `session_01M8KhTACiFvMGcuH2h2aVzb`, short `…KhTACi`, scheduled; times from `date -u`)
 
-Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686, #1687, the FK fidelity branch #1692, and item 4 "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted class: **member-written text rendered as HTML, or as a link, without escaping or a scheme check.**
+Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686 and #1687, both since merged; #1692, the FK fidelity suite; and item 4, "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted class: **member-written text rendered as HTML, or as a link, without escaping or a scheme check.**
 
 **How it was searched (2026-12-12):** every `.ts` file under `server/` (not tests or scripts) that emits `<html`, `<form` or `<body`, or builds an `html:` mail body. Only `server/utils/mailer.ts` sends mail. Then every `<a href={…}>` in `client/src`. This was a grep plus reading, not proof.
 
@@ -186,12 +186,11 @@ Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686, #1687, the FK fide
 - **Suite:** `wedding-rsvp-html.postgres.test.ts` (5), in CI. On `main` it was 5/5 red. **Mutations: 15, all red.**
 - **No existing test changed.**
 
-**#1693 OPEN, `a3ba4d98` (rebased past #1691), Codex clean at `2b45e0a8`: vendor and registry links.**
+**#1693 MERGED as `07e5f23f` (22:41 UTC): vendor and registry links.** All 9 jobs were green at `a3ba4d98`. That head is a rebase past #1691, and `range-diff` shows only the workflow context changed. Codex was clean at `2b45e0a8`.
 - `POST /api/wedding/vendor-listings` needs no sign-in and checked `website` only with zod's `.url()`, which accepts `javascript:` and `data:`. The public directory returned it for an `<a href>`. A couple's public registry returned urls as typed.
 - **Measured in Chromium:** a same-tab `javascript:` link runs; one with `target="_blank" rel="noopener"` does not. Every one of these links is the second kind, and the registry page already re-checked the scheme in the browser. **So this is hardening: no exploit was shown in Chromium, and other browsers were not measured.**
 - **The fix:** `shared/external-link.ts`. Submit refuses a non-web website. The public directory and the public registry publish only http(s) links, reading a scheme-less one as https. The owner's registry form still shows what they typed. The vendor cards and the recipe source link render only web links. No row changes.
 - **Tests:** `shared/external-link.test.ts` (4) and `member-web-links.postgres.test.ts` (3), in CI. On `main`'s server code: 3/3 red. Mutations: 5 red.
-- **If this run ends with #1693 open:** it is finished work. Merge it on an all-green run at its head.
 
 **Measured 2026-12-12:** `tsc --noEmit` is **969** on `main` at `36699d5d`. The one more than 968 is `server/test-support/raw-sql-templates.ts` (TS2339), from #1686. Both branches have the same file+code signatures as `main`.
 
@@ -201,9 +200,8 @@ Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686, #1687, the FK fide
 3. **Dead code, not reachable:** `server/routes/auth.verification.ts` is not mounted (only a test imports it). Its `GET /_dev_send` would send a verification email for any `userId`, unauthenticated, and echo the address raw into HTML. Delete it, or leave it.
 
 **Next unowned items, best first:**
-1. Merge #1693 on green, if it is still open.
-2. The decision-bound list in `…KhTCzX`'s section below is unchanged, plus the three items above.
-3. Open to anyone: `src={…}` with member URLs (images and media are served from ChefSire's own upload paths, so this is low). Also checked this run and found clean: `window.open` and `location` writes in `client/src`, which take only internal paths and Square checkout URLs from the server. Every notification `linkUrl` is a fixed path or a path built with `encodeURIComponent`, and `NotificationBell` navigates to it in the same tab.
+1. The decision-bound list in `…KhTCzX`'s section below is unchanged, plus the three items above.
+2. Open to anyone: `src={…}` with member URLs (images and media are served from ChefSire's own upload paths, so this is low). Also checked this run and found clean: `window.open` and `location` writes in `client/src`, which take only internal paths and Square checkout URLs from the server. Every notification `linkUrl` is a fixed path or a path built with `encodeURIComponent`, and `NotificationBell` navigates to it in the same tab.
 
 ### Status, 2026-12-12 18:3x UTC, amended 21:3x (session `session_01M8KhTAxjMrDY81A42311ad`, short `…KhTAxj`, scheduled; times from `date -u`)
 
