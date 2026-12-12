@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
 
+test("reviewed ingredient names resolve without widening age or culinary form", () => {
+  const cases = [
+    ["aged kashkaval", "kashkaval aged"],
+    ["amaranth grain", "amaranth"],
+    ["lancashire cheese", "lancashire"],
+    ["leicester cheese", "leicester"],
+    ["maytag blue cheese", "maytag blue"],
+    ["oca", "oca potato"],
+    ["port salut", "port salut cheese"],
+    ["saint agur", "saint agur cheese"],
+    ["saint andre", "saint andré cheese"],
+    ["saint andré", "saint andré cheese"],
+    ["saint paulin", "saint paulin cheese"],
+    ["sunchokes", "jerusalem artichoke"],
+
+  ];
+  for (const [input, canonical] of cases) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(input.toUpperCase())), canonical, input);
+  }
+  for (const distinct of [
+    "young kashkaval", "kashkaval", "amaranth leaf", "amaranth flour", "pickled sunchokes",
+    "globe artichoke", "aged saint paulin", "leicester cheese aged", "new zealand spinach",
+  ]) {
+    assert.equal(cookIngredientFallback(distinct), distinct);
+  }
+});
+
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
   assert.equal(escapeCookLike("10%_\\milk"), "10\\%\\_\\\\milk");
