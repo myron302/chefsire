@@ -166,7 +166,7 @@ function makeRenderer(program: ts.Program) {
       if (!ts.isCallExpression(e)) return isSqlTag(init) && unchanged(decl) ? { template: init, bindings: new Map() } : null;
       if ((ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && unchanged(decl)) fn = init; // a `let` helper can be replaced (Codex on #1686)
     } else if (ts.isCallExpression(e) && ts.isFunctionDeclaration(decl) && decl.name && untouched(decl.name, decl.getSourceFile())) fn = decl;
-    else if (ts.isCallExpression(e) && ts.isMethodDeclaration(decl)) fn = decl;
+    // An object or class method can be replaced on its object (Codex on #1686), so a method call is never resolved.
     const body = fn && (fn as ts.FunctionLikeDeclaration).body;
     if (!fn || !body || !ts.isCallExpression(e)) return null;
     // Only plain positional parameters are bound. A rest parameter, a default, or a spread argument would need their semantics (Codex on
@@ -252,6 +252,16 @@ function makeRenderer(program: ts.Program) {
     const visit = (n: ts.Node) => {
       if (ts.isPropertyAccessExpression(n) && /^(append|queryChunks)$/.test(n.name.text) && mayBeSqlObject(checker.getTypeAtLocation(n.expression))) {
         found.push(`${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} .${n.name.text}`);
+      }
+      // Bracket access: a literal naming either member, or any computed name, on a value that may be SQL (Codex on #1686).
+      if (ts.isElementAccessExpression(n) && mayBeSqlObject(checker.getTypeAtLocation(n.expression))) {
+        const arg = n.argumentExpression;
+        const literal = ts.isStringLiteralLike(arg) ? arg.text : null;
+        const type = checker.getTypeAtLocation(n.expression);
+        const sqlShaped = (type.isUnion() ? type.types : [type]).some((t) => classifyOne(t) === "sql");
+        // A computed name on an untyped value is everywhere (`(req as any)[key]`); only a CALL through one could be `append`.
+        const computedCall = literal === null && (sqlShaped || (ts.isCallExpression(n.parent) && n.parent.expression === n));
+        if (computedCall || (literal !== null && /^(append|queryChunks)$/.test(literal))) found.push(`${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} [${arg.getText()}]`);
       }
       ts.forEachChild(n, visit);
     };

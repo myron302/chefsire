@@ -291,6 +291,9 @@ if (!PG_URL) {
       "passed.ts": "function addCol(s: ReturnType<typeof sql>) { s.append(sql`, expiry_date`); }\nconst cols = sql`id`; addCol(cols);\nconst q = sql`SELECT ${cols} FROM pantry_items`;",
       "root.ts": "const q = sql`SELECT id FROM pantry_items`; q.append(sql` WHERE expiry_date > NOW()`);",
       "decl.ts": "function col() { return sql`id`; }\n// @ts-ignore\ncol = () => sql`expiry_date`;\nconst q = sql`SELECT ${col()} FROM pantry_items`;",
+      "bracket.ts": "const q = sql`SELECT id FROM pantry_items`; q[\"append\"](sql` WHERE expiry_date > NOW()`);",
+      "computed.ts": "declare const k: string; const q = sql`SELECT id FROM pantry_items`; (q as any)[k](sql` WHERE expiry_date > NOW()`);",
+      "method.ts": "const helper = { col() { return sql`id`; } }; helper.col = () => sql`expiry_date`;\nconst q = sql`SELECT ${helper.col()} FROM pantry_items`;",
     };
     for (const [file, body] of Object.entries(cases)) {
       const statements = tpl(file, head + body).filter((t) => isStatement(t.text));
