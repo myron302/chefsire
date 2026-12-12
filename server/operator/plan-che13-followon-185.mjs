@@ -67,6 +67,12 @@ export function planChe13FollowOn185(prerequisiteBytes, followOnBytes, observati
     ingredients: before.ingredients, buckets: followOnBuckets,
   });
 
+  return projectVerifiedFollowOnObservation(observation, projected);
+}
+
+// Pure projection for testing and composition. It is not a release authorization or input verifier.
+export function projectVerifiedFollowOnObservation(observation, projected) {
+  const before = normalizedObservation(observation);
   const updates = new Map(projected.amounts.map((r) => [r.id, r]));
   const processed = new Set();
   const inserts = projected.inserts.map((r) => {

@@ -90,7 +90,7 @@ jobs:
       - name: Every test suite in the repository runs in this workflow, through the batch wrapper
         run: node server/scripts/run-ci-batch.mjs server/scripts/ci-suite-inventory.test.ts
       - name: CHE-13 substitution previews and the cook-search helper, offline
-        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-che13-followon-batch.test.mjs server/scripts/verify-che13-prerequisite-233.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-che13-followon-batch.test.mjs server/scripts/verify-che13-prerequisite-233.test.mjs server/operator/plan-che13-followon-185.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts
       - name: Test Square sandbox webhook signal drain
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
