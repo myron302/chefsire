@@ -62,11 +62,6 @@ if (!PG_URL) {
       await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1, $2, $3, $4)`, [id, id, `${id}@test.invalid`, id]);
     }
     await ensureHouseholdSchema();
-    // Production's pantry_items.household_id references pantry_households (docs/ops/part3b-neon-full-fk-catalog.md, the 2026-11-10
-    // read-only catalog). This database got it from server/drizzle/20260106_household_pantry.sql, which points it at the older
-    // `households` table, and ensureHouseholdSchema's ADD COLUMN IF NOT EXISTS leaves that alone. Re-point it the way production has it.
-    await local.query(`ALTER TABLE pantry_items DROP CONSTRAINT IF EXISTS pantry_items_household_id_fkey`);
-    await local.query(`ALTER TABLE pantry_items ADD CONSTRAINT pantry_items_household_id_fkey FOREIGN KEY (household_id) REFERENCES pantry_households(id) ON DELETE SET NULL`);
     await local.query(`INSERT INTO pantry_households (id, name, owner_id, invite_code) VALUES ($1, 'Cron house', $2, $3)`, [HOUSEHOLD, OWNER, `PC${process.pid}`]);
     await local.query(`INSERT INTO pantry_household_members (id, household_id, user_id, role) VALUES ($1, $2, $3, 'owner'), ($4, $2, $5, 'member')`,
       [randomUUID(), HOUSEHOLD, OWNER, randomUUID(), MEMBER]);
