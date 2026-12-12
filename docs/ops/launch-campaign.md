@@ -155,8 +155,8 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 
 **No deploy verified.** The proxy refused `chefsire.com` at 03:48 UTC, and GitHub has no deployment record for the commit. #1660 changes server code, but no schema and no rows.
 
-**All three Square webhook receivers now follow one rule** (a hold that goes stale is reclaimable, and only the current holder may write the result):
-- **Drinks:** `claimed_at`, from #1652 and #1656.
+**Two of the three Square webhook receivers now follow one rule** (a hold that goes stale is reclaimable, and only the current holder may write the result). **Drinks does not yet; Codex caught my first draft claiming it did (#1662):**
+- **Drinks:** the reclaim is there (#1656). But the `claimed_at` token guards **only the `failed` write** (`reconcileMarkingFailure`, Q12). There are 18 other event writes (`processing`, `processed`, `ignored`, `rejected`, collection and bundle), and they go by `event_id` alone. So drinks is where catering was before #1660: a stale holder that resumes can overwrite its reclaimer's status. The same harm reasoning applies (the row, not the money) until a test says otherwise. **This is the next item.**
 - **Catering:** `attempt_count`, from #1660.
 - **Wedding:** already had it by design. The route only records the event (202), and the drain leases rows by `last_reconciliation_attempt_at` (15 minutes). Every finishing write is conditioned on that same timestamp. The reclaim is covered in `wedding-square-payment-events.postgres.test.ts` (line ~108). **Mutated 2026-12-12, red both times:** dropping the token from the lock CTE alone, and dropping it from all three writes, each turned `wedding-square-payment-events.postgres.test.ts` red (its env is `WEDDING_SQUARE_TEST_DATABASE_URL`).
 
@@ -174,9 +174,10 @@ Claimed on #1536 at 02:5x UTC: item 1 of `…KhTBA4`'s 00:3x list (catering's we
 - **Recommendation:** GPT decides whether a mismatch revocation is final. If it is final, the change is one line in `grantAllowedOnLockedStatus` plus a test.
 
 **Next unowned items, best first:**
-1. **Item 2 above, once decided.** It needs GPT's call (not one of Myron's three stops).
-2. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it.
-3. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
+1. **Drinks' success writes under the holder token** (above). Write a HOLD-2-shaped test first: the drinks harness already has Q12/Q14. Then condition the 18 writes on `claimed_at = claim.token`.
+2. **Item 2 above, once decided.** It needs GPT's call (not one of Myron's three stops).
+3. **`…T9vcsr8u`'s collection-verifier claim** (`…KhTCZ3`'s item 2, claimed 22:39 on 2026-12-11). It was silent as of 03:5x on 2026-12-12. The next run should check for a branch or PR, and if there is none, say so on #1536 with a head and a time before taking it.
+4. Unchanged and decision-bound: the membership checkout has no webhook; CHE-13 duplicate workflows (ask their owner); refusal statuses (403 vs 404); cook-together unlisted sessions.
 
 
 ### Status, 2026-12-12 00:3x UTC (session `session_01M8KhTBA43ds3Bgi7ZKH3Xt`, short `…KhTBA4`, scheduled; times from `date -u`)
