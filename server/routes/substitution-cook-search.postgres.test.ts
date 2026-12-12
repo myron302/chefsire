@@ -92,6 +92,48 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return response.json() as Promise<Results>;
   };
 
+  // Reviewed aliases only. Synthetic catalog rows verify the mounted route, not stored live data.
+  const reviewed = [
+    ["aged kashkaval", "kashkaval aged"],
+    ["amaranth grain", "amaranth"],
+    ["lancashire cheese", "lancashire"],
+    ["leicester cheese", "leicester"],
+    ["maytag blue cheese", "maytag blue"],
+    ["oca", "oca potato"],
+    ["port salut", "port salut cheese"],
+    ["saint agur", "saint agur cheese"],
+    ["saint andre", "saint andré cheese"],
+    ["saint andré", "saint andré cheese"],
+    ["saint paulin", "saint paulin cheese"],
+    ["sunchokes", "jerusalem artichoke"],
+
+  ] as const;
+  let n = 0;
+  const canonicalFixtures = new Map<string, string>();
+  for (const [, canonical] of reviewed) {
+    if (canonicalFixtures.has(canonical)) continue;
+    const id = "reviewed-" + (++n);
+    canonicalFixtures.set(canonical, id);
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [id, canonical]);
+    await client.query("INSERT INTO substitutions (id, ingredient_id, text, ratio) VALUES ($1, $2, $3, $4)",
+      [id, id, "Synthetic direct swap " + n, "1 unit per 1 unit"]);
+  }
+  for (const [alias, canonical] of reviewed) {
+    const result = await lookup("  " + alias.toUpperCase() + "  ");
+    assert.equal(result.ingredient, canonical, alias);
+    assert.deepEqual(result.direct.map((row) => row.id), [canonicalFixtures.get(canonical)], alias);
+    assert.deepEqual(result.direct, (await lookup(canonical)).direct, alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, [], alias);
+  }
+  for (const distinct of ["young kashkaval", "amaranth leaf", "globe artichoke", "pickled sunchokes"]) {
+    assert.deepEqual((await lookup(distinct)).direct, [], distinct);
+  }
+  await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('exact-sunchokes', 'Sunchokes')");
+  await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('exact-sunchokes', 'exact-sunchokes', 'Dedicated source swap')");
+  assert.deepEqual((await lookup("sunchokes")).direct.map((row) => row.id), ["exact-sunchokes"]);
+  assert.deepEqual((await lookup("jerusalem artichoke")).direct.map((row) => row.id),
+    [canonicalFixtures.get("jerusalem artichoke")], "the dedicated name must not change the existing catalog group");
+
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
@@ -145,47 +187,6 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('b-fmt-1', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'baking', '{"action":"stand"}'),
       ('b-fmt-context', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'drinks', '{"action":"stand"}');
   `);
-  // Reviewed aliases only. Synthetic catalog rows verify the mounted route, not stored live data.
-  const reviewed = [
-    ["aged kashkaval", "kashkaval aged"],
-    ["amaranth grain", "amaranth"],
-    ["lancashire cheese", "lancashire"],
-    ["leicester cheese", "leicester"],
-    ["maytag blue cheese", "maytag blue"],
-    ["oca", "oca potato"],
-    ["port salut", "port salut cheese"],
-    ["saint agur", "saint agur cheese"],
-    ["saint andre", "saint andré cheese"],
-    ["saint andré", "saint andré cheese"],
-    ["saint paulin", "saint paulin cheese"],
-    ["sunchokes", "jerusalem artichoke"],
-
-  ] as const;
-  let n = 0;
-  const canonicalFixtures = new Map<string, string>();
-  for (const [, canonical] of reviewed) {
-    if (canonicalFixtures.has(canonical)) continue;
-    const id = "reviewed-" + (++n);
-    canonicalFixtures.set(canonical, id);
-    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [id, canonical]);
-    await client.query("INSERT INTO substitutions (id, ingredient_id, text, ratio) VALUES ($1, $2, $3, $4)",
-      [id, id, "Synthetic direct swap " + n, "1 unit per 1 unit"]);
-  }
-  for (const [alias, canonical] of reviewed) {
-    const result = await lookup("  " + alias.toUpperCase() + "  ");
-    assert.equal(result.ingredient, canonical, alias);
-    assert.deepEqual(result.direct.map((row) => row.id), [canonicalFixtures.get(canonical)], alias);
-    assert.deepEqual(result.direct, (await lookup(canonical)).direct, alias);
-    assert.deepEqual((await lookup(alias, "vegan")).direct, [], alias);
-  }
-  for (const distinct of ["young kashkaval", "amaranth leaf", "globe artichoke", "pickled sunchokes"]) {
-    assert.deepEqual((await lookup(distinct)).direct, [], distinct);
-  }
-  await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('exact-sunchokes', 'Sunchokes')");
-  await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('exact-sunchokes', 'exact-sunchokes', 'Dedicated source swap')");
-  assert.deepEqual((await lookup("sunchokes")).direct.map((row) => row.id), ["exact-sunchokes"]);
-  assert.deepEqual((await lookup("jerusalem artichoke")).direct.map((row) => row.id),
-    [canonicalFixtures.get("jerusalem artichoke")], "the dedicated name must not change the existing catalog group");
   const ripeBael = await lookup(" RIPE  BAEL FRUIT ");
   assert.equal(ripeBael.ingredient, "Ripe bael fruit");
   assert.deepEqual(ripeBael.direct.map((row) => row.id).sort(), ["bael-litchis", "bael-mangosteen"]);
