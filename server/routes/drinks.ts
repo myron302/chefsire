@@ -24872,7 +24872,13 @@ r.get("/search", optionalAuth, async (req, res) => {
     const q = typeof req.query?.q === "string" ? req.query.q.trim() : "";
     if (!q) return res.json({ ok: true, items: [] });
 
-    const canonicalMatches = searchDrinks({ q, source: "external", pageSize: 10, offset: 0 });
+    // TheCocktailDB's drinks are an addition to members' own. The call is started here and awaited after the database scan, so its
+    // failure must be caught WHERE IT IS CREATED: a rejection nobody is listening to yet is an unhandled rejection, which
+    // server/index.ts answers by exiting the process. Before this, one CocktailDB outage during a search could take the site down.
+    const canonicalMatches = searchDrinks({ q, source: "external", pageSize: 10, offset: 0 }).catch((error) => {
+      console.warn("drinks search: external provider unavailable, serving ChefSire drinks only:", (error as Error)?.name ?? "error");
+      return { results: [] as Awaited<ReturnType<typeof searchDrinks>>["results"] };
+    });
 
     // Search reads drink_recipes directly and so never passed through resolveCollectionWithItems. Without the
     // gate it named the premium payload of a locked collection to anyone who searched for it.
@@ -24949,7 +24955,12 @@ r.get("/community-search", optionalAuth, async (req, res) => {
       });
     }
 
-    const canonicalMatches = await searchDrinks({ q, source: "external", pageSize: 8, offset: 0 });
+    // The provider's drinks are optional here too: a CocktailDB failure used to 500 the whole answer, members' drinks, remixes,
+    // creators and challenges included.
+    const canonicalMatches = await searchDrinks({ q, source: "external", pageSize: 8, offset: 0 }).catch((error) => {
+      console.warn("drinks community search: external provider unavailable, serving ChefSire results only:", (error as Error)?.name ?? "error");
+      return { results: [] as Awaited<ReturnType<typeof searchDrinks>>["results"] };
+    });
     const queryLike = `%${q}%`;
 
     let userRecipeMatches: Array<{

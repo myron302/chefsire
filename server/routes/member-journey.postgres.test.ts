@@ -11,6 +11,8 @@
  *  J1  sign up; the account cannot sign in until the emailed link is redeemed, and the link sets the password (not signup's).
  *  J2  sign in sets the cookie, and the cookie alone (no bearer header) is who the app thinks you are.
  *  J3  browse: the recipe is found by search, saved, listed as saved, and the save is idempotent and private to the member.
+ *      J3b-J3e: the outside recipe and drink providers being down, hanging or slow never costs a member ChefSire's own results,
+ *      and (J3e) never leaves an unhandled rejection, which the production server answers by exiting.
  *  J4  plan a meal: a saved recipe goes onto this week's plan and reads back on the week, attached to the recipe.
  *  J5  sign out clears the cookie, so the browser is signed out.
  *  J6  closing the account: permanent closure answers its documented refusal (Myron's closure stop), deactivation signs the
@@ -36,7 +38,10 @@ if (!PG_URL) {
   // after 1.5 seconds, "up" answers one meal at once.
   // Any other host is recorded and fails the suite at the end.
   const realFetch = globalThis.fetch;
-  const outbound = { mealdb: "down" as "down" | "hang" | "slow" | "up", mealdbCalls: 0, stray: [] as string[] };
+  const outbound = { mealdb: "down" as "down" | "hang" | "slow" | "up", mealdbCalls: 0, cocktaildb: "down" as "down" | "up", cocktaildbCalls: 0, stray: [] as string[] };
+  // server/index.ts answers an unhandled rejection with process.exit(1). The suite imports the app, not index.ts, so it records them.
+  const unhandled: unknown[] = [];
+  process.on("unhandledRejection", (reason) => { unhandled.push(reason); });
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (/^http:\/\/127\.0\.0\.1:/.test(url)) return realFetch(input, init);
@@ -52,6 +57,12 @@ if (!PG_URL) {
       }
       if (outbound.mealdb === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
       return new Response(JSON.stringify({ meals: [{ idMeal: `${Math.random()}`, strMeal: `Provider Meal ${Math.random()}`, strCategory: "Breakfast", strArea: "Mediterranean" }] }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.includes("thecocktaildb.com")) {
+      outbound.cocktaildbCalls++;
+      if (outbound.cocktaildb === "down") throw new TypeError("fetch failed");
+      return new Response(JSON.stringify({ drinks: [{ idDrink: "11007", strDrink: `Provider Margarita ${tag}`, strCategory: "Cocktail", strAlcoholic: "Alcoholic" }] }),
         { status: 200, headers: { "content-type": "application/json" } });
     }
     outbound.stray.push(url);
@@ -226,6 +237,31 @@ if (!PG_URL) {
     } finally {
       await local.query(`DROP TRIGGER journey_unsave_${tag} ON recipe_saves; DROP FUNCTION journey_unsave_${tag}();`);
     }
+  });
+
+  test("J3e: drink search keeps members' own drinks, and does not take the server down, while TheCocktailDB is down", async () => {
+    // GET /api/drinks/search STARTED the CocktailDB call, scanned drink_recipes, and only then awaited the call. A provider that
+    // failed during the scan rejected a promise nothing was listening to yet: an unhandled rejection, which server/index.ts answers by
+    // exiting the process. /community-search awaited it first, so a failure there was a 500 that dropped every local result.
+    const slug = `journey-mule-${tag}`;
+    await local.query(`INSERT INTO drink_recipes (id, slug, name, category, user_id) VALUES (gen_random_uuid(), $1, $2, 'cocktails', $3)`,
+      [slug, `Journey Mule ${tag}`, state.strangerId]);
+    outbound.cocktaildb = "down";
+    const before = { calls: outbound.cocktaildbCalls, unhandled: unhandled.length };
+    const search = await browser("GET", `/api/drinks/search?q=${encodeURIComponent(`Journey Mule ${tag}`)}`);
+    const community = await browser("GET", `/api/drinks/community-search?q=${encodeURIComponent(`Journey Mule ${tag}`)}`);
+    await new Promise((resolve) => setTimeout(resolve, 50)); // let any stray rejection surface
+    assert.ok(outbound.cocktaildbCalls - before.calls >= 2, "control: both routes asked the provider, and were refused");
+    assert.deepEqual(unhandled.slice(before.unhandled), [], "no unhandled rejection (production exits the process on one)");
+    assert.equal(search.status, 200, search.text);
+    assert.ok((search.json.items as { slug: string }[]).some((d) => d.slug === slug), `/search keeps the member's drink: ${search.text}`);
+    assert.equal(community.status, 200, community.text);
+    assert.ok(JSON.stringify(community.json.results).includes(slug), `/community-search keeps the member's drink: ${community.text}`);
+
+    outbound.cocktaildb = "up";
+    const up = await browser("GET", `/api/drinks/search?q=${encodeURIComponent(`Journey Mule ${tag}`)}`);
+    assert.ok((up.json.items as { source: string }[]).some((d) => d.source === "external"), "control: the provider's drinks are merged when it answers");
+    outbound.cocktaildb = "down";
   });
 
   test("J3b: with the recipe provider up, search shows ChefSire's recipe first and the provider's after it", async () => {
