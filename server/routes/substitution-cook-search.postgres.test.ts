@@ -156,6 +156,35 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const input of ["unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp"]) {
     assert.deepEqual((await lookup(input)).direct, [], input);
   }
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('canonical-char', 'Arctic char'), ('canonical-potato', 'Potato'),
+      ('canonical-sweet-potato', 'Sweet potato'), ('copy-sweet-potato', 'sweet potato');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio) VALUES
+      ('char-salmon', 'canonical-char', 'Salmon', '1 lb per 1 lb'),
+      ('potato-parsnip', 'canonical-potato', 'Parsnips', '1 lb per 1 lb'),
+      ('sweet-acorn', 'canonical-sweet-potato', 'Acorn squash', NULL),
+      ('sweet-acorn-copy', 'copy-sweet-potato', 'Acorn squash', NULL);
+  `);
+  for (const [query, canonical, count] of [
+    ["char", "arctic char", 1], ["potatoes", "potato", 1], ["sweet potatoes", "sweet potato", 1],
+  ] as const) {
+    const exact = await lookup(canonical);
+    const alternate = await lookup(query);
+    assert.equal(alternate.ingredient, exact.ingredient);
+    assert.equal(alternate.direct.length, count);
+    assert.deepEqual(alternate.direct, exact.direct);
+    assert.deepEqual((await lookup(query, "vegan")).direct, []);
+  }
+  for (const query of ["fresh char", "charcoal", "mashed potatoes", "dried sweet potatoes", "sweet potato leaves"]) {
+    assert.deepEqual((await lookup(query)).direct, [], query);
+  }
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('exact-potatoes', 'Potatoes');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES ('only-exact-potatoes', 'exact-potatoes', 'Exact test formulation');
+  `);
+  assert.deepEqual((await lookup("potatoes")).direct.map((r) => r.id), ["only-exact-potatoes"]);
+  assert.deepEqual((await lookup("potato")).direct.map((r) => r.id), ["potato-parsnip"]);
   const reformatted = (await lookup("buttermilk")).direct.map((row) => row.id).sort();
   assert.deepEqual(reformatted, ["b-fmt-2", "b-fmt-context", "b1", "b2", "b3"],
     "collapse only formatting-only duplicates; preserve a distinct context, even with identical ingredients");

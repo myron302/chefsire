@@ -27,6 +27,9 @@ const COOK_INPUT_ALIASES = new Map([
   ["bicarbonate of soda", "baking soda"],
   ["confectioner's sugar", "confectioners sugar"],
   ["confectioners' sugar", "confectioners sugar"],
+  ["char", "arctic char"],
+  ["potatoes", "potato"],
+  ["sweet potatoes", "sweet potato"],
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {
