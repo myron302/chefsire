@@ -921,4 +921,52 @@ if (!PG_URL) {
     const mine = history.json.orders.filter((o: any) => o.collectionId === col).map((o: any) => ({ status: o.status, owned: o.owned })).sort((a: any, b: any) => a.status.localeCompare(b.status));
     assert.deepEqual(mine, [{ status: "completed", owned: true }, { status: "refunded", owned: false }]);
   });
+  test("Q19 a refund of an earlier sale that completes after the buyer bought again does not take away what the new sale paid for: collection and bundle", async () => {
+    // Codex P1 on #1665. A PENDING refund of sale A takes the access away, so the buyer may check out again; sale B is paid and granted.
+    // A's refund then completes. The purchase row is one per buyer and item and both sales share it, so revoking it "for A" locked the
+    // buyer out of what B paid for, and B's session, already completed, could not grant it back. A purchase backed by another completed
+    // sale keeps its access; the control (B refunded too) shows the revocation still happens when nothing backs it.
+    const refund = (pay: { id: string; order_id?: string }, amount: number, status: string) => ({
+      merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: {
+        id: `REFUND_${t()}`, status, payment_id: pay.id, order_id: pay.order_id, location_id: "LOC_1",
+        amount_money: { amount, currency: "USD" }, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      } } },
+    });
+    for (const kind of ["collection", "bundle"] as const) {
+      const amount = kind === "collection" ? 700 : 1500;
+      const item = kind === "collection" ? await collection(U.creator, { price_cents: amount }) : await bundle(U.creator, { price_cents: amount });
+      const purchase = async () => (await one(`SELECT status FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2`, item, U.buyer)).status;
+      const buy = async (who: Who = "buyer", body: Record<string, unknown> = {}) => {
+        const c = await call("POST", `/api/drinks/${kind}s/${item}/create-checkout`, who, body);
+        assert.equal(c.status, 201, `${kind}: ${c.text}`);
+        const pay = fake.payOrder(c.json.squareOrderId);
+        const polled = await call("GET", `/api/drinks/${kind}s/checkout-sessions/${c.json.checkoutSessionId}/status`, who);
+        assert.equal(polled.json?.status, "completed", `${kind}: ${polled.text}`);
+        return { session: c.json.checkoutSessionId as string, pay };
+      };
+      const a = await buy();
+      assert.equal((await webhook(refund(a.pay, amount, "PENDING"))).status, 200);
+      assert.equal(await purchase(), "refunded_pending", `${kind}: a pending refund did not take the access away`);
+      const b = await buy();
+      assert.equal(await purchase(), "completed");
+
+      const done = await webhook(refund(a.pay, amount, "COMPLETED"));
+      assert.equal(done.status, 200, `${kind}: ${done.text}`);
+      assert.equal((await one(`SELECT status FROM drink_${kind}_checkout_sessions WHERE id = $1`, a.session)).status, "refunded", `${kind}: sale A is refunded`);
+      assert.equal(await purchase(), "completed", `${kind}: the completed refund of sale A took away the access sale B paid for`);
+      if (kind === "collection") {
+        const sales = (await local.query(`SELECT checkout_session_id, status FROM drink_collection_sales_ledger WHERE collection_id = $1`, [item])).rows;
+        assert.deepEqual(Object.fromEntries(sales.map((r) => [r.checkout_session_id, r.status])), { [a.session]: "refunded", [b.session]: "completed" });
+      }
+
+      // The control: when B is refunded as well, nothing backs the purchase, and the access goes. Two completed sales of the same item
+      // that are NOT this buyer's access stand beside it and must not count: another member's own purchase, and a gift this buyer bought
+      // and nobody has claimed.
+      await buy("stranger");
+      await buy("buyer", { purchaseType: "gift" });
+      assert.equal((await webhook(refund(b.pay, amount, "COMPLETED"))).status, 200);
+      assert.equal(await purchase(), "refunded", `${kind}: a refund with no other sale behind the purchase did not take the access away`);
+    }
+  });
 }

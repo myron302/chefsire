@@ -1,6 +1,6 @@
 // server/routes/drinks.ts
 import { Router, type Request, type Response, type RequestHandler } from "express";
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
 import { storage } from "../storage";
@@ -16598,6 +16598,8 @@ async function updateCollectionAccessState(
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
+    // Locked before the check below, and the check is a later statement: a grant of another sale that is writing this purchase commits
+    // first, and its sale is then visible to the check.
     const existingPurchase = purchaseUserId
       ? (await tx
         .select({
@@ -16611,10 +16613,26 @@ async function updateCollectionAccessState(
             eq(drinkCollectionPurchases.collectionId, session.collectionId),
           ),
         )
-        .limit(1))[0] ?? null
+        .limit(1)
+        .for("update"))[0] ?? null
       : null;
+    // One purchase row per buyer and collection, shared by every sale of it: a refund of one sale must not take away what another,
+    // completed sale paid for (Codex P1 on #1665; drinks-checkout-square Q19). That sale's ledger row names the purchase it backs.
+    const backedByAnotherSale = existingPurchase && purchaseStatus !== "completed"
+      ? (await tx
+        .select({ id: drinkCollectionSalesLedger.id })
+        .from(drinkCollectionSalesLedger)
+        .where(
+          and(
+            eq(drinkCollectionSalesLedger.purchaseId, existingPurchase.id),
+            eq(drinkCollectionSalesLedger.status, "completed"),
+            ne(drinkCollectionSalesLedger.checkoutSessionId, session.id),
+          ),
+        )
+        .limit(1)).length > 0
+      : false;
 
-    if (existingPurchase && purchaseUserId) {
+    if (existingPurchase && purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkCollectionPurchases)
         .set({
@@ -16761,7 +16779,23 @@ async function updateBundleAccessState(
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
-    if (purchaseUserId) {
+    // As updateCollectionAccessState: one purchase row per buyer and bundle, shared by every sale of it, so a refund of one sale does not
+    // take away what another completed sale paid for (Q19). Bundles keep no sales ledger, so "another completed sale" is another
+    // completed checkout session whose access belongs to this buyer: their own purchase, or a gift they claimed. The purchase row is
+    // locked first, so a grant of that other sale that is writing it commits before the check reads.
+    let backedByAnotherSale = false;
+    if (purchaseUserId && input.purchaseStatus !== "completed") {
+      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${purchaseUserId} AND bundle_id = ${session.bundleId} FOR UPDATE`);
+      const other = (await tx.execute(sql`
+        SELECT 1 FROM drink_bundle_checkout_sessions s
+        LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
+        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed'
+          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
+        LIMIT 1`)) as unknown;
+      backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
+    }
+
+    if (purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkBundlePurchases)
         .set({
