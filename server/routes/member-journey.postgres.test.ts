@@ -209,6 +209,25 @@ if (!PG_URL) {
     assert.equal((await browser("GET", `/api/recipes/${state.otherRecipeId}/save-status`)).json?.isSaved, false);
   });
 
+  test("J3d: a save whose existing row is unsaved between the skipped insert and the read still answers with a save", async () => {
+    // Codex P2 on #1675. The interleaving is forced in the database: a statement-level AFTER INSERT trigger runs inside the INSERT
+    // statement even when ON CONFLICT DO NOTHING inserts nothing, and deletes this recipe's saves -- exactly an unsave from another
+    // tab landing after the conflict and before the fallback read.
+    const raced = (await insert("recipes", { title: `Journey Raced ${tag}`, ingredients: JSON.stringify(["x"]), instructions: JSON.stringify(["y"]) })).id as string;
+    await local.query(`INSERT INTO recipe_saves (user_id, recipe_id) VALUES ($1, $2)`, [state.userId, raced]);
+    await local.query(`
+      CREATE FUNCTION journey_unsave_${tag}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN DELETE FROM recipe_saves WHERE recipe_id = '${raced}'; RETURN NULL; END $$;
+      CREATE TRIGGER journey_unsave_${tag} AFTER INSERT ON recipe_saves FOR EACH STATEMENT EXECUTE FUNCTION journey_unsave_${tag}();`);
+    try {
+      const r = await browser("POST", `/api/recipes/${raced}/save`);
+      assert.equal(r.status, 201, r.text);
+      assert.ok(r.json.save?.id, `a 201 carries the save it reports: ${r.text}`);
+    } finally {
+      await local.query(`DROP TRIGGER journey_unsave_${tag} ON recipe_saves; DROP FUNCTION journey_unsave_${tag}();`);
+    }
+  });
+
   test("J3b: with the recipe provider up, search shows ChefSire's recipe first and the provider's after it", async () => {
     outbound.mealdb = "up";
     const found = await browser("GET", `/api/recipes/search?q=${encodeURIComponent(`Shakshuka ${tag}`)}`);
@@ -284,17 +303,18 @@ if (!PG_URL) {
     assert.equal(await signedInAs(), null);
     // "Signed out everywhere": a token issued before deactivation, as another device would hold it, no longer works.
     const elsewhere = await browser("GET", "/api/auth/me", undefined, { device: heldToken });
-    assert.notEqual(elsewhere.status, 200, `a session from before deactivation is ended: ${elsewhere.text}`);
-    assert.notEqual((await browser("POST", `/api/recipes/${state.otherRecipeId}/save`, undefined, { device: heldToken })).status, 201,
+    // 401 exactly: /auth/me answers 503 when the session lookup cannot complete, and that must not pass for "ended" (Codex, #1675).
+    assert.equal(elsewhere.status, 401, `a session from before deactivation is ended: ${elsewhere.text}`);
+    assert.equal((await browser("POST", `/api/recipes/${state.otherRecipeId}/save`, undefined, { device: heldToken })).status, 401,
       "and cannot write");
-    assert.equal((await browser("GET", "/api/auth/me", undefined, { device: state.preDeactivationToken })).status === 200, false,
+    assert.equal((await browser("GET", "/api/auth/me", undefined, { device: state.preDeactivationToken })).status, 401,
       "nor can the token from before sign-out");
 
     const back = await signIn();
     assert.equal(back.status, 200, `signing in again reactivates: ${back.text}`);
     assert.equal(await signedInAs(), state.userId);
     // Reactivating from this browser does not revive the sessions deactivation ended.
-    assert.notEqual((await browser("GET", "/api/auth/me", undefined, { device: heldToken })).status, 200,
+    assert.equal((await browser("GET", "/api/auth/me", undefined, { device: heldToken })).status, 401,
       "a session ended by deactivation stays ended after the member signs in again");
     const list = await browser("GET", `/api/recipes/users/me/saved-recipes`);
     assert.deepEqual((list.json.recipes as any[]).map((r) => r.id ?? r.recipe?.id ?? r.recipeId), [state.recipeId], "the saved recipe is still there");
