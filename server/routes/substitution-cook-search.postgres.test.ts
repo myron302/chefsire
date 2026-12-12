@@ -30,7 +30,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('bm', 'Buttermilk'), ('bm-copy', 'buttermilk'), ('u', 'Butter'), ('m', 'Milk'), ('mi', 'Miso'),
       ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg'), ('eu', 'Eggs uncooked'),
       ('bs', 'Brown sugar'), ('ap', 'All purpose flour'), ('cb', 'Chicken breast'),
-      ('tom', 'Tomato'), ('sc', 'Scallion'), ('go', 'Green onion'), ('bks', 'Baking soda'),
+      ('tom', 'Tomato'), ('tlo', 'Tomatillo'), ('tc', 'Tortilla chip'),
+      ('lime-tc', 'Lime tortilla chips'), ('canned-tuna', 'Canned tuna'), ('sc', 'Scallion'), ('go', 'Green onion'), ('bks', 'Baking soda'),
       ('cs', 'Confectioners sugar'), ('sb', 'Salted butter'), ('usb', 'Unsalted butter'),
       ('cor', 'Coriander'), ('cil', 'Cilantro'), ('bkp', 'Baking powder'),
       ('co', 'Cornstarch'), ('co-space', 'Corn starch'), ('bael', 'Bael fruit');
@@ -51,6 +52,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('flour-direct', 'ap', 'Wheat flour blend', NULL, NULL),
       ('chicken-direct', 'cb', 'Turkey breast', NULL, NULL),
       ('tomato-direct', 'tom', 'Red pepper', NULL, NULL),
+      ('tomatillo-direct', 'tlo', 'Green tomato', NULL, NULL),
+      ('tc-direct', 'tc', 'Pita chip', NULL, NULL),
+      ('tc-flavored-direct', 'lime-tc', 'Lime pita chip', NULL, NULL),
+      ('canned-tuna-direct', 'canned-tuna', 'Canned salmon', NULL, NULL),
+      ('tc-reverse', 'u', 'Tortilla chip', NULL, NULL),
       ('scallion-direct', 'sc', 'Chives', NULL, NULL),
       ('green-onion-direct', 'go', 'Leek', NULL, NULL),
       ('soda-direct', 'bks', 'Reviewed soda swap', NULL, NULL),
@@ -117,6 +123,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
     ["all‑purpose flour", "flour-direct"], ["chicken breasts", "chicken-direct"], ["tomatoes", "tomato-direct"],
+    ["tomatillos", "tomatillo-direct"], ["tortilla chips", "tc-direct"],
+    ["lime tortilla chips", "tc-flavored-direct"], ["canned tuna", "canned-tuna-direct"],
     ["scallions", "scallion-direct"], ["green onions", "green-onion-direct"],
     ["  BICARBONATE   OF  SODA ", "soda-direct"], ["confectioner's sugar", "confsugar-direct"],
     ["confectioners’ sugar", "confsugar-direct"],
@@ -126,10 +134,12 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   ]) {
     assert.deepEqual((await lookup(input)).direct.map((row) => row.id), [expected], input);
   }
-  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves"]) {
+  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves", "green tomatillos", "chili tortilla chips", "fresh tuna"]) {
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+  assert.deepEqual((await lookup("tortilla chips", "vegan")).direct, [], "the plurality fallback does not add diet tags");
+  assert.ok((await lookup("tortilla chips")).related.some((row) => row.id === "tc-reverse"), "reverse rows stay related");
   await client.query(`
     INSERT INTO substitutions (id, ingredient_id, text, ratio, signature, context, components, method) VALUES
       ('bael-mangosteen', 'bael', 'ripe mangosteen segments', '1 cup per 1 cup', 'ripe mangosteen segments', '', '[]', '{}'),
@@ -166,6 +176,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
   assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
     "exact hyphenated catalog names still take precedence");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-tlo', 'Tomatillos'), ('exact-tc', 'Tortilla chips')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('tlo-exact-direct', 'exact-tlo', 'Exact plural source swap'), ('tc-exact-direct', 'exact-tc', 'Another exact plural source swap')");
+  assert.deepEqual((await lookup("tomatillos")).direct.map((row) => row.id), ["tlo-exact-direct"]);
+  assert.deepEqual((await lookup("tortilla chips")).direct.map((row) => row.id), ["tc-exact-direct"]);
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
