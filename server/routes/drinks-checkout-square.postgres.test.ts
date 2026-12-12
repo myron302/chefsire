@@ -705,6 +705,73 @@ if (!PG_URL) {
       "a holder that was overtaken released the claim of the copy that overtook it");
   });
 
+  test("Q15 a claimed gift stays claimed, and its claimant keeps access, when a grant re-runs: a further payment event, or a refund that failed", async () => {
+    // A grant re-runs for a session on every further payment event Square sends for it (a payment produces several) and on a refund that
+    // FAILED (reversesRefund). For a gift it upserted only the gift row, as 'pending'. So a gift somebody had claimed showed 'pending' to
+    // its purchaser again; and after a refund failed, Square kept the money and the session went back to 'completed' while the claimant,
+    // whom the refund had locked out, stayed locked out. The collection's ledger also lost the claimant's purchase on every re-grant.
+    for (const kind of ["collection", "bundle"] as const) {
+      const id = kind === "collection" ? await collection(U.creator, { price_cents: 700 }) : await bundle(U.creator, { price_cents: 1500 });
+      const amount = kind === "collection" ? 700 : 1500;
+      const start = await call("POST", `/api/drinks/${kind}s/${id}/create-checkout`, "buyer", { purchaseType: "gift" });
+      assert.equal(start.status, 201, start.text);
+      const pay = fake.payOrder(start.json.squareOrderId);
+      const paid = await call("GET", `/api/drinks/${kind}s/checkout-sessions/${start.json.checkoutSessionId}/status`, "buyer");
+      const code = paid.json?.gift?.giftCode as string;
+      assert.ok(code, paid.text);
+      const claimed = await realFetch(`${base()}/api/drinks/gifts/${encodeURIComponent(code)}/claim`, { method: "POST", headers: testAuthHeader(U.stranger) });
+      assert.equal(claimed.status, 200, `${kind}: ${await claimed.text()}`);
+
+      const gift = () => one(`SELECT status, recipient_user_id FROM drink_gifts WHERE gift_code = $1`, code);
+      const access = async () => (await one(`SELECT status FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2`, id, U.stranger))?.status ?? null;
+      const ledgerPurchase = async () => kind === "collection"
+        ? (await one(`SELECT purchase_id FROM drink_collection_sales_ledger WHERE checkout_session_id = $1`, start.json.checkoutSessionId)).purchase_id
+        : "n/a";
+      const claimantPurchase = async () => kind === "collection"
+        ? (await one(`SELECT id FROM drink_collection_purchases WHERE collection_id = $1 AND user_id = $2`, id, U.stranger)).id
+        : "n/a";
+      assert.deepEqual(await gift(), { status: "completed", recipient_user_id: U.stranger });
+      assert.equal(await ledgerPurchase(), await claimantPurchase(), `${kind}: the claim links the sale to the claimant's purchase`);
+
+      // A further payment event for the same payment.
+      const again = await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+        data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+          amount_money: { amount, currency: "USD" }, total_money: { amount, currency: "USD" } } } } });
+      assert.equal(again.status, 200, again.text);
+      assert.deepEqual(await gift(), { status: "completed", recipient_user_id: U.stranger }, `${kind}: a re-run grant reset a claimed gift`);
+      assert.equal(await access(), "completed");
+      assert.equal(await ledgerPurchase(), await claimantPurchase(), `${kind}: a re-run grant unlinked the sale from the claimant's purchase`);
+      assert.equal(await count(`SELECT count(*) n FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2`, id, U.buyer), 0,
+        `${kind}: the purchaser of a gift must not be granted it`);
+
+      // A refund that is pending locks the claimant out; when it FAILS, the money stays and so must their access.
+      const refundId = `REFUND_${t()}`;
+      const refund = (status: string) => webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+        data: { type: "refund", id: refundId, object: { refund: { id: refundId, status, payment_id: pay.id, order_id: pay.order_id, amount_money: { amount, currency: "USD" } } } } });
+      assert.equal((await refund("PENDING")).status, 200);
+      assert.equal(await access(), "refunded_pending");
+      assert.equal((await gift()).status, "revoked");
+      const failed = await refund("FAILED");
+      assert.equal(failed.status, 200, failed.text);
+      assert.equal((await one(`SELECT status FROM drink_${kind}_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).status, "completed");
+      assert.equal(await access(), "completed", `${kind}: a refund failed and Square kept the money, but the gift's claimant is still locked out`);
+      assert.deepEqual(await gift(), { status: "completed", recipient_user_id: U.stranger }, `${kind}: after a failed refund`);
+      assert.equal(await count(`SELECT count(*) n FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2`, id, U.buyer), 0);
+    }
+
+    // An UNCLAIMED gift is still re-granted as an unclaimed gift: pending, nobody's access.
+    const col = await collection(U.creator, { price_cents: 700 });
+    const start = await call("POST", `/api/drinks/collections/${col}/create-checkout`, "buyer", { purchaseType: "gift" });
+    const pay = fake.payOrder(start.json.squareOrderId);
+    const code = (await call("GET", `/api/drinks/collections/checkout-sessions/${start.json.checkoutSessionId}/status`, "buyer")).json?.gift?.giftCode;
+    assert.ok(code);
+    assert.equal((await webhook({ merchant_id: "MERCHANT_1", type: "payment.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "payment", id: pay.id, object: { payment: { id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+        amount_money: { amount: 700, currency: "USD" }, total_money: { amount: 700, currency: "USD" } } } } })).status, 200);
+    assert.deepEqual(await one(`SELECT status, recipient_user_id FROM drink_gifts WHERE gift_code = $1`, code), { status: "pending", recipient_user_id: null });
+    assert.equal(await count(`SELECT count(*) n FROM drink_collection_purchases WHERE collection_id = $1`, col), 0);
+  });
+
   test("Q5 no membership checkout for an inactive plan or for the creator themselves, and neither reaches Square", async () => {
     const creator = `xq-creator-i-${t()}`;
     await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: "Inactive creator" });
