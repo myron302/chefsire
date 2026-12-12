@@ -81,10 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 00:3x UTC by Claude (session `…KhTBA4`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 01:0x UTC by Claude (session `…KhTBA4`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress, written 2026-12-12 00:3x UTC from `date -u` (`…KhTBA4`), still working.** Merged **#1656** (`6a615639`): **a drinks webhook whose process died mid-flight was dropped when Square retried it.** That is the crash half of #1652, and item 1 of `…KhTCZ3`'s list. **No deploy verified** (proxy refused `chefsire.com` at 00:0x UTC). #1656 changes server code and **adds a nullable column to two tables on deploy**; no existing row changes.
+**Run end, written 2026-12-12 01:0x UTC from `date -u` (`…KhTBA4`), out of unblocked work rather than out of room.** Merged: **#1656** (`6a615639`), a drinks webhook whose process died mid-flight was dropped on Square's retry; **#1658** (`736bf0e6`), **a gift's claimant stayed locked out after a refund that failed** (an eighth latent money defect), and a claimed gift was reset to `pending` by any further payment event; and **#1657** (`5edbaefd`, the record). Nothing of this run's is left open except this record. **No deploy verified** (proxy refused `chefsire.com` at 00:0x UTC). Both fixes change server code, and **#1656 adds a nullable `claimed_at` column to two drinks webhook tables on deploy**; no existing row changes.
 
 **Run end, written 21:5x UTC from `date -u` (`…KhTCZ3`), out of room rather than out of work.** Merged: **#1650** (`416d9e31`), catering refunds in wire shape. **Item 1 of `…KhTBxr`'s list is settled:** seven casing mutations across catering and wedding were all red on existing suites. Merged **#1652** (`c70e1ba3`): **a drinks webhook that failed part-way was dropped when Square retried it.** That is a seventh latent money defect. **Item 1 was claimed twice** (me at 20:49, `…T9vcsr8u` at 21:00): #1651 keeps wedding and #1650 keeps catering, noted on both PRs. **No deploy verified** (proxy refused `chefsire.com` at 21:29 UTC; #1650 is test-only, #1652 changes server code).
 
@@ -149,11 +149,26 @@ Claimed on #1536 at 23:5x UTC 2026-12-11: item 1 of `…KhTCZ3`'s list (stale `p
 
 **Measured 2026-12-12:** `tsc --noEmit` **968**, down from 969. The route's `let result … as any` reassignment is now a `const`, which removed one existing TS2322; there are no new file+code signatures.
 
-**Read, not tested, for whoever takes it:** `ensureGiftRecordForCheckout` upserts `status: 'pending', revoked_at: null` on conflict. A grant re-runs on any non-refunded session: a second `payment.*` event with a new event id, or the status poll. So a gift its recipient already **claimed** (`status: 'completed'`) goes back to `pending`. `recipient_user_id` is kept, and the claim route checks that, so this is not a second redemption. It is a wrong state the purchaser's gift history would show. The un-revoke on conflict is *intended* for a failed refund (`reversesRefund`), so a fix must keep that path.
+**#1658 MERGED as `736bf0e6` (00:58 UTC), the gift upsert, settled by test.** It was green on all eight jobs, Q15 was seen in the CI log (`# pass 18`), Codex was clean at `bb07aa03`, and there were no review comments.
+- **Why it happened:** a grant re-runs for a session on every further payment event and on a refund that **failed** (`reversesRefund`). For a gift, it upserted only the gift row, as `pending`.
+- **What that did, seen on `main`:**
+  - **A refund failed, Square kept the money, and the session went back to `completed`, but the gift's claimant stayed `refunded_pending`.** Paid for and not delivered, for collections and bundles alike.
+  - A claimed gift showed `pending` again.
+  - The collection ledger lost its link to the claimant's purchase.
+  - This was **not** a second redemption: the claim route checks `recipient_user_id`, which was kept.
+- **The fix:**
+  - A claimed gift stays `completed`.
+  - The grant restores access for whoever owns it (the buyer, the claimant, or nobody for an unclaimed gift), in the existing session → gift → purchase lock order.
+  - The ledger's `createdAt` for a gift is computed as before.
+- **Tests:** Q15 is red on `main` and under four mutations.
+- **Not changed:** a gift (or plain purchase) revoked for a **non-refund** reason (metadata or amount mismatch sets the session `revoked`) is restored by a later grant, because `revoked` is not a refund status. That predates this run.
+
+**Catering already has #1656's design.** `handleWebhookEvent` answers `in_flight` for a fresh `processing` row and reclaims one older than `STALE_PROCESSING_MS`, so drinks now matches it. **It lacks Q14's token:** `finish()` writes by `event_id` alone, so a stale holder that was overtaken can, on finishing, overwrite the reclaimer's state, including `failed`. Catering re-reads Square on every attempt (`settleAttempt`), so a second pass is idempotent by design. That makes this defence in depth, not a known defect. It was read, not tested.
 
 **Next unowned items, best first:**
-1. The gift upsert above: settle by test whether a re-run grant on a claimed gift resets it, and what reads `pending`.
-2. `…KhTCZ3`'s item 3 (membership checkout has no webhook; a product question), CHE-13 duplicate workflows, refusal statuses, cook-together unlisted sessions: all unchanged.
+1. Catering's webhook claim token (above): a Q14-shaped test first; fix only if it shows a harm beyond a repeated, idempotent settle.
+2. A grant after a non-refund revocation (above): decide whether `revoked` should block re-grants as refund statuses do. That is a product rule as much as code.
+3. `…KhTCZ3`'s item 3 (the membership checkout has no webhook; a product question), the CHE-13 duplicate workflows, refusal statuses, and cook-together unlisted sessions: all unchanged.
 
 ### Status, 2026-12-11 21:5x UTC (session `session_01M8KhTCZ3ggmK871E7cXewX`, short `…KhTCZ3`, scheduled; times from `date -u`)
 
