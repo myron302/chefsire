@@ -189,6 +189,16 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
   assert.equal(capIds.size, 895);
   assert.equal(capPage.directPage?.limited, true, "explicitly report the final bounded page as incomplete");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('one-display', 'One display card');
+    INSERT INTO substitutions (id, ingredient_id, text)
+      SELECT 'copy-only-' || n, 'one-display', 'A' || repeat(' ', n) || 'copy' FROM generate_series(1, 1024) n;
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES ('one-excluded', 'one-display', 'Z additional swap');
+  `);
+  const singleCapped = await search(pageParams("one display card"));
+  assert.equal(singleCapped.direct.length, 1);
+  assert.deepEqual(singleCapped.directPage, { nextCursor: null, limited: true },
+    "surface a reached scan limit even when the first page contains only one display card");
   assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],

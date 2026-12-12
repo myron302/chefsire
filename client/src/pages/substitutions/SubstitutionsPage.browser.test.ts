@@ -43,6 +43,11 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
     const url = new URL(route.request().url());
     requests.push(url);
     const q = url.searchParams.get("q");
+    if (q === "Scan limit") return route.fulfill({ json: {
+      ingredient: q, direct: [{ ...base, ingredient: q }], related: [],
+      supportedDietTags: ["dairy-free"], suggestion: null,
+      directPage: { nextCursor: null, limited: true },
+    } });
     if (q === "Chili powder") {
       if (!url.searchParams.has("directCursor")) {
         const filtered = url.searchParams.has("diet");
@@ -141,4 +146,11 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   release();
   assert.equal(await added.count(), 0);
   assert.equal(await more.count(), 0);
+  await page.getByRole("button", { name: "Clear dietary filters" }).tap();
+  await input.fill("Scan limit");
+  const capped = page.getByRole("region", { name: "Swaps for Scan limit", exact: true });
+  await capped.waitFor();
+  assert.equal(await capped.getByRole("article").count(), 1);
+  await page.getByText("There are more catalog entries than this search can show.", { exact: false }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Load more direct swaps", exact: true }).count(), 0);
 });

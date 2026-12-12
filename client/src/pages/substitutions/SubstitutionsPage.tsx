@@ -268,9 +268,9 @@ export default function SubstitutionsPage() {
                 {loadingMore ? "Loading more swaps…" : pageError === "retry" ? "Try loading more again" : "Load more direct swaps"}
               </button>
             </div>}
-            {results?.directPage?.limited && <p className="mt-3 text-sm text-slate-700">There are more catalog entries than this search can show. Try a more specific ingredient or dietary filters.</p>}
           </details>}
         </section>}
+        {results?.directPage?.limited && <p className="mt-3 text-sm text-slate-700">There are more catalog entries than this search can show. Try a more specific ingredient or dietary filters.</p>}
         {results && results.related.length > 0 && <details className="rounded-xl border border-slate-200 bg-white p-4">
           <summary className="cursor-pointer font-semibold text-slate-900">Related and reverse matches ({results.related.length})</summary>
           <p className="mt-2 text-sm text-slate-700">These replace a different ingredient. They aren’t recommendations for replacing {term}.</p>
