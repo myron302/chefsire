@@ -2339,8 +2339,18 @@ export class DrizzleStorage implements IStorage {
   // ---------- Recipe Saves ----------
   async saveRecipe(userId: string, recipeId: string): Promise<RecipeSave> {
     const db = getDb();
-    const result = await db.insert(recipeSaves).values({ userId, recipeId }).returning();
-    return result[0];
+    // Saving what is already saved is a no-op, not a 500. The unique (user_id, recipe_id) index turned a second save -- a second
+    // tab, a double tap, or a card that had not loaded its saved state -- into "duplicate key", which the card answered by showing
+    // the recipe as NOT saved while it was. The existing save is returned, so both answers describe the same row. No conflict
+    // target is named, deliberately: naming one makes Postgres refuse EVERY save (42P10) on a database where that index is missing.
+    const [created] = await db.insert(recipeSaves).values({ userId, recipeId }).onConflictDoNothing().returning();
+    if (created) return created;
+    const [existing] = await db
+      .select()
+      .from(recipeSaves)
+      .where(and(eq(recipeSaves.userId, userId), eq(recipeSaves.recipeId, recipeId)))
+      .limit(1);
+    return existing;
   }
 
   async unsaveRecipe(userId: string, recipeId: string): Promise<boolean> {
