@@ -25,6 +25,7 @@
  *      a refunded buyer can buy again; a refund of one sale keeps what another completed sale (or a claimed gift) paid for; an unpaid
  *      session the old owned branch marked completed is not a sale.
  *  Q22 a promo code is counted once per sale, on its first grant, whatever re-runs that grant or however the grants interleave.
+ *  Q23 Q16's holder-token rule on every other branch of both webhook reconcilers.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -1148,5 +1149,91 @@ if (!PG_URL) {
     }
     assert.equal(Number((await one(`SELECT redemption_count FROM drink_collection_promotions WHERE id = $1`, promo)).redemption_count), 1,
       "two grants of one sale counted its promo redemption twice");
+  });
+
+  test("Q23 a holder overtaken before it reads the session writes nothing over the copy that overtook it, on every branch: collection and bundle", async () => {
+    // Q16 proved the holder token on the payment-COMPLETED write only. The other twenty writes (session not found, item / buyer /
+    // amount mismatch, refunded session, payment FAILED and CANCELED, order.*, refund.*, unsupported, and the 'processing' mark) share
+    // heldEventRow but had no test: each one, reverted to event_id alone, left the suite green (measured 2026-12-12). Here copy A is
+    // paused right after its claim, at the session lookup, by an ACCESS EXCLUSIVE lock on the sessions table; B overtakes the row; A
+    // resumes and runs its branch to the end. B's row must come out exactly as B left it: 'processing', with no checkout session.
+    // Three writes cannot be reached and so are not covered: the collection reconciler's collection_mismatch and user_mismatch, and
+    // the bundle reconciler's user_mismatch. doesWebhookMatchSession already refuses a session whose metadata names another collection
+    // or buyer, so those events end as session_not_found (the collection item- and buyer-mismatch cases below end there) and the
+    // branches are dead code.
+    const body = (type: string, dataType: string, object: Record<string, unknown>, eventId: string) => ({
+      merchant_id: "MERCHANT_1", type, event_id: eventId, created_at: new Date().toISOString(), data: { type: dataType, id: String(object.id), object: { [dataType]: object } },
+    });
+    const payment = (pay: { id: string; order_id?: string }, amount: number, extra: Record<string, unknown> = {}) => ({
+      id: pay.id, order_id: pay.order_id, status: "COMPLETED", location_id: "LOC_1",
+      amount_money: { amount, currency: "USD" }, total_money: { amount, currency: "USD" }, ...extra,
+    });
+    type Case = { name: string; event: (ctx: { orderId: string; sessionId: string; amount: number; eventId: string; kind: "collection" | "bundle" }) => Promise<unknown> };
+    const cases: Case[] = [
+      { name: "session not found", event: async ({ amount, eventId }) =>
+        body("payment.updated", "payment", payment({ id: `PAY_NONE_${t()}`, order_id: `ORDER_NONE_${t()}` }, amount), eventId) },
+      { name: "item mismatch", event: async ({ orderId, amount, eventId, kind }) =>
+        body("payment.updated", "payment", payment(fake.payOrder(orderId), amount, { metadata: { [kind === "bundle" ? "bundleId" : "collectionId"]: randomUUID() } }), eventId) },
+      { name: "buyer mismatch", event: async ({ orderId, amount, eventId }) =>
+        body("payment.updated", "payment", payment(fake.payOrder(orderId), amount, { metadata: { userId: U.stranger } }), eventId) },
+      { name: "amount below the price", event: async ({ orderId, amount, eventId }) =>
+        body("payment.updated", "payment", payment(fake.payOrder(orderId), amount - 1), eventId) },
+      { name: "session already refunded", event: async ({ orderId, sessionId, amount, eventId, kind }) => {
+        await local.query(`UPDATE drink_${kind}_checkout_sessions SET status = 'refunded' WHERE id = $1`, [sessionId]);
+        return body("payment.updated", "payment", payment(fake.payOrder(orderId), amount), eventId);
+      } },
+      { name: "payment FAILED", event: async ({ orderId, amount, eventId }) =>
+        body("payment.updated", "payment", payment({ id: `PAY_${t()}`, order_id: orderId }, amount, { status: "FAILED" }), eventId) },
+      { name: "payment CANCELED", event: async ({ orderId, amount, eventId }) =>
+        body("payment.updated", "payment", payment({ id: `PAY_${t()}`, order_id: orderId }, amount, { status: "CANCELED" }), eventId) },
+      { name: "order.updated", event: async ({ orderId, eventId }) =>
+        body("order.updated", "order_updated", { id: orderId, order_id: orderId, version: 2, location_id: "LOC_1", state: "OPEN" }, eventId) },
+      { name: "refund.updated", event: async ({ orderId, amount, eventId }) => {
+        const pay = fake.payOrder(orderId);
+        return body("refund.updated", "refund", { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: orderId, location_id: "LOC_1", amount_money: { amount, currency: "USD" } }, eventId);
+      } },
+      { name: "unsupported event type", event: async ({ orderId, amount, eventId }) =>
+        body("invoice.updated", "payment", payment({ id: `PAY_${t()}`, order_id: orderId }, amount), eventId) },
+    ];
+    for (const kind of ["collection", "bundle"] as const) {
+      const isBundle = kind === "bundle";
+      const events = `drink_${kind}_square_webhook_events`;
+      const sessions = `drink_${kind}_checkout_sessions`;
+      const amount = isBundle ? 1500 : 700;
+      for (const c of cases) {
+        const label = `${kind}, ${c.name}`;
+        const id = isBundle ? await bundle(U.creator, { price_cents: amount }) : await collection(U.creator, { price_cents: amount });
+        const checkout = await call("POST", `/api/drinks/${kind}s/${id}/create-checkout`, "buyer", {});
+        assert.equal(checkout.status, 201, `${label}: ${checkout.text}`);
+        const eventId = `evt-overtaken-early-${t()}`;
+        const payload = await c.event({ orderId: checkout.json.squareOrderId, sessionId: checkout.json.checkoutSessionId, amount, eventId, kind });
+        // To reach the bundle reconciler, the collection side must already have found no session for this event (as in Q16).
+        if (isBundle) await local.query(`INSERT INTO drink_collection_square_webhook_events (event_id, event_type, status) VALUES ($1, 'payment.updated', 'ignored')`, [eventId]);
+        // A is a retry of a delivery that failed (Q11), so its claim is the reclaiming UPDATE. A first delivery's INSERT would itself wait
+        // on the sessions table lock (the row's foreign key), before it held anything.
+        await local.query(`INSERT INTO ${events} (event_id, event_type, status) VALUES ($1, $2, 'failed')`, [eventId, (payload as { type: string }).type]);
+        const holder = await local.connect();
+        try {
+          await holder.query("BEGIN");
+          await holder.query(`LOCK TABLE ${sessions} IN ACCESS EXCLUSIVE MODE`);
+          const a = webhook(payload);
+          assert.equal(await waitingOnLocks(1), 1, `${label}: copy A should be waiting on the sessions table`);
+          const waiting = (await local.query(`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.map((r) => String(r.query));
+          assert.ok(waiting.every((q) => q.includes(sessions) && !/webhook_events/.test(q)), `${label}: ${JSON.stringify(waiting)}`);
+          assert.equal((await one(`SELECT status FROM ${events} WHERE event_id = $1`, eventId))?.status, "received", `${label}: A should hold the row, unread`);
+          // B overtakes: a newer claim on the same row, and B has marked it processing but not yet found its session.
+          await local.query(`UPDATE ${events} SET claimed_at = claimed_at + interval '10 minutes', status = 'processing' WHERE event_id = $1`, [eventId]);
+          await holder.query("COMMIT");
+          const aResult = await a;
+          assert.equal(aResult.status, 200, `${label}: copy A was meant to run to the end: ${aResult.text}`);
+        } finally {
+          await holder.query("ROLLBACK").catch(() => undefined);
+          holder.release();
+        }
+        const row = await one(`SELECT status, checkout_session_id FROM ${events} WHERE event_id = $1`, eventId);
+        assert.deepEqual({ status: row.status, checkoutSessionId: row.checkout_session_id }, { status: "processing", checkoutSessionId: null },
+          `${label}: a holder that was overtaken wrote over the row of the copy that overtook it`);
+      }
+    }
   });
 }
