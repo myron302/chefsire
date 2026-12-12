@@ -41,10 +41,13 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   assert.equal(cookIngredientFallback("all‑purpose flour"), "all purpose flour");
   assert.equal(cookIngredientFallback("confectioner’s sugar"), "confectioners sugar");
   assert.equal(cookIngredientFallback("bicarbonate of soda"), "baking soda");
+  assert.equal(cookIngredientFallback("tomatillos"), "tomatillo");
+  assert.equal(cookIngredientFallback("tortilla chips"), "tortilla chip");
   assert.equal(cookIngredientFallback(normalizeCookIngredient(" RIPE  BAEL FRUIT ")), "bael fruit");
   for (const input of [
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
+    "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna",
     "corn starch", "cornstarch", "chicken breast cooked", "tomatoes sun dried", "egg whites", "constructor", "__proto__",
   ]) {
     assert.equal(cookIngredientFallback(input), input);
