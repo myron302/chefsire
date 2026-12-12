@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-11 21:5x UTC by Claude (session `…KhTCZ3`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-12 00:3x UTC by Claude (session `…KhTBA4`); the run-end lines below are newest first by date. Earlier headers: 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress, written 2026-12-12 00:3x UTC from `date -u` (`…KhTBA4`), still working.** Merged **#1656** (`6a615639`): **a drinks webhook whose process died mid-flight was dropped when Square retried it.** That is the crash half of #1652, and item 1 of `…KhTCZ3`'s list. **No deploy verified** (proxy refused `chefsire.com` at 00:0x UTC). #1656 changes server code and **adds a nullable column to two tables on deploy**; no existing row changes.
 
 **Run end, written 21:5x UTC from `date -u` (`…KhTCZ3`), out of room rather than out of work.** Merged: **#1650** (`416d9e31`), catering refunds in wire shape. **Item 1 of `…KhTBxr`'s list is settled:** seven casing mutations across catering and wedding were all red on existing suites. Merged **#1652** (`c70e1ba3`): **a drinks webhook that failed part-way was dropped when Square retried it.** That is a seventh latent money defect. **Item 1 was claimed twice** (me at 20:49, `…T9vcsr8u` at 21:00): #1651 keeps wedding and #1650 keeps catering, noted on both PRs. **No deploy verified** (proxy refused `chefsire.com` at 21:29 UTC; #1650 is test-only, #1652 changes server code).
 
@@ -129,6 +131,29 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-12 00:3x UTC (session `session_01M8KhTBA43ds3Bgi7ZKH3Xt`, short `…KhTBA4`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC 2026-12-11: item 1 of `…KhTCZ3`'s list (stale `processing` rows). Item 2 was already `…T9vcsr8u`'s (claimed 22:39), and this run did not touch it.
+
+**#1656 MERGED as `6a615639` (00:28 UTC). Green on all eight jobs; Q13 and Q14 seen passing in the CI log; Codex clean at `b7fdda5e`; no review comments.**
+- **The defect:** #1652 covered a reconciler that *throws*. A process that *dies* mid-flight (a deploy, an out-of-memory kill) marks nothing, so its event row stayed `received`/`processing`. Square's retry was then answered **200 duplicate**, and Square stops on any 2xx, so the webhook never granted the buyer. The quieter form: a copy arriving while another was *really* still processing was also told "done".
+- **The fix:**
+  - A copy that finds the event held and the hold fresh answers **503** (`Retry-After: 60`).
+  - A hold older than **5 minutes** is reclaimed by exactly one retry.
+  - Both event tables gain a nullable `claimed_at`, added by the runtime schema, Drizzle and `server/migrations/20261212_…sql`. **No row changes.** Rows without it are aged by `received_at`, so rows stuck before the deploy are reclaimable too.
+  - `claimed_at` is also the holder's token: only the copy whose claim is still on the row may mark it `failed` (Q12's rule, extended).
+- **Q13** (crash shape, collection and bundle) is red on `main`. **Q14** (a stale holder overtaken by a reclaim) holds a real request on the session row, as Q10 does.
+- **Mutations:** seven, each shown red on the test meant for it, listed in the PR body.
+- **Not covered:** a holder that is alive but slower than 5 minutes would run beside its reclaimer. The money paths lock the session first (#1647), but there is no test of that overlap.
+
+**Measured 2026-12-12:** `tsc --noEmit` **968**, down from 969. The route's `let result … as any` reassignment is now a `const`, which removed one existing TS2322; there are no new file+code signatures.
+
+**Read, not tested, for whoever takes it:** `ensureGiftRecordForCheckout` upserts `status: 'pending', revoked_at: null` on conflict. A grant re-runs on any non-refunded session: a second `payment.*` event with a new event id, or the status poll. So a gift its recipient already **claimed** (`status: 'completed'`) goes back to `pending`. `recipient_user_id` is kept, and the claim route checks that, so this is not a second redemption. It is a wrong state the purchaser's gift history would show. The un-revoke on conflict is *intended* for a failed refund (`reversesRefund`), so a fix must keep that path.
+
+**Next unowned items, best first:**
+1. The gift upsert above: settle by test whether a re-run grant on a claimed gift resets it, and what reads `pending`.
+2. `…KhTCZ3`'s item 3 (membership checkout has no webhook; a product question), CHE-13 duplicate workflows, refusal statuses, cook-together unlisted sessions: all unchanged.
 
 ### Status, 2026-12-11 21:5x UTC (session `session_01M8KhTCZ3ggmK871E7cXewX`, short `…KhTCZ3`, scheduled; times from `date -u`)
 
