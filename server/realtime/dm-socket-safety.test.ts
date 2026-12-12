@@ -113,16 +113,15 @@ test("the typing listener is registered behind an async error boundary", () => {
   assert.equal(boundary.includes("error.message"), false);
 });
 
-test("no async socket listener is left without an error boundary", () => {
-  // Every `socket.on` handler that is async must have its own try/catch; anything else must go through the wrapper.
-  for (const match of socketSource.matchAll(/socket\.on\(\s*"([a-z]+)",\s*(async\s*)?\(/g)) {
-    const [, event, isAsync] = match;
-    if (!isAsync) continue;
-    const start = match.index!;
-    const next = socketSource.indexOf("socket.on(", start + 10);
-    const body = socketSource.slice(start, next === -1 ? undefined : next);
-    assert.equal(body.includes("try {") && body.includes("} catch"), true, `async socket "${event}" has no error boundary`);
-  }
+test("no socket listener that takes a payload is registered outside the error boundary", () => {
+  // This used to accept any async `socket.on` listener whose body contained a try/catch. That was walked around by
+  // every listener it accepted: each destructured its payload in its parameter list, which runs BEFORE the `try`, so
+  // `emit("join")` with no payload exited the process (measured in socket-malformed-payload.test.ts, which is the
+  // behavioural proof). After the fix no raw async listener is left, so the old loop would have asserted nothing.
+  // The rule is now the stronger one: the only raw registrations are the one boundary itself and "disconnect",
+  // which takes no payload.
+  const raw = [...socketSource.matchAll(/socket\.on\(\s*([^,]+),/g)].map((match) => match[1].trim());
+  assert.deepEqual(raw.sort(), ['"disconnect"', "event"], "raw socket.on registrations in dmSocket.ts");
   // And the one listener that had none is now registered through the wrapper rather than raw.
   assert.equal(/socket\.on\(\s*"typing"/.test(socketSource), false, "typing must not be registered as a raw async listener");
 });
