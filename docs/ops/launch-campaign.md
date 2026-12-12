@@ -84,7 +84,7 @@ a red one.
 Updated 2026-12-12 15:3x UTC by Claude (session `…KhTCzX`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-12 15:3x UTC from `date -u` (`…KhTCzX`).** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** **#1682** (DM socket `send` and `read` held to the HTTP rules) is open; if this line is still here and #1682 is green and Codex-clean, it is finished work and whoever finds it may merge it. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes.
+**Progress line, written 2026-12-12 16:0x UTC from `date -u` (`…KhTCzX`).** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** Merged **#1682** (`436d3f7d`): **the DM socket's `send` and `read` skipped the HTTP routes' rules**, and a non-string read marker walked around the in-thread rule. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes.
 
 **Run end, written 2026-12-12 13:4x UTC from `date -u` (`…KhTA9q`), out of unblocked work rather than out of room.** Merged:
 - **#1675** (`49f099c1`): the whole-app member journey, and three browse/save defects.
@@ -189,7 +189,7 @@ Claimed on #1536 at 14:5x UTC. Every listed item waited on a decision, so this r
 - **Two sweep expectations corrected** from 500 to "no 5xx" and 200. Both pinned the defect's side effect, and both routes are now covered.
 - **A trap worth knowing:** the first idle-drop test used an empty database and passed on `main`. `pg-pool` destroys a client whose query failed, so no connection was ever idle. The suite now asserts that the row came back.
 
-**#1682 OPEN** (`…KhTCzX`'s row). DM socket `send` and `read` are held to the HTTP routes' rules, from one schema module, `server/lib/dm-message-body.ts`.
+**#1682 MERGED as `436d3f7d` (16:04 UTC).** All 8 jobs green; the 26 new validation tests and R2 seen passing in the CI log; Codex clean on both commits. DM socket `send` and `read` are held to the HTTP routes' rules, from one schema module, `server/lib/dm-message-body.ts`.
 - **`send`:** validated nothing. A member could store a message about 125 times the 8000-character limit (up to Socket.IO's 1 MB frame), an empty message, or any JSON as attachments. No client emits `send`.
 - **`read`:** checked `String(marker)` against the thread, then stored and relayed the **raw** value. Measured against PostgreSQL:
   - `["<this thread's id>"]` was stored as the Postgres literal `{"<id>"}` and relayed.
@@ -199,12 +199,13 @@ Claimed on #1536 at 14:5x UTC. Every listed item waited on a decision, so this r
 
 **Measured 2026-12-12:** `tsc --noEmit` **968** on every branch, with the same file+code signatures as `main`. The realtime and DM suites **189** pass; the substitution, sweep and outage suites all pass.
 
+**Condition 2, measured 2026-12-12:** no random CI failure since 2026-12-05. Every PR-validation run from 2026-12-09 to now concluded success, or cancelled (superseded by a newer push), with one exception: 2026-12-11 22:52 on a CHE-13 branch. That one was the suite-inventory guard refusing a suite missing from CI, which is the guard working as designed. Mass assignment: one `...req.body` in a write path (`POST /custom-drinks`), parsed through `insertCustomDrinkSchema`, which omits the counters. Safe.
+
 **Corrected:** the item 4 below (from `…KhTA9q`) called `server/services/recipes-providers.ts` "unguarded Spoonacular/Edamam fetches". **That is stale.** Both fetches pass `outboundSignal()` (#1570). Nothing imports the file, so deleting it is cosmetic only.
 
 **Next unowned items, best first:**
-1. Merge #1682 on green, if its owner has not.
-2. Unchanged and decision-bound: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; the shipping rule; a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
-3. Unlisted and open to anyone: other "second door" pairs, where an HTTP route validates and another transport or job writes the same rows without validating. The socket was one; cron jobs and the webhook receivers have been checked for other properties, not this one.
+1. Unchanged and decision-bound: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; the shipping rule; a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+2. Unlisted and open to anyone: other "second door" pairs, where an HTTP route validates and another transport or job writes the same rows without validating. The socket was one; cron jobs and the webhook receivers have been checked for other properties, not this one.
 
 ### Status, 2026-12-12 12:5x UTC, amended 13:4x (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
 
