@@ -138,13 +138,21 @@ function makeRenderer(program: ts.Program) {
     let changed = false;
     const visit = (n: ts.Node) => {
       if (changed) return;
-      if (ts.isIdentifier(n) && n !== name && checker.getSymbolAtLocation(n) === symbol) {
-        const parent = n.parent;
-        if (ts.isPropertyAccessExpression(parent) && parent.expression === n) changed = true;
-        if (ts.isElementAccessExpression(parent) && parent.expression === n) changed = true;
-        if (ts.isBinaryExpression(parent) && parent.left === n && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) changed = true;
+      if (ts.isIdentifier(n) && n !== name && (checker.getSymbolAtLocation(n) === symbol || checker.getShorthandAssignmentValueSymbol(n.parent) === symbol)) {
+        // Climb through anything that leaves it the same reference: `(x)`, `x as T`, `x!`, and the literals of a destructuring
+        // assignment (`[x] = ...`, `({ x } = ...)`), so `(x) = sql\`...\`` is an assignment too (Codex on #1686).
+        let top: ts.Node = n;
+        const transparent = (p: ts.Node) => ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isNonNullExpression(p) || ts.isSatisfiesExpression(p)
+          || ts.isTypeAssertionExpression(p) || ts.isArrayLiteralExpression(p) || ts.isObjectLiteralExpression(p) || ts.isShorthandPropertyAssignment(p)
+          || (ts.isPropertyAssignment(p) && p.initializer === top) || ts.isSpreadElement(p) || ts.isSpreadAssignment(p);
+        while (top.parent && transparent(top.parent)) top = top.parent;
+        const parent = top.parent;
+        if (top === n && (ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) && parent.expression === n) changed = true;
+        if (ts.isPropertyAccessExpression(parent) && parent.expression === top) changed = true;
+        if (ts.isElementAccessExpression(parent) && parent.expression === top) changed = true;
+        if (ts.isBinaryExpression(parent) && parent.left === top && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) changed = true;
         if ((ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) && (parent.operator === ts.SyntaxKind.PlusPlusToken || parent.operator === ts.SyntaxKind.MinusMinusToken)) changed = true;
-        if (ts.isShorthandPropertyAssignment(parent) || ts.isArrayLiteralExpression(parent) && ts.isBinaryExpression(parent.parent) && parent.parent.left === parent) changed = true;
+        if ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === top) changed = true;
       }
       ts.forEachChild(n, visit);
     };
