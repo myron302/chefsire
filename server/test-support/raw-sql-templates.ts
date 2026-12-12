@@ -165,7 +165,8 @@ function makeRenderer(program: ts.Program) {
       const init = unwrap(decl.initializer);
       if (!ts.isCallExpression(e)) return isSqlTag(init) && unchanged(decl) ? { template: init, bindings: new Map() } : null;
       if ((ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && unchanged(decl)) fn = init; // a `let` helper can be replaced (Codex on #1686)
-    } else if (ts.isCallExpression(e) && (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl))) fn = decl;
+    } else if (ts.isCallExpression(e) && ts.isFunctionDeclaration(decl) && decl.name && untouched(decl.name, decl.getSourceFile())) fn = decl;
+    else if (ts.isCallExpression(e) && ts.isMethodDeclaration(decl)) fn = decl;
     const body = fn && (fn as ts.FunctionLikeDeclaration).body;
     if (!fn || !body || !ts.isCallExpression(e)) return null;
     // Only plain positional parameters are bound. A rest parameter, a default, or a spread argument would need their semantics (Codex on
@@ -237,12 +238,33 @@ function makeRenderer(program: ts.Program) {
     }
     return acc;
   };
-  return { render, rendered, isSqlTag };
+  /**
+   * Places that may change a SQL object after it is made: `x.append(...)` or any use of `x.queryChunks`, where `x` is (or may be) SQL.
+   * Codex on #1686 showed three ways a change escapes a check of the initial text (through an alias, a function receiving the object,
+   * and a statement extended after it was written). Rather than track every alias, the suite requires there be none in shipped code,
+   * and a program that has any is not checked at all.
+   */
+  /** SQL-shaped, or untyped (any/unknown, or a type parameter): a URLSearchParams or FormData `.append` is not a SQL change. */
+  const mayBeSqlObject = (type: ts.Type): boolean =>
+    (type.isUnion() ? type.types : [type]).some((t) => !!(t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter)) || classifyOne(t) === "sql");
+  const mutations = (sf: ts.SourceFile) => {
+    const found: string[] = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isPropertyAccessExpression(n) && /^(append|queryChunks)$/.test(n.name.text) && mayBeSqlObject(checker.getTypeAtLocation(n.expression))) {
+        found.push(`${sf.fileName}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1} .${n.name.text}`);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return found;
+  };
+  return { render, rendered, isSqlTag, mutations };
 }
 
 /** Templates in the given source files of a program: one entry per outermost `sql` template per variant. */
 export function rawSqlTemplatesOf(program: ts.Program, fileNames: string[], label: (fileName: string) => string): RawSqlTemplate[] {
-  const { render, rendered, isSqlTag } = makeRenderer(program);
+  const { render, rendered, isSqlTag, mutations } = makeRenderer(program);
+  const mutated = fileNames.some((f) => mutations(program.getSourceFile(f)!).length > 0);
   const out: RawSqlTemplate[] = [];
   for (const fileName of fileNames) {
     const sf = program.getSourceFile(fileName);
@@ -254,7 +276,7 @@ export function rawSqlTemplatesOf(program: ts.Program, fileNames: string[], labe
         const state = { unresolved: false, anyTyped: 0 };
         const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
         render(n, state, 0, 0, new Map()).forEach((v, variant) =>
-          out.push({ file: label(fileName), line, text: v.text, unresolved: state.unresolved, variant, anyTyped: state.anyTyped }));
+          out.push({ file: label(fileName), line, text: v.text, unresolved: state.unresolved || mutated, variant, anyTyped: state.anyTyped }));
       }
       ts.forEachChild(n, visit);
     };
@@ -294,6 +316,14 @@ export function shippedServerFiles(repoRoot: string) {
 export function shippedRawSqlTemplates(repoRoot: string) {
   const files = shippedServerFiles(repoRoot).map((f) => path.join(repoRoot, f));
   return rawSqlTemplatesOf(sqlProgram(files), files, (f) => path.relative(repoRoot, f));
+}
+
+/** Every place shipped server code may change a SQL object after making it (see `mutations`): must be empty. */
+export function shippedSqlMutations(repoRoot: string) {
+  const files = shippedServerFiles(repoRoot).map((f) => path.join(repoRoot, f));
+  const program = sqlProgram(files);
+  const { mutations } = makeRenderer(program);
+  return files.flatMap((f) => mutations(program.getSourceFile(f)!)).map((m) => path.relative(repoRoot, m));
 }
 
 export function shippedUnrecognizedSqlTags(repoRoot: string) {

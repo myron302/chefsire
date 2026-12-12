@@ -29,7 +29,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { isRuntimeDdl, isStatement, rawSqlTemplatesIn, shippedRawSqlTemplates, shippedUnrecognizedSqlTags, unrecognizedSqlTags, type RawSqlTemplate } from "../test-support/raw-sql-templates";
+import { isRuntimeDdl, isStatement, rawSqlTemplatesIn, shippedRawSqlTemplates, shippedSqlMutations, shippedUnrecognizedSqlTags, unrecognizedSqlTags, type RawSqlTemplate } from "../test-support/raw-sql-templates";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const REPO = new URL("../../", import.meta.url).pathname.replace(/\/$/, "");
@@ -282,6 +282,21 @@ if (!PG_URL) {
       ["reassign.ts", "SELECT $1 FROM pantry_items", true, 0], ["json.ts", "SELECT $1::jsonb", false, 1],
       ["replaced.ts", "SELECT $1 FROM pantry_items", true, 0], ["stable.ts", "SELECT expiry_date FROM pantry_items", false, 0],
     ]);
+  });
+
+  test("a SQL object changed after it is made, by any route, leaves nothing counted clean; shipped code changes none (Codex on #1686)", () => {
+    const head = 'import { sql } from "drizzle-orm";\n';
+    const cases = {
+      "alias.ts": "const cols = sql`id`; const alias = cols; alias.append(sql`, expiry_date`);\nconst q = sql`SELECT ${cols} FROM pantry_items`;",
+      "passed.ts": "function addCol(s: ReturnType<typeof sql>) { s.append(sql`, expiry_date`); }\nconst cols = sql`id`; addCol(cols);\nconst q = sql`SELECT ${cols} FROM pantry_items`;",
+      "root.ts": "const q = sql`SELECT id FROM pantry_items`; q.append(sql` WHERE expiry_date > NOW()`);",
+      "decl.ts": "function col() { return sql`id`; }\n// @ts-ignore\ncol = () => sql`expiry_date`;\nconst q = sql`SELECT ${col()} FROM pantry_items`;",
+    };
+    for (const [file, body] of Object.entries(cases)) {
+      const statements = tpl(file, head + body).filter((t) => isStatement(t.text));
+      assert.ok(statements.length > 0 && statements.every((t) => t.unresolved), `${file}: ${JSON.stringify(statements)}`);
+    }
+    assert.deepEqual(shippedSqlMutations(REPO), []);
   });
 
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
