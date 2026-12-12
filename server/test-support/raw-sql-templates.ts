@@ -78,21 +78,35 @@ function makeRenderer(program: ts.Program) {
     if (!ts.isCallExpression(e) || !ts.isPropertyAccessExpression(e.expression)) return null;
     return namesFor(e.getSourceFile()).has(e.expression.expression.getText()) ? e.expression.name.text : null;
   };
-  /** Is this expression's value SQL ("sql"), a bound value ("value"), or untyped ("any": `any`/`unknown`, which could be either)? */
-  const kindOf = (e: ts.Expression): "sql" | "value" | "any" => {
-    const type = checker.getTypeAtLocation(e);
-    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "any";
-    return maybeSql(type) ? "sql" : "value";
-  };
-  const maybeSql = (type: ts.Type): boolean => {
+  /**
+   * Is this expression's value SQL ("sql"), a bound value ("value"), or not provably either ("any")? A VALUE is proved positively
+   * (Codex on #1686: a generic `T`, and by the same token `object` or `{}`, can hold SQL): primitives and their literals, enums, Date,
+   * binary buffers, and arrays of those. Anything Drizzle renders through getSQL() is SQL, and so is an array that may hold SQL.
+   * Everything else (any, unknown, a type parameter, object, an interface without getSQL) is "any": bound as a value, and counted.
+   */
+  const kindOf = (e: ts.Expression): "sql" | "value" | "any" => classify(checker.getTypeAtLocation(e));
+  const PRIMITIVE = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike |
+    ts.TypeFlags.EnumLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never;
+  const classify = (type: ts.Type): "sql" | "value" | "any" => {
     const parts = type.isUnion() ? type.types : [type];
-    return parts.some((t) => {
-      // An array of SQL chunks is rendered by Drizzle as a parenthesised list of them (Codex on #1686).
-      if (checker.isArrayType(t) || checker.isTupleType(t)) return checker.getTypeArguments(t as ts.TypeReference).some((el) => el.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown) || maybeSql(el));
-      const name = (t.aliasSymbol ?? t.getSymbol())?.getName() ?? "";
-      if (/^(SQL|SQLWrapper|Aliased|Placeholder|Param|Name|View|Subquery)$/.test(name)) return true;
-      return !!checker.getPropertyOfType(t, "getSQL"); // anything Drizzle renders through getSQL(): columns, tables, SQL objects
-    });
+    let result: "sql" | "value" | "any" = "value";
+    for (const t of parts) {
+      const k = classifyOne(t);
+      if (k === "sql") return "sql";
+      if (k === "any") result = "any";
+    }
+    return result;
+  };
+  const classifyOne = (t: ts.Type): "sql" | "value" | "any" => {
+    if (t.flags & PRIMITIVE) return "value";
+    if (t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return "any";
+    // An array of SQL chunks is rendered by Drizzle as a parenthesised list of them (Codex on #1686).
+    if (checker.isArrayType(t) || checker.isTupleType(t)) return classify(checker.getUnionType(checker.getTypeArguments(t as ts.TypeReference).slice()));
+    const name = (t.aliasSymbol ?? t.getSymbol())?.getName() ?? "";
+    if (/^(SQL|SQLWrapper|Aliased|Placeholder|Param|Name|View|Subquery)$/.test(name)) return "sql";
+    if (checker.getPropertyOfType(t, "getSQL")) return "sql"; // anything Drizzle renders through getSQL(): columns, tables, SQL objects
+    if (/^(Date|Buffer|Uint8Array)$/.test(name)) return "value";
+    return "any";
   };
   type Bindings = Map<ts.Symbol, { expr: ts.Expression; bindings: Bindings }>;
   const symbolOf = (e: ts.Expression) => {
@@ -134,6 +148,10 @@ function makeRenderer(program: ts.Program) {
     } else if (ts.isCallExpression(e) && (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl))) fn = decl;
     const body = fn && (fn as ts.FunctionLikeDeclaration).body;
     if (!fn || !body || !ts.isCallExpression(e)) return null;
+    // Only plain positional parameters are bound. A rest parameter, a default, or a spread argument would need their semantics (Codex on
+    // #1686: binding `...xs` to one argument dropped the rest), so such a call is not resolved and its statement is unresolved.
+    if (fn.parameters.some((param) => param.dotDotDotToken || param.initializer || !ts.isIdentifier(param.name))) return null;
+    if (e.arguments.some((a) => ts.isSpreadElement(a))) return null;
     let result: ts.Expression | undefined;
     if (ts.isExpression(body)) result = unwrap(body);
     else {
@@ -146,7 +164,7 @@ function makeRenderer(program: ts.Program) {
     const bound: Bindings = new Map();
     fn.parameters.forEach((param, k) => {
       const sym = ts.isIdentifier(param.name) ? checker.getSymbolAtLocation(param.name) : undefined;
-      const arg = (e as ts.CallExpression).arguments[k] ?? param.initializer;
+      const arg = (e as ts.CallExpression).arguments[k];
       if (sym && arg) bound.set(sym, { expr: arg, bindings });
     });
     return { template: result, bindings: bound };
@@ -186,7 +204,7 @@ function makeRenderer(program: ts.Program) {
           // Typed SQL that cannot be resolved is unresolved. An untyped (`any`) one is far more often a plain value (`req.user.id`),
           // so it is bound as a value and COUNTED, and the suite holds that count to a ceiling (the known blind spot, ratcheted).
           if (kind === "sql") state.unresolved = true;
-          else state.anyTyped++;
+          else state.anyTyped++; // "any": not provably a value, not provably SQL
           pieces.push(value());
         };
         if (ts.isConditionalExpression(e) && (isSqlTag(unwrap(e.whenTrue)) || isSqlTag(unwrap(e.whenFalse)))) { sub(e.whenTrue, bindings); sub(e.whenFalse, bindings); }

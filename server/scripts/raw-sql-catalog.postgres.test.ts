@@ -258,6 +258,19 @@ if (!PG_URL) {
     assert.equal(checked, 1);
   });
 
+  test("rest and default parameters are not bound, and a generic or object-typed substitution is not a proven value (Codex on #1686)", async () => {
+    const head = 'import { sql, type SQL } from "drizzle-orm";\n';
+    const rest = tpl("rest.ts", head + "function cols(...xs: SQL[]) { return sql`${xs}`; }\nconst q = sql`SELECT ${cols(sql`id`, sql`expiry_date`)} FROM pantry_items`;");
+    const dflt = tpl("default.ts", head + "function col(x: SQL = sql`expiry_date`) { return sql`${x}`; }\nconst q = sql`SELECT ${col(undefined)} FROM pantry_items`;");
+    const generic = tpl("generic.ts", head + "function query<T>(c: T) { return sql`SELECT ${c} FROM pantry_items`; }");
+    const obj = tpl("object.ts", head + "declare const o: object; const q = sql`SELECT ${o} FROM pantry_items`;");
+    const value = tpl("value.ts", head + "declare const s: string, d: Date, ns: number[]; const q = sql`SELECT id FROM users WHERE id = ${s} AND ${d} < now() AND 1 = ANY(${ns})`;");
+    const st = [...rest, ...dflt, ...generic, ...obj, ...value].filter((t) => isStatement(t.text));
+    assert.deepEqual(st.map((t) => [t.file, t.unresolved, t.anyTyped]), [
+      ["rest.ts", true, 0], ["default.ts", true, 0], ["generic.ts", false, 1], ["object.ts", false, 1], ["value.ts", false, 0],
+    ]);
+  });
+
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
     assert.deepEqual(shippedUnrecognizedSqlTags(REPO), []);
   });
