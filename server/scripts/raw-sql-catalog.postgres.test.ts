@@ -50,6 +50,27 @@ const KNOWN: Record<string, { count: number; why: string }> = {
 };
 
 /** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 485 on 2026-12-12 (468 before branches were checked). */
+/**
+ * Statements this suite cannot check, per file, each with why. Measured 2026-12-12. A new uncheckable statement fails the suite until
+ * it is given a disposition here (Codex on #1686: an incomplete rendering must not quietly count as clean).
+ */
+const UNCHECKABLE: Record<string, number> = {
+  "server/lib/closure-cascade-risks.ts": 1, // sql.join over a computed list
+  "server/lib/closure-private-content-erasure.ts": 1, // table and predicate are fragments in variables (closure, behind the hard switch)
+  "server/lib/closure-private-content-inventory.ts": 1, // the same
+  "server/lib/member-content-write-lock.ts": 2, // sql.join / computed fragments
+  "server/lib/recipe-visibility.ts": 2, // computed fragments
+  "server/lib/staff-recovery.ts": 1, // computed fragment
+  "server/lib/staff-session.ts": 1, // computed fragment
+  "server/lib/wedding-vendor-import.ts": 1, // VALUES list built with sql.join
+  "server/routes/analytics.ts": 1, // column list is a fragment in a variable
+  "server/routes/drinks.ts": 1, // table name is a fragment in a variable
+  "server/routes/ops-auth.ts": 1, // parameter type PostgreSQL cannot infer without the value
+  "server/routes/ops-staff-users.ts": 2, // one computed fragment; one parameter type PostgreSQL cannot infer
+  "server/routes/substitutions.ts": 1, // VALUES list and column are fragments in variables
+  "server/services/marketplace-checkout-reconciliation.ts": 1, // WHERE clause pieces are fragments in variables
+  "server/storage.ts": 5, // table names are fragments in variables (one helper used for several tables)
+};
 const MIN_CHECKED = 440;
 
 type Finding = { key: string; at: string };
@@ -67,16 +88,19 @@ async function applyRuntimeDdl(client: pg.Client, templates: RawSqlTemplate[]) {
 
 async function prepareAll(client: pg.Client, templates: RawSqlTemplate[]) {
   const findings: Finding[] = [];
-  const uncheckable: string[] = [];
+  const uncheckable: Array<{ file: string; at: string; why: string }> = [];
   let checked = 0;
   for (const t of templates.filter((x) => isStatement(x.text))) {
     try {
       await client.query(`PREPARE raw_sql_catalog AS ${t.text}`);
       await client.query(`DEALLOCATE raw_sql_catalog`);
-      checked++;
+      // A rendering that lost part of the statement (sql.join, a computed sql.raw, too many variants) can PREPARE clean while the
+      // part it lost names nothing real, so it is not counted as checked (Codex on #1686).
+      if (t.unresolved) uncheckable.push({ file: t.file, at: `${t.file}:${t.line}`, why: "rendered incompletely (unresolved)" });
+      else checked++;
     } catch (e: any) {
       if (e.code === "42P01" || e.code === "42703") { checked++; findings.push({ key: `${t.file} :: ${e.message}`, at: `${t.file}:${t.line}` }); }
-      else uncheckable.push(`${t.file}:${t.line} ${e.code} ${e.message}`);
+      else uncheckable.push({ file: t.file, at: `${t.file}:${t.line}`, why: `${e.code} ${e.message}` });
     }
   }
   return { findings, uncheckable, checked };
@@ -137,6 +161,11 @@ if (!PG_URL) {
     assert.ok(templates.length > 1000, `only ${templates.length} sql templates found: the extractor has stopped finding them`);
     const never = await applyRuntimeDdl(client, templates);
     assert.deepEqual(never.map((t) => `${t.file}:${t.line}`), []);
+    // Tables production has in an older shape keep it, as CREATE TABLE IF NOT EXISTS leaves them there (PRODUCTION_CORRECTIONS).
+    const columns = async (table: string) =>
+      (await client.query(`SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [table])).rows.map((r) => r.column_name);
+    assert.ok(!(await columns("wedding_budget_settings")).includes("created_at"), "wedding_budget_settings is in production's shape");
+    assert.ok((await columns("wedding_vendor_listings")).includes("agreed_to_terms"), "wedding_vendor_listings is in production's older shape");
   });
 
   test("the check catches a statement naming a column its table does not have (the #1685 defect, planted)", async () => {
@@ -160,13 +189,33 @@ if (!PG_URL) {
     ]);
   });
 
+  test("a parenthesised or call-wrapped nested template is still checked, and an incomplete rendering is not counted clean (Codex on #1686)", async () => {
+    const head = 'import { sql } from "drizzle-orm";\n';
+    const paren = rawSqlTemplatesIn("paren.ts", head + "const q = sql`SELECT ${(sql`expiry_date` as any)} FROM pantry_items`;");
+    assert.deepEqual(paren.map((t) => [t.text, t.unresolved]), [["SELECT expiry_date FROM pantry_items", false]]);
+    const wrapped = rawSqlTemplatesIn("wrapped.ts", head + "const q = sql`SELECT ${f(sql`SELECT expiry_date FROM pantry_items`)} FROM users`;");
+    assert.deepEqual(wrapped.map((t) => t.text), ["SELECT $1 FROM users", "SELECT expiry_date FROM pantry_items"]);
+    const joined = rawSqlTemplatesIn("join.ts", head + "const q = sql`SELECT ${sql.join([sql`expiry_date`], sql`, `)} FROM pantry_items`;");
+    const many = rawSqlTemplatesIn("many.ts", head + "const q = sql`SELECT id FROM pantry_items WHERE " +
+      Array.from({ length: 6 }, (_, i) => `\${c${i} ? sql\`a${i} = 1\` : sql\`b${i} = 1\`}`).join(" AND ") + "`;");
+    assert.equal(many.length, 32);
+    assert.ok(many.every((t) => t.unresolved), "more variants than the cap marks the template unresolved");
+    const { findings, uncheckable, checked } = await prepareAll(client, [...paren, ...wrapped, ...joined]);
+    assert.deepEqual(findings.map((f) => f.key).sort(), ["paren.ts :: column \"expiry_date\" does not exist", "wrapped.ts :: column \"expiry_date\" does not exist"]);
+    assert.deepEqual(uncheckable.map((u) => u.at), ["join.ts:2"]);
+    assert.equal(checked, 3, "paren, the wrapped inner statement, and the wrapped outer one (whose substitution is a plain value)");
+  });
+
   test("no shipped code writes SQL in a tagged template this suite does not recognise", () => {
     assert.deepEqual(shippedUnrecognizedSqlTags(REPO), []);
   });
 
   test("every raw SQL statement in shipped server code names only tables and columns that exist, or is KNOWN", async () => {
     const { findings, uncheckable, checked } = await prepareAll(client, templates);
-    console.log(`raw-sql-catalog: ${checked} statements PREPAREd; ${uncheckable.length} not checkable:\n  ${uncheckable.join("\n  ")}`);
+    console.log(`raw-sql-catalog: ${checked} statements PREPAREd; ${uncheckable.length} not checkable:\n  ${uncheckable.map((u) => `${u.at} ${u.why}`).join("\n  ")}`);
+    const perFile = new Map<string, number>();
+    for (const u of uncheckable) perFile.set(u.file, (perFile.get(u.file) ?? 0) + 1);
+    assert.deepEqual(Object.fromEntries([...perFile].sort()), UNCHECKABLE, "statements this suite cannot check, per file: a new one needs a disposition in UNCHECKABLE");
     assert.ok(checked >= MIN_CHECKED, `only ${checked} statements were checked (floor ${MIN_CHECKED}); the rest were not checkable`);
     const counted = new Map<string, string[]>();
     for (const f of findings) counted.set(f.key, [...(counted.get(f.key) ?? []), f.at]);

@@ -47,20 +47,28 @@ export function rawSqlTemplatesIn(file: string, source: string): RawSqlTemplate[
     return names.has(e.expression.expression.getText()) ? e.expression.name.text : null;
   };
 
+  /** `(x)`, `x as T`, `x!`, `x satisfies T`, `<T>x` are the same expression to Drizzle (Codex on #1686). */
+  const unwrap = (e: ts.Expression): ts.Expression => {
+    while (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
+    return e;
+  };
+
   // Each rendering is a list of variants; `counter` numbers placeholders per variant.
   type Partial = { text: string; n: number };
+  const rendered = new Set<ts.Node>();
   const render = (tpl: ts.TaggedTemplateExpression, state: { unresolved: boolean }, startN: number): Partial[] => {
+    rendered.add(tpl);
     const t = tpl.template;
     if (ts.isNoSubstitutionTemplateLiteral(t)) return [{ text: t.text, n: startN }];
     let acc: Partial[] = [{ text: t.head.text, n: startN }];
     for (const span of t.templateSpans) {
-      const e = span.expression;
+      const e = unwrap(span.expression);
       const next: Partial[] = [];
       for (const p of acc) {
         const pieces: Partial[] = [];
         if (isSqlTag(e)) pieces.push(...render(e, state, p.n));
-        else if (ts.isConditionalExpression(e) && (isSqlTag(e.whenTrue) || isSqlTag(e.whenFalse))) {
-          for (const branch of [e.whenTrue, e.whenFalse]) {
+        else if (ts.isConditionalExpression(e) && (isSqlTag(unwrap(e.whenTrue)) || isSqlTag(unwrap(e.whenFalse)))) {
+          for (const branch of [unwrap(e.whenTrue), unwrap(e.whenFalse)]) {
             if (isSqlTag(branch)) pieces.push(...render(branch, state, p.n));
             else { pieces.push({ text: `$${p.n + 1}`, n: p.n + 1 }); state.unresolved = true; }
           }
@@ -77,14 +85,16 @@ export function rawSqlTemplatesIn(file: string, source: string): RawSqlTemplate[
     return acc;
   };
 
+  // A template inside another is skipped only if the outer one's rendering actually included it; one hidden inside, say, a function
+  // call in a substitution is returned on its own, so no template disappears.
   const out: RawSqlTemplate[] = [];
   const visit = (n: ts.Node, insideSql: boolean) => {
-    if (isSqlTag(n) && !insideSql) {
+    if (isSqlTag(n) && !rendered.has(n)) {
       const state = { unresolved: false };
       const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
       render(n, state, 0).forEach((v, variant) => out.push({ file, line, text: v.text, unresolved: state.unresolved, variant }));
     }
-    ts.forEachChild(n, (c) => visit(c, insideSql || isSqlTag(n)));
+    ts.forEachChild(n, (c) => visit(c, false));
   };
   visit(sf, false);
   return out;

@@ -49,6 +49,38 @@ export const PRODUCTION_CORRECTIONS: Array<[why: string, statement: string]> = [
        updated_at timestamptz NOT NULL DEFAULT now()
      )`,
   ],
+  [
+    "wedding_vendor_listings in production predates routes/wedding-vendor-listings.ts's CREATE TABLE (agreed_to_terms, integer id, " +
+      "email/category/city NOT NULL, an older status/plan vocabulary), as wedding-vendor-legacy-table.postgres.test.ts reproduces; its " +
+      "user_id and reviewed_by both reference users ON DELETE SET NULL (docs/ops/part3b-neon-full-fk-catalog.md, 2026-11-10). The " +
+      "route's own ALTERs then bring it up to what the code writes, as they do in production (Codex on #1686)",
+    `CREATE TABLE IF NOT EXISTS wedding_vendor_listings (
+       id SERIAL PRIMARY KEY,
+       user_id VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+       business_name VARCHAR NOT NULL,
+       contact_name VARCHAR,
+       email VARCHAR NOT NULL,
+       phone VARCHAR,
+       website VARCHAR,
+       instagram_handle VARCHAR,
+       category VARCHAR NOT NULL,
+       city VARCHAR NOT NULL,
+       state VARCHAR,
+       description TEXT,
+       min_price INTEGER,
+       max_price INTEGER,
+       years_in_business VARCHAR,
+       plan VARCHAR NOT NULL DEFAULT 'basic' CONSTRAINT wedding_vendor_listings_plan_check CHECK (plan IN ('basic', 'featured', 'premium')),
+       status VARCHAR NOT NULL DEFAULT 'pending' CONSTRAINT wedding_vendor_listings_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'active', 'suspended')),
+       reviewed_at TIMESTAMP,
+       reviewed_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+       admin_notes TEXT,
+       agreed_to_terms BOOLEAN NOT NULL DEFAULT false,
+       ip_address VARCHAR,
+       created_at TIMESTAMP NOT NULL DEFAULT now(),
+       updated_at TIMESTAMP NOT NULL DEFAULT now()
+     )`,
+  ],
 ];
 
 export async function cloneProductionShapedDatabase(rawUrl: string, label: string) {
