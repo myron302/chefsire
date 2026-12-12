@@ -2,8 +2,8 @@
 import "../lib/load-env";
 import { Router, Request, Response } from "express";
 
-import { Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
+import type { drizzle } from "drizzle-orm/neon-serverless";
+import { db as sharedDb } from "../db";
 import { and, eq, sql } from "drizzle-orm";
 import {
   substitutionIngredients,
@@ -27,14 +27,14 @@ const MIN_RANKING_WINDOW = 50;
 const INGREDIENT_CACHE_TTL_MS = 60_000;
 const INGREDIENT_CACHE_MAX_ENTRIES = 300;
 
-const DATABASE_URL = process.env.DATABASE_URL ?? "";
-
-// Initialize DB only if configured
-let db: ReturnType<typeof drizzle> | null = null;
-if (DATABASE_URL) {
-  const pool = new Pool({ connectionString: DATABASE_URL });
-  db = drizzle(pool);
-}
+// The shared pool from server/db, never a second one. This router used to construct its own Neon pool from DATABASE_URL,
+// which had no "error" listener: an idle connection dropped by Neon or the network emitted "error" with nobody listening,
+// Node raised it as an uncaught exception, and server/index.ts exits on those -- so any substitution search followed by
+// a Neon suspend restarted the site. It also lacked the shared pool's connection timeout, its `max: 5` and its sslmode,
+// and it was a second default-sized pool against Neon's connection limit. server/db/index.ts owns all of that, and
+// substitutions-pool-idle-drop.postgres.test.ts proves this router survives an idle drop. Null without DATABASE_URL,
+// exactly as before, so every route still answers 503 then.
+const db: ReturnType<typeof drizzle> | null = (sharedDb as unknown as ReturnType<typeof drizzle> | null) ?? null;
 
 type IngredientLookupRow = {
   id: string;

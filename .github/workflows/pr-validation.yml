@@ -453,7 +453,7 @@ jobs:
           # rather than at job scope: that is the blast radius actually measured.
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
           DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/db/db-outage.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/db/db-outage.postgres.test.ts server/db/single-pool.test.ts server/routes/substitutions-pool-idle-drop.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
       - name: Suites restored to CI, batch 2 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
