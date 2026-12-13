@@ -15,9 +15,17 @@
  *
  * R1 the email escapes every member-written field, and its RSVP links still work.
  * R2 the plus-one form page escapes the guest name, and its own script runs only under a nonce the CSP names.
- * R3 the direct answer page (no plus-one) escapes the guest name, and the answer is recorded.
- * R4 the form's POST records the answer and lands on an escaped page; the couple's notification email is escaped.
+ * R3 the confirm page (no plus-one) escapes the guest name and records nothing; its POST records the answer.
+ * R4 the form's POST records the answer and lands on an escaped page; the couple's notification email is escaped, and is sent
+ *    exactly once (the landing page used to record the answer again and send a second one).
  * R5 the invalid-link page carries the same headers.
+ * R6 a mail scanner that fetches every link in the invitation (GET and HEAD, with and without `submitted=yes`) records no
+ *    answer and tells the couple nothing.
+ * R7 the answer page shows the stored answer, not the URL's; a companion is recorded only where the invitation allows one,
+ *    and only with an answer that attends.
+ *
+ * R3 was corrected on 2026-12-13 (the PR that changed it says why): it asserted that a GET of the decline link recorded the answer, which
+ * was the defect R6 now pins, not a property to keep.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail is captured at
  * nodemailer's transport, below every line of ChefSire's own mail code.
@@ -180,37 +188,68 @@ if (!PG_URL) {
     assert.notEqual(assertPageHeaders(again), nonce);
   });
 
-  test("R3: the direct answer page escapes the guest name, and the answer is recorded", async () => {
+  /** The couple's side of an answer: the emails sent to them, and the in-app notices written for them. */
+  async function coupleNotices(sinceMail: number) {
+    const mail = sent.slice(sinceMail).filter((m) => m.to === coupleEmail);
+    const rows = Number((await local.query(`SELECT count(*)::int AS n FROM notifications WHERE user_id = $1`, [coupleId])).rows[0].n);
+    return { mail, rows };
+  }
+  async function invitationRow(n: number) {
+    return (await local.query(`SELECT rsvp_status, responded_at, plus_one_name FROM wedding_rsvp_invitations WHERE guest_email = $1`, [guestEmail(n)])).rows[0];
+  }
+
+  test("R3: the confirm page escapes the guest name and records nothing; its POST records the answer", async () => {
     const { token, mail } = await invite(3, false, false);
     assert.doesNotMatch(mail.html, RAW_MARKUP);
     assert.ok(mail.html.includes("&lt;/p&gt;&lt;form action=https://evil.test&gt;"), "without partners, the couple's name is shown, as text");
+    const mailBefore = sent.length;
+    const rowsBefore = (await coupleNotices(mailBefore)).rows;
     const r = await call("GET", `/api/wedding/rsvp?token=${token}&response=decline`);
     assert.equal(r.status, 200, r.text);
-    assert.equal(assertPageHeaders(r), null, "the answer page runs no script at all");
-    assert.match(r.text, /RSVP Declined!/, "control: this is the answer page");
+    assert.equal(assertPageHeaders(r), null, "the confirm page runs no script at all");
+    assert.match(r.text, /<form id="rsvpConfirm" method="post" action="\/api\/wedding\/rsvp">/, "control: this is the confirm page");
+    assert.match(r.text, /Regretfully decline/, "the guest is shown the answer they are about to send");
+    assert.match(r.text, /name="response" value="decline"/);
     assert.doesNotMatch(r.text, RAW_MARKUP);
     assert.doesNotMatch(r.text, /<script/i);
-    const row = (await local.query(`SELECT rsvp_status FROM wedding_rsvp_invitations WHERE guest_email = $1`, [guestEmail(3)])).rows[0];
-    assert.equal(row?.rsvp_status, "declined");
+    assert.deepEqual(await invitationRow(3), { rsvp_status: "pending", responded_at: null, plus_one_name: null }, "a GET records nothing");
+    assert.deepEqual(await coupleNotices(mailBefore), { mail: [], rows: rowsBefore }, "and tells the couple nothing");
+
+    const post = await call("POST", "/api/wedding/rsvp", { form: { token, response: "decline" } });
+    assert.equal(post.status, 302, post.text);
+    assert.equal((await invitationRow(3))?.rsvp_status, "declined");
+    const after = await coupleNotices(mailBefore);
+    assert.equal(after.mail.length, 1, "the couple is emailed once");
+    assert.equal(after.rows, rowsBefore + 1, "and gets one in-app notice");
+    const landed = await call("GET", post.location!);
+    assert.equal(landed.status, 200, landed.text);
+    assert.match(landed.text, /RSVP Declined!/);
+    assert.doesNotMatch(landed.text, /<script/i);
   });
 
   test("R4: the form's POST records the answer and lands on an escaped page; the couple's notification is escaped", async () => {
     const { token } = await invite(4, true);
     const before = sent.length;
+    const rowsBefore = (await coupleNotices(before)).rows;
     const post = await call("POST", "/api/wedding/rsvp", { form: { token, response: "accept", bringingGuest: "on", plusOneName: "<b>Guest</b>" } });
     assert.equal(post.status, 302, post.text);
     const row = (await local.query(`SELECT rsvp_status, plus_one_name FROM wedding_rsvp_invitations WHERE guest_email = $1`, [guestEmail(4)])).rows[0];
     assert.equal(row?.rsvp_status, "accepted");
     assert.equal(row?.plus_one_name, "<b>Guest</b>", "stored as typed; escaping is the renderer's job");
     assert.ok(post.location?.startsWith("/api/wedding/rsvp?"), String(post.location));
+    const respondedAt = (await invitationRow(4))?.responded_at;
     const landed = await call("GET", post.location!);
     assert.equal(landed.status, 200, landed.text);
     assertPageHeaders(landed);
     assert.match(landed.text, /RSVP Accepted!/);
     assert.doesNotMatch(landed.text, RAW_MARKUP);
+    // Landing (and reloading) the answer page records nothing more and tells the couple nothing more.
+    await call("GET", post.location!);
+    assert.deepEqual((await invitationRow(4))?.responded_at, respondedAt, "the landing page does not record the answer again");
 
-    const notices = sent.slice(before).filter((m) => m.to === coupleEmail);
-    assert.ok(notices.length >= 1, "the couple is told");
+    const { mail: notices, rows } = await coupleNotices(before);
+    assert.equal(notices.length, 1, "the couple is emailed exactly once for one answer");
+    assert.equal(rows, rowsBefore + 1, "and gets exactly one in-app notice");
     for (const notice of notices) {
       assert.doesNotMatch(notice.html, RAW_MARKUP);
       assert.doesNotMatch(notice.html, /<i>Couple<\/i>/, "the couple's own display name is text too");
@@ -226,5 +265,53 @@ if (!PG_URL) {
     const posted = await call("POST", "/api/wedding/rsvp", { form: { token: "0".repeat(64), response: "accept" } });
     assert.equal(posted.status, 400);
     assertPageHeaders(posted);
+  });
+
+  test("R6: a mail scanner that fetches every link in the invitation records no answer and tells the couple nothing", async () => {
+    for (const [n, plusOne] of [[6, false], [7, true]] as const) {
+      const { mail } = await invite(n, plusOne);
+      const links = [...mail.html.matchAll(/href="https:\/\/chefsire\.test(\/api\/wedding\/rsvp\?[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+      assert.ok(links.length >= 4, `control: the invitation carries its answer links (${links.length})`);
+      const mailBefore = sent.length;
+      const rowsBefore = (await coupleNotices(mailBefore)).rows;
+      // What Safe Links and its kind do: fetch each link, sometimes with HEAD first, in whatever order. Also the landing URL a
+      // scanner could build or replay.
+      for (const link of [...links, ...links.map((l) => `${l}&submitted=yes`)]) {
+        for (const method of ["HEAD", "GET"]) {
+          const r = await fetch(base() + link, { method, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+          const body = await r.text();
+          assert.equal(r.status, 200, `${method} ${link}`);
+          if (method === "GET") {
+            // Nobody has answered, so no page may say an answer was recorded, `submitted=yes` or not: each one asks instead.
+            assert.doesNotMatch(body, /has been recorded/, `GET ${link} must not claim an answer was recorded`);
+            assert.match(body, /method="post" action="\/api\/wedding\/rsvp"/, `GET ${link} asks the guest to confirm`);
+          }
+        }
+      }
+      assert.deepEqual(await invitationRow(n), { rsvp_status: "pending", responded_at: null, plus_one_name: null },
+        `invitation ${n} (plus-one ${plusOne}): no fetch of a link records an answer`);
+      assert.deepEqual(await coupleNotices(mailBefore), { mail: [], rows: rowsBefore }, "and none tells the couple anything");
+    }
+  });
+
+  test("R7: the answer page shows the stored answer; a companion is recorded only where allowed, and only when attending", async () => {
+    // An invitation without a plus-one: a hand-made companion is not stored.
+    const solo = await invite(8, false);
+    let post = await call("POST", "/api/wedding/rsvp", { form: { token: solo.token, response: "accept", bringingGuest: "on", plusOneName: "Gatecrasher" } });
+    assert.equal(post.status, 302, post.text);
+    assert.deepEqual({ ...(await invitationRow(8)), responded_at: null }, { rsvp_status: "accepted", responded_at: null, plus_one_name: null });
+
+    // An invitation with one: accepted with a companion, then declined. The decline clears the companion.
+    const pair = await invite(9, true);
+    post = await call("POST", "/api/wedding/rsvp", { form: { token: pair.token, response: "accept", bringingGuest: "on", plusOneName: "Sam" } });
+    assert.equal((await invitationRow(9))?.plus_one_name, "Sam");
+    post = await call("POST", "/api/wedding/rsvp", { form: { token: pair.token, response: "decline", bringingGuest: "on", plusOneName: "Sam" } });
+    assert.deepEqual({ ...(await invitationRow(9)), responded_at: null }, { rsvp_status: "declined", responded_at: null, plus_one_name: null });
+
+    // The URL says accept; the row says declined. The page says what the row says.
+    const shown = await call("GET", `/api/wedding/rsvp?token=${pair.token}&response=accept&submitted=yes`);
+    assert.equal(shown.status, 200, shown.text);
+    assert.match(shown.text, /RSVP Declined!/);
+    assert.doesNotMatch(shown.text, /RSVP Accepted/);
   });
 }
