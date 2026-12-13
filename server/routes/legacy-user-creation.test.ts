@@ -24,7 +24,7 @@ const rows: any[] = [];
 const created: any[] = [];
 let verificationCalls: Array<[string, string]> = [];
 
-(storage as any).findByLoginUsername = async () => undefined;
+(storage as any).isUsernameTaken = async () => false;
 (storage as any).findByEmail = async (email: string) => rows.find((r) => r.email === email);
 // Returns a WIDER row than any route should serialize, to prove nothing serializes a persistence result wholesale.
 (storage as any).createUser = async (input: any) => {

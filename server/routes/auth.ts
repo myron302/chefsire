@@ -182,7 +182,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     const displayName = finalUsername; // Display the username they chose
 
     // Public username conflicts must behave identically even when the email or phone also conflicts.
-    if (await storage.findByLoginUsername(finalUsername)) {
+    if (await storage.isUsernameTaken(finalUsername)) {
       return res.status(400).json({ error: "That username is taken. Try another" });
     }
 

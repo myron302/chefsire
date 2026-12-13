@@ -30,7 +30,7 @@ smtpFactory.mock.restore();
 
 const SECRET = 'connect ECONNREFUSED ep-private-host.neon.tech:5432 role "neondb_owner" password authentication failed';
 const unverified = { id: "u-1", email: "pending@example.test", emailVerifiedAt: null, emailVerifiedVia: null };
-(storage as any).findByLoginUsername = async () => undefined;
+(storage as any).isUsernameTaken = async () => false;
 (storage as any).findByEmail = async () => unverified;
 const generic = { message: "Check your email. If verification is needed, look for a link in your inbox or spam folder." };
 
