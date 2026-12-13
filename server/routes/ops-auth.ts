@@ -38,6 +38,18 @@ export const STAFF_MAX_FAILURES = 5;
 export const STAFF_LOCK_MINUTES = 15;
 export const STAFF_PASSWORD_MIN = 12;
 
+type LoginRow = { id: string; passwordHash: string | null; status: string; mfaEnabled: boolean; locked: boolean | null };
+type InviteRow = {
+  tokenHash: string;
+  staffUserId: string | null;
+  login: string;
+  displayName: string;
+  email: string | null;
+  isOwner: boolean;
+  groupIds: string[];
+  createdBy: string | null;
+};
+
 const rowsOf = (result: any): any[] => result?.rows ?? (Array.isArray(result) ? result : []);
 // Compared against when the login doesn't exist, so a wrong login takes as long as a wrong password.
 const DUMMY_HASH = bcrypt.hashSync("chefsire-staff-portal-dummy-password", 12);
@@ -109,7 +121,7 @@ export function createOpsAuthRouter(options: { limit?: number } = {}) {
     const parsed = loginBody.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, "Enter your login and password.");
     const { login, password } = parsed.data;
-    const [staff] = rowsOf(await db.execute(sql`
+    const [staff]: LoginRow[] = rowsOf(await db.execute(sql`
       SELECT id, password_hash AS "passwordHash", status, mfa_enabled_at IS NOT NULL AS "mfaEnabled", locked_until > now() AS locked
       FROM staff_users WHERE login = ${login}
     `));
@@ -229,7 +241,7 @@ export function createOpsAuthRouter(options: { limit?: number } = {}) {
   });
 
   async function findInvite(token: string, executor: any = db, lock = false) {
-    const [invite] = rowsOf(await executor.execute(sql`
+    const [invite]: InviteRow[] = rowsOf(await executor.execute(sql`
       SELECT token_hash AS "tokenHash", staff_user_id AS "staffUserId", login, display_name AS "displayName", email,
         is_owner AS "isOwner", group_ids AS "groupIds", created_by AS "createdBy"
       FROM staff_invites
@@ -250,7 +262,7 @@ export function createOpsAuthRouter(options: { limit?: number } = {}) {
   r.post("/invite/accept", limiter, async (req, res) => {
     const parsed = acceptBody.safeParse(req.body);
     if (!parsed.success) return fail(res, 400, parsed.error.issues[0]?.message ?? "Invalid request");
-    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const passwordHash: string = await bcrypt.hash(parsed.data.password, 12);
     const outcome = await db.transaction(async (tx: any) => {
       const invite = await findInvite(parsed.data.token, tx, true);
       if (!invite) return null;

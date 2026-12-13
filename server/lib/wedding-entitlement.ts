@@ -46,6 +46,15 @@ export async function revokeWeddingTrial(userId: string) {
 }
 
 export async function weddingEntitlement(userId: string, recordedTier?: string | null, executor = db) {
+  const { paidTier: _paidTier, ...entitlement } = await weddingEntitlementWithSource(userId, recordedTier, executor);
+  return entitlement;
+}
+
+/**
+ * The same read, plus which source granted it: `paidTier` is the tier verified provider payment grants on its own, or null. A
+ * cardless trial never sets it. Kept out of `weddingEntitlement`, whose result routes spread into their JSON answers.
+ */
+export async function weddingEntitlementWithSource(userId: string, recordedTier?: string | null, executor = db) {
   const trial = await readWeddingTrial(userId, executor);
   // Legacy users.wedding_tier / wedding_status values are NOT payment proof.
   // The independent 336-hour cardless trial is still honored unchanged.
@@ -77,6 +86,7 @@ export async function weddingEntitlement(userId: string, recordedTier?: string |
     status: currentTier === "free" ? "inactive" : "active",
     endsAt,
     trial,
+    paidTier: paid?.tier ?? null,
   };
 }
 

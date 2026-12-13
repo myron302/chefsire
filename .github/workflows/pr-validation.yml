@@ -594,10 +594,10 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/scripts/raw-sql-catalog.postgres.test.ts
-      - name: Wedding RSVP invitations -- member-written names, places and messages reach the email and the guest's pages on ChefSire's origin as text, under a CSP that runs only the page's own script
+      - name: Wedding RSVP invitations -- member-written names, places and messages reach the email and the guest's pages on ChefSire's origin as text, under a CSP that runs only the page's own script; and how much mail one member can make ChefSire send (trial cap, one invitation per address, one address per invitation)
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-rsvp-html.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-rsvp-html.postgres.test.ts server/routes/wedding-invitation-volume.postgres.test.ts
       - name: Links a stranger typed (a vendor's website, a couple's registry) are published only as http(s) links
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
