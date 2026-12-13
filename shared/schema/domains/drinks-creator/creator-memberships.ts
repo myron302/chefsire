@@ -99,7 +99,9 @@ export const defineCreatorMembershipSchema = ({ users }: { users: any }) => {
     (table) => ({
       userIdx: index("creator_membership_sales_ledger_user_idx").on(table.userId),
       creatorIdx: index("creator_membership_sales_ledger_creator_idx").on(table.creatorUserId),
-      membershipIdx: uniqueIndex("creator_membership_sales_ledger_membership_idx").on(table.membershipId),
+      // One row per SALE (checkout session, unique below), so a membership that is paid for twice has two rows. This was a unique
+      // index until 2026-12-11, which made every paid renewal fail inside the grant after Square had taken the money.
+      membershipIdx: index("creator_membership_sales_ledger_membership_lookup_idx").on(table.membershipId),
       checkoutIdx: uniqueIndex("creator_membership_sales_ledger_checkout_idx").on(table.checkoutSessionId),
       statusIdx: index("creator_membership_sales_ledger_status_idx").on(table.status),
     })

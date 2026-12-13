@@ -1,6 +1,7 @@
 // server/routes/restaurants.ts
 import { Router } from "express";
 import fetch from "node-fetch";
+import { outboundSignal } from "../lib/outbound-timeout";
 
 const router = Router();
 
@@ -23,6 +24,7 @@ async function fsq(path: string, params?: Record<string, string | number>) {
       "Authorization": FSQ_API_KEY || "",
       "Accept": "application/json",
     },
+    signal: outboundSignal(),
   });
   if (!res.ok) {
     const text = await res.text();

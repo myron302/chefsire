@@ -1,3 +1,5 @@
+import type { DetoxRecipe } from "@/pages/drinks/types/detox";
+
 export const infusedWaters: DetoxRecipe[] = [
   {
     id: 'water-1',

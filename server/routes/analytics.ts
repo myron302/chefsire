@@ -17,7 +17,7 @@ const router = Router();
  */
 router.get("/dashboard", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
 
     // Get today's stats
     const today = await db.execute(sql`
@@ -96,7 +96,7 @@ router.get("/dashboard", requireAuth, async (req, res) => {
  */
 router.get("/nutrition-trends", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const days = parseInt(req.query.days as string) || 30;
 
     const trends = await db.execute(sql`
@@ -110,7 +110,7 @@ router.get("/nutrition-trends", requireAuth, async (req, res) => {
         total_fiber
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -127,7 +127,7 @@ router.get("/nutrition-trends", requireAuth, async (req, res) => {
  */
 router.get("/ingredient-usage", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const limit = parseInt(req.query.limit as string) || 20;
 
     // Get most recent ingredient usage data
@@ -171,7 +171,7 @@ router.get("/ingredient-usage", requireAuth, async (req, res) => {
  */
 router.get("/category-breakdown", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const days = parseInt(req.query.days as string) || 30;
 
     const categoryData = await db.execute(sql`
@@ -181,7 +181,7 @@ router.get("/category-breakdown", requireAuth, async (req, res) => {
         favorite_category
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
         AND recipes_by_category IS NOT NULL
       ORDER BY date DESC
       LIMIT 1
@@ -210,7 +210,7 @@ router.get("/category-breakdown", requireAuth, async (req, res) => {
  */
 router.get("/cost-analysis", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const days = parseInt(req.query.days as string) || 30;
 
     const costData = await db.execute(sql`
@@ -221,7 +221,7 @@ router.get("/cost-analysis", requireAuth, async (req, res) => {
         total_recipes_made
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -248,7 +248,7 @@ router.get("/cost-analysis", requireAuth, async (req, res) => {
  */
 router.get("/time-insights", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const days = parseInt(req.query.days as string) || 30;
 
     const timeData = await db.execute(sql`
@@ -259,7 +259,7 @@ router.get("/time-insights", requireAuth, async (req, res) => {
         total_recipes_made
       FROM user_analytics
       WHERE user_id = ${userId}
-        AND date >= CURRENT_DATE - INTERVAL '${days} days'
+        AND date >= CURRENT_DATE - make_interval(days => ${days}::int)
       ORDER BY date ASC
     `);
 
@@ -271,7 +271,7 @@ router.get("/time-insights", requireAuth, async (req, res) => {
         COUNT(*) as frequency
       FROM recipe_timing_log
       WHERE user_id = ${userId}
-        AND made_at >= CURRENT_DATE - INTERVAL '${days} days'
+        AND made_at >= CURRENT_DATE - make_interval(days => ${days}::int)
       GROUP BY time_of_day, day_of_week
       ORDER BY frequency DESC
     `);
@@ -297,7 +297,7 @@ router.get("/time-insights", requireAuth, async (req, res) => {
  */
 router.get("/taste-profile", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
 
     const profile = await db.execute(sql`
       SELECT * FROM taste_profiles WHERE user_id = ${userId}
@@ -357,7 +357,7 @@ router.get("/taste-profile", requireAuth, async (req, res) => {
  */
 router.post("/update-taste-profile", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
 
     const schema = z.object({
       tasteScores: z.object({
@@ -451,7 +451,7 @@ router.post("/update-taste-profile", requireAuth, async (req, res) => {
  */
 router.post("/log-recipe-timing", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
 
     const schema = z.object({
       recipeId: z.string(),

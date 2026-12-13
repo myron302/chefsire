@@ -27,7 +27,7 @@ if (!PG_URL) {
     ${ddl(schema.recipes, "recipes")};
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
-    CREATE TABLE follows (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), follower_id varchar NOT NULL, followed_id varchar NOT NULL);
+    ${ddl(schema.follows, "follows")};
     CREATE TABLE likes (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, target_type text NOT NULL, target_id varchar NOT NULL, created_at timestamp DEFAULT now());
     CREATE TABLE recipe_duets (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), original_recipe_id varchar NOT NULL, original_user_id varchar NOT NULL,
       duet_user_id varchar NOT NULL, duet_video_url text, duet_image_url text, caption text, is_public boolean DEFAULT true,

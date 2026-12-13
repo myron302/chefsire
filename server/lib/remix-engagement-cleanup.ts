@@ -186,11 +186,18 @@ export async function applyRemixEngagement(
     userId: string;
     kind: "like" | "save";
     action: "add" | "remove";
+    /**
+     * May the actor see this remix? Evaluated on the row as LOCKED below, never on an earlier read: a privacy change committed
+     * while this request waited for the lock is what the row now says, and an add must not proceed on the public snapshot it
+     * saw before waiting (Codex P2 on #1600). Omitted means visible (the account-deletion purge has no viewer).
+     */
+    visible?: (remix: any, tx: EngagementTx) => Promise<boolean>;
   }
 ): Promise<
-  | { status: "ok"; remix: any; changed: boolean }
+  | { status: "ok"; remix: any; changed: boolean; hidden: boolean }
   | { status: "actor-missing" }
   | { status: "remix-missing" }
+  | { status: "hidden" }
 > {
   const { remixId, userId, kind, action } = params;
   const table = kind === "like" ? remixLikes : remixSaves;
@@ -225,6 +232,11 @@ export async function applyRemixEngagement(
 
   if (!remix) return { status: "remix-missing" };
 
+  // Adding engagement is a read of the remix, so a hidden one is refused before anything is written. Removing the actor's OWN
+  // relationship stays allowed (a member can unlike a remix that has since gone private); the caller must then not disclose it.
+  const hidden = params.visible ? !(await params.visible(remix, tx)) : false;
+  if (hidden && action === "add") return { status: "hidden" };
+
   let changed = false;
 
   if (action === "add") {
@@ -258,5 +270,5 @@ export async function applyRemixEngagement(
     .where(eq(recipeRemixes.id, remixId))
     .limit(1);
 
-  return { status: "ok", remix: updated, changed };
+  return { status: "ok", remix: updated, changed, hidden };
 }

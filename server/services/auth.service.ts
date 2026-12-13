@@ -1,5 +1,6 @@
 // server/services/auth.service.ts
 import crypto from "node:crypto";
+import { verificationCheckoutReturn } from "../../shared/verification-checkout-return";
 import { db } from "../db";
 import { emailVerificationTokens, users } from "../../shared/schema";
 import { eq, and, isNull, gt, sql } from "drizzle-orm";
@@ -155,9 +156,13 @@ export class AuthService {
   static async sendVerificationEmail(
     email: string,
     token: string,
-    appUrl: string = process.env.APP_URL || "https://chefsire.com"
+    appUrl: string = process.env.APP_URL || "https://chefsire.com",
+    checkoutReturn?: unknown
   ): Promise<void> {
-    const verificationLink = `${appUrl}/api/auth/verify-email?token=${token}`;
+    const params = new URLSearchParams({ token });
+    const destination = verificationCheckoutReturn(checkoutReturn);
+    if (destination) params.set("next", destination);
+    const verificationLink = `${appUrl}/api/auth/verify-email?${params}`;
     await sendVerificationEmail(email, verificationLink);
   }
 
@@ -177,7 +182,8 @@ export class AuthService {
   static async createAndSendVerification(
     userId: string,
     email: string,
-    appUrl: string = process.env.APP_URL || "https://chefsire.com"
+    appUrl: string = process.env.APP_URL || "https://chefsire.com",
+    checkoutReturn?: unknown
   ): Promise<{ success: boolean; error?: string; cause?: "database_unavailable" | "email_delivery" | "unknown" }> {
     let token: string;
     try {
@@ -191,7 +197,7 @@ export class AuthService {
       return { success: false, cause: "unknown", error: error instanceof Error ? error.message : "Unknown error" };
     }
     try {
-      await this.sendVerificationEmail(email, token, appUrl);
+      await this.sendVerificationEmail(email, token, appUrl, checkoutReturn);
       return { success: true };
     } catch (error) {
       console.error("Failed to send verification email:", error);

@@ -1,6 +1,6 @@
 // server/routes/leaderboard.ts
 import { Router } from "express";
-import { desc, sql, and, gte, eq } from "drizzle-orm";
+import { desc, sql, and, gte, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
   users,
@@ -97,7 +97,8 @@ router.get("/quests", async (req, res) => {
         royalTitle: users.royalTitle,
       })
       .from(users)
-      .where(sql`${users.id} IN ${userIds}`);
+      // `IN ${userIds}` rendered `IN ()` for an empty list, a syntax error: a week with no completed quest answered 500.
+      .where(inArray(users.id, userIds)); // renders `false` for an empty list
 
     // Combine data
     const leaderboard = questLeaders.map(leader => {
@@ -184,7 +185,8 @@ router.get("/social", async (req, res) => {
         followingCount: users.followingCount,
       })
       .from(users)
-      .where(sql`${users.id} IN ${userIds}`);
+      // `IN ${userIds}` rendered `IN ()` for an empty list, a syntax error: a week with no completed quest answered 500.
+      .where(inArray(users.id, userIds)); // renders `false` for an empty list
 
     // Combine and calculate engagement score
     const leaderboard = userDetails

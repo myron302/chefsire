@@ -6,8 +6,8 @@ import { sendCateringRequestNotification } from "../services/notification-servic
 import { db } from "../db";
 import { users } from "../../shared/schema";
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql, lte, gte } from "drizzle-orm";
-import { geocodeLocation } from "./google";
-import { parseCoordinates, resolveVisitorLocation } from "../services/catering-geo";
+import { geocodeLocation, serviceLocationCoordinates } from "./google";
+import { resolveVisitorLocation } from "../services/catering-geo";
 import { requireAuth } from "../middleware";
 import { z } from "zod";
 import { insertCateringInquirySchema } from "@shared/schema";
@@ -87,8 +87,7 @@ r.post("/users/:id/enable", requireAuth, async (req, res, next) => {
     if (!location || typeof radius !== "number") {
       return res.status(400).json({ message: "location (string) and radius (number) are required" });
     }
-    const geocoded = await geocodeLocation(String(location)).catch(() => null);
-    const coordinates = parseCoordinates(String(location)) ?? (geocoded && { latitude: geocoded.lat, longitude: geocoded.lng });
+    const coordinates = await serviceLocationCoordinates(String(location));
     if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
     const updated = await storage.enableCatering(req.params.id, String(location), Number(radius), bio, coordinates);
     if (!updated) return res.status(404).json({ message: "User not found" });
@@ -117,8 +116,7 @@ r.put("/users/:id/settings", requireAuth, async (req, res, next) => {
     if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
     const settings = req.body || {};
     if (settings.location !== undefined) {
-      const geocoded = await geocodeLocation(String(settings.location)).catch(() => null);
-      const coordinates = parseCoordinates(String(settings.location)) ?? (geocoded && { latitude: geocoded.lat, longitude: geocoded.lng });
+      const coordinates = await serviceLocationCoordinates(String(settings.location));
       if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
       settings.coordinates = coordinates;
     }
@@ -132,8 +130,7 @@ r.put("/users/:id/profile", requireAuth, async (req, res, next) => {
   try {
     if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
     const profile = z.object({ displayName: z.string().trim().min(2).max(100), avatar: z.union([z.string().url(), z.literal("")]).optional(), specialty: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(200), radius: z.number().int().min(5).max(100), bio: z.string().trim().min(20).max(1000), enabled: z.boolean() }).parse(req.body);
-    const geocoded = await geocodeLocation(profile.location).catch(() => null);
-    const coordinates = parseCoordinates(profile.location) ?? (geocoded && { latitude: geocoded.lat, longitude: geocoded.lng });
+    const coordinates = await serviceLocationCoordinates(profile.location);
     if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location. Try a city, ZIP code, or latitude,longitude." });
     const updated = await storage.updateUser(req.params.id, { displayName: profile.displayName, avatar: profile.avatar || null, specialty: profile.specialty, cateringEnabled: profile.enabled, cateringLocation: profile.location, cateringLatitude: coordinates.latitude.toString(), cateringLongitude: coordinates.longitude.toString(), cateringRadius: profile.radius, cateringBio: profile.bio });
     if (!updated) return res.status(404).json({ message: "User not found" });

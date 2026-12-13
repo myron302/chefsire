@@ -1,0 +1,25 @@
+name: Marketplace phone smoke
+on:
+  push:
+    branches: [qa/che-8-marketplace-phone-smoke]
+    paths:
+      - scripts/marketplace-phone-smoke.mjs
+      - .github/workflows/marketplace-phone-smoke.yml
+permissions:
+  contents: read
+jobs:
+  phone-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Read-only guest Marketplace journey at 390 CSS px
+        run: node scripts/marketplace-phone-smoke.mjs

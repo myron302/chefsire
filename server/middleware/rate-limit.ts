@@ -69,6 +69,18 @@ export const verifyEmailLimiter = rateLimit({
 });
 
 /**
+ * Redeeming a password-reset link. Only failed redemptions spend the budget, as for verification.
+ */
+export const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Please try again later." },
+});
+
+/**
  * Rendering the verification form is not a guess at anything: it consumes nothing and reveals nothing,
  * so it has its own, much larger budget and cannot starve POST redemption (link previews, reloads).
  */
@@ -157,4 +169,25 @@ export const weddingSquareEnrollmentSubmitLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { ok: false, code: "WEDDING_SQUARE_RATE_LIMITED" },
+});
+
+/**
+ * `POST /api/drinks/collections/:id/apply-promo`. 20 attempts per 15 minutes per IP.
+ *
+ * This route validates a creator's promo code against a collection and answers with the discounted price. It
+ * is free, has no side effects, and used to take `optionalAuth`, which made it a promo-code ORACLE: an
+ * anonymous caller could enumerate codes against any public premium collection and learn which ones existed
+ * and what they were worth. Requiring a session removes the anonymous case; this bounds the authenticated one,
+ * because a signed-in attacker is still just a signed-in attacker.
+ *
+ * 20 rather than the login limiter's 10: a real buyer mistypes a code or tries the two they were sent, and a
+ * person with the collection page open in a few tabs should never see this. It is deliberately far below the
+ * thousands an enumeration run needs.
+ */
+export const collectionPromoValidationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many promo code attempts. Please try again shortly." },
 });

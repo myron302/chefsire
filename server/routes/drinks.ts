@@ -1,6 +1,6 @@
 // server/routes/drinks.ts
-import { Router, type Request, type Response } from "express";
-import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { Router, type Request, type Response, type RequestHandler } from "express";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import crypto from "node:crypto";
 import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/drinks-service";
 import { storage } from "../storage";
@@ -106,7 +106,7 @@ import {
 import { z } from "zod";
 import { customDrinkOwnerPatchSchema, toCustomDrinkOwnerPatch } from "../../shared/custom-drink-mutations";
 import { parseTrackedEventBody, resolveEngagementUserId } from "./engagement-events";
-import { optionalAuth, requireAuth } from "../middleware";
+import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
@@ -290,6 +290,29 @@ function getDrinksRouteContext() {
     creatorDropEvents,
     creatorDropRsvps,
     creatorMemberships,
+    // Sixteen names the four subrouters in ./drinks/ have called since #903 (2026-03-23) moved their routes
+    // out of this file, and nothing ever handed them. `ctx` is typed `any`, so tsc reported each as "Cannot
+    // find name" in the subrouter and nobody read it, and at runtime each was a ReferenceError inside a
+    // try/catch -- a 500 on 24 routes (a seventeenth, `campaignActionSnoozeSchema`, WAS handed over and simply
+    // never destructured), among them creating a campaign, editing one, following one, and the
+    // campaign page itself for its own creator. Found 2026-12-04 by the C sweep in
+    // drink-collection-premium-access.test.ts, which calls every GET the subrouters register.
+    assertCampaignSupportsUnlockControls,
+    campaignActionStateUpdateSchema,
+    campaignTemplateActionBodySchema,
+    deriveCreatorCampaignRollout,
+    drinkCollectionPurchases,
+    getCreatorCampaignState,
+    getCreatorDropStatus,
+    instantiateCampaignFromTemplate,
+    loadCreatorCampaignActionCandidate,
+    notifications,
+    replaceCreatorCampaignLinks,
+    requireOwnedCreatorCampaign,
+    resolveCreatorCampaignSurface,
+    shiftCampaignUnlocksForResume,
+    upsertCreatorCampaignActionState,
+    validateCreatorCampaignLinks,
   };
 }
 
@@ -309,14 +332,14 @@ type CreatorDropStatus = "upcoming" | "live" | "archived";
 type CreatorRoadmapItemType = "collection" | "promo" | "challenge" | "member_drop" | "update" | "roadmap";
 type CreatorRoadmapVisibility = "public" | "followers" | "members";
 type CreatorRoadmapStatus = "upcoming" | "live" | "archived";
-type CreatorCampaignVisibility = "public" | "followers" | "members";
+export type CreatorCampaignVisibility = "public" | "followers" | "members";
 type CreatorCampaignAudienceSegment = CreatorCampaignVisibility;
 type CreatorCampaignAudienceFitConfidence = "high" | "medium" | "low" | "none";
-type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
-type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
+export type CreatorCampaignTargetType = "collection" | "drop" | "promo" | "challenge" | "post" | "roadmap";
+export type CreatorCampaignCtaTargetType = "follow" | "rsvp" | "collection" | "membership" | "drop" | "challenge";
 type CreatorCampaignState = "upcoming" | "active" | "past";
-type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
-type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
+export type CreatorCampaignRolloutMode = "public_first" | "followers_first" | "members_first" | "staged";
+export type CreatorCampaignRolloutAudience = CreatorCampaignStartsWithAudience;
 type CreatorCampaignPlaybookCtaDirection = "follow" | "rsvp" | "membership" | "purchase" | "drop" | "mixed";
 type CreatorCampaignPlaybookOnboardingItemStatus = "todo" | "ready" | "complete" | "warning";
 type CreatorCampaignRolloutState =
@@ -344,7 +367,7 @@ type CreatorCampaignRolloutTimelineEventType =
   | "readiness_warning"
   | "readiness_blocked"
   | "important_drop_went_live";
-type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
+export type CreatorCampaignGoalType = "followers" | "rsvps" | "clicks" | "purchases" | "membership_conversions" | "linked_drop_views";
 type CreatorCampaignVariantEventType = "view_variant" | "click_variant_cta" | "follow_after_variant" | "rsvp_after_variant";
 type CreatorCampaignExperimentType =
   | "strengthen_cta"
@@ -436,7 +459,7 @@ type CreatorDropRecord = typeof creatorDrops.$inferSelect;
 type CreatorDropRsvpRecord = typeof creatorDropRsvps.$inferSelect;
 type CreatorPostRecord = typeof creatorPosts.$inferSelect;
 type CreatorRoadmapRecord = typeof creatorRoadmapItems.$inferSelect;
-type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
+export type CreatorCampaignRecord = typeof creatorCampaigns.$inferSelect;
 type CreatorCampaignTemplateRecord = typeof creatorCampaignTemplates.$inferSelect;
 type CreatorCampaignPlaybookProfileRecord = typeof creatorCampaignPlaybookProfiles.$inferSelect;
 type CreatorCampaignLinkRecord = typeof creatorCampaignLinks.$inferSelect;
@@ -455,7 +478,7 @@ type CreatorMembershipRecord = typeof creatorMemberships.$inferSelect;
 type CreatorMembershipCheckoutSessionRecord = typeof creatorMembershipCheckoutSessions.$inferSelect;
 type CreatorCampaignPlaybookFitLabel = "strong_match" | "partial_match" | "weak_match";
 type CreatorCampaignPlaybookFitRecommendation = "apply_as_is" | "apply_with_adjustments" | "loose_inspiration";
-type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
+export type CreatorCampaignPlaybookScorecardLabel = "strong" | "promising" | "mixed" | "weak";
 type CreatorCampaignPlaybookDriftSeverity = "aligned" | "watch" | "drifted" | "misaligned";
 type CreatorCampaignPlaybookRealignAction = "realign_campaign" | "update_playbook" | "keep_new_direction";
 type CreatorCampaignPlaybookDerivedFromType = "playbook" | "campaign";
@@ -3036,11 +3059,18 @@ async function ensureDrinkCollectionsSchema() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_gifts_target_idx ON drink_gifts(target_type, target_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_gifts_checkout_session_idx ON drink_gifts(checkout_session_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_gifts_status_idx ON drink_gifts(status);`);
+    // Additive, nullable, no default: no existing row changes. Read by claimSquareWebhookEvent (drinks-checkout-square Q13, Q14).
+    await db.execute(sql`ALTER TABLE drink_collection_square_webhook_events ADD COLUMN IF NOT EXISTS claimed_at timestamp;`);
+    await db.execute(sql`ALTER TABLE drink_bundle_square_webhook_events ADD COLUMN IF NOT EXISTS claimed_at timestamp;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_square_webhook_events_object_idx ON drink_collection_square_webhook_events(object_type, object_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_square_webhook_events_checkout_session_idx ON drink_collection_square_webhook_events(checkout_session_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_user_idx ON drink_collection_sales_ledger(user_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_collection_idx ON drink_collection_sales_ledger(collection_id);`);
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_collection_sales_ledger_purchase_idx ON drink_collection_sales_ledger(purchase_id) WHERE purchase_id IS NOT NULL;`);
+    // One ledger row per SALE (checkout_session_id stays unique). purchase_id was unique too, but a purchase row is one per buyer and
+    // collection and is reused when a refunded buyer buys again, so that second sale failed inside the grant after Square had taken the
+    // money (drinks-checkout-square Q18). Dropping it removes a constraint and changes no rows.
+    await db.execute(sql`DROP INDEX IF EXISTS drink_collection_sales_ledger_purchase_idx;`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_purchase_lookup_idx ON drink_collection_sales_ledger(purchase_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS drink_collection_sales_ledger_checkout_session_idx ON drink_collection_sales_ledger(checkout_session_id) WHERE checkout_session_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_sales_ledger_status_created_at_idx ON drink_collection_sales_ledger(status, created_at);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_collection_promotions_creator_idx ON drink_collection_promotions(creator_user_id);`);
@@ -3165,7 +3195,10 @@ async function ensureDrinkCollectionsSchema() {
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_checkout_sessions_order_idx ON creator_membership_checkout_sessions(square_order_id) WHERE square_order_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_user_idx ON creator_membership_sales_ledger(user_id);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_creator_idx ON creator_membership_sales_ledger(creator_user_id);`);
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_idx ON creator_membership_sales_ledger(membership_id) WHERE membership_id IS NOT NULL;`);
+    // One ledger row per sale, so not unique per membership: a renewal is a second sale of the same membership. The unique index this
+    // replaces made the grant of every paid renewal fail (drinks-checkout-square Q4). Dropping it removes a constraint and no rows.
+    await db.execute(sql`DROP INDEX IF EXISTS creator_membership_sales_ledger_membership_idx;`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_membership_lookup_idx ON creator_membership_sales_ledger(membership_id);`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS creator_membership_sales_ledger_checkout_idx ON creator_membership_sales_ledger(checkout_session_id) WHERE checkout_session_id IS NOT NULL;`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS creator_membership_sales_ledger_status_idx ON creator_membership_sales_ledger(status);`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS drink_bundles_user_idx ON drink_bundles(user_id);`);
@@ -4351,11 +4384,16 @@ async function validateCreatorCampaignLinks(creatorUserId: string, links: Array<
   }
 }
 
-async function replaceCreatorCampaignLinks(campaignId: string, links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>) {
-  if (!db) throw new Error("Database unavailable");
-  await db.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
+async function replaceCreatorCampaignLinks(
+  campaignId: string,
+  links: Array<{ targetType: CreatorCampaignTargetType; targetId: string; sortOrder: number }>,
+  // The executor: `db`, or the transaction instantiateCampaignFromTemplate runs in.
+  exec: any = db,
+) {
+  if (!exec) throw new Error("Database unavailable");
+  await exec.delete(creatorCampaignLinks).where(eq(creatorCampaignLinks.campaignId, campaignId));
   if (!links.length) return;
-  await db.insert(creatorCampaignLinks).values(
+  await exec.insert(creatorCampaignLinks).values(
     links.map((link) => insertCreatorCampaignLinkSchema.parse({
       campaignId,
       targetType: link.targetType,
@@ -6792,14 +6830,54 @@ async function instantiateCampaignFromTemplate(input: {
 
   const resetDates = input.resetDates ?? input.blueprint.defaults.resetDates;
   const copyLinkedDrafts = input.copyLinkedDrafts ?? input.blueprint.defaults.copyLinkedDrafts;
+  // Codex's P2 on #1576. "Linked drafts" are copied with their ORIGINAL visibility, and creator posts and
+  // roadmap items have no draft or unpublished state (drops do: `isPublished: false`). So copying a public post
+  // published a duplicate titled "(Draft)" to the post feeds the moment a creator cloned a campaign. Refused
+  // BEFORE anything is written, so a refusal leaves no half-made campaign behind. Cloning without linked drafts,
+  // or a blueprint whose drafts are only drops, still works.
+  if (copyLinkedDrafts && (input.blueprint.linkedDrafts.posts.length > 0 || input.blueprint.linkedDrafts.roadmap.length > 0)) {
+    const error = new Error(
+      "This campaign links posts or roadmap items, and copying them would publish them immediately: they have no draft state yet. Clone it without linked drafts (copyLinkedDrafts: false) instead.",
+    );
+    (error as any).status = 409;
+    (error as any).code = "LINKED_DRAFTS_WOULD_PUBLISH";
+    throw error;
+  }
   const copyCtaVariants = input.copyCtaVariants ?? input.blueprint.defaults.copyCtaVariants;
+  // Codex's third P2 on #1576: a template is a JSON snapshot, so a drop it copies can point at a collection that
+  // has since been deleted or made member-only. That check used to run INSIDE the copy loop, after the campaign and
+  // any earlier drops were already written, so a failure left an inactive campaign and orphan drops behind on every
+  // retry. Every linked draft is now validated before anything is written, and the writes below are one
+  // transaction, so a failure of any other kind rolls the whole instantiation back.
+  if (copyLinkedDrafts) {
+    for (const drop of input.blueprint.linkedDrafts.drops) {
+      try {
+        await validateCreatorDropLinkedEntities({
+          creatorUserId: input.creatorUserId,
+          visibility: drop.visibility,
+          dropType: drop.dropType,
+          linkedCollectionId: drop.linkedCollectionId,
+          linkedChallengeId: drop.linkedChallengeId,
+          linkedPromotionId: drop.linkedPromotionId,
+        });
+      } catch (cause) {
+        const error = new Error(
+          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+        );
+        (error as any).status = 409;
+        (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
+        throw error;
+      }
+    }
+  }
 
   const baseName = input.newName?.trim() || `${input.blueprint.campaign.name} Draft`;
   const slug = await ensureUniqueCreatorCampaignSlug(
     input.newSlug?.trim() || baseName,
   );
 
-  const insertedCampaignRows = await db.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
+  return db.transaction(async (tx) => {
+  const insertedCampaignRows = await tx.insert(creatorCampaigns).values(insertCreatorCampaignSchema.parse({
     creatorUserId: input.creatorUserId,
     slug,
     name: baseName,
@@ -6836,7 +6914,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedChallengeId: drop.linkedChallengeId,
         linkedPromotionId: drop.linkedPromotionId,
       });
-      const inserted = await db.insert(creatorDrops).values(insertCreatorDropSchema.parse({
+      const inserted = await tx.insert(creatorDrops).values(insertCreatorDropSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${drop.title} (Draft)`,
         description: drop.description,
@@ -6861,7 +6939,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: post.linkedCollectionId,
         linkedChallengeId: post.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorPosts).values({
+      const inserted = await tx.insert(creatorPosts).values({
         creatorUserId: input.creatorUserId,
         title: `${post.title} (Draft)`,
         body: post.body,
@@ -6884,7 +6962,7 @@ async function instantiateCampaignFromTemplate(input: {
         linkedCollectionId: item.linkedCollectionId,
         linkedChallengeId: item.linkedChallengeId,
       });
-      const inserted = await db.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
+      const inserted = await tx.insert(creatorRoadmapItems).values(insertCreatorRoadmapItemSchema.parse({
         creatorUserId: input.creatorUserId,
         title: `${item.title} (Draft)`,
         description: item.description,
@@ -6902,13 +6980,13 @@ async function instantiateCampaignFromTemplate(input: {
     }
   }
 
-  await replaceCreatorCampaignLinks(campaign.id, nextLinks);
+  await replaceCreatorCampaignLinks(campaign.id, nextLinks, tx);
 
   if (copyCtaVariants) {
     const variants = input.blueprint.variants.slice(0, 6);
     for (let index = 0; index < variants.length; index += 1) {
       const variant = variants[index];
-      await db.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
+      await tx.insert(creatorCampaignCtaVariants).values(insertCreatorCampaignCtaVariantSchema.parse({
         campaignId: campaign.id,
         label: variant.label,
         headline: variant.headline,
@@ -6921,6 +6999,7 @@ async function instantiateCampaignFromTemplate(input: {
   }
 
   return campaign;
+  });
 }
 function creatorRoadmapAudienceLabel(item: Pick<CreatorRoadmapRecord, "creatorUserId" | "visibility">, viewerId?: string | null) {
   if (viewerId && item.creatorUserId === viewerId) return "You";
@@ -15736,32 +15815,8 @@ async function upsertDrinkCollectionSalesLedgerEntry(
     return;
   }
 
-  if (input.purchaseId) {
-    await tx
-      .insert(drinkCollectionSalesLedger)
-      .values(values)
-      .onConflictDoUpdate({
-        target: drinkCollectionSalesLedger.purchaseId,
-        set: {
-          userId: values.userId,
-          collectionId: values.collectionId,
-          checkoutSessionId: values.checkoutSessionId,
-          promotionId: values.promotionId,
-          promotionCode: values.promotionCode,
-          originalAmountCents: values.originalAmountCents,
-          discountAmountCents: values.discountAmountCents,
-          grossAmountCents: values.grossAmountCents,
-          platformFeeCents: values.platformFeeCents,
-          creatorShareCents: values.creatorShareCents,
-          currencyCode: values.currencyCode,
-          status: values.status,
-          statusReason: values.statusReason,
-          refundedAt: values.refundedAt,
-          createdAt: values.createdAt,
-          updatedAt: values.updatedAt,
-        },
-      });
-  }
+  // A sale is identified by its checkout session. Both callers pass one; without it there is no key to keep a retry from writing the
+  // same sale twice (purchase_id is no longer unique: a purchase is bought again after a refund), so nothing is written.
 }
 
 async function backfillDrinkCollectionSalesLedger() {
@@ -15784,7 +15839,9 @@ async function backfillDrinkCollectionSalesLedger() {
     })
     .from(drinkCollectionCheckoutSessions)
     .innerJoin(drinkCollections, eq(drinkCollectionCheckoutSessions.collectionId, drinkCollections.id))
-    .where(eq(drinkCollectionCheckoutSessions.status, "completed"))
+    // A payment id is the evidence of a sale. Before #1665 the status route wrote UNPAID sessions `completed` when the buyer already
+    // owned the collection, and this made each of them a sale on the next start (drinks-checkout-square Q20, Codex P2 on #1665).
+    .where(and(eq(drinkCollectionCheckoutSessions.status, "completed"), isNotNull(drinkCollectionCheckoutSessions.squarePaymentId)))
     .orderBy(desc(drinkCollectionCheckoutSessions.verifiedAt), desc(drinkCollectionCheckoutSessions.updatedAt));
 
   for (const session of completedSessions) {
@@ -15923,31 +15980,72 @@ async function loadCollectionPromotionForCode(collectionId: string, code: string
   return rows[0] ?? null;
 }
 
-async function resolveValidPromotionPricing(collection: typeof drinkCollections.$inferSelect, code: string) {
+/**
+ * The four answers this used to give were distinguishable, and that made every caller of it an oracle:
+ *
+ *   404  no such code for this collection
+ *   403  the code exists, but belongs to a DIFFERENT creator   <- discloses another creator's data
+ *   400  the code exists here, but is inactive / expired / fully redeemed
+ *   200  the code exists here, is live, and is worth this much
+ *
+ * So trying codes told you which ones existed, platform-wide, and what they were worth. `apply-promo` served
+ * that to anonymous callers for free and with no side effects; `create-checkout` served it to any signed-in
+ * member. Fixing one route would have left the other.
+ *
+ * `viewerOwnsCollection` is the entitlement, and it is the whole of the rule. **The creator is entitled to
+ * know about their own promotions** -- "this code expired" is the answer that makes support possible, and
+ * withholding it from the person who created the code protects nothing. **Everybody else gets ONE answer**
+ * for every failure, so no attempt is distinguishable from any other.
+ *
+ * The default is `false`. A caller that forgets to pass it gets the strict answer, which under-informs rather
+ * than discloses -- and the suite asserts the owner's half precisely because a strict default is otherwise
+ * invisible to a test that only checks for leakage.
+ */
+const PROMO_OPAQUE_FAILURE = "Promotion code not found for this collection.";
+
+function promoFailure(status: number, ownerMessage: string, viewerOwnsCollection: boolean) {
+  const error = new Error(viewerOwnsCollection ? ownerMessage : PROMO_OPAQUE_FAILURE);
+  (error as any).status = viewerOwnsCollection ? status : 404;
+  return error;
+}
+
+async function resolveValidPromotionPricing(
+  collection: typeof drinkCollections.$inferSelect,
+  code: string,
+  viewerOwnsCollection = false,
+) {
   const promotion = await loadCollectionPromotionForCode(collection.id, code);
   if (!promotion) {
-    const error = new Error("Promotion code not found for this collection.");
+    throw promoFailure(404, PROMO_OPAQUE_FAILURE, viewerOwnsCollection);
+  }
+
+  if (promotion.creatorUserId !== collection.userId) {
+    // CROSS-TENANT, and it is opaque to EVERYONE -- the owner included, which is the one place the owner
+    // exception does not apply.
+    //
+    // Codex's P2 on #1555, and it was right. This leg used to pass `viewerOwnsCollection` like the others,
+    // which made both statuses 404 but left the MESSAGES different: an owner saw "Promotion is not valid for
+    // this collection" where an absent code said "not found". That is the cross-tenant existence oracle
+    // intact for owners -- the code resolved, so it exists, just not here -- and it is the worst of the four
+    // legs because it is the only one that discloses another creator's data. The owner exception exists so a
+    // creator can be told about THEIR OWN promotions; a row whose `creatorUserId` is somebody else is not
+    // theirs, so the exception has nothing to grant.
+    //
+    // The O2b test that was supposed to catch this asserted the response did not contain the word "exists",
+    // which appears in neither message. It passed while the oracle was open: a vacuous assertion in the
+    // suite written to prove the oracle closed. It now asserts indistinguishability directly.
+    const error = new Error(PROMO_OPAQUE_FAILURE);
     (error as any).status = 404;
     throw error;
   }
 
-  if (promotion.creatorUserId !== collection.userId) {
-    const error = new Error("Promotion is not valid for this collection.");
-    (error as any).status = 403;
-    throw error;
-  }
-
   if (!isPromotionCurrentlyValid(promotion)) {
-    const error = new Error("Promotion code is inactive, expired, or fully redeemed.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion code is inactive, expired, or fully redeemed.", viewerOwnsCollection);
   }
 
   const pricing = serializePromotionPricing(promotion, Number(collection.priceCents ?? 0), squareConfig.currency ?? "USD");
   if (pricing.finalAmountCents <= 0 || pricing.discountAmountCents <= 0) {
-    const error = new Error("Promotion does not produce a valid discounted checkout amount.");
-    (error as any).status = 400;
-    throw error;
+    throw promoFailure(400, "Promotion does not produce a valid discounted checkout amount.", viewerOwnsCollection);
   }
 
   return {
@@ -15993,7 +16091,10 @@ async function resolveCollectionPurchaseContextWithPromo(
   }
 
   const ownedCollectionIds = await loadOwnedCollectionIdsForUser(viewerUserId);
-  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode)).pricing : null;
+  // Same entitlement as the apply-promo route: this function already knows whether the viewer owns the
+  // collection, so a creator checking out their own gets the specific reason and a buyer gets the opaque one.
+  // Passing it here is what stops `create-checkout` from remaining the oracle that `apply-promo` stopped being.
+  const promoPricing = promoCode ? (await resolveValidPromotionPricing(collection, promoCode, isOwner)).pricing : null;
 
   return {
     collection,
@@ -16278,7 +16379,9 @@ async function ensureGiftRecordForCheckout(
         targetId: input.targetId,
         provider: input.provider ?? "square",
         recipientIdentifier: input.recipientIdentifier ?? null,
-        status: "pending",
+        // A gift somebody already claimed stays claimed ('completed'): a grant re-runs on every further payment event for the session and
+        // on a refund that failed, and resetting it to 'pending' told the purchaser their gift was unclaimed (drinks-checkout-square Q15).
+        status: sql`CASE WHEN ${drinkGifts.recipientUserId} IS NULL THEN 'pending' ELSE 'completed' END`,
         revokedAt: null,
         updatedAt: now,
       },
@@ -16318,15 +16421,35 @@ async function loadBundleCheckoutSessionForWebhookLookup(input: {
   return rows[0] ?? null;
 }
 
+/**
+ * Lock a checkout session row and read its status inside the transaction that is about to change it. Every grant and every revocation
+ * takes this lock FIRST (session, then gift, then purchase), so two Square events for one session apply one after the other and each
+ * decides on the status the other left, not on the snapshot its handler read before (Codex P2 on #1647; drinks-checkout-square Q10).
+ */
+async function lockCheckoutSessionStatus(tx: typeof db, table: "drink_collection_checkout_sessions" | "drink_bundle_checkout_sessions", id: string) {
+  const result = (await tx.execute(sql`SELECT status FROM ${sql.identifier(table)} WHERE id = ${id} FOR UPDATE`)) as unknown;
+  const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
+  return ((rows[0] as { status?: string } | undefined)?.status ?? null) as string | null;
+}
+
+/** Whether a grant may run on a session whose status is `locked`. A refunded session is only re-granted by a refund that failed. */
+function grantAllowedOnLockedStatus(locked: string | null, reversesRefund: boolean) {
+  if (reversesRefund) return locked === "refunded_pending";
+  return !isRefundRelatedStatus(locked);
+}
+
 async function grantCollectionPurchase(
   session: DrinkCollectionCheckoutSessionRecord,
   input: { squarePaymentId?: string | null; squareOrderId?: string | null } = {},
+  options: { reversesRefund?: boolean } = {},
 ) {
   if (!db) {
     throw new Error("Database unavailable");
   }
 
   await db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
     const collectionRows = await tx
       .select({
         creatorUserId: drinkCollections.userId,
@@ -16344,20 +16467,31 @@ async function grantCollectionPurchase(
     const now = new Date();
     const purchaseType = normalizePurchaseType(session.purchaseType);
     let purchase: { id: string; createdAt: Date | null } | null = null;
+    const saleAlreadyRecorded = (await tx
+      .select({ id: drinkCollectionSalesLedger.id })
+      .from(drinkCollectionSalesLedger)
+      .where(eq(drinkCollectionSalesLedger.checkoutSessionId, session.id))
+      .limit(1)).length > 0;
 
+    // Whose access this payment buys: the buyer's own, or, for a gift somebody has already claimed, the claimant's. A grant re-runs on a
+    // refund that failed (reversesRefund) and on any further payment event; for a claimed gift it restored only the gift row, so the
+    // claimant stayed locked out of what had been paid for and the ledger lost its purchase (drinks-checkout-square Q15).
+    let accessUserId: string | null = session.userId;
     if (purchaseType === "gift") {
-      await ensureGiftRecordForCheckout(tx as typeof db, {
+      const gift = await ensureGiftRecordForCheckout(tx as typeof db, {
         purchaserUserId: session.userId,
         targetType: "collection",
         targetId: session.collectionId,
         checkoutSessionId: session.id,
         provider: session.provider,
       });
-    } else {
+      accessUserId = gift?.recipientUserId ?? null;
+    }
+    if (accessUserId) {
       const insertedPurchase = await tx
         .insert(drinkCollectionPurchases)
         .values({
-          userId: session.userId,
+          userId: accessUserId,
           collectionId: session.collectionId,
           status: "completed",
           statusReason: null,
@@ -16386,7 +16520,7 @@ async function grantCollectionPurchase(
         .from(drinkCollectionPurchases)
         .where(
           and(
-            eq(drinkCollectionPurchases.userId, session.userId),
+            eq(drinkCollectionPurchases.userId, accessUserId),
             eq(drinkCollectionPurchases.collectionId, session.collectionId),
           ),
         )
@@ -16423,13 +16557,19 @@ async function grantCollectionPurchase(
       discountAmountCents: session.discountAmountCents ?? 0,
       grossAmountCents: Number(session.amountCents ?? collection.priceCents ?? 0),
       currencyCode: session.currencyCode,
-      createdAt: purchase?.createdAt ?? session.verifiedAt ?? session.updatedAt ?? new Date(),
+      // A gift's sale is not dated by its claimant's purchase (made at claim time): unchanged from before Q15.
+      createdAt: (purchaseType === "gift" ? null : purchase?.createdAt) ?? session.verifiedAt ?? session.updatedAt ?? new Date(),
       status: "completed",
       statusReason: null,
       refundedAt: null,
     });
 
-    if (session.promotionId && session.status !== "completed") {
+    // One redemption per sale, counted by the grant that first records it. A sale is recorded by its ledger row, which every grant
+    // writes in this same transaction, so "first" is "no ledger row for this session yet", read under the session lock taken above.
+    // Not the snapshot status read before the transaction: a grant re-runs on a refund that FAILED and on any further payment event,
+    // and the poll and the webhook can both have read 'pending' (Q22, Q22b). And not the locked status either: a refund can reach a
+    // session before any grant, so the grant that reverses it may be the sale's first (Codex P2 on #1668, Q22c).
+    if (session.promotionId && !saleAlreadyRecorded) {
       await tx
         .update(drinkCollectionPromotions)
         .set({
@@ -16450,21 +16590,28 @@ async function updateCollectionAccessState(
   }
 
   await db.transaction(async (tx) => {
+    await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
     const now = new Date();
     const purchaseStatus = DRINK_COLLECTION_PURCHASE_STATUS_SET.has(input.purchaseStatus) ? input.purchaseStatus : "revoked";
     const ledgerStatus = DRINK_COLLECTION_SALES_LEDGER_STATUS_SET.has(input.ledgerStatus) ? input.ledgerStatus : "revoked";
     const revokeTimestamp = purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
+    // Locked, and FIRST: claimGiftForUser takes this row's lock before it touches a purchase, so taking it here before the purchase
+    // keeps one lock order (no deadlock between a claim and a refund), and the recipient read below cannot go stale under a claim
+    // that commits in between (Codex P2 on #1645).
     const gift = purchaseType === "gift"
       ? await (tx as typeof db)
         .select()
         .from(drinkGifts)
         .where(eq(drinkGifts.checkoutSessionId, session.id))
         .limit(1)
+        .for("update")
         .then((rows) => rows[0] ?? null)
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
+    // Locked before the check below, and the check is a later statement: a grant of another sale that is writing this purchase commits
+    // first, and its sale is then visible to the check.
     const existingPurchase = purchaseUserId
       ? (await tx
         .select({
@@ -16478,10 +16625,26 @@ async function updateCollectionAccessState(
             eq(drinkCollectionPurchases.collectionId, session.collectionId),
           ),
         )
-        .limit(1))[0] ?? null
+        .limit(1)
+        .for("update"))[0] ?? null
       : null;
+    // One purchase row per buyer and collection, shared by every sale of it: a refund of one sale must not take away what another,
+    // completed sale paid for (Codex P1 on #1665; drinks-checkout-square Q19). That sale's ledger row names the purchase it backs.
+    const backedByAnotherSale = existingPurchase && purchaseStatus !== "completed"
+      ? (await tx
+        .select({ id: drinkCollectionSalesLedger.id })
+        .from(drinkCollectionSalesLedger)
+        .where(
+          and(
+            eq(drinkCollectionSalesLedger.purchaseId, existingPurchase.id),
+            eq(drinkCollectionSalesLedger.status, "completed"),
+            ne(drinkCollectionSalesLedger.checkoutSessionId, session.id),
+          ),
+        )
+        .limit(1)).length > 0
+      : false;
 
-    if (existingPurchase && purchaseUserId) {
+    if (existingPurchase && purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkCollectionPurchases)
         .set({
@@ -16537,24 +16700,31 @@ async function updateCollectionAccessState(
 async function grantBundlePurchase(
   session: DrinkBundleCheckoutSessionRecord,
   input: { squarePaymentId?: string | null; squareOrderId?: string | null } = {},
+  options: { reversesRefund?: boolean } = {},
 ) {
   if (!db) throw new Error("Database unavailable");
 
   await db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
     const now = new Date();
+    // As grantCollectionPurchase: a claimed gift's access belongs to its claimant, and a re-run grant restores it (Q15).
+    let accessUserId: string | null = session.userId;
     if (normalizePurchaseType(session.purchaseType) === "gift") {
-      await ensureGiftRecordForCheckout(tx as typeof db, {
+      const gift = await ensureGiftRecordForCheckout(tx as typeof db, {
         purchaserUserId: session.userId,
         targetType: "bundle",
         targetId: session.bundleId,
         checkoutSessionId: session.id,
         provider: session.provider,
       });
-    } else {
+      accessUserId = gift?.recipientUserId ?? null;
+    }
+    if (accessUserId) {
       await tx
         .insert(drinkBundlePurchases)
         .values({
-          userId: session.userId,
+          userId: accessUserId,
           bundleId: session.bundleId,
           status: "completed",
           statusReason: null,
@@ -16603,20 +16773,42 @@ async function updateBundleAccessState(
   if (!db) throw new Error("Database unavailable");
 
   await db.transaction(async (tx) => {
+    await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
     const now = new Date();
     const revokeTimestamp = input.purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
+    // Locked, and FIRST: claimGiftForUser takes this row's lock before it touches a purchase, so taking it here before the purchase
+    // keeps one lock order (no deadlock between a claim and a refund), and the recipient read below cannot go stale under a claim
+    // that commits in between (Codex P2 on #1645).
     const gift = purchaseType === "gift"
       ? await (tx as typeof db)
         .select()
         .from(drinkGifts)
         .where(eq(drinkGifts.checkoutSessionId, session.id))
         .limit(1)
+        .for("update")
         .then((rows) => rows[0] ?? null)
       : null;
     const purchaseUserId = gift?.recipientUserId ?? session.userId;
 
-    if (purchaseUserId) {
+    // As updateCollectionAccessState: one purchase row per buyer and bundle, shared by every sale of it, so a refund of one sale does not
+    // take away what another completed sale paid for (Q19). Bundles keep no sales ledger, so "another completed sale" is another
+    // completed, PAID checkout session (a payment id: the pre-#1665 owned branch wrote unpaid sessions `completed`, Q20) whose access
+    // belongs to this buyer: their own purchase, or a gift they claimed. The purchase row is
+    // locked first, so a grant of that other sale that is writing it commits before the check reads.
+    let backedByAnotherSale = false;
+    if (purchaseUserId && input.purchaseStatus !== "completed") {
+      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${purchaseUserId} AND bundle_id = ${session.bundleId} FOR UPDATE`);
+      const other = (await tx.execute(sql`
+        SELECT 1 FROM drink_bundle_checkout_sessions s
+        LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
+        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
+          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
+        LIMIT 1`)) as unknown;
+      backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
+    }
+
+    if (purchaseUserId && !backedByAnotherSale) {
       await tx
         .update(drinkBundlePurchases)
         .set({
@@ -16798,8 +16990,23 @@ function extractSquareWebhookObject(payload: SquareWebhookEventBody) {
   const resource = (objectEnvelope as Record<string, any>)[objectType] ?? objectEnvelope;
   return {
     objectType,
-    resource: resource && typeof resource === "object" ? (resource as Record<string, any>) : null,
+    // Square delivers webhook bodies in its wire format, snake_case (refund.payment_id, payment.order_id, amount_money), and every
+    // reader below was written against the SDK's camelCase. Unconverted, a real refund.updated matched no checkout session and was
+    // ignored, so a refunded buyer kept the collection or bundle (drinks-checkout-square Q8).
+    resource: resource && typeof resource === "object" ? (camelizeSquareWireKeys(resource) as Record<string, any>) : null,
   };
+}
+
+/** snake_case keys to camelCase, recursively, as the SDK's serializer would. A `metadata` map is ours and is copied untouched. */
+function camelizeSquareWireKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camelizeSquareWireKeys);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
+    const camel = key.replace(/_([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
+    out[camel] = key === "metadata" ? inner : camelizeSquareWireKeys(inner);
+  }
+  return out;
 }
 
 async function resolveWebhookSessionFromPayload(payload: SquareWebhookEventBody) {
@@ -16969,63 +17176,133 @@ function mapSquareRefundState(refundStatus: string): CollectionAccessStatusInput
   return null;
 }
 
-async function recordSquareWebhookEvent(input: {
-  eventId: string;
-  eventType: string;
-  objectType?: string | null;
-  objectId?: string | null;
-  checkoutSessionId?: string | null;
-  createdAt?: string | null;
-  status?: string;
-}) {
-  if (!db) throw new Error("Database unavailable");
+/**
+ * How long a reconciler may hold a webhook event before a retry presumes the holder dead and reclaims it. A live reconciler holds an
+ * event for seconds (every Square call it makes is bounded); Square itself gives up on an unanswered delivery after about ten seconds and
+ * retries for days. So a hold this old belongs to a process that died mid-flight (a deploy, an out-of-memory kill), which marks nothing.
+ */
+const SQUARE_WEBHOOK_STALE_HOLD = sql`interval '5 minutes'`;
 
-  const insertResult = await db
-    .insert(drinkCollectionSquareWebhookEvents)
+type DrinkSquareWebhookEventsTable = typeof drinkCollectionSquareWebhookEvents | typeof drinkBundleSquareWebhookEvents;
+
+/** The holder's mark on the row: the claimed_at it wrote, as text so it round-trips exactly. Null until this invocation holds the event. */
+type WebhookEventClaim = { token: string | null };
+
+type SquareWebhookEventClaimResult =
+  | { claimed: true; token: string }
+  | { claimed: false; inFlight: boolean; seen: { status: string; checkoutSessionId: string | null } | null };
+
+/**
+ * Takes hold of a webhook event for this invocation, or says why it cannot.
+ *
+ * First sight inserts the row. A row seen before is reclaimed in two cases, by exactly one copy (the claim moves the row out of the
+ * case): it is 'failed' (a reconciler threw part-way and said so; drinks-checkout-square Q11), or it is still 'received' or
+ * 'processing' with a hold older than SQUARE_WEBHOOK_STALE_HOLD (a reconciler died and could not say so; Q13). Rows from before
+ * claimed_at existed are aged by received_at.
+ *
+ * Anything else seen before is not ours. If it is still in flight (held, and fresh) the caller must NOT answer 2xx: Square stops
+ * retrying on a 2xx, and if the holder then dies the event is lost. Before Q13 a crashed holder's event was acknowledged as a duplicate.
+ */
+async function claimSquareWebhookEvent(
+  table: DrinkSquareWebhookEventsTable,
+  input: {
+    eventId: string;
+    eventType: string;
+    objectType?: string | null;
+    objectId?: string | null;
+    createdAt?: string | null;
+  },
+): Promise<SquareWebhookEventClaimResult> {
+  if (!db) throw new Error("Database unavailable");
+  const token = sql<string>`${table.claimedAt}::text`;
+
+  const inserted = await db
+    .insert(table)
     .values({
       eventId: input.eventId,
       eventType: input.eventType,
       objectType: input.objectType ?? null,
       objectId: input.objectId ?? null,
-      checkoutSessionId: input.checkoutSessionId ?? null,
-      status: input.status ?? "processed",
+      checkoutSessionId: null,
+      status: "received",
       createdAt: input.createdAt ? new Date(input.createdAt) : null,
+      claimedAt: sql`clock_timestamp()`,
     })
-    .onConflictDoNothing({ target: drinkCollectionSquareWebhookEvents.eventId })
-    .returning({ id: drinkCollectionSquareWebhookEvents.id });
+    .onConflictDoNothing({ target: table.eventId })
+    .returning({ token });
+  if (inserted.length > 0) return { claimed: true, token: inserted[0].token };
 
-  return insertResult.length > 0;
+  const reclaimed = await db
+    .update(table)
+    .set({ status: "received", claimedAt: sql`clock_timestamp()` })
+    .where(and(
+      eq(table.eventId, input.eventId),
+      or(
+        eq(table.status, "failed"),
+        and(
+          inArray(table.status, ["received", "processing"]),
+          sql`coalesce(${table.claimedAt}, ${table.receivedAt}) < now() - ${SQUARE_WEBHOOK_STALE_HOLD}`,
+        ),
+      ),
+    ))
+    .returning({ token });
+  if (reclaimed.length > 0) return { claimed: true, token: reclaimed[0].token };
+
+  const [seen] = await db
+    .select({ status: table.status, checkoutSessionId: table.checkoutSessionId })
+    .from(table)
+    .where(eq(table.eventId, input.eventId))
+    .limit(1);
+  return { claimed: false, inFlight: seen?.status === "received" || seen?.status === "processing", seen: seen ?? null };
 }
 
-async function recordBundleSquareWebhookEvent(input: {
-  eventId: string;
-  eventType: string;
-  objectType?: string | null;
-  objectId?: string | null;
-  checkoutSessionId?: string | null;
-  createdAt?: string | null;
-  status?: string;
-}) {
-  if (!db) throw new Error("Database unavailable");
+/**
+ * The WHERE for any write to an event row a reconciler holds: that row, and only while the claim on it is still this invocation's.
+ * A holder that went stale and was overtaken by a reclaim (Q13) must not, when it resumes, write its result over the row of the copy
+ * now holding it, whether it failed (Q14, in reconcileMarkingFailure) or succeeded (Q16, every other write; Codex P2 on #1662).
+ */
+function heldEventRow(table: DrinkSquareWebhookEventsTable, eventId: string, claim: WebhookEventClaim) {
+  return and(eq(table.eventId, eventId), sql`${table.claimedAt} = ${claim.token}::timestamp`);
+}
 
-  const insertResult = await db
-    .insert(drinkBundleSquareWebhookEvents)
-    .values({
-      eventId: input.eventId,
-      eventType: input.eventType,
-      objectType: input.objectType ?? null,
-      objectId: input.objectId ?? null,
-      checkoutSessionId: input.checkoutSessionId ?? null,
-      status: input.status ?? "processed",
-      createdAt: input.createdAt ? new Date(input.createdAt) : null,
-    })
-    .onConflictDoNothing({ target: drinkBundleSquareWebhookEvents.eventId })
-    .returning({ id: drinkBundleSquareWebhookEvents.id });
-
-  return insertResult.length > 0;
+/**
+ * Runs one reconciler and, if it throws part-way, marks the event 'failed' before the error reaches the route (which answers 500, so
+ * Square retries). Without the mark, the retry found the event id already recorded and was acknowledged as a duplicate: one transient
+ * failure lost the payment for good (drinks-checkout-square Q11). Only an event still mid-flight is marked; a finished one is left alone.
+ * And only by the invocation that HOLDS it, by its own claim: a concurrent copy that never held it (Q12), or a holder that went stale and
+ * was overtaken by a reclaim (Q14), must not release the claim of the copy now processing, or a third copy could reclaim the row and
+ * reconcile beside it (Codex P2 on #1652).
+ */
+async function reconcileMarkingFailure<T>(
+  table: DrinkSquareWebhookEventsTable,
+  payload: SquareWebhookEventBody,
+  run: (claim: WebhookEventClaim) => Promise<T>,
+): Promise<T> {
+  const claim: WebhookEventClaim = { token: null };
+  try {
+    return await run(claim);
+  } catch (error) {
+    const eventId = String(payload.event_id || "").trim();
+    if (db && eventId && claim.token) {
+      await db
+        .update(table)
+        .set({ status: "failed" })
+        .where(and(
+          eq(table.eventId, eventId),
+          inArray(table.status, ["received", "processing"]),
+          sql`${table.claimedAt} = ${claim.token}::timestamp`,
+        ))
+        .catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  return reconcileMarkingFailure(drinkCollectionSquareWebhookEvents, payload, (claim) => reconcileSquareWebhookEventOnce(payload, claim));
+}
+
+async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, claim: WebhookEventClaim) {
   if (!db) {
     throw new Error("Database unavailable");
   }
@@ -17039,18 +17316,25 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
     return { ok: false, ignored: true, reason: "invalid_event" } as const;
   }
 
-  const inserted = await recordSquareWebhookEvent({
+  const held = await claimSquareWebhookEvent(drinkCollectionSquareWebhookEvents, {
     eventId,
     eventType,
     objectType,
     objectId,
     createdAt: payload.created_at ?? null,
-    status: "received",
   });
 
-  if (!inserted) {
+  if (!held.claimed) {
+    // An event this reconciler already found no collection session for may be a bundle's. The route sends a "session_not_found" on
+    // to the bundle reconciler, which keeps its own record and its own duplicate check; answering "duplicate" here instead stopped a
+    // retried bundle delivery from ever reaching it (drinks-checkout-square Q11).
+    if (held.seen?.status === "ignored" && !held.seen.checkoutSessionId) {
+      return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+    }
+    if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
+  claim.token = held.token;
 
   const lookup = await resolveWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session, lookup)) {
@@ -17060,7 +17344,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
         checkoutSessionId: lookup.session?.id ?? null,
         status: "ignored",
       })
-      .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      .where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
 
     return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
   }
@@ -17072,7 +17356,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
       checkoutSessionId: session.id,
       status: "processing",
     })
-    .where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    .where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
 
   const metadata = resource?.metadata ?? null;
   if (metadata?.collectionId && metadata.collectionId !== session.collectionId) {
@@ -17084,7 +17368,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected collection.",
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "collection_mismatch" } as const;
   }
 
@@ -17097,7 +17381,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected purchaser.",
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "user_mismatch" } as const;
   }
 
@@ -17117,8 +17401,16 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
         ? `Square reported ${paymentDetails.amountCents} cents, which is less than the expected ${session.amountCents} cents.`
         : `Square reported ${paymentDetails.currencyCode}, which did not match ${normalizeSquareCurrencyCode(session.currencyCode)}.`,
     });
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
+  }
+
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
   if (eventType.startsWith("payment.")) {
@@ -17128,7 +17420,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "completed" } as const;
     }
 
@@ -17143,7 +17435,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
           ? `Square reported the payment as failed (${paymentStatus}).`
           : "Square reported the payment as failed.",
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "failed" } as const;
     }
 
@@ -17156,7 +17448,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
         reason: "Square checkout was canceled before payment completed.",
       });
-      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+      await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
       return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "canceled" } as const;
     }
   }
@@ -17189,7 +17481,7 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
         .where(eq(drinkCollectionCheckoutSessions.id, session.id));
     }
 
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getCollectionCheckoutPollStatus(session) } as const;
   }
 
@@ -17207,17 +17499,21 @@ async function reconcileSquareWebhookEvent(payload: SquareWebhookEventBody) {
       await grantCollectionPurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
-      });
+      }, { reversesRefund: true });
     }
-    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
   }
 
-  await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkCollectionSquareWebhookEvents.eventId, eventId));
+  await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
   return { ok: true, ignored: true, eventId, eventType, reason: "unsupported_event" } as const;
 }
 
 async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  return reconcileMarkingFailure(drinkBundleSquareWebhookEvents, payload, (claim) => reconcileBundleSquareWebhookEventOnce(payload, claim));
+}
+
+async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEventBody, claim: WebhookEventClaim) {
   if (!db) throw new Error("Database unavailable");
 
   const eventId = String(payload.event_id || "").trim();
@@ -17229,25 +17525,26 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
     return { ok: false, ignored: true, reason: "invalid_event" } as const;
   }
 
-  const inserted = await recordBundleSquareWebhookEvent({
+  const held = await claimSquareWebhookEvent(drinkBundleSquareWebhookEvents, {
     eventId,
     eventType,
     objectType,
     objectId,
     createdAt: payload.created_at ?? null,
-    status: "received",
   });
 
-  if (!inserted) {
+  if (!held.claimed) {
+    if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
+  claim.token = held.token;
 
   const lookup = await resolveBundleWebhookSessionFromPayload(payload);
   if (!lookup.session || !doesWebhookMatchSession(lookup.session as any, lookup)) {
     await db
       .update(drinkBundleSquareWebhookEvents)
       .set({ checkoutSessionId: lookup.session?.id ?? null, status: "ignored" })
-      .where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+      .where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
 
     return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
   }
@@ -17256,7 +17553,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
   await db
     .update(drinkBundleSquareWebhookEvents)
     .set({ checkoutSessionId: session.id, status: "processing" })
-    .where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    .where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
 
   const metadata = resource?.metadata ?? null;
   if (metadata?.bundleId && metadata.bundleId !== session.bundleId) {
@@ -17267,7 +17564,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected bundle.",
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "bundle_mismatch" } as const;
   }
 
@@ -17279,7 +17576,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       squarePaymentId: lookup.squarePaymentId,
       reason: "Square webhook metadata did not match the expected purchaser.",
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: "user_mismatch" } as const;
   }
 
@@ -17298,8 +17595,16 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
         ? `Square reported ${paymentDetails.amountCents} cents, which is less than the expected ${session.amountCents} cents.`
         : `Square reported ${paymentDetails.currencyCode}, which did not match ${normalizeSquareCurrencyCode(session.currencyCode)}.`,
     });
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "rejected" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, ignored: true, eventId, eventType, reason: amountMismatch ? "amount_mismatch" : "currency_mismatch" } as const;
+  }
+
+  // A refund also makes Square send payment.updated, with the payment still COMPLETED (it gains refunded_money), in no guaranteed
+  // order. A payment or order event must never grant a refunded session back; only refund.* events move a session out of a refund
+  // (a failed or rejected refund of a refunded_pending session, below). drinks-checkout-square Q9.
+  if (isRefundRelatedStatus(session.status) && (eventType.startsWith("payment.") || eventType.startsWith("order."))) {
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
   if (eventType.startsWith("payment.")) {
@@ -17327,7 +17632,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
   }
 
@@ -17348,7 +17653,7 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
   }
 
@@ -17369,14 +17674,14 @@ async function reconcileBundleSquareWebhookEvent(payload: SquareWebhookEventBody
       await grantBundlePurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
-      });
+      }, { reversesRefund: true });
     }
 
-    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+    await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
     return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
   }
 
-  await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(eq(drinkBundleSquareWebhookEvents.eventId, eventId));
+  await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
   return { ok: true, ignored: true, eventId, eventType, reason: "unsupported_event" } as const;
 }
 
@@ -17484,19 +17789,31 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
   });
 }
 
+async function membershipSaleRecordedForCheckout(checkoutSessionId: string) {
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db
+    .select({ id: creatorMembershipSalesLedger.id })
+    .from(creatorMembershipSalesLedger)
+    .where(eq(creatorMembershipSalesLedger.checkoutSessionId, checkoutSessionId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckoutSessionRecord) {
   if (!db) throw new Error("Database unavailable");
   const existingMembership = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
-  if (isCreatorMembershipActiveRecord(existingMembership)) {
-    await db
-      .update(creatorMembershipCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+  const active = isCreatorMembershipActiveRecord(existingMembership);
+  // A session whose SALE is recorded is spent: its one payment bought one period, granted in the same transaction that wrote the
+  // ledger row. Its Square order stays COMPLETED forever, so re-verifying it would grant a fresh period every time the creator's page
+  // polls this after the membership runs out (and turn a cancelled membership back to active), which drinks-checkout-square Q4 caught.
+  // The test is the ledger row, not `status`: before 2026-12-11 the "already a member" branch below wrote status 'completed' on
+  // sessions that were never paid, so a status-only test would strand a payment that later lands on one of those links (Codex, #1643).
+  if (session.status === "completed" && await membershipSaleRecordedForCheckout(session.id)) {
+    return { status: "completed" as CreatorMembershipCheckoutStatus, membership: active ? existingMembership : null };
+  }
+  if (active) {
+    // Already a member through another payment: report the checkout as done, but do NOT mark this session completed. It has not been
+    // paid, and marking it would make it "spent" above, so a payment that does land on its link later would never be credited.
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: existingMembership };
   }
 
@@ -17531,16 +17848,10 @@ async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutS
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedCollectionIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedCollectionIdsForUser(session.userId);
   if (purchaseType !== "gift" && ownedCollectionIds.has(session.collectionId)) {
-    await db
-      .update(drinkCollectionCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkCollectionCheckoutSessions.id, session.id));
-
+    // Already owned through another payment, a bundle, a gift or a membership: report the checkout as done, but do NOT mark this
+    // session completed. It has not been paid. Marked, the poll below answered from the stored status once the buyer stopped owning
+    // the item and never asked Square again, so a payment on this link was credited by the webhook alone; and on the next process start
+    // backfillDrinkCollectionSalesLedger turned the unpaid session into a sale. drinks-checkout-square Q17; #1643's Q4c in this form.
     return {
       status: "completed",
       owned: true,
@@ -17632,16 +17943,7 @@ async function verifyBundleCheckoutSession(session: DrinkBundleCheckoutSessionRe
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedBundleIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedBundleIdsForUser(session.userId);
   if (purchaseType !== "gift" && ownedBundleIds.has(session.bundleId)) {
-    await db
-      .update(drinkBundleCheckoutSessions)
-      .set({
-        status: "completed",
-        verifiedAt: session.verifiedAt ?? new Date(),
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkBundleCheckoutSessions.id, session.id));
-
+    // As verifyCollectionCheckoutSession: owned already, so report done, but an unpaid session is not recorded as completed (Q17).
     return {
       status: "completed" as const,
       owned: true,
@@ -17780,6 +18082,21 @@ async function claimGiftForUser(gift: DrinkGiftRecord, userId: string) {
 
   await db.transaction(async (tx) => {
     const now = new Date();
+
+    // The checks above read the gift before this transaction, so two accounts claiming at once both passed them and both got the
+    // collection: one paid gift, two owners (drinks-checkout-square Q6). Lock the row and decide again on what it holds now.
+    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${gift.id} FOR UPDATE`)) as unknown;
+    const locked = (Array.isArray(lockedRows) ? lockedRows : (lockedRows as { rows?: unknown[] }).rows ?? [])[0] as { status: string; recipientUserId: string | null } | undefined;
+    if (!locked || locked.status === "revoked") {
+      const error = new Error("This gift is no longer available to claim.");
+      (error as any).status = 410;
+      throw error;
+    }
+    if (locked.recipientUserId && locked.recipientUserId !== userId) {
+      const error = new Error("This gift has already been claimed by another account.");
+      (error as any).status = 409;
+      throw error;
+    }
 
     if (gift.targetType === "collection") {
       await tx
@@ -18239,6 +18556,55 @@ async function scanVisibleRecipeRows<T>(options: {
   }
 
   return { rows, withheld, exhausted };
+}
+
+/**
+ * Remixes OTHER creators made of the viewer's own recipes, for the viewer's notifications and activity feed.
+ *
+ * Codex's P2 on #1560, the fifteenth route of the paid-content class and the sixteenth beside it. Both
+ * `/notifications` and `/creator/:userId/activity` start from the viewer's own recipes -- which is why the
+ * first sweep exempted `/notifications` as "self-scoped" -- and then select every recipe whose
+ * `remixedFromSlug` points at one of them. Those children belong to OTHER creators, and each was serialized
+ * as `route: /drinks/recipe/<child slug>` with its name in the message, unjudged. So a creator who sold a remix
+ * of your drink in a premium collection handed you its slug for free. Being the parent's author is not an
+ * entitlement to the child.
+ *
+ * A withheld child is DROPPED, not blanked: the slug is the secret (Greptile's P1 on #1530), and a notification
+ * reading "someone remixed your drink into ___" says that a paid remix exists, which is not ours to say.
+ *
+ * Scanned, not filtered after the LIMIT: the old `.limit(250)` then a JS filter would let 250 withheld remixes
+ * bury every visible one -- the `/trending` and `/following-feed` burial shape. `desc(id)` is the total order
+ * successive OFFSET blocks need.
+ */
+async function loadVisibleRemixesOfRecipes(recipeSlugs: string[], since: Date, viewerUserId: string) {
+  if (!db || recipeSlugs.length === 0) return [];
+  const { rows } = await scanVisibleRecipeRows({
+    readBlock: (blockOffset, blockSize) => db!
+      .select({
+        id: drinkRecipes.id,
+        slug: drinkRecipes.slug,
+        name: drinkRecipes.name,
+        remixedFromSlug: drinkRecipes.remixedFromSlug,
+        createdAt: drinkRecipes.createdAt,
+        actorUserId: drinkRecipes.userId,
+        actorUsername: users.username,
+      })
+      .from(drinkRecipes)
+      .leftJoin(users, eq(users.id, drinkRecipes.userId))
+      .where(
+        and(
+          inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
+          gt(drinkRecipes.createdAt, since),
+        ),
+      )
+      .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+      .limit(blockSize)
+      .offset(blockOffset),
+    pageSize: 250,
+    viewerUserId,
+    slugOf: (row) => row.slug,
+  });
+  return rows;
 }
 
 async function resolveCollectionWithItems(
@@ -18718,6 +19084,7 @@ async function loadBuyerCollectionOrders(userId: string) {
       collectionName: drinkCollections.name,
       collectionUserId: drinkCollections.userId,
       ledgerId: drinkCollectionSalesLedger.id,
+      ledgerStatus: drinkCollectionSalesLedger.status,
       grossAmountCents: drinkCollectionSalesLedger.grossAmountCents,
       currencyCode: drinkCollectionSalesLedger.currencyCode,
       refundedAt: drinkCollectionSalesLedger.refundedAt,
@@ -18770,6 +19137,9 @@ async function loadBuyerCollectionOrders(userId: string) {
   const orders = [
     ...purchaseRows.map((row) => {
       const creator = creatorMap.get(row.collectionUserId);
+      // One row per SALE: a purchase bought again after a refund joins two ledger rows (Q18). Each order reports its own sale, so the
+      // refunded one is not shown as completed and owned because the purchase it shares was bought again.
+      const status = row.ledgerId ? (row.ledgerStatus ?? row.purchaseStatus) : row.purchaseStatus;
       const refundedAt = row.refundedAt ?? row.accessRevokedAt ?? null;
       return {
         orderId: row.ledgerId ?? row.purchaseId,
@@ -18781,11 +19151,11 @@ async function loadBuyerCollectionOrders(userId: string) {
         creatorUsername: creator?.username ?? null,
         grossAmountCents: Number(row.grossAmountCents ?? 0),
         currency: normalizeSquareCurrencyCode(row.currencyCode ?? squareConfig.currency ?? "USD"),
-        status: row.purchaseStatus,
+        status,
         statusReason: row.purchaseStatusReason,
         purchasedAt: (row.purchasedAt ?? row.updatedAt).toISOString(),
         refundedAt: refundedAt ? refundedAt.toISOString() : null,
-        owned: row.purchaseStatus === "completed",
+        owned: row.purchaseStatus === "completed" && status === "completed",
       };
     }),
     ...pendingCheckoutRows
@@ -20238,7 +20608,16 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
     // closing it means expressing the gate as a SQL predicate -- a second copy of the rule, which is the
     // thing the single boundary exists to avoid.
     const viewerId = (req as any).user?.id ?? null;
-    const withheldSubmissions = await withheldPremiumSlugsForViewer(rows.map((row) => row.drinkSlug), viewerId);
+    // The challenge row rides along in this response too, and it carries `originalDrinkSlug` -- the reference
+    // #1548 cleared in `/challenges`, `/challenges/:slug` and `/join`, and missed here. Seventeenth route of the
+    // class, found by the parameterised sweep (P1) on its first run. Judged in the same call as the submissions.
+    const submissionsOriginal = typeof challenge.originalDrinkSlug === "string" && challenge.originalDrinkSlug.length > 0
+      ? challenge.originalDrinkSlug
+      : null;
+    const withheldSubmissions = await withheldPremiumSlugsForViewer(
+      [...rows.map((row) => row.drinkSlug), ...(submissionsOriginal ? [submissionsOriginal] : [])],
+      viewerId,
+    );
     const visibleRows = rows.filter((row) => !withheldSubmissions.has(row.drinkSlug));
 
     // Codex's P2 on #1546 was that a perfectly public submission could still name a withheld premium PARENT,
@@ -20264,7 +20643,11 @@ r.get("/challenges/:slug/submissions", optionalAuth, async (req, res) => {
 
     return res.json({
       ok: true,
-      challenge: { ...challenge, isActive: challengeIsActiveNow(challenge) },
+      challenge: {
+        ...challenge,
+        originalDrinkSlug: submissionsOriginal && withheldSubmissions.has(submissionsOriginal) ? null : challenge.originalDrinkSlug,
+        isActive: challengeIsActiveNow(challenge),
+      },
       count: submissions.length,
       limit,
       offset,
@@ -21800,10 +22183,26 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
       .values(values)
       .onConflictDoNothing({ target: [creatorDropRsvps.userId, creatorDropRsvps.dropId] });
 
+    // Attribution to a campaign named in the body. The campaign must be one this member can see (the same rule as
+    // POST /campaigns/:id/surface-events); otherwise the RSVP stands and nothing is written to that campaign's analytics.
+    // Before, any campaign id -- a followers-only one of another creator's included -- received both events.
     const campaignId = typeof req.body?.campaignId === "string" ? req.body.campaignId.trim() : "";
     const variantId = typeof req.body?.variantId === "string" ? req.body.variantId.trim() : "";
     const surface = resolveCreatorCampaignSurface(typeof req.body?.surface === "string" ? req.body.surface.trim() : null);
-    const variant = campaignId && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
+    const linkedCampaign = campaignId
+      ? (await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1))[0]
+      : undefined;
+    let attributable = false;
+    // ...and it must be the DROP's creator's campaign: an RSVP to creator A's drop is not a result of creator B's campaign, even a public
+    // one (validateCreatorCampaignLinks holds a campaign's linked drops to its own creator the same way; Codex, #1604).
+    if (linkedCampaign && linkedCampaign.creatorUserId === access.drop.creatorUserId) {
+      const [followedCreatorIds, memberCreatorIds] = await Promise.all([
+        loadFollowedCreatorIdsForUser(req.user!.id),
+        loadActiveMembershipCreatorIdsForUser(req.user!.id),
+      ]);
+      attributable = canViewerSeeCreatorCampaign({ campaign: linkedCampaign, viewerId: req.user!.id, followedCreatorIds, memberCreatorIds });
+    }
+    const variant = attributable && variantId ? await loadCampaignVariantForTracking(campaignId, variantId) : null;
     if (variant) {
       await trackCreatorCampaignVariantEvent({
         campaignId,
@@ -21814,19 +22213,15 @@ r.post("/drops/:id/rsvp", requireAuth, async (req, res) => {
         metadata: { dropId },
       });
     }
-    if (campaignId) {
-      const campaignRows = await db.select().from(creatorCampaigns).where(eq(creatorCampaigns.id, campaignId)).limit(1);
-      const linkedCampaign = campaignRows[0];
-      if (linkedCampaign) {
-        await trackCreatorCampaignSurfaceEvent({
-          campaignId,
-          eventType: "rsvp_after_campaign_surface",
-          surface,
-          userId: req.user!.id,
-          sessionKey: getCampaignEngagementSessionKey(req),
-          metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
-        });
-      }
+    if (attributable) {
+      await trackCreatorCampaignSurfaceEvent({
+        campaignId,
+        eventType: "rsvp_after_campaign_surface",
+        surface,
+        userId: req.user!.id,
+        sessionKey: getCampaignEngagementSessionKey(req),
+        metadata: { dropId, source: variant ? "campaign_variant" : "campaign_surface" },
+      });
     }
 
     const countRows = await db
@@ -22916,29 +23311,68 @@ r.get("/following-feed", requireAuth, async (req, res) => {
       return res.json({ ok: true, followingCount: 0, items: [] });
     }
 
-    const recipeRows = await db
-      .select({
-        id: drinkRecipes.id,
-        slug: drinkRecipes.slug,
-        name: drinkRecipes.name,
-        image: drinkRecipes.image,
-        createdAt: drinkRecipes.createdAt,
-        userId: drinkRecipes.userId,
-        creatorUsername: users.username,
-        creatorAvatar: users.avatar,
-        remixedFromSlug: drinkRecipes.remixedFromSlug,
-      })
-      .from(drinkRecipes)
-      .innerJoin(users, eq(drinkRecipes.userId, users.id))
-      .where(inArray(drinkRecipes.userId, followedCreatorIds))
-      .orderBy(desc(drinkRecipes.createdAt))
-      .limit(120);
+    // AND THE SECOND DEFECT IN THE SAME ROUTE, Codex's second P2 on #1558: the gate above was applied AFTER
+    // a `.limit(120)`, so a creator whose newest 120 drinks were all withheld gave their follower an empty
+    // feed while that creator's older public drinks sat one row past the window -- and `following.tsx` makes
+    // one unpaginated request, so the member was told "none of them have posted drinks yet." Filtering after
+    // the LIMIT turns a short page into the whole answer; it is the same shape as the `/trending` refill on
+    // #1546. So this scans rather than widening, through the helper the other gated routes already use.
+    //
+    // `desc(drinkRecipes.id)` is a tiebreaker the old query did not need and this one does: the helper reads
+    // successive blocks at successive OFFSETs, which requires a TOTAL order, and `createdAt` alone ties. A
+    // tie lets a row come back in two blocks or in none. The fixture's timestamps are distinct, so no test
+    // here covers that -- it is the helper's documented contract, not a measured claim.
+    const feedViewerId = viewerId;
+    const { rows: visibleRecipeRows, withheld: feedWithheld, exhausted: feedExhausted } = await scanVisibleRecipeRows({
+      // `readBlock` FIRST, deliberately. TypeScript infers this helper's row type from the first property it
+      // sees; with the callbacks above it, `row` arrives as `unknown` and this file gains five TS18046 errors.
+      // Every other call site puts it first for the same reason.
+      readBlock: (blockOffset, blockSize) => db!
+        .select({
+          id: drinkRecipes.id,
+          slug: drinkRecipes.slug,
+          name: drinkRecipes.name,
+          image: drinkRecipes.image,
+          createdAt: drinkRecipes.createdAt,
+          userId: drinkRecipes.userId,
+          creatorUsername: users.username,
+          creatorAvatar: users.avatar,
+          remixedFromSlug: drinkRecipes.remixedFromSlug,
+        })
+        .from(drinkRecipes)
+        .innerJoin(users, eq(drinkRecipes.userId, users.id))
+        .where(inArray(drinkRecipes.userId, followedCreatorIds))
+        .orderBy(desc(drinkRecipes.createdAt), desc(drinkRecipes.id))
+        .limit(blockSize)
+        .offset(blockOffset),
+      pageSize: 120,
+      viewerUserId: feedViewerId,
+      slugOf: (row) => row.slug,
+      alsoGate: (row) => [row.remixedFromSlug],
+    });
 
-    if (recipeRows.length === 0) {
-      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [] });
+    // THE FOURTEENTH ROUTE OF THIS CLASS, and the first one found by a reviewer reading a TEST rather than a
+    // route. Codex on #1558: this query selects a followed creator's recipes with no entitlement filter and
+    // serializes both `slug` and `remixedFromSlug`, so a member who follows a creator saw that creator's
+    // withheld premium drinks in their feed. It had survived every sweep because the fixture never inserted a
+    // `follows` row, so the route took its empty-result early return above and the sweep recorded a 200 that
+    // had executed nothing -- a vacuous pass inside the tool built to find vacuous passes.
+    //
+    // Both the row and the reference are judged, which is the shape every gate in this file now uses: a
+    // withheld recipe is dropped (the scan above does that), and a surviving row's withheld parent is cleared
+    // rather than dropping the row -- the child is not the thing being withheld.
+    const gatedRecipeRows = visibleRecipeRows.map((row) => (
+      typeof row.remixedFromSlug === "string" && feedWithheld.has(row.remixedFromSlug)
+        ? { ...row, remixedFromSlug: null }
+        : row));
+
+    if (gatedRecipeRows.length === 0) {
+      // `exhausted` tells an empty feed apart from the scan's bound running out, the way the other gated
+      // routes report it. Nothing reads it yet -- same as everywhere else here.
+      return res.json({ ok: true, followingCount: followedCreatorIds.length, items: [], exhausted: feedExhausted });
     }
 
-    const recipeSlugs = recipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
+    const recipeSlugs = gatedRecipeRows.map((row) => row.slug).filter((slug): slug is string => typeof slug === "string" && slug.length > 0);
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const viewRows = recipeSlugs.length > 0
@@ -22970,7 +23404,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
         .map((row) => [row.remixedFromSlug, Number(row.remixesCount ?? 0)]),
     );
 
-    const items = recipeRows
+    const items = gatedRecipeRows
       .map((row) => {
         const createdAtMs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
         const views7d = viewsBySlug.get(row.slug) ?? 0;
@@ -23596,25 +24030,7 @@ r.get("/notifications", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;
@@ -23906,25 +24322,7 @@ r.get("/creator/:userId/activity", requireAuth, async (req, res) => {
         }
       }
 
-      const remixRows = await db
-        .select({
-          slug: drinkRecipes.slug,
-          name: drinkRecipes.name,
-          remixedFromSlug: drinkRecipes.remixedFromSlug,
-          createdAt: drinkRecipes.createdAt,
-          actorUserId: drinkRecipes.userId,
-          actorUsername: users.username,
-        })
-        .from(drinkRecipes)
-        .leftJoin(users, eq(users.id, drinkRecipes.userId))
-        .where(
-          and(
-            inArray(drinkRecipes.remixedFromSlug, recipeSlugs),
-            gt(drinkRecipes.createdAt, thirtyDaysAgo),
-          ),
-        )
-        .orderBy(desc(drinkRecipes.createdAt))
-        .limit(250);
+      const remixRows = await loadVisibleRemixesOfRecipes(recipeSlugs, thirtyDaysAgo, requestedUserId);
 
       for (const remix of remixRows) {
         const parentSlug = remix.remixedFromSlug;
@@ -24474,7 +24872,13 @@ r.get("/search", optionalAuth, async (req, res) => {
     const q = typeof req.query?.q === "string" ? req.query.q.trim() : "";
     if (!q) return res.json({ ok: true, items: [] });
 
-    const canonicalMatches = searchDrinks({ q, source: "external", pageSize: 10, offset: 0 });
+    // TheCocktailDB's drinks are an addition to members' own. The call is started here and awaited after the database scan, so its
+    // failure must be caught WHERE IT IS CREATED: a rejection nobody is listening to yet is an unhandled rejection, which
+    // server/index.ts answers by exiting the process. Before this, one CocktailDB outage during a search could take the site down.
+    const canonicalMatches = searchDrinks({ q, source: "external", pageSize: 10, offset: 0 }).catch((error) => {
+      console.warn("drinks search: external provider unavailable, serving ChefSire drinks only:", (error as Error)?.name ?? "error");
+      return { results: [] as Awaited<ReturnType<typeof searchDrinks>>["results"] };
+    });
 
     // Search reads drink_recipes directly and so never passed through resolveCollectionWithItems. Without the
     // gate it named the premium payload of a locked collection to anyone who searched for it.
@@ -24551,7 +24955,12 @@ r.get("/community-search", optionalAuth, async (req, res) => {
       });
     }
 
-    const canonicalMatches = await searchDrinks({ q, source: "external", pageSize: 8, offset: 0 });
+    // The provider's drinks are optional here too: a CocktailDB failure used to 500 the whole answer, members' drinks, remixes,
+    // creators and challenges included.
+    const canonicalMatches = await searchDrinks({ q, source: "external", pageSize: 8, offset: 0 }).catch((error) => {
+      console.warn("drinks community search: external provider unavailable, serving ChefSire results only:", (error as Error)?.name ?? "error");
+      return { results: [] as Awaited<ReturnType<typeof searchDrinks>>["results"] };
+    });
     const queryLike = `%${q}%`;
 
     let userRecipeMatches: Array<{
@@ -28271,7 +28680,20 @@ r.get("/collections/:id/ownership", optionalAuth, async (req, res) => {
   }
 });
 
-r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
+// `requireAuth`, not `optionalAuth`, and the limiter -- see collectionPromoValidationLimiter.
+//
+// This route answers "does code X exist for this collection, and what is it worth?" for free and with no side
+// effects. Under `optionalAuth` that was an UNAUTHENTICATED enumeration oracle against any public premium
+// collection, with four distinguishable answers: 404 not found, 403 belongs to another creator, 400 inactive
+// or expired or fully redeemed, and 200 with the discount.
+//
+// A session is the right gate because a promo can only ever be REDEEMED by one: both
+// `/collections/:id/create-checkout` and `/collections/:id/purchase` are `requireAuth`. Validating a price
+// for a purchase you cannot make was strictly wider than the thing it serves.
+//
+// It is abuse and revenue leakage rather than a done-condition 4 disclosure -- the pricing it returns is
+// derived from a price that is already public, and it returns no items and no slugs.
+r.post("/collections/:id/apply-promo", collectionPromoValidationLimiter, requireAuth, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
     await ensureDrinkCollectionsSchema();
@@ -28294,7 +28716,7 @@ r.post("/collections/:id/apply-promo", optionalAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Invalid promotion code", details: parsed.error.flatten() });
     }
 
-    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code);
+    const { promotion, pricing } = await resolveValidPromotionPricing(collection, parsed.data.code, Boolean(isOwner));
     return res.json({
       ok: true,
       collectionId: collection.id,
@@ -28393,9 +28815,13 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
     }
 
     const payload = (req.body ?? {}) as SquareWebhookEventBody;
-    let result = await reconcileSquareWebhookEvent(payload);
-    if ((result as any)?.reason === "session_not_found") {
-      result = await reconcileBundleSquareWebhookEvent(payload);
+    const collectionResult = await reconcileSquareWebhookEvent(payload);
+    const result = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    if (result.reason === "in_flight") {
+      // Another delivery of this event holds it and has not finished. Not a 2xx: Square stops retrying on one, and if that holder dies
+      // the event would be lost. A later retry finds it finished (a duplicate) or abandoned (reclaimed). drinks-checkout-square Q13.
+      res.set("Retry-After", "60");
+      return res.status(503).json({ ok: false, error: "This event is still being processed", result });
     }
     return res.status(200).json({ ok: true, result });
   } catch (error) {
@@ -28404,7 +28830,30 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
   }
 });
 
-r.post("/collections/:id/create-checkout", requireAuth, async (req, res) => {
+/**
+ * `collectionPromoValidationLimiter` is applied CONDITIONALLY here -- Codex's P2 on #1555, and it was the
+ * hole in the first version of that fix.
+ *
+ * Rate limiting `apply-promo` alone bounded nothing: this route is `requireAuth`, calls the same
+ * `resolveValidPromotionPricing`, and refuses an invalid `promoCode` before it inserts a session or calls
+ * Square -- so a signed-in caller who exhausted the `apply-promo` budget could simply carry on guessing here,
+ * and a live code produces a distinguishably different response. There is no enclosing limiter in
+ * `server/app.ts` or `server/routes/index.ts` either.
+ *
+ * It is conditional on a promo code being PRESENT because the budget is for promo guessing, not for buying:
+ * a member checking out a collection without a code must not be refused because somebody on their IP was
+ * guessing codes. The limiter instance is shared with `apply-promo` on purpose -- one budget across both
+ * doors, which is what makes it a bound rather than a speed bump.
+ */
+const promoBearingCheckoutLimiter: RequestHandler = (req, res, next) => {
+  const code = (req.body as { promoCode?: unknown } | undefined)?.promoCode;
+  if (typeof code === "string" && code.trim().length > 0) {
+    return collectionPromoValidationLimiter(req, res, next);
+  }
+  return next();
+};
+
+r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimiter, async (req, res) => {
   try {
     if (!db) return res.status(503).json({ ok: false, error: "Database unavailable" });
 

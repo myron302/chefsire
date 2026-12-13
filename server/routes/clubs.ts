@@ -3,6 +3,7 @@ import { viewerIdFrom } from "../lib/post-visibility";
 import express, { type Request, type Response } from "express";
 import { db } from "../db/index.js";
 import { eq, and, desc, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   clubs,
   clubMemberships,
@@ -262,16 +263,19 @@ router.post("/:id/leave", requireAuth, async (req: Request, res: Response) => {
 router.get("/my-clubs", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
+    const allMembers = alias(clubMemberships, "all_members");
 
     const userClubs = await db
       .select({
         club: clubs,
         membership: clubMemberships,
-        memberCount: sql`count(distinct m.id)`,
+        memberCount: sql<number>`count(distinct ${allMembers.id})`,
       })
       .from(clubMemberships)
       .innerJoin(clubs, eq(clubMemberships.clubId, clubs.id))
-      .leftJoin(clubMemberships.as("m"), eq(clubs.id, sql`m.club_id`))
+      // A Drizzle table has no `.as()`; `alias()` is how a table joins itself. The old call threw a TypeError before any query ran,
+      // so "my clubs" answered 500 to every signed-in member.
+      .leftJoin(allMembers, eq(allMembers.clubId, clubs.id))
       .where(eq(clubMemberships.userId, userId))
       .groupBy(clubs.id, clubMemberships.id)
       .orderBy(desc(clubMemberships.joinedAt));

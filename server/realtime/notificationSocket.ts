@@ -11,6 +11,23 @@ type SocketNotificationInput = Pick<
   "type" | "title" | "message" | "imageUrl" | "linkUrl" | "metadata" | "priority"
 >;
 
+/**
+ * Registers a socket listener behind an error boundary -- the same shape as dmSocket.ts's onAsyncSocketEvent.
+ *
+ * Socket.IO consumes neither a listener's synchronous throw nor the promise an async listener returns, and this
+ * process exits on both (server/index.ts). The handlers below destructure their payload in the parameter list, which
+ * runs before their own try/catch, so `mark_read` or `get_recent` emitted with no payload (or `null`) used to exit
+ * ChefSire. Running the handler inside `.then` turns a throw and a rejection alike into one bounded `error` event,
+ * and the underlying message is never forwarded to the client.
+ */
+function onSocketEvent<T>(socket: any, event: string, failure: string, handler: (payload: T) => Promise<void>): void {
+  socket.on(event, (payload: T) => {
+    void Promise.resolve()
+      .then(() => handler(payload))
+      .catch(() => { socket.emit("error", { error: failure }); });
+  });
+}
+
 export function attachNotificationRealtime(httpServer: HttpServer) {
   // One Socket.IO server per HTTP server, shared with the other realtime module, with the allowlisted-origin policy applied to every
   // handshake (never `origin: true`). See socket-server.ts and lib/cors-policy.ts.
@@ -34,7 +51,7 @@ export function attachNotificationRealtime(httpServer: HttpServer) {
 
 
     // Send initial unread count
-    socket.on("get_unread_count", async () => {
+    onSocketEvent<void>(socket, "get_unread_count", "Failed to get unread count", async () => {
       try {
         const unreadNotifs = await db
           .select()
@@ -49,7 +66,7 @@ export function attachNotificationRealtime(httpServer: HttpServer) {
     });
 
     // Mark notification as read
-    socket.on("mark_read", async ({ notificationId }: { notificationId: string }) => {
+    onSocketEvent<{ notificationId: string }>(socket, "mark_read", "Failed to mark as read", async ({ notificationId }) => {
       try {
         await db
           .update(notifications)
@@ -72,7 +89,7 @@ export function attachNotificationRealtime(httpServer: HttpServer) {
     });
 
     // Mark all as read
-    socket.on("mark_all_read", async () => {
+    onSocketEvent<void>(socket, "mark_all_read", "Failed to mark all as read", async () => {
       try {
         await db
           .update(notifications)
@@ -88,7 +105,7 @@ export function attachNotificationRealtime(httpServer: HttpServer) {
     });
 
     // Get recent notifications
-    socket.on("get_recent", async ({ limit = 20 }: { limit?: number }) => {
+    onSocketEvent<{ limit?: number }>(socket, "get_recent", "Failed to get recent notifications", async ({ limit = 20 }) => {
       try {
         const recentNotifs = await db
           .select()

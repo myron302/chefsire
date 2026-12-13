@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 import { authEntryLink } from "@/lib/auth-entry";
+import { verificationCheckoutReturn } from "@shared/verification-checkout-return";
 import { googleSignInUrl } from "@/lib/google-signin";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
 
@@ -218,6 +219,8 @@ export default function SignupPage() {
     formData.append('username', slugify(username.trim()));
     formData.append('email', email.trim());
     formData.append('password', password);
+    const checkoutReturn = verificationCheckoutReturn(new URLSearchParams(search).get('next'));
+    if (checkoutReturn) formData.append('checkoutReturn', checkoutReturn);
     if (selectedTitle) formData.append('selectedTitle', selectedTitle);
     if (phone) formData.append('phone', phone);
     formData.append('accountType', accountType);

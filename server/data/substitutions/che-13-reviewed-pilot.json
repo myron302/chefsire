@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "status": "reviewed-preview-only",
+  "source": {
+    "title": "The Food Substitutions Bible",
+    "author": "David Joachim",
+    "edition": 2
+  },
+  "entries": [
+    {
+      "id": "miso-to-soy-sauce",
+      "sourcePage": 349,
+      "original": {
+        "ingredient": "miso",
+        "amount": 1,
+        "unit": "tbsp"
+      },
+      "replacement": "Soy sauce",
+      "components": [
+        {
+          "ingredient": "soy sauce",
+          "amount": 1,
+          "unit": "tsp"
+        }
+      ],
+      "note": "Use less liquid seasoning than paste. Do not expect the substitute to add miso's body."
+    },
+    {
+      "id": "mirin-to-sweetened-dry-sherry",
+      "sourcePage": 349,
+      "original": {
+        "ingredient": "mirin",
+        "amount": 0.5,
+        "unit": "cup"
+      },
+      "replacement": "Dry sherry + sugar",
+      "components": [
+        {
+          "ingredient": "dry sherry",
+          "amount": 0.5,
+          "unit": "cup"
+        },
+        {
+          "ingredient": "sugar",
+          "amount": 1.5,
+          "unit": "tbsp",
+          "maxAmount": 2
+        }
+      ],
+      "note": "Stir the sugar into the sherry until dissolved. Plain dry sherry is a different formulation."
+    },
+    {
+      "id": "almond-extract-to-almond-liqueur",
+      "sourcePage": 21,
+      "original": {
+        "ingredient": "almond extract",
+        "amount": 0.5,
+        "unit": "tsp"
+      },
+      "replacement": "Almond liqueur",
+      "components": [
+        {
+          "ingredient": "almond liqueur",
+          "amount": 1,
+          "unit": "tbsp"
+        }
+      ],
+      "note": "For almond flavor in sweets; this adds more liquid than extract."
+    },
+    {
+      "id": "worcestershire-to-hp-sauce",
+      "sourcePage": 622,
+      "original": {
+        "ingredient": "worcestershire sauce",
+        "amount": 1,
+        "unit": "tbsp"
+      },
+      "replacement": "HP Sauce",
+      "components": [
+        {
+          "ingredient": "HP sauce",
+          "amount": 1,
+          "unit": "tbsp"
+        }
+      ],
+      "note": "Expect a thicker, sweeter result."
+    },
+    {
+      "id": "worcestershire-to-tamarind-blend",
+      "sourcePage": 622,
+      "original": {
+        "ingredient": "worcestershire sauce",
+        "amount": 1,
+        "unit": "tbsp"
+      },
+      "replacement": "Tamarind seasoning blend",
+      "components": [
+        {
+          "ingredient": "tamarind concentrate or paste",
+          "amount": 1,
+          "unit": "tsp"
+        },
+        {
+          "ingredient": "soy sauce",
+          "amount": 1,
+          "unit": "tsp"
+        },
+        {
+          "ingredient": "apple cider vinegar",
+          "amount": 1,
+          "unit": "tsp"
+        },
+        {
+          "ingredient": "hot pepper sauce",
+          "amount": 1,
+          "unit": "dash"
+        },
+        {
+          "ingredient": "ground cloves",
+          "amount": 1,
+          "unit": "small pinch"
+        }
+      ],
+      "note": "Mix all five components; plain tamarind is not this replacement."
+    },
+    {
+      "id": "buttermilk-to-lemon-acidified-milk",
+      "sourcePage": 91,
+      "original": {
+        "ingredient": "buttermilk",
+        "amount": 1,
+        "unit": "cup"
+      },
+      "replacement": "Milk + lemon juice",
+      "components": [
+        {
+          "ingredient": "lemon juice",
+          "amount": 1,
+          "unit": "tbsp"
+        },
+        {
+          "ingredient": "milk",
+          "amount": 1,
+          "unit": "cup",
+          "measure": "fill-to-total-after-first-component"
+        }
+      ],
+      "note": "For baking: add enough milk to bring the mixture to one cup; let it sit 5–10 minutes before using."
+    },
+    {
+      "id": "buttermilk-to-yogurt-milk",
+      "sourcePage": 91,
+      "original": {
+        "ingredient": "buttermilk",
+        "amount": 1,
+        "unit": "cup"
+      },
+      "replacement": "Plain yogurt + milk",
+      "components": [
+        {
+          "ingredient": "plain yogurt",
+          "amount": 0.5,
+          "unit": "cup"
+        },
+        {
+          "ingredient": "milk",
+          "amount": 0.5,
+          "unit": "cup"
+        }
+      ],
+      "note": "Combine the two before adding to the recipe."
+    }
+  ]
+}

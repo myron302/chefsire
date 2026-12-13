@@ -1,5 +1,7 @@
 // server/utils/mailer.ts
-import nodemailer from "nodemailer";
+import type nodemailer from "nodemailer";
+import { smtpTransport } from "../lib/outbound-clients";
+import { escapeHtml } from "../lib/html-escape";
 
 type Health = {
   verifyOK: boolean;
@@ -40,7 +42,7 @@ let vendorInitError: string | null = null;
 
 // Create transport once (for verification emails)
 try {
-  transport = nodemailer.createTransport({
+  transport = smtpTransport({
     host: process.env.MAIL_HOST || "smtp.ionos.com",
     port: Number(process.env.MAIL_PORT || 587),
     secure: false, // STARTTLS on 587
@@ -65,7 +67,7 @@ try {
 try {
   // Only create if separate credentials are provided, otherwise fall back to main transport
   if (process.env.WEDDING_MAIL_USER && process.env.WEDDING_MAIL_PASS) {
-    weddingTransport = nodemailer.createTransport({
+    weddingTransport = smtpTransport({
       host: process.env.WEDDING_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.WEDDING_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587
@@ -93,7 +95,7 @@ try {
 // Create vendor transport (separate credentials for vendor listing emails)
 try {
   if (process.env.VENDOR_LISTINGS_MAIL_USER && process.env.VENDOR_LISTINGS_MAIL_PASS) {
-    vendorTransport = nodemailer.createTransport({
+    vendorTransport = smtpTransport({
       host: process.env.VENDOR_LISTINGS_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.VENDOR_LISTINGS_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587
@@ -153,6 +155,42 @@ export async function sendVerificationEmail(to: string, link: string) {
   });
 
   return info;
+}
+
+/**
+ * "Forgot your password?" email. `link` is built by the server from APP_URL and a token of fixed shape; it is still escaped.
+ */
+export async function sendPasswordResetEmail(to: string, link: string) {
+  const from =
+    process.env.MAIL_FROM || "ChefSire Royal Guard <verify@notify.chefsire.com>";
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
+      <h2>👑 Reset your ChefSire password</h2>
+      <p>Someone asked to reset the password for the ChefSire account that uses this email address. If it was you, choose a new password here:</p>
+      <p>
+        <a href="${escapeHtml(link)}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
+          Choose a new password
+        </a>
+      </p>
+      <p>This link works once and expires in 1 hour. Choosing a new password signs your account out on every device.</p>
+      <p>If you didn't ask for this, you can ignore this message: your password has not changed.</p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+      <p style="font-size:12px;color:#666">ChefSire • Royal Guard</p>
+    </div>
+  `;
+
+  if (initError || !transport) {
+    console.error("❌ Cannot send email:", initError || "No transport");
+    throw new Error(initError || "Email transport not available");
+  }
+
+  return transport.sendMail({
+    from,
+    to,
+    subject: "👑 Reset your ChefSire password",
+    html,
+  });
 }
 
 /**
@@ -376,16 +414,16 @@ const html = `
       <div style="background-color:${style.headerBg};color:${style.headerTextColor};padding:40px 20px;text-align:center;">
         <h1 style="margin:0;font-size:32px;color:${style.headerTextColor};">💍 You're Invited!</h1>
         ${partner1 && partner2 ? `
-          <p style="margin:20px 0 10px 0;font-size:28px;font-weight:bold;color:${style.headerTextColor};">${partner1} & ${partner2}</p>
+          <p style="margin:20px 0 10px 0;font-size:28px;font-weight:bold;color:${style.headerTextColor};">${escapeHtml(partner1)} &amp; ${escapeHtml(partner2)}</p>
           <p style="margin:5px 0 0 0;font-size:16px;color:${style.headerTextColor};">are getting married!</p>
         ` : `
-          <p style="margin:10px 0 0 0;font-size:18px;color:${style.headerTextColor};">${coupleName}</p>
+          <p style="margin:10px 0 0 0;font-size:18px;color:${style.headerTextColor};">${escapeHtml(coupleName)}</p>
         `}
       </div>
 
       <div style="background:${style.cardBg};padding:36px 28px;color:${style.textColor};">
         <p style="font-size:18px;color:${style.secondaryColor};margin:0 0 16px 0;">
-          Dear ${partnerName ? `${guestName} & ${partnerName}` : guestName},
+          Dear ${partnerName ? `${escapeHtml(guestName)} &amp; ${escapeHtml(partnerName)}` : escapeHtml(guestName)},
         </p>
 
         <p style="font-size:16px;color:${style.mutedTextColor};margin:0 0 18px 0;">
@@ -394,16 +432,16 @@ const html = `
 
         ${customMessage ? `
           <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}border-left:4px solid ${style.primaryColor};padding:15px;margin:20px 0;border-radius:10px;font-style:italic;color:${style.textColor};">
-            ${customMessage}
+            ${escapeHtml(customMessage)}
           </div>
         ` : ''}
 
         <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}padding:20px;border-radius:12px;margin:24px 0;">
           <h3 style="margin:0 0 15px 0;color:${style.secondaryColor};">💒 Wedding Ceremony</h3>
           <p style="margin:8px 0;color:${style.textColor};"><strong>📅 Date & Time:</strong> ${eventDate}${eventTime}</p>
-          <p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${eventLocation}</p>
+          <p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${escapeHtml(eventLocation)}</p>
           <div style="margin-top:14px;">
-            <a href="${ceremonyCalendarLink}" target="_blank" rel="noopener noreferrer"
+            <a href="${escapeHtml(ceremonyCalendarLink)}" target="_blank" rel="noopener noreferrer"
               style="display:inline-block;padding:10px 14px;border-radius:10px;text-decoration:none;background:#111827;color:white;font-weight:600;font-size:14px;">📅 Add Ceremony to Google Calendar</a>
           </div>
         </div>
@@ -416,7 +454,7 @@ const html = `
           <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}padding:20px;border-radius:12px;margin:24px 0;">
             <h3 style="margin:0 0 15px 0;color:${style.secondaryColor};">🎉 Reception</h3>
             ${receptionDate ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📅 Date & Time:</strong> ${receptionDate}${receptionTime}</p>` : ''}
-            ${receptionLocation ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${receptionLocation}</p>` : ''}
+            ${receptionLocation ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${escapeHtml(receptionLocation)}</p>` : ''}
           </div>
         ` : ''}
 
@@ -434,24 +472,24 @@ const html = `
           <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:30px auto;">
             <tr>
               <td style="padding:8px;">
-                <a href="${acceptBothLink}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(acceptBothLink)}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   ✓ Accept Both
                 </a>
               </td>
               <td style="padding:8px;">
-                <a href="${ceremonyOnlyLink}" style="display:block;background-color:${style.buttonAlt1};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(ceremonyOnlyLink)}" style="display:block;background-color:${style.buttonAlt1};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   Ceremony Only
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="${receptionOnlyLink}" style="display:block;background-color:${style.buttonAlt2};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(receptionOnlyLink)}" style="display:block;background-color:${style.buttonAlt2};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   Reception Only
                 </a>
               </td>
               <td style="padding:8px;">
-                <a href="${declineBothLink}" style="display:block;background-color:${style.declineColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(declineBothLink)}" style="display:block;background-color:${style.declineColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   ✗ Decline
                 </a>
               </td>
@@ -461,12 +499,12 @@ const html = `
           <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:30px auto;">
             <tr>
               <td style="padding:10px;">
-                <a href="${acceptLink}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
+                <a href="${escapeHtml(acceptLink)}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
                   ✓ Accept Invitation
                 </a>
               </td>
               <td style="padding:10px;">
-                <a href="${declineLink}" style="display:block;background-color:#999999;color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
+                <a href="${escapeHtml(declineLink)}" style="display:block;background-color:#999999;color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
                   ✗ Decline
                 </a>
               </td>
@@ -532,7 +570,7 @@ export async function sendRsvpNotificationEmail(
     <div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;max-width:600px;margin:0 auto;">
       <div style="background:linear-gradient(135deg, #667eea 0%, #764ba2 100%);color:white;padding:30px 20px;text-align:center;border-radius:10px 10px 0 0;">
         <h1 style="margin:0;font-size:24px;">💍 RSVP Update</h1>
-        <p style="margin:10px 0 0 0;font-size:16px;">${coupleName}</p>
+        <p style="margin:10px 0 0 0;font-size:16px;">${escapeHtml(coupleName)}</p>
       </div>
 
       <div style="background:#ffffff;padding:30px;border:2px solid #eee;border-top:none;border-radius:0 0 10px 10px;">
@@ -542,12 +580,12 @@ export async function sendRsvpNotificationEmail(
         </div>
 
         <p style="font-size:16px;color:#333;text-align:center;">
-          <strong>${guestName}</strong> has ${response} your wedding invitation.
+          <strong>${escapeHtml(guestName)}</strong> has ${escapeHtml(response)} your wedding invitation.
         </p>
 
         ${eventDetails?.eventDate ? `
           <p style="font-size:14px;color:#666;text-align:center;margin-top:20px;">
-            Event Date: ${eventDetails.eventDate}
+            Event Date: ${escapeHtml(eventDetails.eventDate)}
           </p>
         ` : ''}
 
@@ -1014,11 +1052,4 @@ export async function sendVendorListingConfirmationEmail(params: {
   });
 }
 
-function escapeHtml(input: string) {
-  return String(input)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
+

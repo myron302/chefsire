@@ -19,11 +19,18 @@ export function recipeVisibleToViewer(recipeId: SQL | string, viewerId?: string 
   )`;
 }
 
-/** Existing recipe ids from `ids` that this viewer may see. */
-export async function filterVisibleRecipeIds(ids: string[], viewerId?: string | null): Promise<Set<string>> {
+/**
+ * Existing recipe ids from `ids` that this viewer may see. `executor` lets a caller holding a transaction run the check inside it,
+ * so the answer is read under that transaction's locks and does not need a second pool connection while the first is held.
+ */
+export async function filterVisibleRecipeIds(
+  ids: string[],
+  viewerId?: string | null,
+  executor: { execute: (query: SQL) => Promise<unknown> } = db,
+): Promise<Set<string>> {
   const unique = Array.from(new Set(ids.filter(Boolean)));
   if (!unique.length) return new Set();
-  const result = await db.execute(sql`
+  const result = await executor.execute(sql`
     SELECT r.id FROM recipes r
     WHERE r.id IN (${sql.join(unique.map((id) => sql`${id}`), sql`, `)}) AND ${recipeVisibleToViewer(sql`r.id`, viewerId)}
   `);

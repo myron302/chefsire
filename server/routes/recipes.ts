@@ -1,3 +1,4 @@
+import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/recipes.ts
 import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
@@ -174,7 +175,7 @@ router.patch("/:id", requireAuth, async (req, res) => {
  * GET /api/recipes/search
  * If q is missing/empty => returns a random page (fresh each request)
  */
-router.get("/search", optionalAuth, async (req, res) => {
+router.get("/search", validateTrigramSearch, optionalAuth, async (req, res) => {
   noStore(res);
   try {
     const { q, cuisines, diets, mealTypes, source, pageSize, offset } = parseRecipeSearchParams(
@@ -254,6 +255,8 @@ router.post("/:id/save", requireAuth, async (req, res) => {
     if (!(await canViewRecipe(recipeId, userId))) return res.status(404).json({ ok: false, error: "Recipe not found" });
 
     const save = await storage.saveRecipe(userId, recipeId);
+    // Only when unsaves elsewhere keep removing the row as fast as this saves it: say so rather than report a save with no row.
+    if (!save) return res.status(409).json({ ok: false, error: "This recipe's saved state changed while saving. Try again." });
     res.status(201).json({ ok: true, save });
   } catch (err: any) {
     console.error("recipe save error:", err);

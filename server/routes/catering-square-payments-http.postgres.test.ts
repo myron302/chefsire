@@ -404,6 +404,51 @@ if (!URL_ENV) {
     });
   });
 
+  /*
+   * A refund AS SQUARE DELIVERS IT. Drinks read camelCase keys off raw webhook bodies and missed every refund (#1647), so this pins the
+   * catering path with bodies shaped exactly like Square's wire format (snake_case; `data.type` is "refund" for refund events and the
+   * object sits under `data.object.refund`, per the SDK's own `serialization/types/RefundCreatedEventData` and `PaymentRefund`).
+   * Catering subscribes to payment.* and order.* only (docs/catering-square-payments-phase2q.md); a refund reaches it through the
+   * `payment.updated` Square sends beside every refund, whose payment carries `refund_ids` / `refunded_money`. So: the refund event is
+   * acknowledged and ignored, and the payment.updated beside it -- read through the parser, then fresh from Square -- marks review.
+   */
+  test("webhook: a refund as Square sends it -- refund.created is acknowledged and ignored; the payment.updated beside it marks the credited payment for review", async () => {
+    await withApp(async ({ h, base }) => {
+      const s = await scene(h);
+      await post(`${base}/api/catering/bookings/${s.bookingId}/billing/invoices/${s.invoiceIds[0]}/pay`, tok(s.customerId));
+      const order = h.fake.lastOrder()!;
+      const paid = h.fake.payOrder(order.id, { id: "WIRE_P1" });
+      const wire = (eventId: string, type: string, data: unknown) => JSON.stringify({ merchant_id: s.connection.merchantId, type, event_id: eventId, created_at: "2030-05-02T09:00:00Z", data });
+      const money = (amount: number) => ({ amount, currency: "USD" });
+
+      assert.equal((await deliver(base, wire("evt-wire-paid", "payment.updated", { type: "payment", id: paid.id, object: { payment: { id: paid.id, order_id: order.id, location_id: order.location_id, status: "COMPLETED", amount_money: money(40000), total_money: money(40000) } } }))).status, 200);
+      const [attemptRow] = await h.attempts(s.bookingId);
+      const attempt = await h.attempt(attemptRow.id);
+      assert.equal(attempt.state, "completed", "the wire-shaped payment.updated found the attempt by `payment.order_id` and credited it");
+      assert.equal(attempt.refund_review_at, null);
+      const ledgerBefore = await h.processorLedger(s.bookingId);
+      assert.equal(ledgerBefore.length, 1);
+
+      // Square refunds it: the payment now carries the refund, and Square sends refund.created then payment.updated.
+      h.fake.payments.set(paid.id, { ...h.fake.payments.get(paid.id)!, refund_ids: ["WIRE_R1"], refunded_money: money(40000) } as never);
+      const refund = { id: "WIRE_R1", payment_id: paid.id, order_id: order.id, location_id: order.location_id, status: "PENDING", amount_money: money(40000) };
+      assert.equal((await deliver(base, wire("evt-wire-refund", "refund.created", { type: "refund", id: refund.id, object: { refund } }))).status, 200);
+      assert.equal((await h.attempt(attempt.id)).refund_review_at, null, "the refund event itself is not something catering acts on");
+      assert.equal((await deliver(base, wire("evt-wire-refunded", "payment.updated", { type: "payment", id: paid.id, object: { payment: { id: paid.id, order_id: order.id, location_id: order.location_id, status: "COMPLETED", amount_money: money(40000), total_money: money(40000), refund_ids: ["WIRE_R1"], refunded_money: money(40000) } } }))).status, 200);
+
+      const after = await h.attempt(attempt.id);
+      assert.equal(after.state, "completed", "no state transition");
+      assert.ok(after.refund_review_at, "the refund Square reported is now on record for the provider to review");
+      assert.deepEqual(await h.processorLedger(s.bookingId), ledgerBefore, "the credit is neither duplicated nor reversed");
+      const outcomes = Object.fromEntries((await h.q(`SELECT event_id, state, outcome, square_order_id, square_payment_id FROM catering_square_webhook_events`)).map((row) => [row.event_id, `${row.state}:${row.outcome}:${row.square_order_id === order.id}:${row.square_payment_id}`]));
+      assert.deepEqual(outcomes, {
+        "evt-wire-paid": `processed:completed:true:${paid.id}`,
+        "evt-wire-refund": "ignored:unsupported_event_type:false:null",
+        "evt-wire-refunded": `processed:refund_review_required:true:${paid.id}`,
+      });
+    });
+  });
+
   test("webhook: when the provider's connection is unavailable the delivery is a retryable 503, and the same event settles once it is back", async () => {
     await withApp(async ({ h, base }) => {
       const s = await scene(h);

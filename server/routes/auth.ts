@@ -1,6 +1,7 @@
 // server/routes/auth.ts - WITH MAILER (won't crash if email fails)
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { looksLikePhone, normalizePhone } from "../../shared/phone";
+import { verificationCheckoutReturn } from "../../shared/verification-checkout-return";
 import { withNutritionEntitlement } from "../lib/nutrition-entitlement";
 import { signInBlock } from "../lib/account-status";
 import bcrypt from "bcryptjs";
@@ -16,6 +17,7 @@ import {
   passwordChangeLimiter,
   verifyEmailLimiter,
   verifyEmailPageLimiter,
+  passwordResetLimiter,
   oauthInitiationLimiter,
   oauthCallbackLimiter,
 } from "../middleware/rate-limit";
@@ -25,6 +27,10 @@ import { hashPassword } from "../lib/password-hash";
 import { isEmailAuthoritativelyVerified } from "../lib/email-verification-provenance";
 import { verifyAuthToken } from "../lib/jwt-config";
 import { issueAuthToken, checkSession } from "../lib/auth-session";
+import { replacePasswordEndingSessions } from "../lib/password-change";
+import { looksLikeResetToken, redeemResetToken, resolveResetToken, startPasswordResetRequest } from "../lib/password-reset";
+import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
+import { disconnectUserSockets } from "../realtime/socket-auth";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
@@ -124,16 +130,23 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
   const avatarFile = (req as any).file; // Will be set if multer middleware is used
 
   try {
-    if (!email || !password) {
+    // Each check requires a non-empty STRING. A number, object or array used to pass a truthiness check and throw further
+    // down (`.toLowerCase()`, `.trim()`), which answered 500 for what is the caller's mistake.
+    const filled = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+    if (!filled(email) || !filled(password)) {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
-    if (!firstName || !lastName) {
+    if (!filled(firstName) || !filled(lastName)) {
       return res.status(400).json({ error: "First and last name are required" });
     }
 
-    if (!username) {
+    if (!filled(username)) {
       return res.status(400).json({ error: "Username is required" });
+    }
+
+    if (selectedTitle !== undefined && selectedTitle !== null && typeof selectedTitle !== "string") {
+      return res.status(400).json({ error: "Title must be text" });
     }
 
     // Optional phone: stored normalized (E.164) for phone login. Blank means none; anything unparseable is refused.
@@ -180,7 +193,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     });
 
     // Create and send verification email
-    const result = await AuthService.createAndSendVerification(newUser.id, email);
+    const result = await AuthService.createAndSendVerification(newUser.id, email, undefined, req.body?.checkoutReturn);
 
     if (result.success) {
       res.status(201).json({
@@ -246,7 +259,8 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
     const { email, password } = req.body;
     const identifier = typeof email === "string" ? email.trim() : "";
 
-    if (!identifier || !password) {
+    // A non-string password used to reach bcrypt, which throws, and the route answered 500 ("CRITICAL ERROR").
+    if (!identifier || typeof password !== "string" || !password) {
       return res.status(400).json({ error: "Email, username or phone and password are required" });
     }
 
@@ -306,7 +320,7 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
 
 const VERIFY_TOKEN_SHAPE = /^[a-f0-9]{64}$/;
 
-function verifyEmailPage(token: string, error?: string): string {
+function verifyEmailPage(token: string, next: string | undefined, error?: string): string {
   // `token` is validated as 64 hex characters before it reaches here; `error` is a fixed server string.
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Verify your email</title></head>
@@ -316,6 +330,7 @@ function verifyEmailPage(token: string, error?: string): string {
 ${error ? `<p role="alert" style="color:#b00020">${error}</p>` : ""}
 <form method="POST" action="/api/auth/verify-email">
 <input type="hidden" name="token" value="${token}">
+${next ? `<input type="hidden" name="next" value="${next.replaceAll("&", "&amp;")}">` : ""}
 <label>Password<br><input type="password" name="password" minlength="6" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
 <button type="submit" style="padding:.5rem 1rem">Verify email</button>
 </form></body></html>`;
@@ -333,7 +348,7 @@ router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
     return res.status(400).send("Invalid verification link");
   }
   res.set("Cache-Control", "no-store");
-  res.type("html").send(verifyEmailPage(token));
+  res.type("html").send(verifyEmailPage(token, verificationCheckoutReturn(req.query.next)));
 });
 
 /**
@@ -343,6 +358,7 @@ router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
 router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
   try {
     const { token, password } = req.body ?? {};
+    const next = verificationCheckoutReturn(req.body?.next);
 
     if (typeof token !== "string" || !VERIFY_TOKEN_SHAPE.test(token)) {
       return res.status(400).send("Invalid verification link");
@@ -352,7 +368,7 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
       return res
         .status(400)
         .type("html")
-        .send(verifyEmailPage(token, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
+        .send(verifyEmailPage(token, next, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
     }
 
     const result = await AuthService.verifyEmailToken(token, password);
@@ -361,7 +377,7 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
       return res.status(400).send(result.error);
     }
 
-    res.redirect(303, "/verify/success");
+    res.redirect(303, next ? `/verify/success?${new URLSearchParams({ next })}` : "/verify/success");
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
       // The token is only consumed inside the database transaction, so an unreachable database leaves it unused and the link still works.
@@ -394,6 +410,112 @@ router.post("/auth/logout", async (req, res) => {
 });
 
 /**
+ * "Forgot your password?" (see lib/password-reset for the link's rules).
+ *
+ * Every page here is rendered by the server on ChefSire's own origin, like the verification form, under `setServerPageHeaders`
+ * (no script, forms post only to this origin, no referrer -- the reset page carries its token in the URL). Nothing a caller
+ * typed is echoed back.
+ */
+const RESET_REQUEST_ANSWER =
+  "If a ChefSire account uses that email address, we've sent it a link to choose a new password. The link expires in 1 hour. Check your spam folder if it doesn't arrive.";
+
+function authPage(res: Response, status: number, title: string, body: string) {
+  setServerPageHeaders(res);
+  return res.status(status).type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)}</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:26rem;margin:4rem auto;padding:0 1rem">
+<h1>${escapeHtml(title)}</h1>
+${body}
+</body></html>`);
+}
+
+function forgotPasswordForm(error?: string) {
+  return `<p>Enter the email address of your ChefSire account and we'll email you a link to choose a new password.</p>
+${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
+<form method="POST" action="/api/auth/forgot-password">
+<label>Email address<br><input type="email" name="email" autocomplete="email" required maxlength="255" style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<button type="submit" style="padding:.5rem 1rem">Email me a link</button>
+</form>
+<p><a href="/login">Back to sign in</a></p>`;
+}
+
+function resetPasswordForm(token: string, error?: string) {
+  return `<p>Choose a new password for your ChefSire account. Saving it signs your account out on every device.</p>
+${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
+<form method="POST" action="/api/auth/reset-password">
+<input type="hidden" name="token" value="${escapeHtml(token)}">
+<label>New password<br><input type="password" name="password" minlength="${MIN_PASSWORD_LENGTH}" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<button type="submit" style="padding:.5rem 1rem">Save new password</button>
+</form>`;
+}
+
+const RESET_LINK_DEAD = `<p>This link has already been used, has expired, or is no longer valid.</p>
+<p><a href="/api/auth/forgot-password">Request a new link</a> · <a href="/login">Sign in</a></p>`;
+
+router.get("/auth/forgot-password", verifyEmailPageLimiter, (_req, res) => {
+  authPage(res, 200, "Forgot your password?", forgotPasswordForm());
+});
+
+/**
+ * POST /auth/forgot-password  { email }  (a form post, or JSON)
+ * The answer is the same for every well-formed address and is sent before the address is even looked up.
+ */
+router.post("/auth/forgot-password", emailSendLimiter, (req, res) => {
+  const wantsJson = Boolean(req.is("application/json"));
+  const email = req.body?.email;
+  if (typeof email !== "string" || !email.trim() || email.length > 255 || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) {
+    if (wantsJson) return res.status(400).json({ error: "Enter the email address of your account." });
+    return authPage(res, 400, "Forgot your password?", forgotPasswordForm("Enter the email address of your account."));
+  }
+  startPasswordResetRequest(email.trim());
+  if (wantsJson) return res.json({ message: RESET_REQUEST_ANSWER });
+  return authPage(res, 200, "Check your email", `<p>${escapeHtml(RESET_REQUEST_ANSWER)}</p><p><a href="/login">Back to sign in</a></p>`);
+});
+
+/**
+ * GET /auth/reset-password?token=...
+ * Shows the new-password form for a link that is good right now. Consumes nothing.
+ */
+router.get("/auth/reset-password", verifyEmailPageLimiter, async (req, res) => {
+  try {
+    const token = req.query.token;
+    if (!(await resolveResetToken(token))) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    return authPage(res, 200, "Choose a new password", resetPasswordForm(token as string));
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) return authPage(res.set("Retry-After", "5"), 503, "Try again in a moment", "<p>We couldn't check this link just now. Please open it again in a moment; it still works.</p>");
+    console.error("Error showing reset form:", (error as Error)?.message);
+    return authPage(res, 500, "Something went wrong", "<p>Please open the link again.</p>");
+  }
+});
+
+/**
+ * POST /auth/reset-password  { token, password }
+ * Sets the password and ends every session, in one compare-and-swap (lib/password-reset). Then the member signs in.
+ */
+router.post("/auth/reset-password", passwordResetLimiter, async (req, res) => {
+  try {
+    const { token, password } = req.body ?? {};
+    if (!looksLikeResetToken(token)) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      if (!(await resolveResetToken(token))) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+      return authPage(res, 400, "Choose a new password", resetPasswordForm(token, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
+    }
+    const redeemed = await redeemResetToken(token, await hashPassword(password));
+    if (!redeemed) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    // Sockets authenticated with a now-revoked token must not outlive it.
+    disconnectUserSockets(redeemed.id);
+    return res.redirect(303, "/login?reset=done");
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      // The password write is one statement: if it did not run, the link still works; if it did, the link is used and the new password works.
+      return authPage(res.set("Retry-After", "5"), 503, "Try again in a moment", "<p>We couldn't save your new password just now. Please try the link again in a moment.</p>");
+    }
+    console.error("Error resetting password:", (error as Error)?.message);
+    return authPage(res, 500, "Something went wrong", "<p>Your password was not changed. Please try the link again.</p>");
+  }
+});
+
+/**
  * POST /auth/resend-verification
  */
 router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
@@ -416,7 +538,7 @@ router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
     }
 
     // Create and send verification email
-    const result = await AuthService.createAndSendVerification(user.id, email);
+    const result = await AuthService.createAndSendVerification(user.id, email, undefined, req.body?.checkoutReturn);
 
     if (result.success) {
       res.json({ message: "Verification email sent" });
@@ -460,14 +582,15 @@ router.post("/auth/change-password", passwordChangeLimiter, async (req, res) => 
     }
     const userId = decoded.id;
 
-    const { currentPassword, newPassword } = req.body;
+    const { currentPassword, newPassword } = req.body ?? {};
 
-    if (!currentPassword || !newPassword) {
+    // Strings only: a number or an object here used to reach bcrypt and come back as a 500.
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword || !newPassword) {
       return res.status(400).json({ error: "Current password and new password are required" });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: "New password must be at least 6 characters" });
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     }
 
     // Get user from database
@@ -487,13 +610,28 @@ router.post("/auth/change-password", passwordChangeLimiter, async (req, res) => 
       return res.status(401).json({ error: "Current password is incorrect" });
     }
 
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    // The new password and the end of every session issued against the old one are one statement (see lib/password-change).
+    // A token copied from this account before now -- another device, or whoever the member is changing their password to
+    // shut out -- stops working here, not when it expires.
+    const replaced = await replacePasswordEndingSessions(userId, user.password, decoded.av as number, await hashPassword(newPassword));
+    if (!replaced) {
+      // The stored password, or the session's auth version, changed between the checks above and this write: another change won
+      // the race, or this session was ended (suspension, reclamation). Nothing was written, and no new token is issued.
+      return res.status(409).json({ error: "Your account changed while this was being saved. Sign in again and retry." });
+    }
+    // Live sockets authenticated with a now-revoked token must not outlive it either.
+    disconnectUserSockets(userId);
 
-    // Update password in database
-    await storage.updateUser(userId, { password: hashedPassword });
+    // The member who changed it stays signed in on THIS device: their cookie is replaced with one at the new version.
+    res.cookie("auth_token", issueAuthToken(replaced), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds, as at sign-in
+    });
 
-    res.json({ message: "Password changed successfully" });
+    res.json({ message: "Password changed successfully. Every other device has been signed out." });
   } catch (error) {
     console.error("Error changing password:", error);
     if (error instanceof jwt.JsonWebTokenError) {

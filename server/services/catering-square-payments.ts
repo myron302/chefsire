@@ -1123,10 +1123,13 @@ export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
       return existing?.state === "processing" ? { kind: "in_flight" } : { kind: "duplicate" };
     }
 
+    // Every claim increments `attempt_count`, so the count this copy claimed at is its token. A holder that went silent past
+    // STALE_PROCESSING_MS can be reclaimed by a retry; when the overtaken holder finally finishes, its write must not land on the
+    // reclaimer's row (it would turn a processed event into a failed one and erase which attempt it served).
     const finish = async (state: "processed" | "ignored" | "failed", outcome: string, attemptId: string | null) => {
       await db.update(cateringSquareWebhookEvents)
         .set({ state, outcome: outcome.slice(0, 40), attemptId, processedAt: state === "failed" ? null : now(), updatedAt: now() })
-        .where(eq(cateringSquareWebhookEvents.eventId, event.eventId));
+        .where(and(eq(cateringSquareWebhookEvents.eventId, event.eventId), eq(cateringSquareWebhookEvents.attemptCount, claimed.attemptCount)));
     };
 
     try {

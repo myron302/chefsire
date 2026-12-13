@@ -1,0 +1,43 @@
+name: CHE-13 amount-only disposable PostgreSQL
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/che-13-amount-only-operator.yml'
+      - 'server/operator/che-13-amount-only*'
+      - 'server/data/substitutions/che-13-amount-only-next-batch.json'
+      - 'server/scripts/preview-che13-amount-only.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: che13-amount-operator-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  operator-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_amount_ci
+          POSTGRES_USER: che13_amount_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 55437:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_amount_ci -d chefsire_che13_amount_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CHE13_AMOUNT_TEST_FIXTURE: postgresql://che13_amount_ci:fixture-only@127.0.0.1:55437/chefsire_che13_amount_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --import tsx --test server/operator/che-13-amount-only.test.mjs

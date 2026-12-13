@@ -154,7 +154,7 @@ export type CampaignRolloutResponse = {
   };
 };
 
-const campaignGoalTypeOptions: Array<{ value: CampaignGoalType; label: string }> = [
+export const campaignGoalTypeOptions: Array<{ value: CampaignGoalType; label: string }> = [
   { value: "followers", label: "Campaign followers" },
   { value: "rsvps", label: "Linked drop RSVPs" },
   { value: "clicks", label: "Linked drop clicks" },

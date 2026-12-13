@@ -15,6 +15,7 @@ import { users, notifications } from "../../shared/schema";
 import { CATERING_BOOKING_THREAD_CODE, CATERING_BOOKING_THREAD_MESSAGE } from "../../shared/catering-booking-communication";
 import { bookingLinkedThread } from "../services/catering-booking-conversation";
 import { authenticateSocket, socketUserId } from "./socket-auth";
+import { dmMessageBodySchema, dmReadBodySchema } from "../lib/dm-message-body";
 import { socketIoServerFor } from "./socket-server";
 
 /**
@@ -53,7 +54,10 @@ async function refuseBookingLinkedThread(socket: any, threadId: string): Promise
  * Registers an async socket listener behind an error boundary.
  *
  * Socket.IO does not consume the promise an async listener returns, so a rejection inside one becomes an unhandled
- * rejection -- and this process exits on those. A typing indicator must never be able to restart ChefSire. The
+ * rejection -- and this process exits on those. Nor does it consume a synchronous throw, which exits the process the
+ * same way; running the handler inside `.then` turns both into a rejection this boundary catches, including a TypeError
+ * from destructuring a missing payload. Every listener in this file that takes a payload is registered through it.
+ * No socket event, typing indicator included, must ever be able to restart ChefSire. The
  * boundary answers with the same bounded `error` event shape the other handlers use and never forwards the
  * underlying message, so a database failure cannot become a disclosure either.
  */
@@ -72,6 +76,12 @@ function onAsyncSocketEvent<T>(socket: any, event: string, failure: string, hand
  * never about a user named in the event payload. It is a named dependency so the authorization
  * rule can be exercised directly in tests rather than only through a live database.
  */
+type DmSendPayload = {
+  threadId: string;
+  text: string;
+  attachments?: Array<{ name: string; url: string; type?: string }>;
+};
+
 export type DmThreadMembershipCheck = (threadId: string, userId: string) => Promise<boolean>;
 
 const isThreadParticipantInDatabase: DmThreadMembershipCheck = async (threadId, userId) => {
@@ -108,8 +118,14 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     // state, so no handler can be tricked into taking an actor from a payload or a handshake.
     const userId = socketUserId(socket);
 
+    // Every listener below is registered through onAsyncSocketEvent, not raw `socket.on`. Each handler destructures
+    // its payload in its parameter list, which runs BEFORE its own try/catch: a client that emits "join" (or send,
+    // read, leave) with no payload or `null` threw a TypeError there, and Socket.IO consumes neither a listener's
+    // throw nor its promise, so the process-level handler exited ChefSire. One signed-in member could restart the
+    // server for everyone. socket-malformed-payload.test.ts emits every registered event with malformed payloads.
+
     // Join a thread room (only if member)
-    socket.on("join", async ({ threadId }: { threadId: string }) => {
+    onAsyncSocketEvent<{ threadId: string }>(socket, "join", "join failed", async ({ threadId }) => {
       try {
         if (!(await isThreadParticipant(threadId, userId))) {
           socket.emit("error", { error: "forbidden" });
@@ -128,8 +144,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     });
 
     // Leave a thread room
-    socket.on("leave", ({ threadId }: { threadId: string }) => {
-      socket.leave(threadId);
+    onAsyncSocketEvent<{ threadId: string }>(socket, "leave", "leave failed", async ({ threadId }) => {
+      await socket.leave(threadId);
     });
 
     // Typing indicator
@@ -157,18 +173,23 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     });
 
     // Send message over socket (persists + broadcasts)
-    socket.on(
+    onAsyncSocketEvent<DmSendPayload>(
+      socket,
       "send",
-      async ({
-        threadId,
-        text,
-        attachments,
-      }: {
-        threadId: string;
-        text: string;
-        attachments?: Array<{ name: string; url: string; type?: string }>;
-      }) => {
+      "send failed",
+      async (payload) => {
         try {
+          // The same rules as POST /api/dm/threads/:id/messages, from the same schema, checked first -- before the
+          // membership lookup, exactly as the HTTP route parses its body before anything else. This event used to
+          // validate nothing (see dm-message-body.ts). The refusal says nothing about the thread, so it is no oracle.
+          const threadId = payload?.threadId;
+          const body = dmMessageBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_message" });
+            return;
+          }
+          const { text, attachments } = body.data;
+
           // Auth: the AUTHENTICATED user must be a participant. The payload carries the thread
           // and the text; it does not get to say who is sending.
           if (!(await isThreadParticipant(threadId, userId))) {
@@ -267,10 +288,21 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     );
 
     // Mark read via socket
-    socket.on(
+    onAsyncSocketEvent<{ threadId: string; lastReadMessageId?: string }>(
+      socket,
       "read",
-      async ({ threadId, lastReadMessageId }: { threadId: string; lastReadMessageId?: string }) => {
+      "read failed",
+      async (payload) => {
         try {
+          // The HTTP route's rules, from the same schema, before anything else (see dmReadBodySchema).
+          const threadId = payload?.threadId;
+          const body = dmReadBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_read" });
+            return;
+          }
+          const { lastReadMessageId } = body.data;
+
           if (!(await isThreadParticipant(threadId, userId))) {
             socket.emit("error", { error: "forbidden" });
             return;
@@ -279,6 +311,17 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // Refused before the participant row is touched: this handler would otherwise write an arbitrary
           // client-supplied marker with a wall-clock timestamp, defeating the monotonic booking read semantics.
           if (await refuseBookingLinkedThread(socket, threadId)) return;
+
+          // The same rule as POST /api/dm/threads/:id/read: a marker must be a message of this thread. Refused before the
+          // write and before the receipt, which would otherwise relay a foreign id to this thread's other participants.
+          if (lastReadMessageId) {
+            const [inThread] = await db.select({ id: dmMessages.id }).from(dmMessages)
+              .where(and(eq(dmMessages.id, lastReadMessageId), eq(dmMessages.threadId, threadId))).limit(1);
+            if (!inThread) {
+              socket.emit("error", { error: "message_not_in_thread" });
+              return;
+            }
+          }
 
           await db
             .update(dmParticipants)

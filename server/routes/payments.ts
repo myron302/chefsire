@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { parseRequestBody } from "../lib/parse-request-body";
 import { db } from "../db";
 import { orders, users, commissions, products } from "../../shared/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -52,7 +53,9 @@ router.post("/create-payment", requireAuth, async (req, res) => {
       sourceId: z.string().optional(),
       verificationToken: z.string().optional(),
     }).strict();
-    const { orderId, sourceId, verificationToken } = schema.parse(req.body);
+    const input = parseRequestBody(schema, req.body, res, { ok: false });
+    if (!input) return;
+    const { orderId, sourceId, verificationToken } = input;
     const buyerId = req.user!.id;
 
     let [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
@@ -65,8 +68,11 @@ router.post("/create-payment", requireAuth, async (req, res) => {
         error: "Historical payment activity must be reconciled before this order can be charged",
       });
     }
-    const expectedInventoryStatus = order.paymentStatus === "unverified" ? "unreserved" : "reserved";
-    if (order.inventoryStatus !== expectedInventoryStatus) {
+    // A declined card releases the reservation and leaves the order unverified (settleMarketplaceCaptureFailure), so the buyer can pay
+    // it with another card: a released order reserves again exactly as a new one does. A CANCELLED order is also released, and is
+    // refused below by its status (and again inside the reservation's compare-and-set).
+    const expectedInventoryStatuses = order.paymentStatus === "unverified" ? ["unreserved", "released"] : ["reserved"];
+    if (!expectedInventoryStatuses.includes(order.inventoryStatus)) {
       return res.status(409).json({
         ok: false,
         code: order.inventoryStatus === "legacy_unverified" ? "LEGACY_INVENTORY_RECONCILIATION_REQUIRED" : "INVENTORY_NOT_RESERVED",
@@ -217,7 +223,9 @@ router.post("/refund", requireAuth, async (req, res) => {
       amount: z.number().optional(),
       reason: z.string().max(192).optional(),
     }).strict();
-    const { orderId, amount, reason } = schema.parse(req.body);
+    const input = parseRequestBody(schema, req.body, res, { ok: false });
+    if (!input) return;
+    const { orderId, amount, reason } = input;
     const userId = req.user!.id;
 
     let [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);

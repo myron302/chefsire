@@ -8,23 +8,18 @@
  * consumers (see `prepareCateringSquareEnvironment`).
  */
 import assert from "node:assert/strict";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../../shared/schema";
-import { parseLocalTestDatabaseUrl, type LocalTestDbConfig } from "./local-test-database";
+import { parseLocalTestDatabaseUrl } from "./local-test-database";
+import { ensureSchemaTemplate as ensureTemplate, withDatabase } from "./schema-template-database";
 import { startFakeSquare, type FakeSquareState } from "./fake-square";
 import { createSquareConnectionService, SquareCredentialDiscardBlockedError, type SqlPool } from "../lib/square-connection-service";
 import { createSquareProviderApi } from "../lib/square-integration";
 import { createSquareCheckoutApi } from "../lib/square-checkout";
 import { createCateringSquarePayments, type CateringSquarePaymentsDeps } from "../services/catering-square-payments";
 import { SECRET_BOX_KEY_ENV } from "../lib/secret-box";
-
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Environment every Catering Square test needs: the sandbox, a Square application and a sealing key. Idempotent. */
 export function prepareCateringSquareEnvironment() {
@@ -35,48 +30,6 @@ export function prepareCateringSquareEnvironment() {
   // Checkout is only enabled with the webhook configured (the durable completion path), so every suite that expects it enabled has it.
   process.env.SQUARE_CATERING_WEBHOOK_NOTIFICATION_URL ||= "https://chefsire.test/api/catering/webhooks/square";
   process.env.SQUARE_CATERING_WEBHOOK_SIGNATURE_KEY ||= "catering-webhook-signature-key-test";
-}
-
-function walk(directory: string, files: string[] = []): string[] {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) walk(full, files);
-    else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) files.push(full);
-  }
-  return files;
-}
-
-function schemaHash(): string {
-  const hash = createHash("sha256");
-  for (const file of [path.join(root, "shared", "schema.ts"), path.join(root, "shared", "schema.dm.ts"), ...walk(path.join(root, "shared", "schema")), path.join(root, "shared", "catering-booking-activity-events.ts"), path.join(root, "drizzle.config.ts")].sort()) {
-    if (fs.existsSync(file)) hash.update(file).update(fs.readFileSync(file));
-  }
-  return hash.digest("hex").slice(0, 12);
-}
-
-const withDatabase = (config: LocalTestDbConfig, database: string): LocalTestDbConfig => ({ ...config, database });
-const urlOf = (config: LocalTestDbConfig) => `postgres://${encodeURIComponent(config.user ?? "postgres")}${config.password ? `:${encodeURIComponent(config.password)}` : ""}@${config.host}:${config.port}/${config.database}`;
-
-/** Builds (once per schema revision, serialized across test processes) the template database every harness clones. */
-async function ensureTemplate(config: LocalTestDbConfig): Promise<string> {
-  const name = `chefsire_test_c2q_${schemaHash()}`;
-  const admin = new pg.Client(config);
-  await admin.connect();
-  try {
-    await admin.query("SELECT pg_advisory_lock(7217001)");
-    const exists = await admin.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [name]);
-    if (exists.rowCount === 0) {
-      const staging = `${name}_build_${process.pid}`;
-      await admin.query(`CREATE DATABASE ${staging}`);
-      const result = spawnSync("npx", ["drizzle-kit", "push", "--force"], { cwd: root, env: { ...process.env, DATABASE_URL: urlOf(withDatabase(config, staging)) }, encoding: "utf8", timeout: 300_000 });
-      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`.slice(-2000));
-      await admin.query(`ALTER DATABASE ${staging} RENAME TO ${name}`);
-    }
-    await admin.query("SELECT pg_advisory_unlock(7217001)");
-  } finally {
-    await admin.end();
-  }
-  return name;
 }
 
 export type CateringSquareHarnessOptions = {

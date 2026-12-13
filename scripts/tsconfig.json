@@ -1,0 +1,6 @@
+{
+  "//": "Type-check the root scripts/ directory, which the root tsconfig does not include. package.json runs generate-drink-index.ts and generate-pet-food-index.ts during build and prestart.ts before start, so an unresolved name here can break a deploy. Used by server/scripts/check-unresolved-names.mjs (Codex's P2 on #1577).",
+  "extends": "../tsconfig.json",
+  "include": ["./**/*.ts"],
+  "exclude": ["../node_modules", "./**/*.test.ts"]
+}

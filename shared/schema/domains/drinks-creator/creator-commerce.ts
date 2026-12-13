@@ -153,6 +153,9 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
       status: text("status").default("processed").notNull(),
       receivedAt: timestamp("received_at").defaultNow().notNull(),
       createdAt: timestamp("created_at"),
+      // When a reconciler last took hold of this event (first sight, or a reclaim). Null on rows from before it existed: received_at
+      // stands in. A hold older than a few minutes belongs to a process that died, and a retry may reclaim it (drinks.ts).
+      claimedAt: timestamp("claimed_at"),
     },
     (table) => ({
       objectIdx: index("drink_collection_square_webhook_events_object_idx").on(table.objectType, table.objectId),
@@ -213,7 +216,9 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
     (table) => ({
       userIdx: index("drink_collection_sales_ledger_user_idx").on(table.userId),
       collectionIdx: index("drink_collection_sales_ledger_collection_idx").on(table.collectionId),
-      purchaseIdx: uniqueIndex("drink_collection_sales_ledger_purchase_idx").on(table.purchaseId),
+      // One row per SALE (checkout session, unique below), so a purchase bought again after a refund has two rows. This was a unique
+      // index until 2026-12-12, which made that second sale fail inside the grant after Square had taken the money.
+      purchaseIdx: index("drink_collection_sales_ledger_purchase_lookup_idx").on(table.purchaseId),
       checkoutSessionIdx: uniqueIndex("drink_collection_sales_ledger_checkout_session_idx").on(table.checkoutSessionId),
       statusCreatedAtIdx: index("drink_collection_sales_ledger_status_created_at_idx").on(table.status, table.createdAt),
     })
@@ -250,7 +255,7 @@ export const defineCreatorCommerceSchema = ({ users }: { users: any }) => {
       id: bigserial("id", { mode: "number" }).primaryKey(),
       collectionId: varchar("collection_id").references(() => drinkCollections.id, { onDelete: "cascade" }).notNull(),
       eventType: text("event_type").notNull(),
-      userId: varchar("user_id").references(() => users.id),
+      userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
       createdAt: timestamp("created_at").defaultNow().notNull(),
     },
     (table) => ({

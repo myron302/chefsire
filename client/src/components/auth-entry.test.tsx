@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act, create } from "react-test-renderer";
 import { AuthEntryGate } from "./auth-entry";
-import { authEntryDestination, authEntryLink } from "../lib/auth-entry";
+import { authEntryDestination, authEntryLink, verificationLoginLink } from "../lib/auth-entry";
 
 for (const page of ["/login", "/signup"]) {
   test(`${page}: refresh waits; authenticated direct visit and Back replace the entry`, () => {
@@ -68,4 +68,14 @@ test("checkout return survives signup and verification links without accepting a
     assert.equal(authEntryLink(path, "?next=%2F%2Fevil.test"), path);
   }
   assert.equal(authEntryLink("/login", "?next=%2Fverify%2Fsuccess"), "/login");
+});
+
+test("the email link restores the exact checkout in a fresh tab without reading signup storage", () => {
+  const next = "/checkout?productId=product-id&quantity=2";
+  const search = new URLSearchParams({ next }).toString();
+  const login = verificationLoginLink(search, () => { throw new Error("browser storage not available"); });
+  assert.equal(authEntryDestination(new URL(login, "https://chefsire.test").search), next);
+  assert.equal(verificationLoginLink(search, () => "?next=%2Fcheckout%3FproductId%3Dother"), login);
+  assert.equal(verificationLoginLink("", () => search), login);
+  assert.equal(verificationLoginLink("", () => null), "/login");
 });

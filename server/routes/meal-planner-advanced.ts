@@ -217,6 +217,9 @@ router.patch("/meal-recommendations/:id/accept", requireAuth, async (req: Reques
       .set({ accepted: true })
       .where(and(eq(mealRecommendations.id, id), eq(mealRecommendations.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Recommendation not found" });
 
     res.json({ recommendation: updated });
   } catch (error) {
@@ -236,6 +239,9 @@ router.patch("/meal-recommendations/:id/dismiss", requireAuth, async (req: Reque
       .set({ dismissed: true })
       .where(and(eq(mealRecommendations.id, id), eq(mealRecommendations.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Recommendation not found" });
 
     res.json({ recommendation: updated });
   } catch (error) {
@@ -331,6 +337,9 @@ router.patch("/prep-schedules/:id/complete", requireAuth, async (req: Request, r
       })
       .where(and(eq(mealPrepSchedules.id, id), eq(mealPrepSchedules.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Prep schedule not found" });
 
     res.json({ schedule: updated });
   } catch (error) {
@@ -460,6 +469,9 @@ router.patch("/leftovers/:id/consume", requireAuth, async (req: Request, res: Re
         )
       )
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Leftover not found" });
 
     res.json({ leftover: updated });
   } catch (error) {

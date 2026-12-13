@@ -132,26 +132,41 @@ function filterMeals(
   });
 }
 
+/**
+ * The whole browse page's budget for TheMealDB. Each call already had its own timeout, but nothing bounded the loop: up to
+ * `target * 5` sequential calls (120 for a page of 24), each allowed 10 seconds, so a provider that accepted connections and never
+ * answered kept the browse page waiting about twenty minutes, and one that refused them was asked 120 times per page view.
+ * The page now stops asking once the budget is spent or the provider has failed a few times in a row, and serves what it has.
+ */
+export const RANDOM_MEALS_BUDGET_MS = 6000;
+export const RANDOM_MEALS_MAX_CONSECUTIVE_FAILURES = 3;
+
 // True-random set by calling TheMealDB's random endpoint repeatedly
 async function getRandomMeals(target = 24): Promise<MealDBMeal[]> {
   const out: MealDBMeal[] = [];
   const seen = new Set<string>();
+  const deadline = Date.now() + RANDOM_MEALS_BUDGET_MS;
   let attempts = 0;
+  let consecutiveFailures = 0;
 
   while (out.length < target && attempts < target * 5) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || consecutiveFailures >= RANDOM_MEALS_MAX_CONSECUTIVE_FAILURES) break;
     attempts++;
     try {
       const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(
         "https://www.themealdb.com/api/json/v1/1/random.php",
-        10000
+        Math.min(10000, remaining)
       );
+      consecutiveFailures = 0;
       const m = json.meals?.[0];
       if (m && !seen.has(m.idMeal)) {
         out.push(m);
         seen.add(m.idMeal);
       }
     } catch {
-      // ignore transient upstream failures
+      // A transient upstream failure is skipped; a provider that keeps failing is given up on for this page.
+      consecutiveFailures++;
     }
   }
   return out;
@@ -290,9 +305,17 @@ export async function searchRecipes(params: SearchParams): Promise<{
   let externalResults: RecipeItem[] = [];
 
   if (includeExternal) {
+    // The provider's results are an addition to ChefSire's own. A provider that is down, slow or answering garbage must not take
+    // the member's own catalogue down with it: before this, any failure here turned the whole search into a 500, local results
+    // and all.
     const url = `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(q)}`;
-    const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(url, 12000);
-    const meals = json.meals ?? [];
+    let meals: MealDBMeal[] = [];
+    try {
+      const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(url, 12000);
+      meals = Array.isArray(json?.meals) ? json.meals : [];
+    } catch (error) {
+      console.warn("recipe search: external provider unavailable, serving ChefSire results only:", (error as Error)?.name ?? "error");
+    }
 
     const filtered = filterMeals(meals, {
       cuisines: params.cuisines ?? [],

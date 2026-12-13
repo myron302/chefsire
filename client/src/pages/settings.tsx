@@ -2950,7 +2950,7 @@ export default function SettingsPage() {
 
       toast({
         title: "✓ Password changed",
-        description: "Your password has been updated successfully",
+        description: "Your password has been updated, and any other device signed in to your account has been signed out.",
       });
     } catch (error: any) {
       console.error("Password change error:", error);

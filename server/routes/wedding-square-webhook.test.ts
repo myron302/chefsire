@@ -260,3 +260,89 @@ test("sandbox-only feature defaults OFF, including with valid signed requests", 
       }
     }
   }));
+
+/*
+ * A WIRE-SHAPED REFUND, WHICH IS NOT THE SAME TEST AS THE ONE ABOVE.
+ *
+ * The record's 20:2x list named this: "catering-square-payments.ts reads payment.order_id and
+ * order_updated.order_id (snake_case, correct), and the wedding-square-* libraries use wire names. That was a
+ * grep, not a test; a wire-shaped refund through each would settle it."
+ *
+ * The existing refund case here sends `object: { refund: { status, customer_id, card } }` -- a shape invented
+ * by the test, carrying no identifiers at all. A real Square refund object carries THREE plausible ids as
+ * siblings: its own `id`, the `payment_id` it refunds, and the `order_id` that payment settled. The route
+ * must correlate on `data.id`, and `data.id` is the refund's. Picking either sibling would attach the event to
+ * a different provider record, and because the route stores only the id, nothing downstream could tell.
+ *
+ * That is the whole reason to send the real shape rather than a reduced one: a payload with a single id cannot
+ * distinguish a correct reader from one that happens to find the only value present.
+ */
+const wireRefund = (type: "refund.created" | "refund.updated") => ({
+  merchant_id: "wedding-merchant",
+  type,
+  event_id: `event-${type}`,
+  created_at: "2026-12-11T21:00:00Z",
+  data: {
+    type: "refund",
+    id: "RF_3bXyZ9refund",
+    object: {
+      refund: {
+        id: "RF_3bXyZ9refund",
+        status: "COMPLETED",
+        amount_money: { amount: 2500, currency: "USD" },
+        payment_id: "PY_7kLmN2payment",
+        order_id: "OR_9pQrS4order",
+        location_id: "L_WEDDING",
+        created_at: "2026-12-11T20:59:00Z",
+        updated_at: "2026-12-11T21:00:00Z",
+      },
+    },
+  },
+});
+
+test("a wire-shaped refund correlates on the refund id, not the payment or order id beside it", () =>
+  env(async () => {
+    const recorded: unknown[] = [];
+    await appTest({ record: async (entry) => { recorded.push(entry); return "recorded"; } }, async (send) => {
+      for (const type of ["refund.created", "refund.updated"] as const) {
+        const response = await send(JSON.stringify(wireRefund(type)));
+        assert.equal(response.status, 202, `${type} must be queued`);
+        assert.deepEqual(await response.json(), { ok: true, queued: true });
+      }
+    });
+    assert.deepEqual(recorded, (["refund.created", "refund.updated"] as const).map((type) => ({
+      eventId: `event-${type}`, eventType: type, merchantId: "wedding-merchant",
+      objectId: "RF_3bXyZ9refund",
+    })));
+    // Stated as its own assertion rather than left implicit in the deepEqual, because THIS is the defect the
+    // case exists to catch: either sibling id would be a plausible-looking value and a wrong correlation.
+    for (const entry of recorded as { objectId: string }[]) {
+      assert.notEqual(entry.objectId, "PY_7kLmN2payment", "the payment id is not the refund's identity");
+      assert.notEqual(entry.objectId, "OR_9pQrS4order", "nor is the order id");
+    }
+  }));
+
+test("a wire-shaped refund's money, card-adjacent and location fields never reach the sink", () =>
+  env(async () => {
+    const recorded: Record<string, unknown>[] = [];
+    await appTest({ record: async (entry) => { recorded.push(entry as Record<string, unknown>); return "recorded"; } },
+      async (send) => { assert.equal((await send(JSON.stringify(wireRefund("refund.created")))).status, 202); });
+    assert.deepEqual(Object.keys(recorded[0]).sort(), ["eventId", "eventType", "merchantId", "objectId"]);
+    const serialized = JSON.stringify(recorded[0]);
+    for (const leaked of ["amount_money", "2500", "L_WEDDING", "PY_7kLmN2payment", "OR_9pQrS4order"]) {
+      assert.equal(serialized.includes(leaked), false, `${leaked} must not reach the sink`);
+    }
+  }));
+
+test("a refund event whose data.type claims another family is refused, not stored under the wrong identity", () =>
+  env(async () => {
+    // The cross-family check already has a case, but not for a refund carrying a payment id as its data.id --
+    // the shape where a wrong reading would look entirely reasonable, since that id really is in the payload.
+    let calls = 0;
+    await appTest({ record: async () => { calls++; return "recorded"; } }, async (send) => {
+      const event = wireRefund("refund.created");
+      const body = { ...event, data: { ...event.data, type: "payment", id: "PY_7kLmN2payment" } };
+      assert.equal((await send(JSON.stringify(body))).status, 400);
+    });
+    assert.equal(calls, 0, "a mismatched family must never be recorded, however plausible its id");
+  }));

@@ -100,7 +100,7 @@ router.get("/past", async (req, res) => {
 router.get("/:eventId", async (req, res) => {
   try {
     const { eventId } = req.params;
-    const userId = (req as any).user?.id;
+    const userId = req.user?.id;
 
     const event = await db.execute(sql`
       SELECT * FROM seasonal_events WHERE id = ${eventId}
@@ -146,7 +146,7 @@ router.get("/:eventId", async (req, res) => {
  */
 router.post("/:eventId/join", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { eventId } = req.params;
 
     // Check if event exists and is active
@@ -199,7 +199,7 @@ router.post("/:eventId/join", requireAuth, async (req, res) => {
  */
 router.post("/:eventId/progress", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { eventId } = req.params;
 
     const schema = z.object({
@@ -327,7 +327,7 @@ router.get("/:eventId/leaderboard/:userId", async (req, res) => {
  */
 router.post("/:eventId/complete", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { eventId } = req.params;
 
     // Get event and participation

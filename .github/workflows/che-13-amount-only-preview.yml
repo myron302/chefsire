@@ -1,0 +1,20 @@
+name: CHE-13 two amount-only preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/scripts/preview-che13-amount-only*'
+      - 'server/data/substitutions/che-13-amount-only-next-batch.json'
+      - '.github/workflows/che-13-amount-only-preview.yml'
+permissions:
+  contents: read
+jobs:
+  offline-amount-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test server/scripts/preview-che13-amount-only.test.mjs

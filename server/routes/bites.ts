@@ -1,29 +1,39 @@
 // server/routes/bites.ts
 import { Router } from "express";
 import { z } from "zod";
-import { eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, isNull, or, sql } from "drizzle-orm";
 import { storage } from "../storage";
 import { db } from "../db";
-import { requireAuth } from "../middleware";
-import { stories, users, notifications } from "../../shared/schema";
+import { optionalAuth, requireAuth } from "../middleware";
+import { stories, users, notifications, follows } from "../../shared/schema";
 import { UnsupportedDataUriError, persistDataUri } from "../lib/data-uri";
+import { accountHidden } from "../lib/account-hidden-sql";
+import { canViewUserContent, viewerIdFrom } from "../lib/post-visibility";
 
 const r = Router();
 
-function normalizeViewerId(rawUserId: string | undefined): string | undefined {
-  if (!rawUserId) return undefined;
-  const normalized = rawUserId.trim().toLowerCase();
-  if (
-    !normalized ||
-    normalized === "public" ||
-    normalized === "anonymous" ||
-    normalized === "guest" ||
-    normalized === "null" ||
-    normalized === "undefined"
-  ) {
-    return undefined;
-  }
-  return rawUserId;
+/**
+ * Which bites `viewerId` may see: the same rule as posts (`visiblePostsCondition`). A public author's bites are
+ * everyone's; a private author's are their own and their approved followers'; a suspended, deactivated or closed
+ * author's are nobody else's. Before this, every active bite of every account was listed to everyone, anonymous
+ * callers included, and `/active/:userId` took the viewer from the URL.
+ *
+ * A bite whose `users` row is missing (the left join below) has no privacy setting to honour and stays listed, as
+ * the note on `fetchActiveBites` intends.
+ */
+function visibleBitesCondition(viewerId: string | null) {
+  const authorIsPublic = or(eq(users.isPrivate, false), isNull(users.isPrivate));
+  const authorNotHidden = sql`NOT ${accountHidden(stories.userId)}`;
+  if (!viewerId) return and(authorIsPublic, authorNotHidden);
+  return and(
+    or(
+      authorIsPublic,
+      eq(stories.userId, viewerId),
+      sql`EXISTS (SELECT 1 FROM ${follows} WHERE ${follows.followerId} = ${viewerId} AND ${follows.followingId} = ${stories.userId})`,
+    ),
+    // The author always sees their own, as with posts' owner rule in canViewUserContent.
+    or(eq(stories.userId, viewerId), authorNotHidden),
+  );
 }
 
 /**
@@ -58,7 +68,7 @@ type ActiveBitePayload = {
   };
 };
 
-async function fetchActiveBites(): Promise<ActiveBitePayload[]> {
+async function fetchActiveBites(viewerId: string | null): Promise<ActiveBitePayload[]> {
   if (!db) {
     throw Object.assign(
       new Error("Database not configured (set DATABASE_URL)."),
@@ -82,7 +92,7 @@ async function fetchActiveBites(): Promise<ActiveBitePayload[]> {
     })
     .from(stories)
     .leftJoin(users, eq(stories.userId, users.id))
-    .where(sql`${stories.expiresAt} > NOW()`)
+    .where(and(sql`${stories.expiresAt} > NOW()`, visibleBitesCondition(viewerId)))
     .orderBy(desc(stories.createdAt));
 
   return rows.map(
@@ -114,11 +124,12 @@ async function fetchActiveBites(): Promise<ActiveBitePayload[]> {
   );
 }
 
-// List currently-active bites across network (optionally scoped by viewer)
-r.get("/active/:userId", async (req, res) => {
+// List currently-active bites the caller may see. The `:userId` segment is kept so existing clients keep working, and
+// is IGNORED: the viewer is the authenticated identity, never a value the caller supplies.
+r.get("/active/:userId", optionalAuth, async (req, res) => {
   try {
-    const viewerId = normalizeViewerId(req.params.userId);
-    const items = await fetchActiveBites();
+    const viewerId = viewerIdFrom(req);
+    const items = await fetchActiveBites(viewerId);
     console.log(
       `[bites] GET /active/${viewerId ?? "(anon)"} -> ${items.length} item(s)`,
     );
@@ -129,10 +140,10 @@ r.get("/active/:userId", async (req, res) => {
   }
 });
 
-// List currently-active bites without viewer context
-r.get("/active", async (_req, res) => {
+// The same list, for the signed-in caller or, without a session, the public.
+r.get("/active", optionalAuth, async (req, res) => {
   try {
-    const items = await fetchActiveBites();
+    const items = await fetchActiveBites(viewerIdFrom(req));
     console.log(`[bites] GET /active -> ${items.length} item(s)`);
     res.json(items);
   } catch (error) {
@@ -141,11 +152,12 @@ r.get("/active", async (_req, res) => {
   }
 });
 
-// List a user's bites (all, newest first) — still uses storage helper
-// since this one doesn't join users.
-r.get("/user/:userId", async (req, res) => {
+// List a user's bites (all, newest first), if the caller may see that user's content at all. A private or hidden
+// account answers exactly as an account with no bites, so the answer does not confirm the bites exist.
+r.get("/user/:userId", optionalAuth, async (req, res) => {
   try {
     const { userId } = req.params;
+    if (!(await canViewUserContent(viewerIdFrom(req), userId))) return res.json({ bites: [], total: 0 });
     const items = await storage.getUserStories(userId);
     res.json({ bites: items, total: items.length });
   } catch (error) {
@@ -224,7 +236,8 @@ r.post("/:id/like", requireAuth, async (req, res) => {
       .where(eq(stories.id, id))
       .limit(1);
 
-    if (!bite) return res.status(404).json({ ok: false, error: "Bite not found" });
+    // A bite the caller may not see answers as a missing one, and notifies nobody.
+    if (!bite || !(await canViewUserContent(likerId, bite.userId))) return res.status(404).json({ ok: false, error: "Bite not found" });
 
     if (bite.userId !== likerId) {
       const [liker] = await db

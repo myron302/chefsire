@@ -1,3 +1,4 @@
+import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigramOrder } from "./lib/search-trigram";
 // server/storage.ts — COMPLETE FILE WITH DRINKS
 import "./lib/load-env";
 import { drizzle } from "drizzle-orm/neon-serverless";
@@ -427,19 +428,24 @@ export class DrizzleStorage implements IStorage {
 
   async searchUsers(query: string, limit = 20): Promise<User[]> {
     const db = getDb();
-    const searchTerm = `%${query}%`;
+    const enabled = searchTrigramEnabled();
+    if (enabled) query = searchTerm(query);
+    const pattern = enabled ? literalContains(query) : `%${query}%`;
     return db
       .select()
       .from(users)
       .where(
-        or(
-          ilike(users.username, searchTerm),
-          ilike(users.displayName, searchTerm),
-          ilike(users.bio, searchTerm),
-          ilike(users.specialty, searchTerm)
+        enabled ? and(sql`NOT ${accountHidden(users.id)}`, or(
+          trigramMatch(users.username, query), trigramMatch(users.displayName, query),
+          ilike(users.bio, pattern), ilike(users.specialty, pattern)
+        )) : or(
+          ilike(users.username, pattern),
+          ilike(users.displayName, pattern),
+          ilike(users.bio, pattern),
+          ilike(users.specialty, pattern)
         )!
       )
-      .orderBy(desc(users.followersCount))
+      .orderBy(...(enabled ? trigramOrder([users.username, users.displayName], query) : []), desc(users.followersCount), ...(enabled ? [users.id] : []))
       .limit(limit);
   }
 
@@ -1458,18 +1464,31 @@ export class DrizzleStorage implements IStorage {
     limit = 20
   ): Promise<ProductWithSeller[]> {
     const db = getDb();
+    const enabled = searchTrigramEnabled();
+    if (enabled && query) query = searchTerm(query);
     const conditions: any[] = [eq(products.isActive, true), sql`NOT ${accountHidden(products.sellerId)}`];
 
     if (category) conditions.push(eq(products.category, category));
     if (location) conditions.push(eq(products.pickupLocation, location));
     if (query) {
       conditions.push(
-        or(
+        enabled ? or(
+          trigramMatch(products.name, query), ilike(products.description, literalContains(query)),
+          trigramMatch(users.username, query), trigramMatch(users.displayName, query)
+        ) : or(
           sql`${products.name} ILIKE ${"%" + query + "%"}`,
           sql`${products.description} ILIKE ${"%" + query + "%"}`
         )!
       );
     }
+
+    const rank = enabled && query ? (() => {
+      // A listing can be an exact match by seller even if its title is unrelated.
+      // Within a match tier, prefer a matching listing title over the seller name alone.
+      const [bestNameRank, ...nameScores] = trigramOrder([products.name, users.username, users.displayName], query);
+      const [titleRank, ...titleScores] = trigramOrder([products.name], query);
+      return [bestNameRank, titleRank, ...nameScores, ...titleScores];
+    })() : [];
 
     const result = await db
       .select({ product: products, seller: users })
@@ -1477,7 +1496,7 @@ export class DrizzleStorage implements IStorage {
       .innerJoin(users, eq(products.sellerId, users.id))
       // @ts-expect-error drizzle typing
       .where(and(...conditions))
-      .orderBy(desc(products.createdAt))
+      .orderBy(...rank, desc(products.createdAt), ...(enabled ? [products.id] : []))
       .offset(offset)
       .limit(limit);
 
@@ -2320,8 +2339,21 @@ export class DrizzleStorage implements IStorage {
   // ---------- Recipe Saves ----------
   async saveRecipe(userId: string, recipeId: string): Promise<RecipeSave> {
     const db = getDb();
-    const result = await db.insert(recipeSaves).values({ userId, recipeId }).returning();
-    return result[0];
+    // Saving what is already saved is a no-op, not a 500. The unique (user_id, recipe_id) index turned a second save -- a second
+    // tab, a double tap, or a card that had not loaded its saved state -- into "duplicate key", which the card answered by showing
+    // the recipe as NOT saved while it was. The existing save is returned, so both answers describe the same row. No conflict
+    // target is named, deliberately: naming one makes Postgres refuse EVERY save (42P10) on a database where that index is missing.
+    // An unsave landing between the skipped insert and the read would leave neither, so that case tries once more.
+    for (let attempt = 0; ; attempt++) {
+      const [created] = await db.insert(recipeSaves).values({ userId, recipeId }).onConflictDoNothing().returning();
+      if (created) return created;
+      const [existing] = await db
+        .select()
+        .from(recipeSaves)
+        .where(and(eq(recipeSaves.userId, userId), eq(recipeSaves.recipeId, recipeId)))
+        .limit(1);
+      if (existing || attempt >= 1) return existing;
+    }
   }
 
   async unsaveRecipe(userId: string, recipeId: string): Promise<boolean> {

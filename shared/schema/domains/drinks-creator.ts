@@ -219,7 +219,7 @@ export const petFoodEvents = pgTable(
     id: bigserial("id", { mode: "number" }).primaryKey(),
     slug: text("slug").notNull(),
     eventType: text("event_type").notNull(),
-    userId: varchar("user_id").references(() => users.id),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({
@@ -437,6 +437,8 @@ export const drinkBundleSquareWebhookEvents = pgTable(
     status: text("status").default("processed").notNull(),
     receivedAt: timestamp("received_at").defaultNow().notNull(),
     createdAt: timestamp("created_at"),
+    // As drink_collection_square_webhook_events.claimed_at.
+    claimedAt: timestamp("claimed_at"),
   },
   (table) => ({
     objectIdx: index("drink_bundle_square_webhook_events_object_idx").on(table.objectType, table.objectId),

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "purpose": "review_only_missing_options",
+  "candidates": [
+    {
+      "key": "hazelnut-liqueur-to-hazelnut-extract",
+      "source": {
+        "name": "Hazelnut liqueur",
+        "aliases": [],
+        "collisionNames": [
+          "Hazelnut specialty liqueur"
+        ]
+      },
+      "replacement": {
+        "name": "Hazelnut extract",
+        "aliases": [
+          "Culinary hazelnut extract"
+        ],
+        "collisionNames": [
+          "Hazelnut essence",
+          "Hazelnut flavoring",
+          "Hazelnut flavouring",
+          "Hazelnut emulsion",
+          "Hazelnut flavor extract",
+          "Hazelnut flavour extract"
+        ]
+      },
+      "formulation": {
+        "basis": "recipe_flavoring",
+        "sourceAmount": {
+          "value": 3,
+          "unit": "US tablespoon"
+        },
+        "replacementAmount": {
+          "min": 0.5,
+          "max": 0.75,
+          "unit": "US teaspoon"
+        },
+        "conditions": [
+          "Use for culinary flavoring, not as a beverage pour-for-pour swap.",
+          "Only if the recipe needs the lost liquid volume, add water or another recipe-appropriate liquid; this is conditional, not a prescribed ingredient for every application.",
+          "Concentration and flavor vary by extract. Use the stated US spoon range as source evidence, not a universal conversion."
+        ]
+      },
+      "references": {
+        "printedPage": 263,
+        "publicUrls": [
+          "https://www.olivenation.com/hazelnut-extract-pg-free.html"
+        ]
+      },
+      "sourceDisposition": "existing_canonical_required"
+    },
+    {
+      "key": "serpa-pdo-to-serra-da-estrela-pdo",
+      "source": {
+        "name": "Queijo Serpa PDO",
+        "aliases": [
+          "Queijo Serpa DOP",
+          "Queijo Serpa",
+          "Serpa cheese",
+          "Serpa"
+        ],
+        "collisionNames": [
+          "Queijo de Serpa",
+          "Serpa style cheese",
+          "Serpa-type cheese"
+        ]
+      },
+      "replacement": {
+        "name": "Queijo Serra da Estrela PDO",
+        "aliases": [
+          "Queijo Serra da Estrela DOP",
+          "Queijo Serra da Estrela",
+          "Serra da Estrela cheese",
+          "Serra da Estrela"
+        ],
+        "collisionNames": [
+          "Queijo da Serra da Estrela",
+          "Serra da Estrella",
+          "Serra cheese"
+        ]
+      },
+      "formulation": {
+        "basis": "equal_weight_culinary_swap",
+        "sourceAmount": {
+          "value": 1,
+          "unit": "ounce by weight"
+        },
+        "replacementAmount": {
+          "min": 1,
+          "max": 1,
+          "unit": "ounce by weight"
+        },
+        "conditions": [
+          "Use equal weight in a recipe where differences in texture or flavor are acceptable.",
+          "These are distinct protected designations, not alternative labels for the same cheese."
+        ]
+      },
+      "references": {
+        "printedPage": 503,
+        "publicUrls": [
+          "https://tradicional.dgadr.gov.pt/en/categories/cheese-and-other-dairy-products/376-queijo-de-serpa-dop-en",
+          "https://tradicional.dgadr.gov.pt/en/categories/cheese-and-other-dairy-products/377-queijo-da-serra-da-estrela-en"
+        ]
+      },
+      "sourceDisposition": "allow_missing_canonical_proposal"
+    }
+  ]
+}

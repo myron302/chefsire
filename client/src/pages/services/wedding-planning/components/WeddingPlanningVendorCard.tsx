@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 import { Vendor, VENDOR_CATEGORIES } from "@/pages/services/lib/wedding-planning-core";
 import { WeddingPlanningUnclaimedVendorActions } from "@/pages/services/wedding-planning/components/WeddingPlanningUnclaimedVendorActions";
+import { typedExternalHttpLink } from "@shared/external-link";
 
 interface WeddingPlanningVendorCardProps {
   vendor: Vendor;
@@ -60,8 +61,8 @@ export const WeddingPlanningVendorCard = memo(
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-3 border-t">
             <div className="flex items-center gap-3 text-xs md:text-sm">
-              {vendor.website && (
-                <a href={vendor.website} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-pink-600 hover:underline">
+              {vendor.website && typedExternalHttpLink(vendor.website) && (
+                <a href={typedExternalHttpLink(vendor.website)!} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-pink-600 hover:underline">
                   <Globe className="w-3 h-3" /> Website
                 </a>
               )}

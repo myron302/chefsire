@@ -91,6 +91,8 @@ import {
   type CreatorRoadmapResponse,
   type CreatorSalesCollectionItem,
   type CreatorSalesResponse,
+  type CreatorBadgesResponse,
+  type CreatorSalesReviewItem,
 } from "@/pages/drinks/creator-dashboard/types";
 export default function CreatorDashboardPage() {
   const { user, loading: userLoading } = useUser();

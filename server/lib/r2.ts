@@ -1,5 +1,6 @@
 import fs from "fs";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { s3Client } from "./outbound-clients";
 import { Upload } from "@aws-sdk/lib-storage";
 
 const requiredEnvVars = [
@@ -14,7 +15,7 @@ export function isR2Configured(): boolean {
   return requiredEnvVars.every((name) => Boolean(process.env[name]?.trim()));
 }
 
-export const r2Client = new S3Client({
+export const r2Client = s3Client({
   region: process.env.R2_REGION || "auto",
   endpoint: process.env.R2_ENDPOINT,
   credentials: {

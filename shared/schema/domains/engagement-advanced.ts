@@ -7,6 +7,8 @@ import { customDrinks } from "./drinks-creator";
 import { mealPlanBlueprints, mealPlans } from "./meal-planning";
 
 export type NotificationMetadata = {
+  /** The pantry item a pantry cron notice is about; the cron jobs de-duplicate by it (pantry-cron.service.ts). */
+  pantryItemId?: string;
   collectionId?: string;
   creatorUserId?: string;
   promotionId?: string;

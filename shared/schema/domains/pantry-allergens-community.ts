@@ -31,7 +31,7 @@ export const pantryHouseholds = pgTable(
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
     name: text("name").notNull(),
     inviteCode: varchar("invite_code").notNull(),
-    ownerId: varchar("owner_id").references(() => users.id).notNull(),
+    ownerId: varchar("owner_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     createdAt: timestamp("created_at").defaultNow(),
   },
   (t) => ({
@@ -44,8 +44,8 @@ export const pantryHouseholdMembers = pgTable(
   "pantry_household_members",
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-    householdId: varchar("household_id").references(() => pantryHouseholds.id).notNull(),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    householdId: varchar("household_id").references(() => pantryHouseholds.id, { onDelete: "cascade" }).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     role: text("role").notNull().default("member"), // owner | admin | member
     joinedAt: timestamp("joined_at").defaultNow(),
   },
@@ -110,7 +110,7 @@ export const familyMembers = pgTable(
   "family_members",
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     householdMemberId: varchar("household_member_id").references(() => users.id),
     name: text("name").notNull(),
     relationship: text("relationship"),
@@ -160,7 +160,7 @@ export const userSubstitutionPreferences = pgTable(
   "user_substitution_preferences",
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     originalIngredient: text("original_ingredient").notNull(),
     substitutes: jsonb("substitutes").$type<string[]>().default(sql`'[]'::jsonb`).notNull(),
     reason: text("reason"),
@@ -192,7 +192,7 @@ export const clubs = pgTable(
   "clubs",
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-    creatorId: varchar("creator_id").references(() => users.id).notNull(),
+    creatorId: varchar("creator_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     name: text("name").notNull(),
     description: text("description"),
     category: text("category").default("general"),
@@ -212,7 +212,7 @@ export const clubMemberships = pgTable(
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
     clubId: varchar("club_id").references(() => clubs.id, { onDelete: "cascade" }).notNull(),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     role: text("role").default("member"),
     joinedAt: timestamp("joined_at").defaultNow(),
   },
@@ -246,7 +246,7 @@ export const clubPosts = pgTable(
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
     clubId: varchar("club_id").references(() => clubs.id, { onDelete: "cascade" }).notNull(),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     content: text("content").notNull(),
     imageUrl: text("image_url"),
     recipeId: varchar("recipe_id").references(() => recipes.id, { onDelete: "set null" }),
@@ -301,7 +301,7 @@ export const challengeProgress = pgTable(
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
     challengeId: varchar("challenge_id").references(() => challenges.id, { onDelete: "cascade" }).notNull(),
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     progress: integer("progress").default(0),
     currentProgress: integer("current_progress").default(0),
     currentStreak: integer("current_streak").default(0),
@@ -336,8 +336,8 @@ export const userBadges = pgTable(
   "user_badges",
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-    userId: varchar("user_id").references(() => users.id).notNull(),
-    badgeId: varchar("badge_id").references(() => badges.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+    badgeId: varchar("badge_id").references(() => badges.id, { onDelete: "cascade" }).notNull(),
     earnedAt: timestamp("earned_at").defaultNow(),
   },
   (table) => ({

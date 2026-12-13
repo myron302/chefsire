@@ -5,6 +5,7 @@ import { requireAuth, optionalAuth } from "../middleware";
 import { asyncHandler } from "../middleware/error-handler";
 import { mealPlanReviewEntitlementPredicate } from "../lib/meal-plan-entitlement.js";
 import { createRetryableInit, initGuard } from "../lib/retryable-init.js";
+import { createMealPlanWeekSharesTable } from "./meal-planner-week/schema.js";
 
 const router = Router();
 const SHARED_WEEK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
@@ -102,6 +103,8 @@ async function createMealSocialTables(): Promise<void> {
       updated_at TIMESTAMP DEFAULT NOW()
     );
   `);
+  // The shared-week routes below read this; see createMealPlanWeekSharesTable for why it is created here as well.
+  await createMealPlanWeekSharesTable();
 }
 
 /**
@@ -206,43 +209,43 @@ async function publicSharedWeekExists(token: string) {
 
 router.post("/meal-plans/:id/like", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
   await db.execute(sql`
     INSERT INTO meal_plan_likes (user_id, blueprint_id)
-    VALUES (${(req.user as any).id}, ${planId})
+    VALUES (${req.user!.id}, ${planId})
     ON CONFLICT (user_id, blueprint_id) DO NOTHING
   `);
-  res.json(await getMealPlanSocialStats(planId, (req.user as any).id));
+  res.json(await getMealPlanSocialStats(planId, req.user!.id));
 }));
 
 router.delete("/meal-plans/:id/like", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
-  await db.execute(sql`DELETE FROM meal_plan_likes WHERE user_id = ${(req.user as any).id} AND blueprint_id = ${planId}`);
-  res.json(await getMealPlanSocialStats(planId, (req.user as any).id));
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
+  await db.execute(sql`DELETE FROM meal_plan_likes WHERE user_id = ${req.user!.id} AND blueprint_id = ${planId}`);
+  res.json(await getMealPlanSocialStats(planId, req.user!.id));
 }));
 
 router.post("/meal-plans/:id/save", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
   await db.execute(sql`
     INSERT INTO meal_plan_saves (user_id, blueprint_id)
-    VALUES (${(req.user as any).id}, ${planId})
+    VALUES (${req.user!.id}, ${planId})
     ON CONFLICT (user_id, blueprint_id) DO NOTHING
   `);
-  res.json(await getMealPlanSocialStats(planId, (req.user as any).id));
+  res.json(await getMealPlanSocialStats(planId, req.user!.id));
 }));
 
 router.delete("/meal-plans/:id/save", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
-  await db.execute(sql`DELETE FROM meal_plan_saves WHERE user_id = ${(req.user as any).id} AND blueprint_id = ${planId}`);
-  res.json(await getMealPlanSocialStats(planId, (req.user as any).id));
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
+  await db.execute(sql`DELETE FROM meal_plan_saves WHERE user_id = ${req.user!.id} AND blueprint_id = ${planId}`);
+  res.json(await getMealPlanSocialStats(planId, req.user!.id));
 }));
 
 router.get("/meal-plans/:id/comments", optionalAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
+  if (!(await mealPlanExists(planId, req.user?.id))) return res.status(404).json({ message: "Meal plan not found" });
   const commentsResult = await db.execute(sql`
     SELECT c.id, c.user_id, c.comment, c.created_at, c.updated_at,
            u.username, u.display_name, u.avatar
@@ -252,63 +255,63 @@ router.get("/meal-plans/:id/comments", optionalAuth, requireMealSocialSchema, as
     ORDER BY c.created_at ASC
     LIMIT 100
   `);
-  res.json({ comments: mapComments((commentsResult as any).rows || []), social: await getMealPlanSocialStats(planId, (req.user as any)?.id) });
+  res.json({ comments: mapComments((commentsResult as any).rows || []), social: await getMealPlanSocialStats(planId, req.user?.id) });
 }));
 
 router.post("/meal-plans/:id/comments", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const planId = req.params.id;
   const comment = normalizeCommentText(req.body?.comment ?? req.body?.text);
   if (!comment) return res.status(400).json({ message: "Comment text is required" });
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
   const result = await db.execute(sql`
     INSERT INTO meal_plan_comments (user_id, blueprint_id, comment)
-    VALUES (${(req.user as any).id}, ${planId}, ${comment})
+    VALUES (${req.user!.id}, ${planId}, ${comment})
     RETURNING id
   `);
-  res.status(201).json({ id: (result as any).rows?.[0]?.id, social: await getMealPlanSocialStats(planId, (req.user as any).id) });
+  res.status(201).json({ id: (result as any).rows?.[0]?.id, social: await getMealPlanSocialStats(planId, req.user!.id) });
 }));
 
 router.delete("/meal-plans/:id/comments/:commentId", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const { id: planId, commentId } = req.params;
   // Same visibility rule as every other meal-plan social action: a plan the viewer can no longer see is a plain 404, nothing is modified
   // and no engagement counts are returned.
-  if (!(await mealPlanExists(planId, (req.user as any)?.id))) return res.status(404).json({ message: "Meal plan not found" });
+  if (!(await mealPlanExists(planId, req.user!.id))) return res.status(404).json({ message: "Meal plan not found" });
   const result = await db.execute(sql`
     UPDATE meal_plan_comments
     SET deleted_at = NOW(), updated_at = NOW()
-    WHERE id = ${commentId} AND blueprint_id = ${planId} AND user_id = ${(req.user as any).id} AND deleted_at IS NULL
+    WHERE id = ${commentId} AND blueprint_id = ${planId} AND user_id = ${req.user!.id} AND deleted_at IS NULL
     RETURNING id
   `);
   if (!(result as any).rows?.[0]) return res.status(404).json({ message: "Comment not found or not owned by viewer" });
-  res.json(await getMealPlanSocialStats(planId, (req.user as any).id));
+  res.json(await getMealPlanSocialStats(planId, req.user!.id));
 }));
 
 router.post("/meal-planner/week/shared/:token/like", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const token = req.params.token;
   if (!(await publicSharedWeekExists(token))) return res.status(404).json({ message: "Shared week not found" });
-  await db.execute(sql`INSERT INTO shared_week_likes (user_id, public_share_token) VALUES (${(req.user as any).id}, ${token}) ON CONFLICT (user_id, public_share_token) DO NOTHING`);
-  res.json(await getSharedWeekSocialStats(token, (req.user as any).id));
+  await db.execute(sql`INSERT INTO shared_week_likes (user_id, public_share_token) VALUES (${req.user!.id}, ${token}) ON CONFLICT (user_id, public_share_token) DO NOTHING`);
+  res.json(await getSharedWeekSocialStats(token, req.user!.id));
 }));
 
 router.delete("/meal-planner/week/shared/:token/like", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const token = req.params.token;
   if (!(await publicSharedWeekExists(token))) return res.status(404).json({ message: "Shared week not found" });
-  await db.execute(sql`DELETE FROM shared_week_likes WHERE user_id = ${(req.user as any).id} AND public_share_token = ${token}`);
-  res.json(await getSharedWeekSocialStats(token, (req.user as any).id));
+  await db.execute(sql`DELETE FROM shared_week_likes WHERE user_id = ${req.user!.id} AND public_share_token = ${token}`);
+  res.json(await getSharedWeekSocialStats(token, req.user!.id));
 }));
 
 router.post("/meal-planner/week/shared/:token/save", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const token = req.params.token;
   if (!(await publicSharedWeekExists(token))) return res.status(404).json({ message: "Shared week not found" });
-  await db.execute(sql`INSERT INTO shared_week_saves (user_id, public_share_token) VALUES (${(req.user as any).id}, ${token}) ON CONFLICT (user_id, public_share_token) DO NOTHING`);
-  res.json(await getSharedWeekSocialStats(token, (req.user as any).id));
+  await db.execute(sql`INSERT INTO shared_week_saves (user_id, public_share_token) VALUES (${req.user!.id}, ${token}) ON CONFLICT (user_id, public_share_token) DO NOTHING`);
+  res.json(await getSharedWeekSocialStats(token, req.user!.id));
 }));
 
 router.delete("/meal-planner/week/shared/:token/save", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
   const token = req.params.token;
   if (!(await publicSharedWeekExists(token))) return res.status(404).json({ message: "Shared week not found" });
-  await db.execute(sql`DELETE FROM shared_week_saves WHERE user_id = ${(req.user as any).id} AND public_share_token = ${token}`);
-  res.json(await getSharedWeekSocialStats(token, (req.user as any).id));
+  await db.execute(sql`DELETE FROM shared_week_saves WHERE user_id = ${req.user!.id} AND public_share_token = ${token}`);
+  res.json(await getSharedWeekSocialStats(token, req.user!.id));
 }));
 
 router.get("/meal-planner/week/shared/:token/comments", optionalAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
@@ -323,7 +326,7 @@ router.get("/meal-planner/week/shared/:token/comments", optionalAuth, requireMea
     ORDER BY c.created_at ASC
     LIMIT 100
   `);
-  res.json({ comments: mapComments((commentsResult as any).rows || []), social: await getSharedWeekSocialStats(token, (req.user as any)?.id) });
+  res.json({ comments: mapComments((commentsResult as any).rows || []), social: await getSharedWeekSocialStats(token, req.user?.id) });
 }));
 
 router.post("/meal-planner/week/shared/:token/comments", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
@@ -331,8 +334,8 @@ router.post("/meal-planner/week/shared/:token/comments", requireAuth, requireMea
   const comment = normalizeCommentText(req.body?.comment ?? req.body?.text);
   if (!comment) return res.status(400).json({ message: "Comment text is required" });
   if (!(await publicSharedWeekExists(token))) return res.status(404).json({ message: "Shared week not found" });
-  const result = await db.execute(sql`INSERT INTO shared_week_comments (user_id, public_share_token, comment) VALUES (${(req.user as any).id}, ${token}, ${comment}) RETURNING id`);
-  res.status(201).json({ id: (result as any).rows?.[0]?.id, social: await getSharedWeekSocialStats(token, (req.user as any).id) });
+  const result = await db.execute(sql`INSERT INTO shared_week_comments (user_id, public_share_token, comment) VALUES (${req.user!.id}, ${token}, ${comment}) RETURNING id`);
+  res.status(201).json({ id: (result as any).rows?.[0]?.id, social: await getSharedWeekSocialStats(token, req.user!.id) });
 }));
 
 router.delete("/meal-planner/week/shared/:token/comments/:commentId", requireAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
@@ -342,16 +345,16 @@ router.delete("/meal-planner/week/shared/:token/comments/:commentId", requireAut
   const result = await db.execute(sql`
     UPDATE shared_week_comments
     SET deleted_at = NOW(), updated_at = NOW()
-    WHERE id = ${commentId} AND public_share_token = ${token} AND user_id = ${(req.user as any).id} AND deleted_at IS NULL
+    WHERE id = ${commentId} AND public_share_token = ${token} AND user_id = ${req.user!.id} AND deleted_at IS NULL
     RETURNING id
   `);
   if (!(result as any).rows?.[0]) return res.status(404).json({ message: "Comment not found or not owned by viewer" });
-  res.json(await getSharedWeekSocialStats(token, (req.user as any).id));
+  res.json(await getSharedWeekSocialStats(token, req.user!.id));
 }));
 
 
 router.get("/meal-plan-creators", optionalAuth, requireMealSocialSchema, asyncHandler(async (req, res) => {
-  const viewerId = (req.user as any)?.id || "";
+  const viewerId = req.user?.id || "";
   const search = String(req.query.search || "").trim().toLowerCase();
   const searchPattern = `%${search}%`;
   const result = await db.execute(sql`
@@ -418,7 +421,7 @@ router.get("/meal-plan-creators/:creatorId", optionalAuth, requireMealSocialSche
   const creatorResult = await db.execute(sql`
     SELECT u.id, u.username, u.display_name, u.avatar, u.bio, u.specialty, u.followers_count,
            p.display_title, p.bio AS profile_bio, p.specialty AS profile_specialty, p.avatar_url,
-           EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = ${(req.user as any)?.id || ""} AND f.following_id = u.id) AS viewer_is_following
+           EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = ${req.user?.id || ""} AND f.following_id = u.id) AS viewer_is_following
     FROM users u
     LEFT JOIN meal_plan_creator_profiles p ON p.user_id = u.id
     WHERE u.id = ${creatorId}
@@ -431,8 +434,8 @@ router.get("/meal-plan-creators/:creatorId", optionalAuth, requireMealSocialSche
       (SELECT COUNT(*)::int FROM shared_week_likes l WHERE l.public_share_token = sh.public_share_token) AS like_count,
       (SELECT COUNT(*)::int FROM shared_week_saves s WHERE s.public_share_token = sh.public_share_token) AS save_count,
       (SELECT COUNT(*)::int FROM shared_week_comments c WHERE c.public_share_token = sh.public_share_token AND c.deleted_at IS NULL) AS comment_count,
-      EXISTS(SELECT 1 FROM shared_week_likes l WHERE l.public_share_token = sh.public_share_token AND l.user_id = ${(req.user as any)?.id || ""}) AS viewer_has_liked,
-      EXISTS(SELECT 1 FROM shared_week_saves s WHERE s.public_share_token = sh.public_share_token AND s.user_id = ${(req.user as any)?.id || ""}) AS viewer_has_saved
+      EXISTS(SELECT 1 FROM shared_week_likes l WHERE l.public_share_token = sh.public_share_token AND l.user_id = ${req.user?.id || ""}) AS viewer_has_liked,
+      EXISTS(SELECT 1 FROM shared_week_saves s WHERE s.public_share_token = sh.public_share_token AND s.user_id = ${req.user?.id || ""}) AS viewer_has_saved
     FROM meal_plan_week_shares sh
     WHERE sh.user_id = ${creatorId} AND sh.visibility = 'public' AND sh.public_share_token IS NOT NULL
     ORDER BY sh.updated_at DESC
@@ -481,8 +484,8 @@ router.get("/meal-plan-creators/:creatorId/plans", optionalAuth, requireMealSoci
       (SELECT COUNT(*)::int FROM meal_plan_likes l WHERE l.blueprint_id = b.id) AS like_count,
       (SELECT COUNT(*)::int FROM meal_plan_saves s WHERE s.blueprint_id = b.id) AS save_count,
       (SELECT COUNT(*)::int FROM meal_plan_comments c WHERE c.blueprint_id = b.id AND c.deleted_at IS NULL) AS comment_count,
-      EXISTS(SELECT 1 FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.user_id = ${(req.user as any)?.id || ""}) AS viewer_has_liked,
-      EXISTS(SELECT 1 FROM meal_plan_saves s WHERE s.blueprint_id = b.id AND s.user_id = ${(req.user as any)?.id || ""}) AS viewer_has_saved
+      EXISTS(SELECT 1 FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.user_id = ${req.user?.id || ""}) AS viewer_has_liked,
+      EXISTS(SELECT 1 FROM meal_plan_saves s WHERE s.blueprint_id = b.id AND s.user_id = ${req.user?.id || ""}) AS viewer_has_saved
     FROM meal_plan_blueprints b
     INNER JOIN users u ON u.id = b.creator_id
     WHERE b.creator_id = ${creatorId} AND b.status = 'published'
@@ -498,7 +501,7 @@ router.put("/meal-plan-creators/me", requireAuth, requireMealSocialSchema, async
   const avatarUrl = nullableTrim(req.body?.avatarUrl ?? req.body?.avatar_url);
   const result = await db.execute(sql`
     INSERT INTO meal_plan_creator_profiles (user_id, display_title, bio, specialty, avatar_url, updated_at)
-    VALUES (${(req.user as any).id}, ${displayTitle}, ${bio}, ${specialty}, ${avatarUrl}, NOW())
+    VALUES (${req.user!.id}, ${displayTitle}, ${bio}, ${specialty}, ${avatarUrl}, NOW())
     ON CONFLICT (user_id) DO UPDATE SET
       display_title = EXCLUDED.display_title,
       bio = EXCLUDED.bio,
@@ -518,14 +521,14 @@ router.get("/me/saved-meal-planner-items", requireAuth, requireMealSocialSchema,
       (SELECT COUNT(*)::int FROM meal_plan_likes l WHERE l.blueprint_id = b.id) AS like_count,
       (SELECT COUNT(*)::int FROM meal_plan_saves ms WHERE ms.blueprint_id = b.id) AS save_count,
       (SELECT COUNT(*)::int FROM meal_plan_comments c WHERE c.blueprint_id = b.id AND c.deleted_at IS NULL) AS comment_count,
-      EXISTS(SELECT 1 FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.user_id = ${(req.user as any).id}) AS viewer_has_liked,
+      EXISTS(SELECT 1 FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.user_id = ${req.user!.id}) AS viewer_has_liked,
       TRUE AS viewer_has_saved
     FROM meal_plan_saves s
     INNER JOIN meal_plan_blueprints b ON b.id = s.blueprint_id
     INNER JOIN users u ON u.id = b.creator_id
-    WHERE s.user_id = ${(req.user as any).id}
-      AND (b.status = 'published' OR b.creator_id = ${(req.user as any).id}
-        OR EXISTS (SELECT 1 FROM meal_plan_purchases e WHERE e.blueprint_id = b.id AND e.user_id = ${(req.user as any).id} AND e.payment_status IN ('verified_paid', 'free_acquired')))
+    WHERE s.user_id = ${req.user!.id}
+      AND (b.status = 'published' OR b.creator_id = ${req.user!.id}
+        OR EXISTS (SELECT 1 FROM meal_plan_purchases e WHERE e.blueprint_id = b.id AND e.user_id = ${req.user!.id} AND e.payment_status IN ('verified_paid', 'free_acquired')))
     ORDER BY s.created_at DESC
     LIMIT 50
   `);
@@ -535,12 +538,12 @@ router.get("/me/saved-meal-planner-items", requireAuth, requireMealSocialSchema,
            (SELECT COUNT(*)::int FROM shared_week_likes l WHERE l.public_share_token = sw.public_share_token) AS like_count,
            (SELECT COUNT(*)::int FROM shared_week_saves s2 WHERE s2.public_share_token = sw.public_share_token) AS save_count,
            (SELECT COUNT(*)::int FROM shared_week_comments c WHERE c.public_share_token = sw.public_share_token AND c.deleted_at IS NULL) AS comment_count,
-           EXISTS(SELECT 1 FROM shared_week_likes l WHERE l.public_share_token = sw.public_share_token AND l.user_id = ${(req.user as any).id}) AS viewer_has_liked,
+           EXISTS(SELECT 1 FROM shared_week_likes l WHERE l.public_share_token = sw.public_share_token AND l.user_id = ${req.user!.id}) AS viewer_has_liked,
            TRUE AS viewer_has_saved
     FROM shared_week_saves sw
     INNER JOIN meal_plan_week_shares sh ON sh.public_share_token = sw.public_share_token AND sh.visibility = 'public'
     LEFT JOIN users u ON u.id = sh.user_id
-    WHERE sw.user_id = ${(req.user as any).id}
+    WHERE sw.user_id = ${req.user!.id}
     ORDER BY sw.created_at DESC
     LIMIT 50
   `);
