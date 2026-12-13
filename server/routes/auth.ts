@@ -127,16 +127,23 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
   const avatarFile = (req as any).file; // Will be set if multer middleware is used
 
   try {
-    if (!email || !password) {
+    // Each check requires a non-empty STRING. A number, object or array used to pass a truthiness check and throw further
+    // down (`.toLowerCase()`, `.trim()`), which answered 500 for what is the caller's mistake.
+    const filled = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+    if (!filled(email) || !filled(password)) {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
-    if (!firstName || !lastName) {
+    if (!filled(firstName) || !filled(lastName)) {
       return res.status(400).json({ error: "First and last name are required" });
     }
 
-    if (!username) {
+    if (!filled(username)) {
       return res.status(400).json({ error: "Username is required" });
+    }
+
+    if (selectedTitle !== undefined && selectedTitle !== null && typeof selectedTitle !== "string") {
+      return res.status(400).json({ error: "Title must be text" });
     }
 
     // Optional phone: stored normalized (E.164) for phone login. Blank means none; anything unparseable is refused.
@@ -249,7 +256,8 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
     const { email, password } = req.body;
     const identifier = typeof email === "string" ? email.trim() : "";
 
-    if (!identifier || !password) {
+    // A non-string password used to reach bcrypt, which throws, and the route answered 500 ("CRITICAL ERROR").
+    if (!identifier || typeof password !== "string" || !password) {
       return res.status(400).json({ error: "Email, username or phone and password are required" });
     }
 
