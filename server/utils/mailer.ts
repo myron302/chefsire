@@ -202,6 +202,10 @@ function definitelyNotDelivered(error: unknown): boolean {
     responseCode?: number;
   };
 
+  // A negative SMTP reply is definitive even when Nodemailer reports ECONNECTION (e.g. EHLO 421).
+  if (typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) return true;
+  if (code === "EENVELOPE" || code === "EAUTH" || code === "EDNS") return true;
+
   // Nodemailer labels socket errors CONN even after DATA, and overwrites the OS code.
   // Only the connect syscall or a connection-specific errno proves the socket never opened.
   if (code === "ESOCKET" || code === "ECONNECTION" || code === "ETIMEDOUT") {
@@ -215,9 +219,7 @@ function definitelyNotDelivered(error: unknown): boolean {
     return code === "ETIMEDOUT" && (message === "Connection timeout" || message === "Greeting never received");
   }
 
-  return (typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) ||
-    code === "EENVELOPE" || code === "EAUTH" || code === "EDNS" ||
-    ((!command || command === "CONN") && !!code && connectFailures.has(code));
+  return (!command || command === "CONN") && !!code && connectFailures.has(code);
 }
 
 /**

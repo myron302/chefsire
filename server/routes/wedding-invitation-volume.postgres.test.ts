@@ -19,6 +19,7 @@
  * V7 a refused TCP connection releases the address for retry.
  * V8 a disconnect, reset or timeout after DATA keeps the link and prevents a second send.
  * V9 a greeting timeout releases the address.
+ * V10 a 421 reply to EHLO releases the address for immediate retry.
  * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail goes through a
@@ -246,7 +247,7 @@ if (!PG_URL) {
     assert.match(page.text, /<form/i);
   }
 
-  type SmtpBehavior = "accept" | "disconnect" | "reset" | "idle" | "no greeting";
+  type SmtpBehavior = "accept" | "throttle once" | "disconnect" | "reset" | "idle" | "no greeting";
 
   async function localSmtp(t: test.TestContext, behavior: SmtpBehavior) {
     const attempts: string[] = [];
@@ -268,6 +269,9 @@ if (!PG_URL) {
           if (behavior === "disconnect") socket.end();
           if (behavior === "reset") socket.resetAndDestroy();
           if (behavior === "accept") socket.end("250 queued\r\n");
+        } else if (behavior === "throttle once" && line.startsWith("EHLO ")) {
+          behavior = "accept";
+          socket.end("421 temporarily throttled\r\n");
         } else if (line === "DATA") {
           data = [];
           socket.write("354 send message\r\n");
@@ -344,6 +348,23 @@ if (!PG_URL) {
     assert.match(first.errors?.[0]?.error ?? "", /Greeting never received/);
     assert.equal(messages.length, 0);
     assert.equal(await countRows(id), 0);
+  });
+
+  test("V10: Nodemailer EHLO 421 releases the address and retry mails once", async (t) => {
+    const id = await trialMember("throttle", "elite");
+    const guests = [{ name: "Guest", email: `throttle-${tag}@example.test` }];
+    const { attempts, messages } = await localSmtp(t, "throttle once");
+    const first = await send(id, guests);
+    assert.equal(first.sent, 0);
+    assert.match(first.errors?.[0]?.error ?? "", /421 temporarily throttled/);
+    assert.equal(messages.length, 0);
+    assert.equal(await countRows(id), 0);
+
+    const retry = await send(id, guests);
+    assert.equal(retry.sent, 1, JSON.stringify(retry));
+    assert.equal(attempts.length, 2);
+    assert.equal(messages.length, 1);
+    assert.equal(await countRows(id), 1);
   });
 
   test("V4: a Premium trial keeps Premium's cap", async () => {
