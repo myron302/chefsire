@@ -91,8 +91,12 @@ if (!PG_URL) {
     fetch(`${base()}/auth/verify-email`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": nextIp() }, body: new URLSearchParams({ token, password }) });
   const row = async (email: string) => (await local.query(`SELECT * FROM users WHERE email=$1`, [email])).rows[0];
   const signup = async (email: string, password: string, username = email.split("@")[0]) => {
+    const previous = lastToken;
     const r = await post("/auth/signup", { firstName: "F", lastName: "L", username, email, password });
-    assert.equal(r.status, 201);
+    assert.equal(r.status, 200);
+    // Delivery runs independently of the response. Wait for this signup's captured link.
+    for (let i = 0; i < 100 && lastToken === previous; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.notEqual(lastToken, previous, "signup mailed a fresh verification link");
     return lastToken;
   };
   const googleProfile = (id: string, email: string, verified: boolean | undefined) => ({
@@ -376,7 +380,7 @@ if (!PG_URL) {
     for (const col of ["tiktok_id", "facebook_id", "google_id", "instagram_id"]) assert.equal(r[col], null, col);
     // Replay of the consumed token, and a second resend after verification, restore nothing.
     assert.equal((await redeem(token, "attacker-pw")).status, 400);
-    assert.equal((await resend(VICTIM)).status, 400, "already authoritatively verified");
+    assert.equal((await resend(VICTIM)).status, 200, "already authoritatively verified");
     const after = await row(VICTIM);
     for (const col of ["tiktok_id", "facebook_id", "google_id", "instagram_id"]) assert.equal(after[col], null, col);
     assert.equal((await login(VICTIM, "attacker-pw")).status, 401);
@@ -385,7 +389,7 @@ if (!PG_URL) {
 
   test("PI-3: legitimate verified-Google linking is untouched by email verification of an already-authoritative account", async () => {
     await runVerify(verifyGoogleProfile, googleProfile("g-1", VICTIM, true));
-    assert.equal((await resend(VICTIM)).status, 400);
+    assert.equal((await resend(VICTIM)).status, 200);
     assert.equal((await redeem("a".repeat(64), "whatever-pw")).status, 400);
     const r = await row(VICTIM);
     assert.equal(r.google_id, "g-1");
@@ -666,10 +670,10 @@ if (!PG_URL) {
 
   test("EC-2: signup rejects a logical duplicate in any casing, including concurrently; the index backs it", async () => {
     await signup("Dup@Example.com", "pw-1234567", "dup1");
-    assert.equal((await post("/auth/signup", { firstName: "F", lastName: "L", username: "dup2", email: "dup@EXAMPLE.com", password: "pw-1234567" })).status, 400);
+    assert.equal((await post("/auth/signup", { firstName: "F", lastName: "L", username: "dup2", email: "dup@EXAMPLE.com", password: "pw-1234567" })).status, 200);
     const results = await Promise.all(["Race@Example.com", "race@example.COM"].map((email, i) =>
       post("/auth/signup", { firstName: "F", lastName: "L", username: `race${i}`, email, password: "pw-1234567" })));
-    assert.deepEqual(results.map((r) => r.status).sort(), [201, 400]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 200]);
     assert.equal((await row("dup@example.com")).email, "dup@example.com", "stored canonical");
     await assert.rejects(local.query(`INSERT INTO users (username, email, display_name) VALUES ('raw1','RAW@x.test','d'), ('raw2','raw@x.test','d')`), /users_email_lower_unique|duplicate key/);
     assert.equal((await login("DUP@example.com", "pw-1234567")).status, 403, "login resolves the same account (unverified)");

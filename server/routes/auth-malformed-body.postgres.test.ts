@@ -8,8 +8,7 @@
  * monitoring that the server broke when it was the request that was wrong, and an alert on login 500s would fire on any
  * script sending junk. `write-path-sweep` M1 covers an EMPTY body on every write; this covers wrong TYPES on these three.
  *
- * Each case: one field replaced by a non-string. Sign-in and signup must answer 400 and create nothing. Resend-verification
- * already answered its generic 200 without sending, which is fine, so there the property is only "no 5xx, nothing sent".
+ * Non-string fields and malformed email addresses must answer 400 without creating accounts or sending mail.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). The limiters
  * allow 10 sign-ins, 5 signups and a few verification sends per window per address; the suite stays under each and asserts
@@ -104,12 +103,10 @@ if (!PG_URL) {
     assert.equal(await userCount(), before, "no malformed signup created an account");
   });
 
-  test("R: resend-verification with a non-string email is never a 5xx and sends nothing", async () => {
-    // Corrected expectation, written before any fix: this route already answers a non-string email with its generic
-    // "if that email exists" 200 and sends nothing. That is a fine answer, so the property here is "no 5xx, no send".
-    for (const [what, value] of junk) {
+  test("R: resend-verification rejects malformed addresses and sends nothing", async () => {
+    for (const [what, value] of [...junk, ["invalid address", "missing-domain@"]]) {
       const r = await post("/api/auth/resend-verification", { email: value });
-      assert.ok(r.status < 500, `email as ${what}: ${r.status} ${r.text}`);
+      assert.equal(r.status, 400, `email as ${what}: ${r.status} ${r.text}`);
     }
     assert.deepEqual(sent, [], "nothing was sent");
   });

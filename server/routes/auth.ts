@@ -21,7 +21,7 @@ import {
   oauthInitiationLimiter,
   oauthCallbackLimiter,
 } from "../middleware/rate-limit";
-import { UnsupportedMediaError, storeVerifiedImage } from "../services/image-upload";
+import { UnsupportedMediaError, prepareVerifiedImage } from "../services/image-upload";
 import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
 import { hashPassword } from "../lib/password-hash";
 import { isEmailAuthoritativelyVerified } from "../lib/email-verification-provenance";
@@ -81,7 +81,7 @@ function safeInternalDestination(value: unknown): string | null {
  * failed, because the file was written by the parser before the handler ever ran.
  *
  * Both of those are gone. Avatars are parsed into memory -- 5MB is well inside a request's budget -- so nothing is
- * on disk until `storeVerifiedImage` has decoded the bytes and named the object from the DETECTED format. A
+ * on disk until `prepareVerifiedImage` has decoded the bytes and named the object from the DETECTED format. A
  * failed signup now leaves nothing behind for the same reason.
  */
 const AVATAR_UPLOAD_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -144,7 +144,7 @@ async function verificationResponse(res: Response, started: number) {
  * POST /auth/signup
  */
 router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
-  const started = performance.now();
+  let started = performance.now();
   const { firstName, lastName, username, email, password, selectedTitle, phone } = req.body ?? {};
   // Avatar file comes from req.file if multer is used, or handle manually from FormData
   const avatarFile = (req as any).file; // Will be set if multer middleware is used
@@ -171,7 +171,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
 
     // Optional phone: stored normalized (E.164) for phone login. Blank means none; anything unparseable is refused.
     const phoneValue = typeof phone === "string" && phone.trim() ? normalizePhone(phone) : null;
-    if (typeof phone === "string" && phone.trim() && !phoneValue) {
+    if (phone != null && (typeof phone !== "string" || (phone.trim() && !phoneValue))) {
       return res.status(400).json({ error: "Enter a valid phone number, or leave it blank" });
     }
 
@@ -189,14 +189,12 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     // Hash password
     const hashedPassword = await hashPassword(password);
 
-    // Handle avatar URL (if file was uploaded, it will be in /uploads locally or R2 in production).
-    // One call, one rule: the bytes are verified, and the key, the extension and the stored content type are all
-    // generated from what they turned out to be. Neither destination sees an unvalidated byte.
-    let avatarUrl: string | null = null;
-    if (avatarFile) {
-      avatarUrl = await storeVerifiedImage(avatarFile, { folder: "avatars", prefix: "avatar-", maxBytes: AVATAR_UPLOAD_LIMIT_BYTES });
-    }
+    const saveAvatar = avatarFile
+      ? await prepareVerifiedImage(avatarFile, { folder: "avatars", prefix: "avatar-", maxBytes: AVATAR_UPLOAD_LIMIT_BYTES })
+      : null;
 
+    // Expensive hashing and avatar handling must not consume the privacy delay.
+    started = performance.now();
     if (await storage.findByEmail(email.trim())) return verificationResponse(res, started);
 
     // Create user
@@ -211,10 +209,16 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
       phone: phoneValue,
       showFullName: false,
       emailVerifiedAt: null,
-      avatar: avatarUrl,
+      avatar: null,
       provider: 'local',
     });
 
+    // An optional upload failure must not reveal that an account was created.
+    if (saveAvatar) {
+      void saveAvatar()
+        .then(avatar => storage.updateUser(newUser.id, { avatar }))
+        .catch(() => console.error("Could not save signup avatar"));
+    }
     void sendVerification(newUser, req.body?.checkoutReturn);
     return verificationResponse(res, started);
   } catch (error) {
