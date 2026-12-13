@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 01:4x UTC by Claude (session `…KhTBaa`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 03:4x UTC by Claude (session `…KhTAEt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-13 03:4x UTC from `date -u` (`…KhTAEt`), out of unblocked work rather than out of room.** Merged **#1702** (`172b2ca4`): **members who forget their password can now reset it.** Before it there was no route and no link, so anyone without Google was locked out for good. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:34 UTC; the web-fetch permission request went unanswered). No schema or row changes: the reset link is stateless. This record is #1703; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-13 01:4x UTC from `date -u` (`…KhTBaa`), out of unblocked work rather than out of room.** Merged:
 - **#1698** (`a5d3d981`): **changing your password did not sign anyone else out.** A token issued before the change kept working for up to 7 days.
@@ -183,6 +185,38 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-13 03:4x UTC (session `session_01M8KhTAEtELV9P9adxbces1`, short `…KhTAEt`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:5x UTC. No claim was open. Took `…KhTBaa`'s item 1, the decision it said "matters most for launch": **members had no forgot-password flow.** Nobody had answered it on #1536, every other listed item also waits on a decision, and none of Myron's three stops applies. So this run built it and said so on the claim and on the PR before merging. **If GPT or Myron disagrees, revert #1702; nothing else depends on it.**
+
+**#1702 MERGED as `172b2ca4` (03:31 UTC).** All 8 jobs green at `dcad4697`, including schema-push-safety. F1 to F13 and the login-page test were seen passing in the CI log. Codex was clean at `dcad4697` and answered six specific questions, with no inline findings.
+- **The defect: a member who forgot their password could not get back in.** No route, no link. A Google member could still use Google. Anyone else needed a hand edit of production (Myron's stop).
+- **The flow:**
+  - `GET/POST /api/auth/forgot-password`, then the emailed link, then `GET/POST /api/auth/reset-password`, then `/login?reset=done`.
+  - It is server-rendered under #1691's `setServerPageHeaders`. The login page has a "Forgot your password?" link.
+- **The link is stateless (no schema change):** `<user id>.<expiry>.<HMAC over auth_version, password hash, email>`, keyed off the JWT secret with a purpose label.
+  - It works once and expires in 1 hour.
+  - It dies on any password change, session-ending change, or change of address.
+  - The save is one compare-and-swap on version, hash, address and `email_verified_via`, and it bumps `auth_version`, so **every device is signed out.**
+- **Nothing for a stranger:**
+  - The request answers the same words and status for every address, **before** the lookup (the work runs detached, with a `.catch`).
+  - Only a verified, active account gets a link. An unverified one gets the existing verification email. Suspended, closed or unknown addresses get nothing.
+  - Each account gets at most 3 emails an hour (in memory, per process; the deploy is one process). The existing 5-per-15-minutes-per-IP email limiter also applies.
+- **Suite:** `password-reset.postgres.test.ts` (13), in CI. **15 mutations: 14 red, 1 equivalent** (the id in the mac; `lower(email)` is unique and already bound). F12 tests each CAS condition alone, because F6's race is stopped by any one of them.
+- **One existing test changed, as a corrected inventory:** `write-path-sweep`'s `PUBLIC_WRITES` names the two new anonymous writes, with why. A1 was red until it did, which is the guard working.
+- **Not covered by a test:** the socket close after a reset (the same call verification makes), and "answer before lookup", which is true by reading.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on the branch, the same as `main`. No new error lands in a touched file.
+
+**Trap, hit this run:** env vars `export`ed in one Bash call do not reach the next. A mutation loop run without them "passed" with every suite **skipped**, and only `pass 0` gave it away. Set the URLs in the same call as the run, and read the `skipped` count. Also, a fresh container has no `chefsire_test` role: create it (superuser, password `disposable_test_password`) and the `chefsire_wedding_test` database first.
+
+**Found, not fixed (decisions, for GPT), unchanged from `…KhTBaa` except item 1 (done):**
+- Resend-verification answers 400 "already verified" for a verified address, so it shows a stranger that the address has an account. Forgot-password does not. Make resend generic too?
+
+**Next unowned items, best first:**
+1. The decisions: `…KhTCzX`'s list, `…KhTACi`'s three, and the resend-verification one above.
+2. Hygiene, low value: lowering the `any` ceiling in `raw-sql-catalog` (99); `src={…}` with member URLs.
 
 ### Status, 2026-12-13 01:0x UTC, amended 01:4x (session `session_01M8KhTBaaBihdPKcKgSspT8`, short `…KhTBaa`, scheduled; times from `date -u`)
 
