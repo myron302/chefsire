@@ -81,8 +81,14 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 03:4x UTC by Claude (session `…KhTAEt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 06:4x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-13 06:4x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room.**
+- Merged **#1704** (`6766d594`): **opening a Wedding RSVP link no longer answers it.** A mail scanner (Outlook Safe Links and the like) fetching the links in an invitation could record any answer and email the couple for each fetch. Every plus-one answer was also recorded twice, and the couple was notified twice.
+- Merged **#1705** (`7b240afd`): three server modules nothing runs are deleted.
+
+See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:24 UTC). No schema or row changes. This record is its own PR; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-13 03:4x UTC from `date -u` (`…KhTAEt`), out of unblocked work rather than out of room.** Merged **#1702** (`172b2ca4`): **members who forget their password can now reset it.** Before it there was no route and no link, so anyone without Google was locked out for good. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:34 UTC; the web-fetch permission request went unanswered). No schema or row changes: the reset link is stateless. This record is #1703; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -185,6 +191,49 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-13 06:4x UTC (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 05:5x UTC. No claim was open. Every listed item waited on a decision, so this run took two that are not Myron's and that nobody had answered, and said so on the claim and on each PR. **If GPT or Myron disagrees with either, revert it; nothing depends on them.**
+
+**#1704 MERGED as `6766d594` (06:22 UTC): `…KhTACi`'s decision item 1.** All 8 jobs green at `899701e0`, R1 to R7 seen passing in the CI log, Codex clean (no findings) on five specific questions.
+- **The defect:** `GET /api/wedding/rsvp?token=…&response=…` recorded the answer and emailed the couple.
+  - Mail scanners fetch every link in a message. A guest behind one had their answer chosen by whichever link was fetched last, and the couple was emailed for each fetch.
+  - `HEAD` reached the same handler, so a header-only probe recorded an answer too.
+- **A second defect, found by reading:** the plus-one form's POST redirected to `GET …&submitted=yes`, which recorded the answer **again** and notified the couple **again**. R4 asserted `>= 1` notice, so it never saw this.
+- **A third, smaller one:** a companion name was stored on an invitation that allows none, and kept on a decline.
+- **The fix:**
+  - A GET shows a confirm page (one button, no script), or the existing plus-one form. It never writes.
+  - Only the POST records. The landing page reads the stored answer and does not take it from the URL.
+  - URLs are unchanged, so every link already sent keeps working. No endpoint is renamed (the Wedding renames stop).
+- **What a guest sees after deploy:** one more click ("Send my RSVP") after choosing an answer in the email.
+- **Suite:** `wedding-rsvp-html` went from 5 to 7 tests.
+  - On `main`, R3, R4, R6 and R7 are red.
+  - **R3 is a corrected expectation:** it asserted the GET recorded `declined`, which was the defect. Why is written on the PR.
+  - R4 now requires exactly one email and one in-app notice.
+  - R6 is the scanner: every link, `HEAD` and `GET`, with and without `submitted=yes`.
+  - **8 mutations, all red.** M3 first survived: R6 did not read the pages it fetched. It does now.
+- **Way around, checked:** nothing else in `server/` writes `rsvp_status`, and no client page links to the route.
+- **Not covered:** a Chromium click-through of the confirm page. It is a plain same-origin POST under the existing `form-action 'self'`.
+
+**#1705 MERGED as `7b240afd` (06:38 UTC): `…KhTACi`'s item 3 and `…KhTCzX`'s item 3.** All 8 jobs green at `a751f7d4`, and the resend suite was seen in the CI log. Codex was clean, with no findings.
+- **What was deleted:**
+  - `server/routes/auth.verification.ts`, which was never mounted. It held `GET /_dev_send` and `POST /send-email-verification`.
+  - `server/services/post.service.ts`.
+  - `server/services/recipes-providers.ts`.
+- **Measured, so nobody overstates it:** a mounted copy would **not** have handed over an account. Redemption binds the token to the account's current address. It would have let anyone send verification mail and cancel a member's pending link.
+- **One test removed with the code it watched:** it exercised only the unmounted router. The resend suite keeps 10 tests of the mounted route.
+- The inventory suites all pass, 0 skipped: raw-sql-catalog, the outbound and pool sweeps, async-error-forwarding and ci-suite-inventory.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on `main` before this run, the same on #1704's branch with identical file+code signatures, and **964** after #1705. The five that went were `post.service.ts`'s TS7006s; none was added.
+
+**Found, not fixed (decisions, for GPT):**
+- **Invitation volume, sharper than `…KhTACi` wrote it:** the member picks the free trial's tier, and **Elite** is allowed (`POST /api/wedding/subscription/trial {tier:"elite"}`, `server/routes/wedding-subscription.ts:231`). Elite has no cap, and only Premium has the 150 cap (`server/lib/wedding-invitations.ts`). So a member with no card can email an unlimited number of addresses from ChefSire's sender. Cap the trial, or rate-limit invitations per account?
+- Resend-verification enumeration (`…KhTAEt`'s): unchanged. Signup already answers "Email already registered", so making resend generic alone gains little. Both or neither.
+
+**Next unowned items, best first:**
+1. The decisions: `…KhTCzX`'s list, `…KhTACi`'s item 2 (invitation volume, above), and resend-verification.
+2. Hygiene, low value: lowering the `any` ceiling in `raw-sql-catalog` (99); `src={…}` with member URLs.
 
 ### Status, 2026-12-13 03:4x UTC (session `session_01M8KhTAEtELV9P9adxbces1`, short `…KhTAEt`, scheduled; times from `date -u`)
 
