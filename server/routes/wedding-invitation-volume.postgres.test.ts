@@ -1,0 +1,176 @@
+/**
+ * How much mail one member can make ChefSire send through Wedding RSVP invitations.
+ *
+ * Every invitation is an email from ChefSire's own address to an address the member typed. Any signed-in member can start the
+ * free 14-day Wedding trial with no card, and the trial lets them choose Elite. Before this suite:
+ *  - Elite had no invitation cap, so one trial account could make ChefSire mail any number of strangers;
+ *  - the same address could be invited again and again, one fresh email each time, so one stranger could be mailed without limit
+ *    even under Premium's 150 cap;
+ *  - the address went to the mail transport as typed, so `"a@x.test, b@x.test"` was one invitation row and one email to TWO
+ *    recipients, and neither cap counted the second.
+ *
+ * V1 a cardless Elite trial holds at most TRIAL_ELITE_INVITATION_CAP invitations; the refused one sends no mail.
+ * V2 one invitation per address per account, whatever its case or spacing, in one request or across two.
+ * V3 an address that is not one deliverable address (a list, a display name, no domain) is refused and sends no mail.
+ * V4 a Premium trial keeps Premium's cap of 150.
+ * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
+ *
+ * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail is captured at
+ * nodemailer's transport, below every line of ChefSire's own mail code.
+ */
+import "../test-support/auth-test-env";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import pg from "pg";
+import nodemailer from "nodemailer";
+
+const PG_URL = process.env.CS_TEST_PG_URL;
+
+if (!PG_URL) {
+  test("wedding invitation volume (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
+} else {
+  const sent: Array<{ to: string }> = [];
+  (nodemailer as any).createTransport = () => ({
+    sendMail: async (message: any) => {
+      // Record each recipient the transport would deliver to, the way nodemailer reads a `to` string: a comma-separated list.
+      const to = Array.isArray(message.to) ? message.to.map(String) : String(message.to).split(",");
+      for (const one of to) sent.push({ to: one.trim() });
+      return { messageId: randomUUID() };
+    },
+    verify: async () => true,
+  });
+  process.env.APP_URL = "https://chefsire.test";
+
+  const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
+  const scratch = await cloneProductionShapedDatabase(PG_URL, "invvolume");
+  const local = new pg.Pool({ ...scratch.config, max: 6 });
+  local.on("error", () => undefined);
+  process.env.DATABASE_URL ||= "postgres://u:p@invvolume.invalid/none";
+  const { pool } = await import("../db/index");
+  (pool as any).connect = () => local.connect();
+  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+  const { testAuthHeader } = await import("../test-support/auth-test-env");
+  const { makeInsert } = await import("../test-support/fixture-insert");
+  const { TRIAL_ELITE_INVITATION_CAP, PREMIUM_INVITATION_CAP } = await import("../lib/wedding-invitations");
+  const { default: app } = await import("../app");
+  const insert = makeInsert(local);
+
+  const tag = randomUUID().slice(0, 8);
+  let server: Server;
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  async function call(userId: string, method: string, path: string, body?: unknown) {
+    const headers: Record<string, string> = { ...testAuthHeader(userId), "content-type": "application/json" };
+    const res = await fetch(base() + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, text, json };
+  }
+
+  /** A member who has started the cardless trial at `tier`, the way any member can. */
+  async function trialMember(name: string, tier: "premium" | "elite") {
+    const id = (await insert("users", { username: `inv_${name}_${tag}`, email: `inv-${name}-${tag}@example.test` })).id as string;
+    const trial = await call(id, "POST", "/api/wedding/subscription/trial", { tier });
+    assert.equal(trial.status, 200, trial.text);
+    assert.equal(trial.json.currentTier, tier);
+    return id;
+  }
+
+  /** Invitations already saved for this member, as if sent earlier. Direct SQL: the cap counts rows, not requests. */
+  async function seedInvitations(userId: string, n: number) {
+    await local.query(
+      `INSERT INTO wedding_rsvp_invitations (user_id, guest_name, guest_email, token_hash)
+       SELECT $1::varchar, 'Seeded ' || g, 'seeded-' || g || '-' || $2::text || '@example.test', md5($1::text || g::text)
+         FROM generate_series(1, $3::int) AS g`,
+      [userId, tag, n],
+    );
+  }
+  const countRows = async (userId: string) =>
+    Number((await local.query(`SELECT count(*)::int AS n FROM wedding_rsvp_invitations WHERE user_id = $1`, [userId])).rows[0].n);
+
+  async function send(userId: string, guests: Array<{ name: unknown; email: unknown }>) {
+    const before = sent.length;
+    const r = await call(userId, "POST", "/api/wedding/send-invitations", { guests, eventDetails: { coupleName: "Ann & Bo" } });
+    assert.equal(r.status, 200, r.text);
+    return { ...r.json, mail: sent.slice(before).map((m) => m.to) };
+  }
+
+  test.before(async () => {
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  });
+
+  test.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await local.end();
+    await scratch.drop();
+  });
+
+  test("V1: a cardless Elite trial holds at most the trial cap, and the refused invitation sends no mail", async () => {
+    const id = await trialMember("elite", "elite");
+    await seedInvitations(id, TRIAL_ELITE_INVITATION_CAP - 1);
+    const last = await send(id, [{ name: "Last", email: `last-${tag}@example.test` }, { name: "Over", email: `over-${tag}@example.test` }]);
+    assert.equal(last.sent, 1, JSON.stringify(last));
+    assert.deepEqual(last.mail, [`last-${tag}@example.test`], "only the invitation inside the cap is mailed");
+    assert.equal(last.errors?.length, 1);
+    assert.match(last.errors[0].error, new RegExp(`free trial supports ${TRIAL_ELITE_INVITATION_CAP} guests`));
+    assert.equal(await countRows(id), TRIAL_ELITE_INVITATION_CAP);
+    // Control: the cap is about the trial, not a ceiling Elite always had. A row removed makes room for exactly one more.
+    await local.query(`DELETE FROM wedding_rsvp_invitations WHERE user_id = $1 AND guest_email LIKE 'seeded-1-%'`, [id]);
+    const again = await send(id, [{ name: "Over", email: `over-${tag}@example.test` }]);
+    assert.equal(again.sent, 1, JSON.stringify(again));
+  });
+
+  test("V2: one invitation per address per account, whatever its case or spacing", async () => {
+    const id = await trialMember("dupe", "elite");
+    const one = await send(id, [
+      { name: "Guest", email: `Dupe-${tag}@Example.test` },
+      { name: "Guest again", email: `  dupe-${tag}@example.TEST ` },
+    ]);
+    assert.equal(one.sent, 1, JSON.stringify(one));
+    assert.deepEqual(one.mail, [`dupe-${tag}@example.test`], "one email to the guest, not two");
+    assert.match(one.errors?.[0]?.error ?? "", /already been invited/);
+    const later = await send(id, [{ name: "Guest", email: `DUPE-${tag}@example.test` }]);
+    assert.equal(later.sent, 0, JSON.stringify(later));
+    assert.deepEqual(later.mail, [], "a second request mails nobody");
+    assert.equal(await countRows(id), 1);
+    // Another couple may invite the same guest: the rule is per account.
+    const other = await trialMember("dupe2", "premium");
+    const theirs = await send(other, [{ name: "Guest", email: `dupe-${tag}@example.test` }]);
+    assert.equal(theirs.sent, 1, JSON.stringify(theirs));
+  });
+
+  test("V3: an address that is not one deliverable address is refused and sends no mail", async () => {
+    const id = await trialMember("shape", "elite");
+    const bad = [
+      `first-${tag}@example.test, second-${tag}@example.test`,
+      `first-${tag}@example.test;second-${tag}@example.test`,
+      `"Name" <first-${tag}@example.test>`,
+      `first-${tag}@example.test second-${tag}@example.test`,
+      `no-domain-${tag}`,
+      `no-dot-${tag}@localhost`,
+      `${"a".repeat(250)}@example.test`,
+    ];
+    const r = await send(id, [...bad.map((email) => ({ name: "Guest", email })), { name: "Guest", email: ["x@example.test", "y@example.test"] }, { name: 7, email: `num-${tag}@example.test` }]);
+    assert.equal(r.sent, 0, JSON.stringify(r));
+    assert.deepEqual(r.mail, [], "no address in the list was mailed");
+    assert.equal(r.errors?.length, bad.length + 2);
+    assert.equal(await countRows(id), 0);
+    // Control: a plain address with surrounding spaces is one address, and is mailed trimmed.
+    const ok = await send(id, [{ name: "Guest", email: ` plain-${tag}@example.test ` }]);
+    assert.deepEqual(ok.mail, [`plain-${tag}@example.test`]);
+  });
+
+  test("V4: a Premium trial keeps Premium's cap", async () => {
+    const id = await trialMember("premium", "premium");
+    await seedInvitations(id, PREMIUM_INVITATION_CAP - 1);
+    const r = await send(id, [{ name: "Last", email: `p-last-${tag}@example.test` }, { name: "Over", email: `p-over-${tag}@example.test` }]);
+    assert.equal(r.sent, 1, JSON.stringify(r));
+    assert.match(r.errors?.[0]?.error ?? "", new RegExp(`Premium supports ${PREMIUM_INVITATION_CAP} guests`));
+    assert.equal(await countRows(id), PREMIUM_INVITATION_CAP);
+  });
+}

@@ -27,6 +27,9 @@ function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+/** One address: no spaces, no second `@`, a dot in the domain. The same shape a browser's type="email" accepts, roughly. */
+const GUEST_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
 const VALID_RESPONSES = ["accept", "decline", "accept-both", "ceremony-only", "reception-only"];
 const ACCEPTING_RESPONSES = ["accept", "accept-both", "ceremony-only", "reception-only"];
 
@@ -107,10 +110,17 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
       try {
         const { name, email, plusOne = false, partnerName } = guest;
 
-        if (!name || !email) {
+        if (!name || !email || typeof name !== "string" || typeof email !== "string") {
           errors.push({ email, error: "Name and email are required" });
           continue;
         }
+        // Every invitation is mail from ChefSire's address: an address that cannot be delivered is a bounce against it.
+        if (!GUEST_EMAIL.test(email.trim()) || email.trim().length > 254) {
+          errors.push({ email, error: "Enter a valid email address" });
+          continue;
+        }
+
+        const address = email.toLowerCase().trim();
 
         // Generate token
         const token = createToken();
@@ -120,7 +130,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const invitation = await createWeddingInvitation(userId, {
             userId,
             guestName: name,
-            guestEmail: email.toLowerCase().trim(),
+            guestEmail: address,
             tokenHash,
             plusOne,
             eventDate: eventDetails?.eventDate
@@ -135,7 +145,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const declineLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=decline`;
 
         // Send email with all event details including reception info
-        await sendWeddingRsvpEmail(email, name, acceptLink, declineLink, partnerName, {
+        await sendWeddingRsvpEmail(address, name, acceptLink, declineLink, partnerName, {
           partner1Name: eventDetails?.partner1Name,
           partner2Name: eventDetails?.partner2Name,
           coupleName: eventDetails?.coupleName || `${user.displayName}'s Wedding`,
