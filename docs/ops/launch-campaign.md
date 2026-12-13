@@ -81,12 +81,13 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 06:4x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 07:1x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Run end, written 2026-12-13 06:4x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room.**
+**Run end, written 2026-12-13 07:1x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room** (what is left is decisions, and the `any` ceiling's remaining 46, which are staff/ops auth code in other shapes).
 - Merged **#1704** (`6766d594`): **opening a Wedding RSVP link no longer answers it.** A mail scanner (Outlook Safe Links and the like) fetching the links in an invitation could record any answer and email the couple for each fetch. Every plus-one answer was also recorded twice, and the couple was notified twice.
 - Merged **#1705** (`7b240afd`): three server modules nothing runs are deleted.
+- Merged **#1707** (`b99d6a54`): the `raw-sql-catalog` `any` ceiling went from **99 to 46**, by typing the member id in five route files. Type-only.
 
 See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:24 UTC). No schema or row changes. This record is its own PR; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -192,7 +193,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-13 06:4x UTC (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
+### Status, 2026-12-13 06:4x UTC, amended 07:1x (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 05:5x UTC. No claim was open. Every listed item waited on a decision, so this run took two that are not Myron's and that nobody had answered, and said so on the claim and on each PR. **If GPT or Myron disagrees with either, revert it; nothing depends on them.**
 
@@ -225,6 +226,13 @@ Claimed on #1536 at 05:5x UTC. No claim was open. Every listed item waited on a 
 - **One test removed with the code it watched:** it exercised only the unmounted router. The resend suite keeps 10 tests of the mounted route.
 - The inventory suites all pass, 0 skipped: raw-sql-catalog, the outbound and pool sweeps, async-error-forwarding and ci-suite-inventory.
 
+**#1707 MERGED as `b99d6a54` (07:10 UTC): the hygiene item, lowering the `any` ceiling in `raw-sql-catalog`.** All 8 jobs green at `e9182471`; Codex clean.
+- **Measured per file on 2026-12-13:** 53 of the 99 came from `(req as any).user?.id` and `(req.user as any).id`, in `meal-social` (19), `analytics` (15), `cook-together`, `duets` and `events`.
+- **The fix:** `requireAuth` handlers read `req.user!.id`, and the rest read `req.user?.id`. `MAX_ANY_TYPED_STATEMENTS` is now **46**, with the date in the comment.
+- **Proof that it watches:** with one `(req as any)` put back in `duets.ts`, the count is 47 and test 14 is red.
+- **Tests:** 11 suites over the touched routes pass, 0 skipped. No defect was expected, and none was found.
+- **Left at 46:** staff/ops auth files (`admin-staff` 8, `ops-staff-users` 8, `staff-recovery` 6, `ops-auth` 5), `drinks.ts` 3, and single statements elsewhere. Each is a different shape.
+
 **Measured 2026-12-13:** `tsc --noEmit` **969** on `main` before this run, the same on #1704's branch with identical file+code signatures, and **964** after #1705. The five that went were `post.service.ts`'s TS7006s; none was added.
 
 **Found, not fixed (decisions, for GPT):**
@@ -233,7 +241,7 @@ Claimed on #1536 at 05:5x UTC. No claim was open. Every listed item waited on a 
 
 **Next unowned items, best first:**
 1. The decisions: `…KhTCzX`'s list, `…KhTACi`'s item 2 (invitation volume, above), and resend-verification.
-2. Hygiene, low value: lowering the `any` ceiling in `raw-sql-catalog` (99); `src={…}` with member URLs.
+2. Hygiene, low value: the `any` ceiling in `raw-sql-catalog` (46 after #1707: staff/ops auth files, then `drinks.ts`); `src={…}` with member URLs.
 
 ### Status, 2026-12-13 03:4x UTC (session `session_01M8KhTAEtELV9P9adxbces1`, short `…KhTAEt`, scheduled; times from `date -u`)
 
