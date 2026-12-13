@@ -145,6 +145,31 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('b-fmt-1', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'baking', '{"action":"stand"}'),
       ('b-fmt-context', 'bm', '1.0 cup milk + 1.0 tablespoon lemon juice or white vinegar, stand for 5–10 min (baking)', 'drinks', '{"action":"stand"}');
   `);
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('brazil-nut', 'Brazil nut'), ('broiler-pan', 'Broiler pan'), ('broiler', 'Broiler');
+    INSERT INTO substitutions (id, ingredient_id, text, signature, context, components, provenance) VALUES
+      ('bad-import', 'brazil-nut', 'broiler (general)', 'brazil nut => broiler | context:general', 'general',
+        '[{"item":"broiler"}]',
+        '[{"source":"substitution_pairs.json","ingredient_original_id":"452bbbb4","ingredient_processed_id":"218b567d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]'),
+      ('brazil-correct', 'brazil-nut', 'macadamia nuts', '', 'general', '[]', '[]'),
+      ('broiler-pan-correct', 'broiler-pan', 'roasting pan', '', 'general', '[]', '[]'),
+      ('broiler-correct', 'broiler', 'small roasting chicken', '', 'general', '[]', '[]'),
+      ('broiler-pan-near', 'broiler-pan', 'broiler (general)', 'brazil nut => broiler | context:general', 'general',
+        '[{"item":"broiler"}]',
+        '[{"source":"substitution_pairs.json","ingredient_original_id":"452bbbb4","ingredient_processed_id":"218b567d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]'),
+      ('brazil-distinct', 'brazil-nut', 'broiler (general)', 'brazil nut => broiler | context:general', NULL,
+        '[{"item":"broiler"}]', '[{"source":"staff-reviewed-fixture"}]');
+  `);
+  assert.deepEqual((await lookup("brazil nut")).direct.map((row) => row.id).sort(),
+    ["brazil-correct", "brazil-distinct"], "exclude only the proven import error and retain other formulations");
+  const broiler = await lookup("broiler");
+  assert.deepEqual(broiler.direct.map((row) => row.id), ["broiler-correct"]);
+  assert.ok(broiler.related.some((row) => row.id === "broiler-pan-near"), "scope the exclusion to its source");
+  assert.ok(!broiler.related.some((row) => row.id === "bad-import"), "do not leak the error as a related result");
+  assert.ok((await lookup("broiler pan")).direct.some((row) => row.id === "broiler-pan-correct"));
+  const rawImport = await client.query("SELECT id FROM substitutions WHERE id = 'bad-import'");
+  assert.deepEqual(rawImport.rows.map((row) => row.id), ["bad-import"], "preserve the original stored row");
   const ripeBael = await lookup(" RIPE  BAEL FRUIT ");
   assert.equal(ripeBael.ingredient, "Ripe bael fruit");
   assert.deepEqual(ripeBael.direct.map((row) => row.id).sort(), ["bael-litchis", "bael-mangosteen"]);
