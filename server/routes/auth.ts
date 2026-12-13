@@ -17,6 +17,7 @@ import {
   passwordChangeLimiter,
   verifyEmailLimiter,
   verifyEmailPageLimiter,
+  passwordResetLimiter,
   oauthInitiationLimiter,
   oauthCallbackLimiter,
 } from "../middleware/rate-limit";
@@ -27,6 +28,8 @@ import { isEmailAuthoritativelyVerified } from "../lib/email-verification-proven
 import { verifyAuthToken } from "../lib/jwt-config";
 import { issueAuthToken, checkSession } from "../lib/auth-session";
 import { replacePasswordEndingSessions } from "../lib/password-change";
+import { looksLikeResetToken, redeemResetToken, resolveResetToken, startPasswordResetRequest } from "../lib/password-reset";
+import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
 import { disconnectUserSockets } from "../realtime/socket-auth";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
@@ -403,6 +406,112 @@ router.post("/auth/logout", async (req, res) => {
   } catch (error) {
     console.error("Error during logout:", error);
     res.status(500).json({ error: "Logout failed" });
+  }
+});
+
+/**
+ * "Forgot your password?" (see lib/password-reset for the link's rules).
+ *
+ * Every page here is rendered by the server on ChefSire's own origin, like the verification form, under `setServerPageHeaders`
+ * (no script, forms post only to this origin, no referrer -- the reset page carries its token in the URL). Nothing a caller
+ * typed is echoed back.
+ */
+const RESET_REQUEST_ANSWER =
+  "If a ChefSire account uses that email address, we've sent it a link to choose a new password. The link expires in 1 hour. Check your spam folder if it doesn't arrive.";
+
+function authPage(res: Response, status: number, title: string, body: string) {
+  setServerPageHeaders(res);
+  return res.status(status).type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)}</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:26rem;margin:4rem auto;padding:0 1rem">
+<h1>${escapeHtml(title)}</h1>
+${body}
+</body></html>`);
+}
+
+function forgotPasswordForm(error?: string) {
+  return `<p>Enter the email address of your ChefSire account and we'll email you a link to choose a new password.</p>
+${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
+<form method="POST" action="/api/auth/forgot-password">
+<label>Email address<br><input type="email" name="email" autocomplete="email" required maxlength="255" style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<button type="submit" style="padding:.5rem 1rem">Email me a link</button>
+</form>
+<p><a href="/login">Back to sign in</a></p>`;
+}
+
+function resetPasswordForm(token: string, error?: string) {
+  return `<p>Choose a new password for your ChefSire account. Saving it signs your account out on every device.</p>
+${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
+<form method="POST" action="/api/auth/reset-password">
+<input type="hidden" name="token" value="${escapeHtml(token)}">
+<label>New password<br><input type="password" name="password" minlength="${MIN_PASSWORD_LENGTH}" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<button type="submit" style="padding:.5rem 1rem">Save new password</button>
+</form>`;
+}
+
+const RESET_LINK_DEAD = `<p>This link has already been used, has expired, or is no longer valid.</p>
+<p><a href="/api/auth/forgot-password">Request a new link</a> · <a href="/login">Sign in</a></p>`;
+
+router.get("/auth/forgot-password", verifyEmailPageLimiter, (_req, res) => {
+  authPage(res, 200, "Forgot your password?", forgotPasswordForm());
+});
+
+/**
+ * POST /auth/forgot-password  { email }  (a form post, or JSON)
+ * The answer is the same for every well-formed address and is sent before the address is even looked up.
+ */
+router.post("/auth/forgot-password", emailSendLimiter, (req, res) => {
+  const wantsJson = Boolean(req.is("application/json"));
+  const email = req.body?.email;
+  if (typeof email !== "string" || !email.trim() || email.length > 255 || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) {
+    if (wantsJson) return res.status(400).json({ error: "Enter the email address of your account." });
+    return authPage(res, 400, "Forgot your password?", forgotPasswordForm("Enter the email address of your account."));
+  }
+  startPasswordResetRequest(email.trim());
+  if (wantsJson) return res.json({ message: RESET_REQUEST_ANSWER });
+  return authPage(res, 200, "Check your email", `<p>${escapeHtml(RESET_REQUEST_ANSWER)}</p><p><a href="/login">Back to sign in</a></p>`);
+});
+
+/**
+ * GET /auth/reset-password?token=...
+ * Shows the new-password form for a link that is good right now. Consumes nothing.
+ */
+router.get("/auth/reset-password", verifyEmailPageLimiter, async (req, res) => {
+  try {
+    const token = req.query.token;
+    if (!(await resolveResetToken(token))) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    return authPage(res, 200, "Choose a new password", resetPasswordForm(token as string));
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) return authPage(res.set("Retry-After", "5"), 503, "Try again in a moment", "<p>We couldn't check this link just now. Please open it again in a moment; it still works.</p>");
+    console.error("Error showing reset form:", (error as Error)?.message);
+    return authPage(res, 500, "Something went wrong", "<p>Please open the link again.</p>");
+  }
+});
+
+/**
+ * POST /auth/reset-password  { token, password }
+ * Sets the password and ends every session, in one compare-and-swap (lib/password-reset). Then the member signs in.
+ */
+router.post("/auth/reset-password", passwordResetLimiter, async (req, res) => {
+  try {
+    const { token, password } = req.body ?? {};
+    if (!looksLikeResetToken(token)) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      if (!(await resolveResetToken(token))) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+      return authPage(res, 400, "Choose a new password", resetPasswordForm(token, `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`));
+    }
+    const redeemed = await redeemResetToken(token, await hashPassword(password));
+    if (!redeemed) return authPage(res, 400, "Reset link not valid", RESET_LINK_DEAD);
+    // Sockets authenticated with a now-revoked token must not outlive it.
+    disconnectUserSockets(redeemed.id);
+    return res.redirect(303, "/login?reset=done");
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      // The password write is one statement: if it did not run, the link still works; if it did, the link is used and the new password works.
+      return authPage(res.set("Retry-After", "5"), 503, "Try again in a moment", "<p>We couldn't save your new password just now. Please try the link again in a moment.</p>");
+    }
+    console.error("Error resetting password:", (error as Error)?.message);
+    return authPage(res, 500, "Something went wrong", "<p>Your password was not changed. Please try the link again.</p>");
   }
 });
 

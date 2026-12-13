@@ -158,6 +158,42 @@ export async function sendVerificationEmail(to: string, link: string) {
 }
 
 /**
+ * "Forgot your password?" email. `link` is built by the server from APP_URL and a token of fixed shape; it is still escaped.
+ */
+export async function sendPasswordResetEmail(to: string, link: string) {
+  const from =
+    process.env.MAIL_FROM || "ChefSire Royal Guard <verify@notify.chefsire.com>";
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
+      <h2>👑 Reset your ChefSire password</h2>
+      <p>Someone asked to reset the password for the ChefSire account that uses this email address. If it was you, choose a new password here:</p>
+      <p>
+        <a href="${escapeHtml(link)}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
+          Choose a new password
+        </a>
+      </p>
+      <p>This link works once and expires in 1 hour. Choosing a new password signs your account out on every device.</p>
+      <p>If you didn't ask for this, you can ignore this message: your password has not changed.</p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+      <p style="font-size:12px;color:#666">ChefSire • Royal Guard</p>
+    </div>
+  `;
+
+  if (initError || !transport) {
+    console.error("❌ Cannot send email:", initError || "No transport");
+    throw new Error(initError || "Email transport not available");
+  }
+
+  return transport.sendMail({
+    from,
+    to,
+    subject: "👑 Reset your ChefSire password",
+    html,
+  });
+}
+
+/**
  * Send wedding RSVP invitation email
  */
 export async function sendWeddingRsvpEmail(
