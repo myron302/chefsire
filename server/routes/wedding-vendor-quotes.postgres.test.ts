@@ -13,7 +13,8 @@ if (!PG_URL) {
   test("quotes only reach published vendors, and delivery is reported honestly", async () => {
     const local = await connectLocalPg();
     const schema = await import("../../shared/schema");
-    const { default: quotesRouter, quoteDelivery } = await import("./wedding-vendor-quotes");
+    const { default: quotesRouter, quoteDelivery, resetVendorQuoteEmailLimit } = await import("./wedding-vendor-quotes");
+    resetVendorQuoteEmailLimit();
     const { default: listingsRouter } = await import("./wedding-vendor-listings");
     const app = express();
     app.use(express.json());
@@ -48,11 +49,12 @@ if (!PG_URL) {
       const published = await insert("Real Blooms", "published", "blooms@example.test");
       const pending = await insert("Pending Co", "pending", "pending@example.test");
       const noEmail = await insert("Walk-in Only", "published", null);
+      const flaky = await insert("Flaky Mail Florals", "published", "flaky@example.test");
 
       // Public directory: only published, and no private contact fields.
       const dir = await call("GET", "/api/wedding/vendor-listings/public");
       const names = dir.json.listings.map((l: any) => l.businessName).sort();
-      assert.deepEqual(names, ["Real Blooms", "Walk-in Only"]);
+      assert.deepEqual(names, ["Flaky Mail Florals", "Real Blooms", "Walk-in Only"]);
       for (const l of dir.json.listings) {
         assert.equal("email" in l, false);
         assert.equal("phone" in l, false);
@@ -84,11 +86,31 @@ if (!PG_URL) {
       assert.equal(saved.json.delivered, false);
       assert.equal(sent.length, 1);
 
-      // Mailer failure: not reported as delivered.
+      // Re-posting edits the saved request, and does not email the vendor again the same day: each post used to send another
+      // email, so one member could fill a vendor's inbox from ChefSire's address without limit.
+      for (let i = 0; i < 3; i++) {
+        const again = await call("POST", "/api/wedding/vendor-quotes", "couple", { ...body(published), message: `Edit ${i}` });
+        assert.equal(again.status, 200, again.text);
+        assert.equal(again.json.created, false);
+        assert.equal(again.json.delivered, false);
+        assert.equal(again.json.emailHeld, true);
+        assert.equal(again.json.quote.message, `Edit ${i}`, "the edit is saved");
+      }
+      assert.equal(sent.length, 1, "one email to the vendor, however many times the request is posted");
+
+      // Mailer failure: not reported as delivered, and not counted, so the next post tries again.
+      // (Corrected 2026-12-13: this used to re-post to `published`. That vendor has now had its email for the day, so the post
+      // would never reach the mailer and the check would pass without testing a failure. It gets its own vendor.)
       failDelivery = true;
-      const failed = await call("POST", "/api/wedding/vendor-quotes", "couple", body(published));
+      const failed = await call("POST", "/api/wedding/vendor-quotes", "couple", body(flaky));
       assert.equal(failed.status, 200, failed.text);
       assert.equal(failed.json.delivered, false);
+      assert.equal(failed.json.emailHeld, undefined, "the mailer was tried");
+      failDelivery = false;
+      const retried = await call("POST", "/api/wedding/vendor-quotes", "couple", body(flaky));
+      assert.equal(retried.json.delivered, true, retried.text);
+      assert.equal(sent.at(-1).vendorTo, "flaky@example.test");
+      assert.equal(sent.length, 2);
     } finally {
       quoteDelivery.send = originalSend;
       server.close();
