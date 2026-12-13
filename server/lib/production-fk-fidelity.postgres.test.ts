@@ -37,9 +37,6 @@ const DRIZZLE_NO_ON_DELETE =
   "Drizzle declares this reference with no onDelete, so drizzle-kit push makes it NO ACTION; production has the action its hand-written " +
   "CREATE declared. Drizzle drift: a push against production would plan to change its delete behaviour. Ends when Drizzle declares " +
   "production's action";
-const ADD_COLUMN_IF_NOT_EXISTS =
-  "Drizzle declares the column with no .references(); the historical SQL that adds the key uses ADD COLUMN IF NOT EXISTS, a no-op " +
-  "once Drizzle has made the column, so this database never gets the key. Ends when Drizzle declares the reference";
 const LEGACY_TABLE = "a production table no shipped code reads or creates (no Drizzle table, no runtime DDL), so this database never has it";
 const NOT_IN_PRODUCTION_CATALOG =
   "no foreign key on this table in production's 2026-11-10 catalog: the table did not exist there then, or exists without its keys. " +
@@ -53,9 +50,8 @@ const KNOWN: Record<string, string> = Object.fromEntries([
   // payouts and commissions away with the seller, which the closure policy's "never hard-delete users" is all that prevents.
   ...["commissions -> orders CASCADE", "commissions.seller_id -> users(id) CASCADE", "payouts.seller_id -> users(id) CASCADE"]
     .flatMap((edge) => pair(edge, edge.replace(/ (CASCADE|SET NULL)$/, " NO ACTION"), DRIZZLE_NO_ON_DELETE)),
-  // The key exists in production and not here at all.
-  [`production only: creator_campaigns -> creator_campaign_playbook_profiles SET NULL`, `${ADD_COLUMN_IF_NOT_EXISTS} (server/drizzle/20260323_campaign_playbook_outcomes.sql)`],
-  [`production only: recipes -> clubs NO ACTION`, `${ADD_COLUMN_IF_NOT_EXISTS} (recipes.origin_club_id)`],
+  // The key exists in production and not here at all. (creator_campaigns -> creator_campaign_playbook_profiles and recipes -> clubs were
+  // here until Drizzle declared them, under production's own names.)
   ...["expiry_reminders -> pantry_items_enhanced CASCADE", "expiry_reminders.user_id -> users(id) NO ACTION", "pantry_items_enhanced -> households NO ACTION",
     "pantry_items_enhanced.user_id -> users(id) NO ACTION", "recipe_matches -> recipes NO ACTION", "recipe_matches.user_id -> users(id) NO ACTION",
   ].map((edge): [string, string] => [`production only: ${edge}`, LEGACY_TABLE]),
