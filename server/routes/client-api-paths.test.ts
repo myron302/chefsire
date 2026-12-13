@@ -153,7 +153,13 @@ function isQuerySuffix(e: ts.Expression, sf: ts.SourceFile, depth = 0): boolean 
         declarations++;
         if (n.initializer) found.push(n.initializer);
       }
-      if (ts.isParameter(n) && ts.isIdentifier(n.name) && n.name.text === e.text) declarations++;
+      if (
+        (ts.isParameter(n) || ts.isBindingElement(n) || ts.isImportClause(n) || ts.isImportSpecifier(n) ||
+          ts.isNamespaceImport(n) || ts.isImportEqualsDeclaration(n) || ts.isFunctionDeclaration(n) ||
+          ts.isFunctionExpression(n) || ts.isClassDeclaration(n) || ts.isClassExpression(n) ||
+          ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n)) &&
+        n.name && ts.isIdentifier(n.name) && n.name.text === e.text
+      ) declarations++;
       ts.forEachChild(n, look);
     };
     look(sf);
@@ -227,14 +233,17 @@ function defaultFetcherKey(call: ts.CallExpression): ts.Node | null {
   let key: ts.Expression | null = null;
   for (const p of opts.properties) {
     if (ts.isSpreadAssignment(p)) return null; // a spread could carry a queryFn
-    const name = p.name?.getText();
+    const name = p.name && ts.isStringLiteral(p.name) ? p.name.text : p.name?.getText();
     if (name === "queryFn") return null; // its own fetcher: the key is only a cache key
     if (ts.isPropertyAssignment(p) && name === "queryKey") key = p.initializer;
   }
+  while (key && (ts.isAsExpression(key) || ts.isParenthesizedExpression(key))) key = key.expression;
   if (!key || !ts.isArrayLiteralExpression(key) || key.elements.length === 0) return null;
   // queryKey.join("/"): rebuild it as a template the shape reader understands.
   const first = key.elements[0];
-  if (!(ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) || !first.text.startsWith("/api/")) return null;
+  const head = ts.isTemplateExpression(first) ? first.head.text :
+    ts.isStringLiteralLike(first) ? first.text : "";
+  if (!head.startsWith("/api/")) return null;
   const rest = key.elements.slice(1);
   if (rest.length === 0) return first;
   const spans = rest.map((el, i) =>
@@ -243,15 +252,22 @@ function defaultFetcherKey(call: ts.CallExpression): ts.Node | null {
       i === rest.length - 1 ? ts.factory.createTemplateTail("") : ts.factory.createTemplateMiddle("/"),
     ),
   );
-  return ts.factory.createTemplateExpression(ts.factory.createTemplateHead(first.text + "/"), spans);
+  if (ts.isTemplateExpression(first)) {
+    // Append the join separator to the original tail, keeping the interpolated segments.
+    const prefix = [...first.templateSpans];
+    const tail = prefix.pop()!;
+    prefix.push(ts.factory.createTemplateSpan(tail.expression, ts.factory.createTemplateMiddle(tail.literal.text + "/")));
+    return ts.factory.createTemplateExpression(first.head, [...prefix, ...spans]);
+  }
+  return ts.factory.createTemplateExpression(ts.factory.createTemplateHead(head + "/"), spans);
 }
 
 type Finding = { key: string; where: string; reason?: string };
 type Scan = { dead: Finding[]; unsupported: Finding[]; served: number };
-function scanClient(): Scan {
+function scanClient(files = sourceFiles(CLIENT), read = (file: string) => readFileSync(file, "utf8")): Scan {
   const out: Scan = { dead: [], unsupported: [], served: 0 };
-  for (const file of sourceFiles(CLIENT)) {
-    const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+  for (const file of files) {
+    const sf = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n)) {
         const callee = n.expression.getText(sf);
@@ -302,6 +318,25 @@ test("the resolver can tell a served route from an unserved one", () => {
   assert.equal(served((api as any).stack, "GET", "/drinks/custom-drinks"), false, "the method is part of the answer");
   assert.equal(served((api as any).stack, "GET", "/products/barcode/0123456789012"), false, "#1515's old path is not");
   assert.equal(served((api as any).stack, "POST", "/custom-drinks"), false, "#1514's old path is not");
+});
+
+test("default queries join the key as a GET and custom fetchers own their keys", () => {
+  const result = scanClient(["fixture.ts"], () => [
+    'useQuery({ queryKey: [`/api/missing-fixture/${id}`, "details"] as const })',
+    'useSuspenseQuery({ queryKey: ["/api/missing-fixture", "list"] })',
+    'useQuery({ queryKey: ["/api/cache-only"], queryFn: load })',
+  ].join("\n"));
+  assert.deepEqual(result.dead.map((c) => c.key), [
+    "GET /api/missing-fixture/x1/details",
+    "GET /api/missing-fixture/list",
+  ]);
+});
+
+test("a destructured binding can shadow a query suffix", () => {
+  const result = scanClient(["fixture.ts"], () =>
+    'const suffix = "?page=1"; function load({ suffix }) { fetch(`/api/recipes${suffix}`); }');
+  assert.equal(result.unsupported.length, 1);
+  assert.equal(result.served, 0);
 });
 
 const scan = scanClient();
