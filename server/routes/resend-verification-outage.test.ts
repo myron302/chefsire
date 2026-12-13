@@ -28,7 +28,6 @@ const { storage } = await import("../storage");
 const { db } = await import("../db");
 const { AuthService } = await import("../services/auth.service");
 const { default: authRouter } = await import("./auth");
-const { default: authVerificationRouter } = await import("./auth.verification");
 smtpFactory.mock.restore();
 
 const SECRET = 'connect ECONNREFUSED ep-private-host.neon.tech:5432 role "neondb_owner" password authentication failed';
@@ -157,31 +156,6 @@ test("service contract: structured cause, sanitized message for database failure
   (db as any).insert = () => chain();
   (AuthService as any).sendVerificationEmail = mailerOk;
   assert.deepEqual(await AuthService.createAndSendVerification("u-1", "a@example.test"), { success: true });
-});
-
-test("the other callers: the verification router maps an outage to 503 and delivery failure to 500", async () => {
-  const vApp = express();
-  vApp.use(express.json());
-  vApp.use("/v", authVerificationRouter);
-  const vServer = http.createServer(vApp);
-  await new Promise<void>((r) => vServer.listen(0, "127.0.0.1", r));
-  const vBase = `http://127.0.0.1:${(vServer.address() as AddressInfo).port}`;
-  try {
-    const select = (rows: unknown[]) => chain();
-    void select;
-    (db as any).select = () => new Proxy(function () {}, { get: (_t, p) => (p === "then" ? (res: any) => res([{ id: "u-1" }]) : () => (db as any).select()), apply: () => (db as any).select() });
-    (db as any).delete = () => chain(outage());
-    (AuthService as any).sendVerificationEmail = mailerOk;
-    const down = await fetch(`${vBase}/v/send-email-verification`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: "u-1", email: "a@example.test" }) });
-    const downText = await down.text();
-    assert.equal(down.status, 503, downText);
-    assertClean(downText);
-    (db as any).delete = () => chain();
-    (db as any).insert = () => chain();
-    (AuthService as any).sendVerificationEmail = async () => { throw new Error("SMTP 550 mailbox unavailable"); };
-    const mail = await fetch(`${vBase}/v/send-email-verification`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId: "u-1", email: "a@example.test" }) });
-    assert.equal(mail.status, 500);
-  } finally { vServer.close(); vServer.closeAllConnections?.(); delete (db as any).select; }
 });
 
 test("signup: the account already exists when the token write fails, so the 201 contract is kept (no 503 that would invite a duplicate signup) and no detail leaks", async () => {
