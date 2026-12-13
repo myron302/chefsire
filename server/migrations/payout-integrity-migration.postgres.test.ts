@@ -272,10 +272,12 @@ postgresTest("PostgreSQL serializes concurrent claims and rejects the duplicate 
 
     const competingInsert = rival.query(
       `INSERT INTO commissions (id, order_id, payout_id, status) VALUES ('claim-2', 'order-1', 'claim-b', 'processing')`
-    );
+    ).then(() => null, (error: unknown) => error);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await client.query("COMMIT");
-    await assert.rejects(competingInsert, (error: any) => error.code === "23505");
+    const error = await competingInsert;
+    assert.ok(error instanceof Error && "code" in error);
+    assert.equal(error.code, "23505");
     await rival.query("ROLLBACK");
     assert.equal((await client.query(`SELECT count(*)::int AS count FROM commissions WHERE order_id = 'order-1'`)).rows[0].count, 1);
   } finally {
