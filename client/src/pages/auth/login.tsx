@@ -21,6 +21,8 @@ export default function LoginPage() {
     general: SIGN_IN_ERROR_MESSAGES[new URLSearchParams(window.location.search).get("error") ?? ""] ?? "",
   }));
   const [loading, setLoading] = useState(false);
+  // Set by the server after a password reset (see /api/auth/reset-password).
+  const resetDone = new URLSearchParams(window.location.search).get("reset") === "done";
   const [, setLocation] = useLocation();
   const { login } = useUser();
   const destination = authEntryDestination(window.location.search);
@@ -94,6 +96,12 @@ export default function LoginPage() {
             <p className="text-blue-100">Welcome back, your highness</p>
           </div>
 
+          {resetDone && !errors.general && (
+            <div role="status" className="mb-4 p-3 bg-green-500/20 border border-green-400 rounded-xl text-green-100 text-sm">
+              Your password has been changed and every device was signed out. Sign in with your new password.
+            </div>
+          )}
+
           {/* General Error Message */}
           {errors.general && (
             <div className="mb-4 p-3 bg-red-500/20 border border-red-400 rounded-xl flex items-center space-x-2">
@@ -148,6 +156,12 @@ export default function LoginPage() {
                   <Shield className="absolute right-3 top-1/2 transform -translate-y-1/2 text-blue-300 w-5 h-5" />
                 </div>
                 {errors.password && <p className="mt-2 text-sm text-red-300">{errors.password}</p>}
+                <p className="mt-2 text-right text-sm">
+                  {/* A server-rendered page (like email verification), so a full navigation rather than a client route. */}
+                  <a href="/api/auth/forgot-password" className="text-blue-300 hover:text-blue-200 underline">
+                    Forgot your password?
+                  </a>
+                </p>
               </div>
             </div>
 

@@ -68,6 +68,8 @@ const PUBLIC_WRITES: Record<string, { status: number; why: string }> = {
   "POST /api/auth/logout": { status: 200, why: "signing out is idempotent and needs no session" },
   "POST /api/auth/resend-verification": { status: 400, why: "a member who cannot sign in yet asks for the email again" },
   "POST /api/auth/verify-email": { status: 400, why: "the link in that email, opened before signing in" },
+  "POST /api/auth/forgot-password": { status: 400, why: "a member who forgot their password cannot sign in to ask for a reset link" },
+  "POST /api/auth/reset-password": { status: 400, why: "the reset link in that email, used while signed out; the link itself is the credential" },
   "POST /api/wedding/rsvp": { status: 400, why: "a wedding guest answers by the token in their invitation; they have no account" },
   "POST /api/wedding/vendor-listings": { status: 400, why: "a vendor's public submission; it is stored as pending for moderation" },
   "POST /api/catering/webhooks/square": { status: 503, why: "Square's webhook; authenticated by its signature, and refused while unconfigured (as here)" },
