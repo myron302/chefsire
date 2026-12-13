@@ -13,7 +13,7 @@ if (!PG_URL) {
   test("quotes only reach published vendors, and delivery is reported honestly", async () => {
     const local = await connectLocalPg();
     const schema = await import("../../shared/schema");
-    const { default: quotesRouter, quoteDelivery, resetVendorQuoteEmailLimit } = await import("./wedding-vendor-quotes");
+    const { default: quotesRouter, quoteDelivery, resetVendorQuoteEmailLimit, reserveVendorQuoteEmail, VENDOR_QUOTE_EMAIL_WINDOW_MS } = await import("./wedding-vendor-quotes");
     resetVendorQuoteEmailLimit();
     const { default: listingsRouter } = await import("./wedding-vendor-listings");
     const app = express();
@@ -24,7 +24,9 @@ if (!PG_URL) {
     const sent: any[] = [];
     const originalSend = quoteDelivery.send;
     let failDelivery = false;
+    let slowDelivery = false;
     quoteDelivery.send = async (params) => {
+      if (slowDelivery) await new Promise((resolve) => setTimeout(resolve, 150));
       if (failDelivery) throw new Error("smtp down");
       sent.push(params);
       return undefined as any;
@@ -50,11 +52,12 @@ if (!PG_URL) {
       const pending = await insert("Pending Co", "pending", "pending@example.test");
       const noEmail = await insert("Walk-in Only", "published", null);
       const flaky = await insert("Flaky Mail Florals", "published", "flaky@example.test");
+      const busy = await insert("Busy Bakes", "published", "busy@example.test");
 
       // Public directory: only published, and no private contact fields.
       const dir = await call("GET", "/api/wedding/vendor-listings/public");
       const names = dir.json.listings.map((l: any) => l.businessName).sort();
-      assert.deepEqual(names, ["Flaky Mail Florals", "Real Blooms", "Walk-in Only"]);
+      assert.deepEqual(names, ["Busy Bakes", "Flaky Mail Florals", "Real Blooms", "Walk-in Only"]);
       for (const l of dir.json.listings) {
         assert.equal("email" in l, false);
         assert.equal("phone" in l, false);
@@ -111,6 +114,18 @@ if (!PG_URL) {
       assert.equal(retried.json.delivered, true, retried.text);
       assert.equal(sent.at(-1).vendorTo, "flaky@example.test");
       assert.equal(sent.length, 2);
+
+      // Concurrent posts, while the mailer is slow: still one email. The check and the claim are one step.
+      slowDelivery = true;
+      const burst = await Promise.all([0, 1, 2, 3].map(() => call("POST", "/api/wedding/vendor-quotes", "couple", body(busy))));
+      slowDelivery = false;
+      for (const r of burst) assert.equal(r.status, 200, r.text);
+      assert.equal(burst.filter((r) => r.json.delivered).length, 1, JSON.stringify(burst.map((r) => r.json.delivered)));
+      assert.equal(sent.filter((m) => m.vendorTo === "busy@example.test").length, 1);
+
+      // The window is a day, not forever.
+      assert.equal(reserveVendorQuoteEmail(String(couple), published), null, "spent for today");
+      assert.notEqual(reserveVendorQuoteEmail(String(couple), published, Date.now() + VENDOR_QUOTE_EMAIL_WINDOW_MS), null, "open again a day later");
     } finally {
       quoteDelivery.send = originalSend;
       server.close();

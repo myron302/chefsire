@@ -72,16 +72,24 @@ export const quoteDelivery = {
 export const VENDOR_QUOTE_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const lastVendorEmail = new Map<string, number>();
 
-export function vendorQuoteEmailAllowed(userId: string, vendorId: number, now = Date.now()): boolean {
-  const at = lastVendorEmail.get(`${userId}:${vendorId}`);
-  return at === undefined || now - at >= VENDOR_QUOTE_EMAIL_WINDOW_MS;
-}
-
-function recordVendorQuoteEmail(userId: string, vendorId: number, now = Date.now()) {
+/**
+ * Claim today's one email from this member to this vendor, or null if it is already spent. The check and the claim are one
+ * synchronous step, so two concurrent posts cannot both pass. The caller releases the claim if the mailer refuses the email.
+ */
+export function reserveVendorQuoteEmail(userId: string, vendorId: number, now = Date.now()): { release(): void } | null {
+  const key = `${userId}:${vendorId}`;
+  const previous = lastVendorEmail.get(key);
+  if (previous !== undefined && now - previous < VENDOR_QUOTE_EMAIL_WINDOW_MS) return null;
   if (lastVendorEmail.size > 10_000) {
-    for (const [key, at] of lastVendorEmail) if (now - at >= VENDOR_QUOTE_EMAIL_WINDOW_MS) lastVendorEmail.delete(key);
+    for (const [k, at] of lastVendorEmail) if (now - at >= VENDOR_QUOTE_EMAIL_WINDOW_MS) lastVendorEmail.delete(k);
   }
-  lastVendorEmail.set(`${userId}:${vendorId}`, now);
+  lastVendorEmail.set(key, now);
+  return {
+    release() {
+      if (lastVendorEmail.get(key) !== now) return;
+      if (previous === undefined) lastVendorEmail.delete(key); else lastVendorEmail.set(key, previous);
+    },
+  };
 }
 
 /** Tests only: forget every recorded email. */
@@ -254,9 +262,10 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
     let delivered = false;
     let emailHeld = false;
     const vendorEmail = typeof listing.email === "string" && listing.email.includes("@") ? listing.email : null;
-    if (vendorEmail && !vendorQuoteEmailAllowed(String(userId), q.vendorId)) {
+    const reservation = vendorEmail ? reserveVendorQuoteEmail(String(userId), q.vendorId) : null;
+    if (vendorEmail && !reservation) {
       emailHeld = true;
-    } else if (vendorEmail) {
+    } else if (vendorEmail && reservation) {
       try {
         await quoteDelivery.send({
           vendorTo: vendorEmail,
@@ -270,8 +279,8 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
           quoteId: row?.id ?? undefined,
         });
         delivered = true;
-        recordVendorQuoteEmail(String(userId), q.vendorId);
       } catch (err) {
+        reservation.release();
         console.error("[Wedding Quotes] vendor delivery failed:", (err as any)?.message || err);
       }
     }
