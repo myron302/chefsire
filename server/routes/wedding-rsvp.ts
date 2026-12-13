@@ -27,6 +27,42 @@ function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+const VALID_RESPONSES = ["accept", "decline", "accept-both", "ceremony-only", "reception-only"];
+const ACCEPTING_RESPONSES = ["accept", "accept-both", "ceremony-only", "reception-only"];
+
+/** The stored `rsvp_status` an answer in the invitation's links records. */
+function rsvpStatusFor(response: string): string {
+  if (response === "accept" || response === "accept-both") return "accepted";
+  if (response === "ceremony-only" || response === "reception-only") return response;
+  return "declined";
+}
+
+/** What the guest is asked to confirm, for each answer a link in the invitation carries. */
+const CONFIRM_LABELS: Record<string, string> = {
+  "accept": "Joyfully accept",
+  "accept-both": "Attend the ceremony and the reception",
+  "ceremony-only": "Attend the ceremony only",
+  "reception-only": "Attend the reception only",
+  "decline": "Regretfully decline",
+};
+
+const INVALID_LINK_PAGE = `
+        <html>
+          <head>
+            <title>RSVP Invalid</title>
+            <style>
+              body { font-family: system-ui; text-align: center; padding: 50px; }
+              h1 { color: #e74c3c; }
+            </style>
+          </head>
+          <body>
+            <h1>Invalid or Expired RSVP Link</h1>
+            <p>This RSVP link is either invalid, expired, or has already been used.</p>
+            <p>Please contact the couple if you need a new invitation.</p>
+          </body>
+        </html>
+      `;
+
 /**
  * POST /api/wedding/send-invitations
  * Send wedding RSVP invitations to multiple guests
@@ -146,10 +182,16 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
 });
 
 /**
- * GET /api/wedding/rsvp?token=RAW&response=accept|decline
- * Handle RSVP response from guest
+ * GET /api/wedding/rsvp?token=RAW&response=accept|decline|accept-both|ceremony-only|reception-only[&submitted=yes]
+ *
+ * The links in the invitation email land here. **This handler never records an answer and never notifies the couple.** Mail
+ * security services (Outlook Safe Links, Mimecast, Proofpoint and the like) fetch every link in a message before the guest
+ * sees it, so a GET that recorded the answer let a scanner answer for the guest: it fetched "accept" and "decline" alike, the
+ * last fetch won, and the couple was emailed each time. So a GET shows the guest what they are about to send, as a form, and
+ * only the form's POST records it. Every link already sent keeps working; the guest makes one more click.
+ *
+ * With `submitted=yes` (where the POST lands) it shows the answer the row holds, read-only.
  */
-// GET handler: Render RSVP page or record RSVP directly
 router.get("/rsvp", async (req, res) => {
   // Every answer here is a page on ChefSire's own origin that shows text a member typed (the guest's name).
   setServerPageHeaders(res);
@@ -161,8 +203,7 @@ router.get("/rsvp", async (req, res) => {
       return res.status(400).send("Missing token or response parameter.");
     }
 
-    const validResponses = ["accept", "decline", "accept-both", "ceremony-only", "reception-only"];
-    if (!validResponses.includes(response)) {
+    if (!VALID_RESPONSES.includes(response)) {
       return res.status(400).send("Invalid response.");
     }
 
@@ -182,34 +223,17 @@ router.get("/rsvp", async (req, res) => {
       .limit(1);
 
     if (!invitation) {
-      return res.status(400).send(`
-        <html>
-          <head>
-            <title>RSVP Invalid</title>
-            <style>
-              body { font-family: system-ui; text-align: center; padding: 50px; }
-              h1 { color: #e74c3c; }
-            </style>
-          </head>
-          <body>
-            <h1>Invalid or Expired RSVP Link</h1>
-            <p>This RSVP link is either invalid, expired, or has already been used.</p>
-            <p>Please contact the couple if you need a new invitation.</p>
-          </body>
-        </html>
-      `);
+      return res.status(400).send(INVALID_LINK_PAGE);
     }
 
-    // If the guest is accepting the invitation (any positive response) and the
-    // invitation allows a plus-one, show a form to collect an optional
-    // companion name. When the user submits the form, a POST request will
-    // handle persisting the RSVP and plus-one details. If the user has
-    // already submitted the RSVP (indicated by the query parameter
-    // `submitted=yes`), skip the form and render the success page below.
-    const acceptingResponses = ["accept", "accept-both", "ceremony-only", "reception-only"];
-    const isAccepting = acceptingResponses.includes(response);
-    const alreadySubmitted = req.query.submitted === "yes";
-    if (isAccepting && invitation.plusOne && !alreadySubmitted) {
+    // Where the POST lands: show what the row holds. A `submitted=yes` on an invitation nobody has answered is just a link
+    // someone edited, and gets the confirm step like any other.
+    if (req.query.submitted === "yes" && invitation.respondedAt) {
+      return sendAnswerPage(res, invitation, response);
+    }
+
+    // An accepting answer on an invitation that allows a plus-one: the form also asks for the companion's name.
+    if (ACCEPTING_RESPONSES.includes(response) && invitation.plusOne) {
       const nonce = setServerPageHeaders(res, { script: true });
       return res.send(`
         <html>
@@ -312,121 +336,27 @@ router.get("/rsvp", async (req, res) => {
       `);
     }
 
-    // For all other cases (decline or no plus-one allowed), record the RSVP immediately
-    // and show the success page. This mirrors the original behaviour for users
-    // who either cannot bring a guest or choose not to.
-
-    // Map response to status
-    let rsvpStatus = "declined";
-    if (response === "accept" || response === "accept-both") {
-      rsvpStatus = "accepted";
-    } else if (response === "ceremony-only") {
-      rsvpStatus = "ceremony-only";
-    } else if (response === "reception-only") {
-      rsvpStatus = "reception-only";
-    }
-
-    await db
-      .update(weddingRsvpInvitations)
-      .set({
-        rsvpStatus,
-        respondedAt: now,
-      })
-      .where(eq(weddingRsvpInvitations.id, invitation.id));
-
-    // Send notification email to the couple
-    try {
-      const [coupleUser] = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, invitation.userId))
-        .limit(1);
-
-      if (coupleUser?.email) {
-        const notificationStatus = response === "decline" ? "declined" : "accepted";
-        await sendRsvpNotificationEmail(
-          coupleUser.email,
-          invitation.guestName,
-          notificationStatus as any,
-          {
-            coupleName: coupleUser.displayName ? `${coupleUser.displayName}'s Wedding` : undefined,
-            eventDate: invitation.eventDate ? invitation.eventDate.toLocaleDateString() : undefined,
-          }
-        );
-      }
-
-      if (coupleUser?.id) {
-        await sendWeddingRSVPNotification(
-          coupleUser.id,
-          invitation.guestName,
-          rsvpStatus,
-          1
-        );
-      }
-    } catch (notificationError) {
-      // Don't fail the RSVP if notification fails
-      console.error("Failed to send RSVP notification:", notificationError);
-    }
-
-    // Show success page with appropriate styling
-    const responseMap: Record<string, {color: string; icon: string; text: string; message: string}> = {
-      "accept": { color: "#27ae60", icon: "✓", text: "Accepted", message: "We're thrilled you can join us!" },
-      "accept-both": { color: "#27ae60", icon: "✓", text: "Accepted Both Events", message: "We're thrilled you can join us for both the ceremony and reception!" },
-      "ceremony-only": { color: "#4ecdc4", icon: "✓", text: "Ceremony Only", message: "We're happy you can join us for the ceremony!" },
-      "reception-only": { color: "#95a5a6", icon: "✓", text: "Reception Only", message: "We're happy you can join us for the reception!" },
-      "decline": { color: "#e74c3c", icon: "✗", text: "Declined", message: "Thank you for letting us know. You'll be missed!" }
-    };
-
-    const status = responseMap[response] || responseMap["decline"];
-    const statusColor = status.color;
-    const statusIcon = status.icon;
-    const statusText = status.text;
-    const statusMessage = status.message;
-
+    // Everything else: one button that sends the answer the link carried. No script, so the page's CSP allows none.
     return res.send(`
       <html>
         <head>
-          <title>RSVP ${statusText}</title>
+          <title>RSVP for ${escapeHtml(invitation.guestName)}</title>
           <style>
-            body {
-              font-family: system-ui, -apple-system, sans-serif;
-              text-align: center;
-              padding: 50px;
-              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-              color: white;
-              min-height: 100vh;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-            }
-            .card {
-              background: white;
-              color: #333;
-              padding: 40px;
-              border-radius: 15px;
-              box-shadow: 0 10px 40px rgba(0,0,0,0.2);
-              max-width: 500px;
-            }
-            .icon {
-              font-size: 72px;
-              margin-bottom: 20px;
-              color: ${statusColor};
-            }
-            h1 { color: ${statusColor}; margin: 20px 0; }
-            p { font-size: 16px; line-height: 1.6; color: #666; }
-            .guest-name { font-weight: bold; color: #333; }
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 40px; text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+            .card { background: white; color: #333; padding: 30px; border-radius: 10px; max-width: 500px; margin: 0 auto; }
+            button { margin-top: 20px; padding: 12px 24px; background-color: ${response === "decline" ? "#e74c3c" : "#27ae60"}; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; }
           </style>
         </head>
         <body>
           <div class="card">
-            <div class="icon">${statusIcon}</div>
-            <h1>RSVP ${statusText}!</h1>
-            <p><span class="guest-name">${escapeHtml(invitation.guestName)}</span></p>
-            <p>${statusMessage}</p>
-            <p>Your response has been recorded. The couple has been notified.</p>
-            <p style="margin-top: 30px; font-size: 14px; color: #999;">
-              Thank you for responding!
-            </p>
+            <h2>RSVP for ${escapeHtml(invitation.guestName)}</h2>
+            <p>Your answer: <strong>${escapeHtml(CONFIRM_LABELS[response])}</strong></p>
+            <form id="rsvpConfirm" method="post" action="/api/wedding/rsvp">
+              <input type="hidden" name="token" value="${escapeHtml(token)}" />
+              <input type="hidden" name="response" value="${escapeHtml(response)}" />
+              <button type="submit">Send my RSVP</button>
+            </form>
+            <p style="margin-top: 20px; font-size: 14px; color: #999;">Nothing is sent to the couple until you press the button.</p>
           </div>
         </body>
       </html>
@@ -436,6 +366,76 @@ router.get("/rsvp", async (req, res) => {
     return res.status(500).send("Internal server error.");
   }
 });
+
+/** The page a guest sees after answering: the answer the row holds, read-only. Records nothing and notifies nobody. */
+function sendAnswerPage(res: import("express").Response, invitation: typeof weddingRsvpInvitations.$inferSelect, response: string) {
+  const responseMap: Record<string, {color: string; icon: string; text: string; message: string}> = {
+    "accept": { color: "#27ae60", icon: "✓", text: "Accepted", message: "We're thrilled you can join us!" },
+    "accept-both": { color: "#27ae60", icon: "✓", text: "Accepted Both Events", message: "We're thrilled you can join us for both the ceremony and reception!" },
+    "ceremony-only": { color: "#4ecdc4", icon: "✓", text: "Ceremony Only", message: "We're happy you can join us for the ceremony!" },
+    "reception-only": { color: "#95a5a6", icon: "✓", text: "Reception Only", message: "We're happy you can join us for the reception!" },
+    "decline": { color: "#e74c3c", icon: "✗", text: "Declined", message: "Thank you for letting us know. You'll be missed!" }
+  };
+
+  // Shown from the stored answer, never from the URL: the query string only picks the wording when it agrees with the row.
+  const shown = rsvpStatusFor(response) === invitation.rsvpStatus
+    ? response
+    : ({ accepted: "accept", declined: "decline", "ceremony-only": "ceremony-only", "reception-only": "reception-only" } as Record<string, string>)[invitation.rsvpStatus] ?? "decline";
+  const status = responseMap[shown];
+  const statusColor = status.color;
+  const statusIcon = status.icon;
+  const statusText = status.text;
+  const statusMessage = status.message;
+
+  return res.send(`
+    <html>
+      <head>
+        <title>RSVP ${statusText}</title>
+        <style>
+          body {
+            font-family: system-ui, -apple-system, sans-serif;
+            text-align: center;
+            padding: 50px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .card {
+            background: white;
+            color: #333;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            max-width: 500px;
+          }
+          .icon {
+            font-size: 72px;
+            margin-bottom: 20px;
+            color: ${statusColor};
+          }
+          h1 { color: ${statusColor}; margin: 20px 0; }
+          p { font-size: 16px; line-height: 1.6; color: #666; }
+          .guest-name { font-weight: bold; color: #333; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="icon">${statusIcon}</div>
+          <h1>RSVP ${statusText}!</h1>
+          <p><span class="guest-name">${escapeHtml(invitation.guestName)}</span></p>
+          <p>${statusMessage}</p>
+          <p>Your response has been recorded. The couple has been notified.</p>
+          <p style="margin-top: 30px; font-size: 14px; color: #999;">
+            Thank you for responding!
+          </p>
+        </div>
+      </body>
+    </html>
+  `);
+}
 
 /**
  * POST /api/wedding/rsvp
@@ -462,8 +462,7 @@ router.post("/rsvp", async (req, res) => {
       return res.status(400).send("Missing token or response parameter.");
     }
 
-    const validResponses = ["accept", "decline", "accept-both", "ceremony-only", "reception-only"];
-    if (!validResponses.includes(response)) {
+    if (!VALID_RESPONSES.includes(response)) {
       return res.status(400).send("Invalid response.");
     }
 
@@ -483,33 +482,12 @@ router.post("/rsvp", async (req, res) => {
       .limit(1);
 
     if (!invitation) {
-      return res.status(400).send(`
-        <html>
-          <head>
-            <title>RSVP Invalid</title>
-            <style>
-              body { font-family: system-ui; text-align: center; padding: 50px; }
-              h1 { color: #e74c3c; }
-            </style>
-          </head>
-          <body>
-            <h1>Invalid or Expired RSVP Link</h1>
-            <p>This RSVP link is either invalid, expired, or has already been used.</p>
-            <p>Please contact the couple if you need a new invitation.</p>
-          </body>
-        </html>
-      `);
+      return res.status(400).send(INVALID_LINK_PAGE);
     }
 
-    // Map response to status
-    let rsvpStatus: string = "declined";
-    if (response === "accept" || response === "accept-both") {
-      rsvpStatus = "accepted";
-    } else if (response === "ceremony-only") {
-      rsvpStatus = "ceremony-only";
-    } else if (response === "reception-only") {
-      rsvpStatus = "reception-only";
-    }
+    const rsvpStatus = rsvpStatusFor(response);
+    // A companion is recorded only on an invitation that allows one, and only with an answer that attends. A decline clears it.
+    const storedPlusOneName = invitation.plusOne && rsvpStatus !== "declined" ? plusOneName : null;
 
     // Update invitation status and optional plusOneName
     await db
@@ -517,7 +495,7 @@ router.post("/rsvp", async (req, res) => {
       .set({
         rsvpStatus,
         respondedAt: now,
-        plusOneName: plusOneName || null,
+        plusOneName: storedPlusOneName,
       })
       .where(eq(weddingRsvpInvitations.id, invitation.id));
 
@@ -543,7 +521,7 @@ router.post("/rsvp", async (req, res) => {
       }
 
       if (coupleUser?.id) {
-        const guestCount = plusOneName ? 2 : 1;
+        const guestCount = storedPlusOneName ? 2 : 1;
         await sendWeddingRSVPNotification(
           coupleUser.id,
           invitation.guestName,
@@ -556,8 +534,8 @@ router.post("/rsvp", async (req, res) => {
       console.error("Failed to send RSVP notification:", notificationError);
     }
 
-    // After recording the RSVP, redirect to the GET handler with a submitted flag
-    // This allows the GET handler to display the success page without showing the form again
+    // Post/redirect/get: the GET with `submitted=yes` shows the recorded answer and writes nothing, so a reload or a
+    // scanner fetching it cannot record or notify a second time.
     return res.redirect(`/api/wedding/rsvp?token=${encodeURIComponent(token)}&response=${encodeURIComponent(response)}&submitted=yes`);
   } catch (error) {
     console.error("rsvp submission error:", error);
