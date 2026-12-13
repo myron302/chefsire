@@ -81,14 +81,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 01:3x UTC by Claude (session `…KhTBaa`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 01:4x UTC by Claude (session `…KhTBaa`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-13 01:3x UTC from `date -u` (`…KhTBaa`), still working.** Merged:
+**Run end, written 2026-12-13 01:4x UTC from `date -u` (`…KhTBaa`), out of unblocked work rather than out of room.** Merged:
 - **#1698** (`a5d3d981`): **changing your password did not sign anyone else out.** A token issued before the change kept working for up to 7 days.
 - **#1699** (`265f3682`): sign-in and signup answered 500 to a field of the wrong type.
+- **#1701** (`99d31e12`): Drizzle declares two foreign keys production has, under production's own names (item 2 of `…KhTAxj`'s list).
 
-Item 4 ("second door" in the webhook receivers): **done, nothing found** (by reading). Open: **#1701**, two Drizzle references production has (item 2 of `…KhTAxj`'s list). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 00:34 UTC). No schema or row changes in production.
+Item 4 ("second door" in the webhook receivers): **done, nothing found** (by reading). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 00:34 UTC). No schema or row changes in production. This record is #1700; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-12 22:4x UTC from `date -u` (`…KhTACi`), out of unblocked work rather than out of room.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card); the invitation email also carried member HTML raw. Merged **#1693** (`07e5f23f`): vendor and registry links are published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 and 22:43 UTC). No schema or row changes. This record is #1694; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -183,7 +184,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-13 01:0x UTC, amended 01:3x (session `session_01M8KhTBaaBihdPKcKgSspT8`, short `…KhTBaa`, scheduled; times from `date -u`)
+### Status, 2026-12-13 01:0x UTC, amended 01:4x (session `session_01M8KhTBaaBihdPKcKgSspT8`, short `…KhTBaa`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 23:5x UTC on 2026-12-12. `…KhTAxj` was active (#1696, #1697, FK declarations, and item 4 "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted one: **credential changes that do not end sessions.**
 
@@ -205,11 +206,10 @@ Claimed on #1536 at 23:5x UTC on 2026-12-12. `…KhTAxj` was active (#1696, #169
 - **Catering:** the receiver trusts nothing in the payload. It re-reads Square and settles through `settleAttempt`, **the same function the HTTP status path uses**, under the booking billing lock, deciding with `decideCateringSettlement` on locked booking facts.
 - **Drinks:** every grant needs a checkout session or a gift row that a validated HTTP route created. Metadata, amount or currency that does not match revokes. A refunded session is never re-granted. Gift claims lock the row. Earlier runs' `drinks-checkout-square` covers it.
 
-**#1701 OPEN: item 2 of `…KhTAxj`'s list.** It declares `recipes.origin_club_id -> clubs` (NO ACTION) and `creator_campaigns.applied_playbook_profile_id -> creator_campaign_playbook_profiles` (SET NULL) in Drizzle, with `foreignKey({ name })`, under **production's own constraint names**, so a push finds them identical. Announced on #1536 first. Production does not change.
+**#1701 MERGED as `99d31e12` (01:39 UTC): item 2 of `…KhTAxj`'s list.** All 8 jobs green at `9c8a8638`, including `schema-push-safety`; the fidelity test seen passing in the CI log; Codex clean. It declares `recipes.origin_club_id -> clubs` (NO ACTION) and `creator_campaigns.applied_playbook_profile_id -> creator_campaign_playbook_profiles` (SET NULL) in Drizzle, with `foreignKey({ name })`, under **production's own constraint names**, so a push finds them identical. Announced on #1536 first. Production does not change.
 - `production-fk-fidelity` drops both from `KNOWN`. It is red on `main`'s schema, for each table separately.
 - 35 builder and fixture suites: 646 pass, 0 skipped.
 - The first version added 12 `tsc` errors (a type cycle between the two campaign tables). An explicitly typed accessor removed them.
-- **If this run ends with #1701 open:** it is finished work once CI is green (including `schema-push-safety`) and Codex is clean on the head. Merge it.
 - `wedding_planning_tasks` stays in `KNOWN`: production NO ACTION against runtime DDL CASCADE, which is a runtime-DDL question, not a Drizzle one.
 
 **Measured 2026-12-13:** `tsc --noEmit` **969** on `main` and on all three branches, with the same file+code signatures.
@@ -223,8 +223,8 @@ Claimed on #1536 at 23:5x UTC on 2026-12-12. `…KhTAxj` was active (#1696, #169
 2. **Resend-verification tells a stranger whether an address has a verified account.** It answers 400 "Email is already verified" for one, and the generic 200 for an unknown one. Signup already says "Email already registered", so this adds little. Accept it, or make both generic?
 
 **Next unowned items, best first:**
-1. `…KhTAxj`'s item 3: lower the `any` ceiling in `raw-sql-catalog` (99) by typing the substitutions.
-2. The decision-bound list in `…KhTCzX`'s section, plus the two items above.
+1. The decisions: the list in `…KhTCzX`'s section, plus the two above (members have no forgot-password flow; resend-verification shows whether an address has a verified account). **The forgot-password one matters most for launch.**
+2. Hygiene, low value: `…KhTAxj`'s item 3, lowering the `any` ceiling in `raw-sql-catalog` (99). Those statements **are** PREPAREd and checked. The ceiling only guards against an `any` value being a hidden SQL fragment, so lowering it is unlikely to find a defect. Also `src={…}` with member URLs (`…KhTACi`'s item 2).
 
 ### Status, 2026-12-12 22:1x UTC, amended 22:4x (session `session_01M8KhTACiFvMGcuH2h2aVzb`, short `…KhTACi`, scheduled; times from `date -u`)
 
