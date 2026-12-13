@@ -161,7 +161,7 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
  */
 router.post("/create", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
@@ -248,7 +248,7 @@ router.post("/create", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/join", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     // Check session status and capacity. Access to the session's recipe is part of the lookup itself, so a user who cannot (or no longer
@@ -321,7 +321,7 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/leave", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     await db.execute(sql`
@@ -343,7 +343,7 @@ router.post("/:sessionId/leave", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/complete", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({
@@ -396,7 +396,7 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/rate", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({

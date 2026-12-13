@@ -60,9 +60,9 @@ const KNOWN: Record<string, { count: number; why: string }> = {
 
 /**
  * The known blind spot, ratcheted: statements with a substitution typed `any`/`unknown` that cannot be resolved. Each is bound as a
- * value; nearly all are (`req.user.id`), but a fragment typed `any` would hide its SQL. Measured 2026-12-12. Lower it as code is typed.
+ * value; nearly all are (`req.user.id`), but a fragment typed `any` would hide its SQL. Measured 2026-12-12 at 99; 46 on 2026-12-13, after the member id was typed in five route files. Lower it as code is typed.
  */
-const MAX_ANY_TYPED_STATEMENTS = 99;
+const MAX_ANY_TYPED_STATEMENTS = 46;
 
 /** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 461 on 2026-12-12, after incomplete renderings stopped counting. */
 /**
