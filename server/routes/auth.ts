@@ -26,6 +26,8 @@ import { hashPassword } from "../lib/password-hash";
 import { isEmailAuthoritativelyVerified } from "../lib/email-verification-provenance";
 import { verifyAuthToken } from "../lib/jwt-config";
 import { issueAuthToken, checkSession } from "../lib/auth-session";
+import { replacePasswordEndingSessions } from "../lib/password-change";
+import { disconnectUserSockets } from "../realtime/socket-auth";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
@@ -463,14 +465,15 @@ router.post("/auth/change-password", passwordChangeLimiter, async (req, res) => 
     }
     const userId = decoded.id;
 
-    const { currentPassword, newPassword } = req.body;
+    const { currentPassword, newPassword } = req.body ?? {};
 
-    if (!currentPassword || !newPassword) {
+    // Strings only: a number or an object here used to reach bcrypt and come back as a 500.
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword || !newPassword) {
       return res.status(400).json({ error: "Current password and new password are required" });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: "New password must be at least 6 characters" });
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` });
     }
 
     // Get user from database
@@ -490,13 +493,28 @@ router.post("/auth/change-password", passwordChangeLimiter, async (req, res) => 
       return res.status(401).json({ error: "Current password is incorrect" });
     }
 
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    // The new password and the end of every session issued against the old one are one statement (see lib/password-change).
+    // A token copied from this account before now -- another device, or whoever the member is changing their password to
+    // shut out -- stops working here, not when it expires.
+    const replaced = await replacePasswordEndingSessions(userId, user.password, decoded.av as number, await hashPassword(newPassword));
+    if (!replaced) {
+      // The stored password, or the session's auth version, changed between the checks above and this write: another change won
+      // the race, or this session was ended (suspension, reclamation). Nothing was written, and no new token is issued.
+      return res.status(409).json({ error: "Your account changed while this was being saved. Sign in again and retry." });
+    }
+    // Live sockets authenticated with a now-revoked token must not outlive it either.
+    disconnectUserSockets(userId);
 
-    // Update password in database
-    await storage.updateUser(userId, { password: hashedPassword });
+    // The member who changed it stays signed in on THIS device: their cookie is replaced with one at the new version.
+    res.cookie("auth_token", issueAuthToken(replaced), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds, as at sign-in
+    });
 
-    res.json({ message: "Password changed successfully" });
+    res.json({ message: "Password changed successfully. Every other device has been signed out." });
   } catch (error) {
     console.error("Error changing password:", error);
     if (error instanceof jwt.JsonWebTokenError) {
