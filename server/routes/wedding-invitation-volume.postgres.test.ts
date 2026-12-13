@@ -16,16 +16,21 @@
  * V4 a Premium trial keeps Premium's cap of 150.
  * V5 an invitation whose email the mailer refused is not kept, so the guest can be invited again.
  * V6 a lost acknowledgment preserves the emailed link and blocks a second send.
+ * V7 a refused TCP connection releases the address for retry.
+ * V8 a disconnect, reset or timeout after DATA keeps the link and prevents a second send.
+ * V9 a greeting timeout releases the address.
  * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail goes through a
- * real nodemailer stream transport, and the suite records its envelope: who nodemailer would actually deliver to.
+ * real Nodemailer transports, either in memory or against a loopback-only SMTP fixture.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { AddressInfo } from "node:net";
+import { createServer, type AddressInfo } from "node:net";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import type { Server } from "node:http";
 import pg from "pg";
 import nodemailer from "nodemailer";
@@ -35,8 +40,8 @@ const PG_URL = process.env.CS_TEST_PG_URL;
 if (!PG_URL) {
   test("wedding invitation volume (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
 } else {
-  // Every message goes through a REAL nodemailer transport (stream, no network), and what is recorded is its envelope: the
-  // recipients nodemailer itself would deliver to, after its own address parsing (lists, groups, comments).
+  // Use the stream transport for envelope checks and real SMTP for the two socket tests.
+  let socketSend: ((message: any) => Promise<unknown>) | undefined;
   const sent: Array<{ to: string; html: string }> = [];
   const loseAckFor = new Set<string>();
   const failFor = new Set<string>();
@@ -44,6 +49,7 @@ if (!PG_URL) {
   const stream = realCreateTransport({ streamTransport: true, buffer: true });
   (nodemailer as any).createTransport = () => ({
     sendMail: async (message: any) => {
+      if (socketSend) return socketSend(message);
       if (failFor.has(String(message.to))) {
         throw Object.assign(new Error("smtp refused"), { code: "EENVELOPE", command: "RCPT TO", responseCode: 550 });
       }
@@ -222,18 +228,122 @@ if (!PG_URL) {
     assert.equal(first.sent, 0);
     assert.match(first.errors?.[0]?.error ?? "", /delivery is uncertain/i);
     assert.equal(await countRows(id), 1);
-    const link = sent.at(-1)!.html.match(/href="([^"]+&amp;response=accept)"/)?.[1];
-    assert.ok(link, "the email includes an accept link");
-
     const retry = await send(id, guests);
     assert.equal(retry.sent, 0);
     assert.deepEqual(retry.mail, []);
     assert.match(retry.errors?.[0]?.error ?? "", /already been invited/i);
     assert.equal(await countRows(id), 1);
+    await checkLink(id, sent.at(-1)!.html);
+  });
+
+  async function checkLink(id: string, html: string) {
+    const link = html.match(/href="([^"]+&amp;response=accept)"/)?.[1];
+    assert.ok(link, "the email includes an accept link");
+
     const url = new URL(link.replaceAll("&amp;", "&"));
     const page = await call(id, "GET", url.pathname + url.search);
     assert.equal(page.status, 200, page.text);
     assert.match(page.text, /<form/i);
+  }
+
+  type SmtpBehavior = "accept" | "disconnect" | "reset" | "idle" | "no greeting";
+
+  async function localSmtp(t: test.TestContext, behavior: SmtpBehavior) {
+    const attempts: string[] = [];
+    const messages: string[] = [];
+    const smtp = createServer((socket) => {
+      if (behavior === "no greeting") {
+        socket.resume();
+        return;
+      }
+      socket.write("220 localhost ready\r\n");
+      let data: string[] | undefined;
+      createInterface({ input: socket }).on("line", (line) => {
+        if (data) {
+          if (line !== ".") {
+            data.push(line);
+            return;
+          }
+          messages.push(data.join("\n"));
+          if (behavior === "disconnect") socket.end();
+          if (behavior === "reset") socket.resetAndDestroy();
+          if (behavior === "accept") socket.end("250 queued\r\n");
+        } else if (line === "DATA") {
+          data = [];
+          socket.write("354 send message\r\n");
+        } else {
+          socket.write("250 OK\r\n");
+        }
+      });
+    });
+    const host = "127.0.0.1";
+    smtp.listen(0, host);
+    await once(smtp, "listening");
+    const port = (smtp.address() as AddressInfo).port;
+    const transport = realCreateTransport({
+      host, port, secure: false, ignoreTLS: true,
+      greetingTimeout: behavior === "no greeting" ? 200 : 3000,
+      socketTimeout: behavior === "idle" ? 500 : 3000,
+    });
+    socketSend = (message) => {
+      attempts.push(message.html);
+      return transport.sendMail({ ...message, from: "invites@chefsire.test" });
+    };
+    t.after(async () => {
+      socketSend = undefined;
+      if (smtp.listening) await new Promise<void>((resolve) => smtp.close(() => resolve()));
+    });
+    return { smtp, host, port, attempts, messages };
+  }
+
+  test("V7: Nodemailer connection refusal permits one successful retry after recovery", async (t) => {
+    const id = await trialMember("refused", "elite");
+    const guests = [{ name: "Guest", email: `refused-${tag}@example.test` }];
+    const { smtp, port, host, attempts, messages } = await localSmtp(t, "accept");
+    await new Promise<void>((resolve) => smtp.close(() => resolve()));
+    const first = await send(id, guests);
+    assert.equal(first.sent, 0);
+    assert.match(first.errors?.[0]?.error ?? "", /ECONNREFUSED/);
+    assert.equal(await countRows(id), 0);
+    assert.equal(messages.length, 0);
+
+    smtp.listen(port, host);
+    await once(smtp, "listening");
+    const retry = await send(id, guests);
+    assert.equal(retry.sent, 1, JSON.stringify(retry));
+    assert.equal(attempts.length, 2);
+    assert.equal(messages.length, 1);
+    assert.equal(await countRows(id), 1);
+  });
+
+  for (const behavior of ["disconnect", "reset", "idle"] as const) {
+    test(`V8: Nodemailer ${behavior} after DATA keeps the token and blocks a duplicate`, async (t) => {
+      const id = await trialMember(behavior, "elite");
+      const guests = [{ name: "Guest", email: `disconnect-${tag}@example.test` }];
+      const { attempts, messages } = await localSmtp(t, behavior);
+      const first = await send(id, guests);
+      assert.equal(messages.length, 1);
+      assert.equal(first.sent, 0);
+      assert.match(first.errors?.[0]?.error ?? "", /delivery is uncertain/i);
+      assert.equal(await countRows(id), 1);
+
+      const retry = await send(id, guests);
+      assert.equal(retry.sent, 0);
+      assert.match(retry.errors?.[0]?.error ?? "", /already been invited/i);
+      assert.equal(attempts.length, 1);
+      assert.equal(await countRows(id), 1);
+      await checkLink(id, attempts[0]);
+    });
+  }
+
+  test("V9: Nodemailer greeting timeout releases the address", async (t) => {
+    const id = await trialMember("greeting", "elite");
+    const { messages } = await localSmtp(t, "no greeting");
+    const first = await send(id, [{ name: "Guest", email: `greeting-${tag}@example.test` }]);
+    assert.equal(first.sent, 0);
+    assert.match(first.errors?.[0]?.error ?? "", /Greeting never received/);
+    assert.equal(messages.length, 0);
+    assert.equal(await countRows(id), 0);
   });
 
   test("V4: a Premium trial keeps Premium's cap", async () => {

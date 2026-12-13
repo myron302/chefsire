@@ -1,4 +1,5 @@
 // server/utils/mailer.ts
+import { getSystemErrorName } from "node:util";
 import type nodemailer from "nodemailer";
 import { smtpTransport } from "../lib/outbound-clients";
 import { escapeHtml } from "../lib/html-escape";
@@ -191,6 +192,32 @@ export async function sendPasswordResetEmail(to: string, link: string) {
     subject: "👑 Reset your ChefSire password",
     html,
   });
+}
+
+const connectFailures = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"]);
+
+function definitelyNotDelivered(error: unknown): boolean {
+  const { code, command, syscall, errno, message, responseCode } = (error ?? {}) as NodeJS.ErrnoException & {
+    command?: string;
+    responseCode?: number;
+  };
+
+  // Nodemailer labels socket errors CONN even after DATA, and overwrites the OS code.
+  // Only the connect syscall or a connection-specific errno proves the socket never opened.
+  if (code === "ESOCKET" || code === "ECONNECTION" || code === "ETIMEDOUT") {
+    if (command !== "CONN") return false;
+    if (syscall === "connect") return true;
+    if (syscall && syscall !== "getaddrinfo") return false;
+    const original = typeof errno === "number" && Number.isSafeInteger(errno) && errno < 0
+      ? getSystemErrorName(errno) : String(errno);
+    if (connectFailures.has(original)) return true;
+    // Nodemailer's generic idle timeout ("Timeout") can also occur while awaiting the final 250.
+    return code === "ETIMEDOUT" && (message === "Connection timeout" || message === "Greeting never received");
+  }
+
+  return (typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) ||
+    code === "EENVELOPE" || code === "EAUTH" || code === "EDNS" ||
+    ((!command || command === "CONN") && !!code && connectFailures.has(code));
 }
 
 /**
@@ -545,13 +572,7 @@ const html = `
     });
     return "sent";
   } catch (error) {
-    // A negative SMTP reply or a failure before the message body rules out acceptance.
-    // A disconnect or timeout alone can also happen after the server queued the mail.
-    const { code, responseCode } = (error ?? {}) as { code?: string; responseCode?: number };
-    if ((typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) ||
-        code === "EENVELOPE" || code === "EAUTH" || code === "EDNS" || code === "ECONNREFUSED") {
-      throw error;
-    }
+    if (definitelyNotDelivered(error)) throw error;
     console.error("Wedding invitation delivery is uncertain:", error);
     return "uncertain";
   }
