@@ -17,6 +17,9 @@ import {
  * the same transaction.
  */
 const r = Router();
+type GroupRow = { id: string; name: string };
+type LockedGroupRow = GroupRow & { builtIn: boolean };
+
 const rowsOf = (result: any): any[] => result?.rows ?? (Array.isArray(result) ? result : []);
 const actorOf = (req: any): string => req.staff.id;
 
@@ -70,7 +73,7 @@ r.post("/groups", requireStaffPermission("staff.manage"), async (req, res) => {
   try {
     const body = groupBody.parse(req.body);
     const created = await db.transaction(async (tx: any) => {
-      const [group] = rowsOf(await tx.execute(sql`
+      const [group]: GroupRow[] = rowsOf(await tx.execute(sql`
         INSERT INTO staff_groups (name, description) VALUES (${body.name}, ${body.description ?? null}) RETURNING id, name
       `));
       for (const p of body.permissions ?? []) {
@@ -92,7 +95,7 @@ r.patch("/groups/:id", requireStaffPermission("staff.manage"), async (req, res) 
   try {
     const body = groupBody.partial().parse(req.body);
     const result = await db.transaction(async (tx: any) => {
-      const [group] = rowsOf(await tx.execute(sql`SELECT id, name, built_in AS "builtIn" FROM staff_groups WHERE id = ${req.params.id} FOR UPDATE`));
+      const [group]: LockedGroupRow[] = rowsOf(await tx.execute(sql`SELECT id, name, built_in AS "builtIn" FROM staff_groups WHERE id = ${req.params.id} FOR UPDATE`));
       if (!group) return null;
       if (body.name !== undefined || body.description !== undefined) {
         if (group.builtIn && body.name !== undefined && body.name !== group.name) {
@@ -132,7 +135,7 @@ r.patch("/groups/:id", requireStaffPermission("staff.manage"), async (req, res) 
 r.delete("/groups/:id", requireStaffPermission("staff.manage"), async (req, res) => {
   try {
     const outcome = await db.transaction(async (tx: any) => {
-      const [group] = rowsOf(await tx.execute(sql`SELECT id, name, built_in AS "builtIn" FROM staff_groups WHERE id = ${req.params.id} FOR UPDATE`));
+      const [group]: LockedGroupRow[] = rowsOf(await tx.execute(sql`SELECT id, name, built_in AS "builtIn" FROM staff_groups WHERE id = ${req.params.id} FOR UPDATE`));
       if (!group) return "missing";
       if (group.builtIn) return "builtin";
       const members = rowsOf(await tx.execute(sql`SELECT staff_user_id FROM staff_user_groups WHERE group_id = ${group.id}`)).map((m) => m.staff_user_id);
@@ -156,9 +159,9 @@ r.post("/groups/:id/members", requireStaffPermission("staff.manage"), async (req
   try {
     const { staffId } = memberBody.parse(req.body);
     const outcome = await db.transaction(async (tx: any) => {
-      const [group] = rowsOf(await tx.execute(sql`SELECT id, name FROM staff_groups WHERE id = ${req.params.id}`));
+      const [group]: GroupRow[] = rowsOf(await tx.execute(sql`SELECT id, name FROM staff_groups WHERE id = ${req.params.id}`));
       if (!group) return { status: 404, body: { ok: false, error: "Group not found" } };
-      const [staff] = rowsOf(await tx.execute(sql`SELECT id, login FROM staff_users WHERE id = ${staffId}`));
+      const [staff]: { id: string; login: string }[] = rowsOf(await tx.execute(sql`SELECT id, login FROM staff_users WHERE id = ${staffId}`));
       if (!staff) return { status: 404, body: { ok: false, error: "Staff member not found" } };
       const added = rowsOf(await tx.execute(sql`
         INSERT INTO staff_user_groups (group_id, staff_user_id, added_by) VALUES (${group.id}, ${staff.id}, ${actorOf(req)})
