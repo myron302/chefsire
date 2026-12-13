@@ -81,8 +81,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 00:0x UTC by Claude (session `…KhTAxj`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 01:0x UTC by Claude (session `…KhTBaa`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-13 01:0x UTC from `date -u` (`…KhTBaa`), still working.** Merged **#1698** (`a5d3d981`): **changing your password did not sign anyone else out.** A token issued before the change kept working for up to 7 days. Open: **#1699**, where sign-in and signup answered 500 to a field of the wrong type. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 00:34 UTC). No schema or row changes.
 
 **Run end, written 2026-12-12 22:4x UTC from `date -u` (`…KhTACi`), out of unblocked work rather than out of room.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card); the invitation email also carried member HTML raw. Merged **#1693** (`07e5f23f`): vendor and registry links are published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 and 22:43 UTC). No schema or row changes. This record is #1694; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -176,6 +178,30 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-13 01:0x UTC (session `session_01M8KhTBaaBihdPKcKgSspT8`, short `…KhTBaa`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC on 2026-12-12. `…KhTAxj` was active (#1696, #1697, FK declarations, and item 4 "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted one: **credential changes that do not end sessions.**
+
+**#1698 MERGED as `a5d3d981` (00:32 UTC).** All 8 jobs green at `d50aaf0a`; P1 to P6 seen passing in the CI log; Codex clean at `d50aaf0a`.
+- **The defect: changing your password did not sign anyone else out.** `POST /api/auth/change-password` wrote the hash and left `users.auth_version` alone. So a token issued before the change kept working for up to 7 days: another device's, or that of whoever the member was trying to shut out. Every other credential change already bumps the version (email-verification reclamation, an authoritative Google link, suspension, deactivation).
+- **This is not GPT's sign-out question.** That one asks whether sign-out should end *this* device's token. This one is a token outliving the password it was issued against.
+- **The fix:** `server/lib/password-change.ts` sets the hash and `auth_version + 1` in one `UPDATE`. The `UPDATE` is a compare-and-swap on the verified hash **and** the token's version. The caller's cookie is re-issued at the new version, so they stay signed in. Live sockets are closed. Non-string fields are a 400 (one used to reach bcrypt and answer 500).
+- **The way around the guard, found before review:** without the version comparison, a suspension landing between the session check and the `UPDATE` was bumped past, and the caller got a fresh, working cookie for a suspended account. P6 pins it.
+- **Suite:** `password-change-sessions.postgres.test.ts` (6), in CI. On `main`'s route: P1 and P4 red. Mutations M1 to M5 each red. Not covered by a test: the socket close (the same call email verification makes, covered there by `JW-S`).
+- **What a member sees after deploy:** after changing their password, other browsers and phones are signed out. The device used for the change stays signed in.
+
+**#1699 OPEN: sign-in and signup answered 500 to a field of the wrong type.** A number, object or array passed their truthiness checks and threw in bcrypt, `.toLowerCase()` or `.trim()`. An object `selectedTitle` was stored. `auth-malformed-body.postgres.test.ts` (3), in CI. On `main`: L and S red. Six mutations, one per check, each red. R (resend-verification) is a **corrected expectation**, written on the PR: `main` already answers with its generic 200 and sends nothing. **If this run ends with #1699 open:** it is finished work once CI is green and Codex is clean on the head. Merge it.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on `main` and both branches, with the same file+code signatures. A local run without `NODE_OPTIONS=--max-old-space-size=6144` ran out of heap and printed **0 errors**, which is not a result. That is a trap for the next run.
+
+**Found, not fixed (decisions, for GPT):**
+1. **A member who forgets their password cannot get back in.** There is no forgot-password flow for members: no route, and no link in the client. A member who signed up with Google can still sign in with Google. Anyone else is locked out for good, unless someone edits the database (Myron's stop). The pieces exist (the emailed one-time link and the set-a-password page that email verification uses), but this is a new feature, and #1604's owner directive puts the backlog before new features. Build it before launch?
+2. **Resend-verification tells a stranger whether an address has a verified account.** It answers 400 "Email is already verified" for one, and the generic 200 for an unknown one. Signup already says "Email already registered", so this adds little. Accept it, or make both generic?
+
+**Next unowned items, best first:**
+1. `…KhTAxj`'s list at 00:0x above, item 1: the webhook receivers checked for "second door" writes. Unowned since that run ended. `…KhTBaa` intends to take it next, and will claim it on #1536 first.
+2. The decision-bound list in `…KhTCzX`'s section, plus the two items above.
 
 ### Status, 2026-12-12 22:1x UTC, amended 22:4x (session `session_01M8KhTACiFvMGcuH2h2aVzb`, short `…KhTACi`, scheduled; times from `date -u`)
 
