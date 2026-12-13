@@ -10,6 +10,7 @@ import { sendWeddingRsvpEmail, sendRsvpNotificationEmail } from "../utils/mailer
 import { sendWeddingRSVPNotification } from "../services/notification-service";
 import { requireAuth } from "../middleware/auth";
 import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
+import { canonicalGuestEmail } from "../lib/guest-email";
 
 const router = Router();
 
@@ -26,9 +27,6 @@ function createToken(): string {
 function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
 }
-
-/** One address: no spaces, no second `@`, a dot in the domain. The same shape a browser's type="email" accepts, roughly. */
-const GUEST_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
 const VALID_RESPONSES = ["accept", "decline", "accept-both", "ceremony-only", "reception-only"];
 const ACCEPTING_RESPONSES = ["accept", "accept-both", "ceremony-only", "reception-only"];
@@ -114,13 +112,12 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
           errors.push({ email, error: "Name and email are required" });
           continue;
         }
-        // Every invitation is mail from ChefSire's address: an address that cannot be delivered is a bounce against it.
-        if (!GUEST_EMAIL.test(email.trim()) || email.trim().length > 254) {
-          errors.push({ email, error: "Enter a valid email address" });
+        // Every invitation is mail from ChefSire's address, to exactly the one address stored (see canonicalGuestEmail).
+        const address = canonicalGuestEmail(email);
+        if (!address) {
+          errors.push({ email, error: "Enter one valid email address" });
           continue;
         }
-
-        const address = email.toLowerCase().trim();
 
         // Generate token
         const token = createToken();
@@ -144,7 +141,8 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const acceptLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=accept`;
         const declineLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=decline`;
 
-        // Send email with all event details including reception info
+        // Send email with all event details including reception info. If the mailer refuses it, the invitation was never sent:
+        // remove its row, or the one-invitation-per-address rule would refuse every retry for this guest.
         await sendWeddingRsvpEmail(address, name, acceptLink, declineLink, partnerName, {
           partner1Name: eventDetails?.partner1Name,
           partner2Name: eventDetails?.partner2Name,
@@ -159,6 +157,11 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
           template: eventDetails?.template,
           coupleEmail: user.email, // Replies go to the couple's email
           plusOneAllowed: plusOne,
+        }).catch(async (mailError) => {
+          await db.delete(weddingRsvpInvitations)
+            .where(and(eq(weddingRsvpInvitations.id, invitation.id), eq(weddingRsvpInvitations.userId, userId), eq(weddingRsvpInvitations.rsvpStatus, "pending")))
+            .catch((cleanupError) => console.error(`Could not remove unsent invitation ${invitation.id}:`, cleanupError));
+          throw mailError;
         });
 
         sentInvitations.push({

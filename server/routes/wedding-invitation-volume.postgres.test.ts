@@ -10,13 +10,15 @@
  *    recipients, and neither cap counted the second.
  *
  * V1 a cardless Elite trial holds at most TRIAL_ELITE_INVITATION_CAP invitations; the refused one sends no mail.
- * V2 one invitation per address per account, whatever its case or spacing, in one request or across two.
+ * V2 one invitation per address per account, whatever its case or spacing, in one request or across two; and no disguised form of
+ *    it (a comment, a group, quotes) that nodemailer would deliver to the same mailbox.
  * V3 an address that is not one deliverable address (a list, a display name, no domain) is refused and sends no mail.
  * V4 a Premium trial keeps Premium's cap of 150.
+ * V5 an invitation whose email the mailer refused is not kept, so the guest can be invited again.
  * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
  *
- * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail is captured at
- * nodemailer's transport, below every line of ChefSire's own mail code.
+ * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail goes through a
+ * real nodemailer stream transport, and the suite records its envelope: who nodemailer would actually deliver to.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -32,12 +34,17 @@ const PG_URL = process.env.CS_TEST_PG_URL;
 if (!PG_URL) {
   test("wedding invitation volume (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
 } else {
+  // Every message goes through a REAL nodemailer transport (stream, no network), and what is recorded is its envelope: the
+  // recipients nodemailer itself would deliver to, after its own address parsing (lists, groups, comments).
   const sent: Array<{ to: string }> = [];
+  const failFor = new Set<string>();
+  const realCreateTransport = nodemailer.createTransport.bind(nodemailer);
+  const stream = realCreateTransport({ streamTransport: true, buffer: true });
   (nodemailer as any).createTransport = () => ({
     sendMail: async (message: any) => {
-      // Record each recipient the transport would deliver to, the way nodemailer reads a `to` string: a comma-separated list.
-      const to = Array.isArray(message.to) ? message.to.map(String) : String(message.to).split(",");
-      for (const one of to) sent.push({ to: one.trim() });
+      if (failFor.has(String(message.to))) throw new Error("smtp refused");
+      const info: any = await stream.sendMail({ ...message, from: "invites@chefsire.test" });
+      for (const one of info.envelope.to as string[]) sent.push({ to: one });
       return { messageId: randomUUID() };
     },
     verify: async () => true,
@@ -134,6 +141,16 @@ if (!PG_URL) {
     assert.equal(one.sent, 1, JSON.stringify(one));
     assert.deepEqual(one.mail, [`dupe-${tag}@example.test`], "one email to the guest, not two");
     assert.match(one.errors?.[0]?.error ?? "", /already been invited/);
+    // Nodemailer drops a comment and opens a group, so these would reach the same mailbox under different stored strings.
+    const disguised = await send(id, [
+      { name: "Guest", email: `dupe-${tag}(one)@example.test` },
+      { name: "Guest", email: `dupe-${tag}@example.test(two)` },
+      { name: "Guest", email: `one:dupe-${tag}@example.test;` },
+      { name: "Guest", email: `one:dupe-${tag}@example.test` },
+      { name: "Guest", email: `"dupe-${tag}"@example.test` },
+    ]);
+    assert.equal(disguised.sent, 0, JSON.stringify(disguised));
+    assert.deepEqual(disguised.mail, [], "no disguised form of the address is mailed");
     const later = await send(id, [{ name: "Guest", email: `DUPE-${tag}@example.test` }]);
     assert.equal(later.sent, 0, JSON.stringify(later));
     assert.deepEqual(later.mail, [], "a second request mails nobody");
@@ -154,6 +171,13 @@ if (!PG_URL) {
       `no-domain-${tag}`,
       `no-dot-${tag}@localhost`,
       `${"a".repeat(250)}@example.test`,
+      `list: first-${tag}@example.test, second-${tag}@example.test;`,
+      `first-${tag}(comment)@example.test`,
+      `"first ${tag}"@example.test`,
+      `first-${tag}@[127.0.0.1]`,
+      `.first-${tag}@example.test`,
+      `first..${tag}@example.test`,
+      `first-${tag}@example.test.`,
     ];
     const r = await send(id, [...bad.map((email) => ({ name: "Guest", email })), { name: "Guest", email: ["x@example.test", "y@example.test"] }, { name: 7, email: `num-${tag}@example.test` }]);
     assert.equal(r.sent, 0, JSON.stringify(r));
@@ -163,6 +187,21 @@ if (!PG_URL) {
     // Control: a plain address with surrounding spaces is one address, and is mailed trimmed.
     const ok = await send(id, [{ name: "Guest", email: ` plain-${tag}@example.test ` }]);
     assert.deepEqual(ok.mail, [`plain-${tag}@example.test`]);
+  });
+
+  test("V5: an invitation whose email the mailer refused can be sent again", async () => {
+    const id = await trialMember("retry", "elite");
+    const address = `retry-${tag}@example.test`;
+    failFor.add(address);
+    const failed = await send(id, [{ name: "Guest", email: address }]);
+    assert.equal(failed.sent, 0, JSON.stringify(failed));
+    assert.match(failed.errors?.[0]?.error ?? "", /smtp refused/);
+    assert.equal(await countRows(id), 0, "the unsent invitation is not kept");
+    failFor.delete(address);
+    const retried = await send(id, [{ name: "Guest", email: address }]);
+    assert.equal(retried.sent, 1, JSON.stringify(retried));
+    assert.deepEqual(retried.mail, [address]);
+    assert.equal(await countRows(id), 1);
   });
 
   test("V4: a Premium trial keeps Premium's cap", async () => {
