@@ -166,6 +166,35 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
   assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
     "exact hyphenated catalog names still take precedence");
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('brillat-canonical', 'Brillat Savarin Cheese'), ('reblochon-canonical', 'Reblochon Cheese');
+    INSERT INTO substitutions(id, ingredient_id, text, ratio, context) VALUES
+      ('brillat-brie', 'brillat-canonical', 'Brie', '1 oz per 1 oz', 'dairy'),
+      ('reblochon-camembert', 'reblochon-canonical', 'Camembert', '1 oz per 1 oz', 'dairy');
+  `);
+  for (const [alternate, canonical, expected] of [
+    [" Brillat-Savarin ", "Brillat Savarin Cheese", "brillat-brie"],
+    ["Brillat‑Savarin cheese", "Brillat Savarin Cheese", "brillat-brie"],
+    ["Reblochon", "Reblochon Cheese", "reblochon-camembert"],
+  ]) {
+    const alias = await lookup(alternate);
+    const exact = await lookup(canonical);
+    assert.equal(alias.ingredient, canonical);
+    assert.deepEqual(alias.direct.map((row) => row.id), [expected]);
+    assert.deepEqual(alias.direct, exact.direct);
+    assert.deepEqual((await lookup(alternate, "vegan")).direct, [], "an alias does not add diet tags");
+  }
+  for (const other of ["brillat", "aged reblochon", "reblochon style", "brazil nuts"]) {
+    assert.deepEqual((await lookup(other)).direct, [], other);
+  }
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('reblochon-exact', 'Reblochon');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES ('reblochon-exact-swap', 'reblochon-exact', 'Exact catalog group');
+  `);
+  assert.deepEqual((await lookup("reblochon")).direct.map((row) => row.id), ["reblochon-exact-swap"]);
+  assert.deepEqual((await lookup("reblochon cheese")).direct.map((row) => row.id), ["reblochon-camembert"]);
+
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");

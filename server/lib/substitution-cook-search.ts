@@ -18,6 +18,9 @@ export function normalizeCookIngredient(value: string): string {
 const COOK_INPUT_ALIASES = new Map([
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
+  ["brillat-savarin", "brillat savarin cheese"],
+  ["brillat-savarin cheese", "brillat savarin cheese"],
+  ["reblochon", "reblochon cheese"],
   ["brown-sugar", "brown sugar"],
   ["all-purpose flour", "all purpose flour"],
   ["chicken breasts", "chicken breast"],
