@@ -15,6 +15,7 @@
  * V3 an address that is not one deliverable address (a list, a display name, no domain) is refused and sends no mail.
  * V4 a Premium trial keeps Premium's cap of 150.
  * V5 an invitation whose email the mailer refused is not kept, so the guest can be invited again.
+ * V6 a lost acknowledgment preserves the emailed link and blocks a second send.
  * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail goes through a
@@ -36,15 +37,21 @@ if (!PG_URL) {
 } else {
   // Every message goes through a REAL nodemailer transport (stream, no network), and what is recorded is its envelope: the
   // recipients nodemailer itself would deliver to, after its own address parsing (lists, groups, comments).
-  const sent: Array<{ to: string }> = [];
+  const sent: Array<{ to: string; html: string }> = [];
+  const loseAckFor = new Set<string>();
   const failFor = new Set<string>();
   const realCreateTransport = nodemailer.createTransport.bind(nodemailer);
   const stream = realCreateTransport({ streamTransport: true, buffer: true });
   (nodemailer as any).createTransport = () => ({
     sendMail: async (message: any) => {
-      if (failFor.has(String(message.to))) throw new Error("smtp refused");
+      if (failFor.has(String(message.to))) {
+        throw Object.assign(new Error("smtp refused"), { code: "EENVELOPE", command: "RCPT TO", responseCode: 550 });
+      }
       const info: any = await stream.sendMail({ ...message, from: "invites@chefsire.test" });
-      for (const one of info.envelope.to as string[]) sent.push({ to: one });
+      for (const one of info.envelope.to as string[]) sent.push({ to: one, html: message.html });
+      if (loseAckFor.has(String(message.to))) {
+        throw Object.assign(new Error("Connection lost"), { code: "ECONNRESET", command: "DATA" });
+      }
       return { messageId: randomUUID() };
     },
     verify: async () => true,
@@ -202,6 +209,31 @@ if (!PG_URL) {
     assert.equal(retried.sent, 1, JSON.stringify(retried));
     assert.deepEqual(retried.mail, [address]);
     assert.equal(await countRows(id), 1);
+  });
+
+  test("V6: a lost SMTP acknowledgment keeps the original RSVP link valid across a retry", async () => {
+    const id = await trialMember("lostack", "elite");
+    const address = `lostack-${tag}@example.test`;
+    const guests = [{ name: "Guest", email: address }];
+    loseAckFor.add(address);
+    const first = await send(id, guests);
+    loseAckFor.delete(address);
+    assert.deepEqual(first.mail, [address]);
+    assert.equal(first.sent, 0);
+    assert.match(first.errors?.[0]?.error ?? "", /delivery is uncertain/i);
+    assert.equal(await countRows(id), 1);
+    const link = sent.at(-1)!.html.match(/href="([^"]+&amp;response=accept)"/)?.[1];
+    assert.ok(link, "the email includes an accept link");
+
+    const retry = await send(id, guests);
+    assert.equal(retry.sent, 0);
+    assert.deepEqual(retry.mail, []);
+    assert.match(retry.errors?.[0]?.error ?? "", /already been invited/i);
+    assert.equal(await countRows(id), 1);
+    const url = new URL(link.replaceAll("&amp;", "&"));
+    const page = await call(id, "GET", url.pathname + url.search);
+    assert.equal(page.status, 200, page.text);
+    assert.match(page.text, /<form/i);
   });
 
   test("V4: a Premium trial keeps Premium's cap", async () => {

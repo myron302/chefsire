@@ -141,9 +141,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const acceptLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=accept`;
         const declineLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=decline`;
 
-        // Send email with all event details including reception info. If the mailer refuses it, the invitation was never sent:
-        // remove its row, or the one-invitation-per-address rule would refuse every retry for this guest.
-        await sendWeddingRsvpEmail(address, name, acceptLink, declineLink, partnerName, {
+        const delivery = await sendWeddingRsvpEmail(address, name, acceptLink, declineLink, partnerName, {
           partner1Name: eventDetails?.partner1Name,
           partner2Name: eventDetails?.partner2Name,
           coupleName: eventDetails?.coupleName || `${user.displayName}'s Wedding`,
@@ -158,11 +156,20 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
           coupleEmail: user.email, // Replies go to the couple's email
           plusOneAllowed: plusOne,
         }).catch(async (mailError) => {
+          // Only definitive non-delivery releases the address for immediate retry.
           await db.delete(weddingRsvpInvitations)
             .where(and(eq(weddingRsvpInvitations.id, invitation.id), eq(weddingRsvpInvitations.userId, userId), eq(weddingRsvpInvitations.rsvpStatus, "pending")))
             .catch((cleanupError) => console.error(`Could not remove unsent invitation ${invitation.id}:`, cleanupError));
           throw mailError;
         });
+
+        if (delivery === "uncertain") {
+          errors.push({
+            email,
+            error: "Delivery is uncertain. The RSVP link remains valid. We won’t send a duplicate. Please check with your guest.",
+          });
+          continue;
+        }
 
         sentInvitations.push({
           id: invitation.id,

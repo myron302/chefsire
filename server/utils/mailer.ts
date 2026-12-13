@@ -194,7 +194,7 @@ export async function sendPasswordResetEmail(to: string, link: string) {
 }
 
 /**
- * Send wedding RSVP invitation email
+ * Throws only for failures before submission or definite SMTP rejection.
  */
 export async function sendWeddingRsvpEmail(
   to: string,
@@ -535,15 +535,26 @@ const html = `
   // Set Reply-To address: prioritize couple's email, then fallback to generic rsvp address
   const replyTo = eventDetails?.coupleEmail || process.env.WEDDING_REPLY_TO || undefined;
 
-  const info = await weddingTransport.sendMail({
-    from,
-    to,
-    replyTo,
-    subject: `💍 You're Invited to ${coupleName}!`,
-    html,
-  });
-
-  return info;
+  try {
+    await weddingTransport.sendMail({
+      from,
+      to,
+      replyTo,
+      subject: `💍 You're Invited to ${coupleName}!`,
+      html,
+    });
+    return "sent";
+  } catch (error) {
+    // A negative SMTP reply or a failure before the message body rules out acceptance.
+    // A disconnect or timeout alone can also happen after the server queued the mail.
+    const { code, responseCode } = (error ?? {}) as { code?: string; responseCode?: number };
+    if ((typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) ||
+        code === "EENVELOPE" || code === "EAUTH" || code === "EDNS" || code === "ECONNREFUSED") {
+      throw error;
+    }
+    console.error("Wedding invitation delivery is uncertain:", error);
+    return "uncertain";
+  }
 }
 
 /**
