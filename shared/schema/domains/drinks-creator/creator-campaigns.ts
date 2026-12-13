@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { AnyPgColumn, pgTable, text, varchar, integer, boolean, timestamp, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { AnyPgColumn, foreignKey, pgTable, text, varchar, integer, boolean, timestamp, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import {
   CreatorCampaignStartsWithAudience,
   CreatorCampaignPlaybookProfileStartsWithAudience,
@@ -10,6 +10,8 @@ import {
 } from "./creator-constants";
 
 export const defineCreatorCampaignSchema = ({ users }: { users: any }) => {
+  // Read only when the creator_campaigns config is built, after creatorCampaignPlaybookProfiles below exists.
+  const playbookProfileId = (): AnyPgColumn => creatorCampaignPlaybookProfiles.id;
   const creatorCampaigns = pgTable(
     "creator_campaigns",
     {
@@ -44,6 +46,15 @@ export const defineCreatorCampaignSchema = ({ users }: { users: any }) => {
       activeIdx: index("creator_campaigns_active_idx").on(table.isActive, table.startsAt, table.endsAt),
       creatorUpdatedIdx: index("creator_campaigns_creator_updated_at_idx").on(table.creatorUserId, table.updatedAt),
       creatorPinnedIdx: uniqueIndex("creator_campaigns_single_pinned_idx").on(table.creatorUserId).where(sql`${table.isPinned} = true`),
+      // Production's key, under production's own name (server/drizzle/20260323_campaign_playbook_outcomes.sql adds it with ADD COLUMN IF NOT
+      // EXISTS, which never runs once Drizzle has made the column, so without this a Drizzle-built database never had it). The profiles
+      // table is defined below; the reference is resolved when the table's config is read, after both exist.
+      appliedPlaybookProfileFk: foreignKey({
+        name: "creator_campaigns_applied_playbook_profile_id_fkey",
+        columns: [table.appliedPlaybookProfileId],
+        // Typed as AnyPgColumn through a function so this table's type does not depend on the profiles table's (which depends on this one).
+        foreignColumns: [playbookProfileId()],
+      }).onDelete("set null"),
     })
   );
 

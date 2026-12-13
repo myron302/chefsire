@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   AnyPgColumn,
+  foreignKey,
   pgTable,
   text,
   varchar,
@@ -18,6 +19,8 @@ import {
   primaryKey,
 } from "drizzle-orm/pg-core";
 import { users } from "./users-auth";
+// A cycle (pantry-allergens-community imports `recipes` from here); both sides use the other only inside a lazily-read reference.
+import { clubs } from "./pantry-allergens-community";
 import { dmMessages, dmThreads } from "../messaging/dm";
 import { CATERING_BOOKING_ACTIVITY_EVENT_SQL_LIST } from "../../catering-booking-activity-events";
 
@@ -91,7 +94,10 @@ export const recipes = pgTable("recipes", {
   // restricted. Set, it is private exactly while that club is private (clubs.is_public IS NOT TRUE). It is written once at creation and
   // never by sharing/referencing an existing recipe. The FK to clubs is declared in the migration (clubs live in another schema domain).
   originClubId: varchar("origin_club_id"),
-});
+}, (table) => ({
+  // Production's key, under production's own name. Without it a Drizzle-built database never had it (see production-fk-fidelity).
+  originClubFk: foreignKey({ name: "recipes_origin_club_id_fkey", columns: [table.originClubId], foreignColumns: [clubs.id] }),
+}));
 
 export const recipeReviews = pgTable("recipe_reviews", {
   id: varchar("id")
