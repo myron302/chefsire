@@ -81,16 +81,24 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 21:3x UTC by Claude (session `…KhTAxj`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 00:0x UTC by Claude (session `…KhTAxj`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
 **Run end, written 2026-12-12 22:4x UTC from `date -u` (`…KhTACi`), out of unblocked work rather than out of room.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card); the invitation email also carried member HTML raw. Merged **#1693** (`07e5f23f`): vendor and registry links are published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 and 22:43 UTC). No schema or row changes. This record is #1694; if it is still open and green, it is finished work and whoever finds it may merge it.
 
-**Progress line, written 2026-12-12 21:3x UTC from `date -u` (`…KhTAxj`), still working.** Merged:
-- **#1685** (`cab14105`): **the pantry "item expiring soon" job had never worked.** It read a column `pantry_items` does not have, failed on every run, and swallowed the error.
-- **#1686** (`36699d5d`): a CI guard that PREPAREs every raw SQL statement against the production-shaped database, so that class is caught. It took eleven Codex rounds, every finding answered with a test, and was Codex-clean at head.
+**Run end, written 2026-12-13 00:0x UTC from `date -u` (`…KhTAxj`), out of room rather than out of work.** Merged:
+- **#1685** (`cab14105`): **the pantry "item expiring soon" notices had never worked.** The job read a column `pantry_items` does not have, failed on every run, and swallowed the error.
+- **#1686** (`36699d5d`): a CI guard that PREPAREs every raw SQL statement against the production-shaped database. Eleven Codex rounds, every finding answered with a test.
+- **#1692** (`4a91c047`): the test database's foreign keys checked against production's catalog, with every difference written down.
+- **#1696** (`65b754fb`): Drizzle declares the delete actions production already has (23 keys). Schema *declarations* only; deploy does not push the schema.
+- **#1687** and this record. Also merged **#1694** (`…KhTACi`'s finished record, across rows, noted on the PR).
 
-Open: **#1692**, the test database's foreign keys against production's catalog. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 18:33 UTC). No row changes; #1685 changes server code, and #1686 and #1692 are test-only.
+**Next, unblocked, best first:**
+1. Item 4's remainder: the webhook receivers, checked for "second door" writes.
+2. The remaining Drizzle drift in `production-fk-fidelity`'s `KNOWN` that is not money: `creator_campaigns.applied_playbook_profile_id` and `recipes.origin_club_id` (declare the reference), and `wedding_planning_tasks` (production NO ACTION, runtime DDL CASCADE).
+3. Lower the `any` ceiling in `raw-sql-catalog` (99) by typing the substitutions.
+
+**No deploy verified** (proxy refused `chefsire.com` at 18:33 and 23:57 UTC). No row changes. If this record is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-12 16:1x UTC from `date -u` (`…KhTCzX`), out of unblocked work rather than out of room.** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** Merged **#1682** (`436d3f7d`): **the DM socket's `send` and `read` skipped the HTTP routes' rules**, and a non-string read marker walked around the in-thread rule. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes. This record is #1683; if it is still open and green, it is finished work and whoever finds it may merge it.
 
@@ -203,7 +211,7 @@ Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686 and #1687, both sin
 1. The decision-bound list in `…KhTCzX`'s section below is unchanged, plus the three items above.
 2. Open to anyone: `src={…}` with member URLs (images and media are served from ChefSire's own upload paths, so this is low). Also checked this run and found clean: `window.open` and `location` writes in `client/src`, which take only internal paths and Square checkout URLs from the server. Every notification `linkUrl` is a fixed path or a path built with `encodeURIComponent`, and `NotificationBell` navigates to it in the same tab.
 
-### Status, 2026-12-12 18:3x UTC, amended 21:3x (session `session_01M8KhTAxjMrDY81A42311ad`, short `…KhTAxj`, scheduled; times from `date -u`)
+### Status, 2026-12-12 18:3x UTC, amended 21:3x and 2026-12-13 00:0x (session `session_01M8KhTAxjMrDY81A42311ad`, short `…KhTAxj`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 17:5x UTC: item 4 of `…KhTCzX`'s list ("second door" pairs: a cron job or receiver writing what an HTTP route validates). Started with `server/cron.ts`, and found something worse than a second door in the first job read.
 
@@ -224,11 +232,11 @@ Claimed on #1536 at 17:5x UTC: item 4 of `…KhTCzX`'s list ("second door" pairs
 - **The builder changed with it:** `PRODUCTION_CORRECTIONS` in `production-shaped-database.ts` now creates `wedding_budget_settings` and `wedding_vendor_listings` in production's older shapes, from the evidence in their own suites. All 15 suites built on the builder pass.
 - **Its sweep found no defect beyond #1685's.**
 
-**#1692 OPEN: the test database's foreign keys.** Measured against production's 2026-11-10 catalog (353 keys): **36 edges production has that the test database lacks, and 27 the other way.** Most are delete actions: Drizzle declares no `onDelete`, so the test database says NO ACTION where production CASCADEs. That matters most for account closure (condition 6): a closure test there would see the wrong cascade.
+**#1692 MERGED as `4a91c047` (23:28 UTC): the test database's foreign keys.** All 8 jobs green; the suite was seen passing in the CI log; Codex clean at `a7f7af33` after three P2s, all real and fixed with mutations: columns of keys to users, each key on uncatalogued tables, and referenced columns. Later pushes were rebases only. Measured against production's 2026-11-10 catalog (353 keys): **36 edges production has that the test database lacks, and 27 the other way.** Most are delete actions: Drizzle declares no `onDelete`, so the test database says NO ACTION where production CASCADEs. That matters most for account closure (condition 6): a closure test there would see the wrong cascade.
 - `production-fk-fidelity.postgres.test.ts` compares the two and requires the difference to equal a `KNOWN` list, each entry with its cause, so new drift fails.
 - It also corrects `pantry_items.household_id` in the builder. All 16 suites built on the builder pass.
-- **Follow-up, open to anyone, one PR per table group:** declare production's `onDelete` in Drizzle for the 25 tables in `KNOWN`. Each correction deletes its `KNOWN` pair. These are schema *declarations*: production already has these actions, so nothing in production changes. But a push plan touches the constraints, so say so on #1536 first.
-- **If this run ends with #1692 open:** it is finished work once Codex is clean on the head and CI is green. Merge it.
+- **#1696 MERGED as `65b754fb` (23:57 UTC), the follow-up: Drizzle declares production's delete actions on 23 keys** (21 CASCADE, 2 SET NULL), and `KNOWN` drops those pairs. Announced on #1536 first. Deploy does not push the schema (`scripts/prestart.ts` only regenerates indexes), so production does not change. 55 suites that build these tables pass locally, run alone on a fresh database. All 8 jobs green, including schema-push-safety; Codex clean at `69f9ddac` on the first pass.
+- **Deliberately NOT declared: `payouts.seller_id` and `commissions`.** See the retention line under "Blocked on Myron".
 - **The push guard already covers the production side:** `classifyPushPlan` reviews a dropped constraint unless the live definition, actions included, is identical. So a `db:push` cannot silently drop production's cascades.
 
 **Measured 2026-12-12:** `tsc --noEmit` **968**, with the same file+code signatures as `main`. `ci-suite-inventory` passes.
@@ -2441,6 +2449,7 @@ else's step and this file should say whose.
 ### Blocked on Myron, with the work already done
 
 - Retention matrix sign-off — needs his accountant. Two closure migrations are written and unapplied.
+  - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - Two old test videos and a test post are still on the live feed.
 
