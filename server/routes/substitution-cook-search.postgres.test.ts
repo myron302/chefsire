@@ -169,4 +169,24 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
+
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('clam-review', 'Clam'), ('mahi-review', 'Mahi mahi'), ('dcran-review', 'Dried cranberry');
+    INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
+      ('clam-reviewed', 'clam-review', 'Cockle', '[]'),
+      ('mahi-reviewed', 'mahi-review', 'Swordfish', '[]'),
+      ('dcran-reviewed', 'dcran-review', 'Dried blueberry', '["vegan"]');
+  `);
+  assert.deepEqual((await lookup("clams")).direct.map((row) => row.id), ["clam-reviewed"]);
+  assert.deepEqual((await lookup("mahi-mahi")).direct.map((row) => row.id), ["mahi-reviewed"]);
+  assert.deepEqual((await lookup("dried cranberries", "vegan")).direct.map((row) => row.id), ["dcran-reviewed"]);
+  assert.deepEqual((await lookup("clams", "vegan")).direct, []);
+  assert.deepEqual((await lookup("canned clams")).direct, []);
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('clams-exact', 'Clams');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES ('clam-exact-only', 'clams-exact', 'Exact label swap');
+  `);
+  assert.deepEqual((await lookup("clams")).direct.map((row) => row.id), ["clam-exact-only"]);
+
 });
