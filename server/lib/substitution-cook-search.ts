@@ -23,6 +23,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["chicken breasts", "chicken breast"],
   ["tomatoes", "tomato"],
   ["tomatillos", "tomatillo"],
+  ["jute leaves", "jute leaf"],
   ["tortilla chips", "tortilla chip"],
   ["scallions", "scallion"],
   ["green onions", "green onion"],
