@@ -16,7 +16,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -228,11 +228,11 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
 
   // Keep the imported identity for selection and deduplication, but do not show its
   // misspelling in Cook. Qualified and unrelated groups retain their own labels.
-  const isLegacyMolass = group?.normalized === "molass";
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
   let visibleDirect = dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT);
-  if (isLegacyMolass) visibleDirect = visibleDirect.map((row) => ({ ...row, ingredient: "Molasses" }));
+  if (displayLabel) visibleDirect = visibleDirect.map((row) => ({ ...row, ingredient: displayLabel }));
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : isLegacyMolass ? "Molasses" : group?.ingredient ?? null,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
     direct: visibleDirect,
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,

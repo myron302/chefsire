@@ -94,12 +94,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
 
   await client.query(`
     INSERT INTO substitution_ingredients(id, ingredient) VALUES
-      ('molass', 'molass'), ('sorghum-molasses', 'Sorghum molasses'), ('blackstrap-molasses', 'Blackstrap molasses');
+      ('molass', 'molass'), ('sorghum-molasses', 'sorghum molass'), ('blackstrap-molasses', 'blackstrap molass'),
+      ('pomegranate-molasses', 'pomegranate molass'), ('molasses-sugar', 'Molasses sugar');
     INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
       ('molass-1', 'molass', 'Dark corn syrup', '1 cup per 1 cup', '[]'),
       ('molass-2', 'molass', 'Date syrup', NULL, '["vegan"]'),
       ('sorghum-1', 'sorghum-molasses', 'Sorghum-only swap', NULL, '[]'),
-      ('blackstrap-1', 'blackstrap-molasses', 'Blackstrap-only swap', NULL, '[]');
+      ('blackstrap-1', 'blackstrap-molasses', 'Blackstrap-only swap', NULL, '[]'),
+      ('pomegranate-1', 'pomegranate-molasses', 'Pomegranate-only swap', NULL, '[]'),
+      ('molasses-sugar-1', 'molasses-sugar', 'Molasses sugar-only swap', NULL, '[]');
   `);
   const molasses = await lookup(" Molasses ");
   assert.equal(molasses.ingredient, "Molasses");
@@ -107,9 +110,18 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(molasses.direct.map((row) => row.ingredient), ["Molasses", "Molasses"]);
   assert.deepEqual(molasses.direct, (await lookup("molass")).direct);
   assert.deepEqual((await lookup("molasses", "vegan")).direct.map((row) => row.id), ["molass-2"]);
-  assert.deepEqual((await lookup("sorghum molasses")).direct.map((row) => row.id), ["sorghum-1"]);
-  assert.deepEqual((await lookup("blackstrap molasses")).direct.map((row) => row.id), ["blackstrap-1"]);
-  assert.deepEqual((await lookup("light molasses")).direct, []);
+  for (const [label, id] of [
+    ["Sorghum molasses", "sorghum-1"], ["Blackstrap molasses", "blackstrap-1"],
+    ["Pomegranate molasses", "pomegranate-1"], ["Molasses sugar", "molasses-sugar-1"],
+  ]) {
+    const result = await lookup(label);
+    assert.equal(result.ingredient, label);
+    assert.deepEqual(result.direct.map((row) => row.id), [id]);
+    assert.deepEqual(result.direct.map((row) => row.ingredient), [label]);
+  }
+  for (const input of ["light molasses", "molasses powder", "sorghum syrup", "pomegranate molasses syrup"]) {
+    assert.deepEqual((await lookup(input)).direct, [], input);
+  }
 
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
@@ -188,6 +200,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-molasses', 'MOLASSES')");
   assert.deepEqual((await lookup("molasses")).direct, [], "an exact ingredient owns the query even if it has no swaps");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-molasses-1', 'exact-molasses', 'Exact source swap')");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-sorghum-molasses', 'Sorghum Molasses')");
+  assert.deepEqual((await lookup("sorghum molasses")).direct, [], "qualified exact matches also take precedence over aliases");
   const exactMolasses = await lookup("molasses");
   assert.equal(exactMolasses.ingredient, "MOLASSES");
   assert.deepEqual(exactMolasses.direct.map((row) => row.id), ["exact-molasses-1"]);

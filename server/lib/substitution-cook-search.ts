@@ -13,6 +13,19 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// These four import labels were verified against their separate catalog identities.
+// Treat no other suffix, qualifier or compound as a synonym.
+const LEGACY_MOLASSES_LABELS = new Map([
+  ["molass", "Molasses"],
+  ["blackstrap molass", "Blackstrap molasses"],
+  ["pomegranate molass", "Pomegranate molasses"],
+  ["sorghum molass", "Sorghum molasses"],
+]);
+
+export function reviewedCookDisplayLabel(normalizedCatalogName: string | undefined): string | null {
+  return normalizedCatalogName ? LEGACY_MOLASSES_LABELS.get(normalizedCatalogName) ?? null : null;
+}
+
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
@@ -27,8 +40,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["bicarbonate of soda", "baking soda"],
   ["confectioner's sugar", "confectioners sugar"],
   ["confectioners' sugar", "confectioners sugar"],
-  // The existing unqualified molasses catalog is stored under the import label "molass".
-  ["molasses", "molass"],
+  ...Array.from(LEGACY_MOLASSES_LABELS, ([legacy, label]) => [label.toLowerCase(), legacy] as const),
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {
