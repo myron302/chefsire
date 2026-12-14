@@ -87,8 +87,12 @@ test("no source anywhere still reaches for the legacy Square root exports that v
   const legacy = /const\s*\{[^}]*\b(?:Client|Environment)\b[^}]*\}\s*=\s*square\b|\b(?:paymentsApi|refundsApi)\b\.|\.merchantsApi\b|\.locationsApi\b|\.oAuthApi\b/;
   const offenders = walk("server").filter((file) => !/\.test\.tsx?$/.test(file) && legacy.test(code(read(file))));
   // The marketplace code keeps the legacy CALL SHAPE (paymentsApi/refundsApi) on purpose, served by the adapter in
-  // server/lib/square-client.ts; nothing else may.
-  assert.deepEqual(offenders.sort(), ["server/routes/payments.ts", "server/services/marketplace-checkout-reconciliation.ts"]);
+  // server/lib/square-client.ts (the refund reconciliation reads refunds the same way); nothing else may.
+  assert.deepEqual(offenders.sort(), [
+    "server/routes/payments.ts",
+    "server/services/marketplace-checkout-reconciliation.ts",
+    "server/services/marketplace-refund-reconciliation.ts",
+  ]);
   assert.doesNotMatch(code(read("server/lib/square-client.ts")), /from "square";\s*\nconst \{/);
   assert.doesNotMatch(read("server/routes/payouts.ts"), /import square from "square"/);
 });

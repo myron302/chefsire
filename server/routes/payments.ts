@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { parseRequestBody } from "../lib/parse-request-body";
 import { db } from "../db";
-import { orders, users, commissions, products } from "../../shared/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { orders, users, products } from "../../shared/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware";
 import { isSampleProduct, SAMPLE_LISTING_CODE, SAMPLE_LISTING_MESSAGE } from "../../shared/marketplace-sample";
 import { buildSquareRefundRequest, canonicalizeMarketplaceRefundReason, getDefinitiveSquareRefundFailure, hasLegacyPaymentIndicators, requireSquareRefundEvidence, toClientOrder } from "../lib/marketplace-payment";
-import { executeRecoverableProviderOperation, ProviderReconciliationRequiredError } from "../lib/provider-reconciliation";
+import { readMarketplaceRefund, settleMarketplaceRefund } from "../services/marketplace-refund-reconciliation";
+import { ProviderReconciliationRequiredError } from "../lib/provider-reconciliation";
 import { getSquareClient } from "../lib/square-client";
 import { squareEnvironmentConfigured } from "../lib/square-integration";
 import { tryResolveSquareEnvironment } from "../lib/square-environment";
@@ -268,36 +269,27 @@ router.post("/refund", requireAuth, async (req, res) => {
     }
     const refundRequest = buildSquareRefundRequest(order);
     refundInProgress = true;
-    refundContext = { orderId, idempotencyKey: refundRequest.idempotencyKey };
+    if (!order.squareRefundId) refundContext = { orderId, idempotencyKey: refundRequest.idempotencyKey };
 
-    const squareClient = order.paymentStatus === "refund_reconciliation" ? null : getSquareClient();
     const refundEvidence = order.paymentStatus === "refund_reconciliation"
       ? requireSquareRefundEvidence({
           id: order.squareRefundId,
           status: "COMPLETED",
           amountMoney: refundRequest.amountMoney,
         }, refundRequest.amountMoney.amount, refundRequest.amountMoney.currency)
-      : requireSquareRefundEvidence(
-          order.squareRefundId
-            ? (await squareClient!.refundsApi.getPaymentRefund(order.squareRefundId)).result.refund
-            : (await squareClient!.refundsApi.refundPayment(refundRequest)).result.refund,
+      : order.squareRefundId
+        ? await readMarketplaceRefund(order)
+        : requireSquareRefundEvidence(
+          (await getSquareClient().refundsApi.refundPayment(refundRequest)).result.refund,
           refundRequest.amountMoney.amount,
           refundRequest.amountMoney.currency,
         );
 
+    const updatedOrder = await settleMarketplaceRefund(order, refundEvidence);
+    if (!updatedOrder) {
+      return res.status(503).json({ ok: false, code: "PAYMENT_RECONCILIATION_REQUIRED", error: "Refund state changed before settlement" });
+    }
     if (refundEvidence.providerRefundStatus === "PENDING") {
-      const [pendingOrder] = await db.update(orders).set({
-        squareRefundId: refundEvidence.squareRefundId,
-        providerPaymentStatus: "REFUND_PENDING",
-        updatedAt: new Date(),
-      }).where(and(
-        eq(orders.id, orderId),
-        eq(orders.paymentStatus, "refund_pending"),
-        eq(orders.refundIdempotencyKey, order.refundIdempotencyKey),
-      )).returning();
-      if (!pendingOrder) {
-        return res.status(503).json({ ok: false, code: "PAYMENT_RECONCILIATION_REQUIRED", error: "Pending Square refund evidence could not be recorded" });
-      }
       return res.status(202).json({
         ok: false,
         code: "REFUND_PENDING",
@@ -307,26 +299,6 @@ router.post("/refund", requireAuth, async (req, res) => {
     }
 
     if (["FAILED", "REJECTED"].includes(refundEvidence.providerRefundStatus)) {
-      const [restored] = await db.update(orders).set({
-        paymentStatus: "captured",
-        providerPaymentStatus: "COMPLETED",
-        squareRefundId: null,
-        refundIdempotencyKey: null,
-        refundAttemptPaymentId: null,
-        refundAttemptAmountCents: null,
-        refundAttemptCurrency: null,
-        refundAttemptReason: null,
-        lastFailedRefundId: refundEvidence.squareRefundId,
-        lastRefundFailureStatus: refundEvidence.providerRefundStatus,
-        updatedAt: new Date(),
-      }).where(and(
-        eq(orders.id, orderId),
-        eq(orders.paymentStatus, "refund_pending"),
-        eq(orders.refundIdempotencyKey, order.refundIdempotencyKey),
-      )).returning();
-      if (!restored) {
-        return res.status(503).json({ ok: false, code: "PAYMENT_RECONCILIATION_REQUIRED", error: "Failed Square refund could not be reconciled locally" });
-      }
       return res.status(409).json({
         ok: false,
         code: "REFUND_FAILED",
@@ -334,49 +306,6 @@ router.post("/refund", requireAuth, async (req, res) => {
         refund: { id: refundEvidence.squareRefundId, status: refundEvidence.providerRefundStatus.toLowerCase() },
       });
     }
-
-    const updatedOrder = await executeRecoverableProviderOperation({
-      operation: "refund",
-      idempotencyKey: order.refundIdempotencyKey,
-      // Square was already called/retrieved above; this wrapper makes local
-      // failure explicit while retaining the durable pending state and key.
-      invokeProvider: async () => refundEvidence,
-      persistProviderEvidence: async (evidence) => {
-        if (order.paymentStatus === "refund_reconciliation") return evidence;
-        const [evidenceOrder] = await db.update(orders).set({
-          paymentStatus: "refund_reconciliation",
-          providerPaymentStatus: "REFUND_COMPLETED",
-          squareRefundId: evidence.squareRefundId,
-          updatedAt: new Date(),
-        }).where(and(
-          eq(orders.id, orderId),
-          eq(orders.paymentStatus, "refund_pending"),
-          eq(orders.refundIdempotencyKey, order.refundIdempotencyKey!),
-        )).returning();
-        if (!evidenceOrder) throw new Error("refund evidence could not be recorded for reconciliation");
-        return evidence;
-      },
-      applyLocally: async (evidence) => db.transaction(async (tx: any) => {
-        const [refundedOrder] = await tx.update(orders).set({
-          paymentStatus: "refunded",
-          providerPaymentStatus: "REFUNDED",
-          squareRefundId: evidence.squareRefundId,
-          sellerRevenueStatus: "reversed",
-          updatedAt: new Date(),
-        }).where(and(
-          eq(orders.id, orderId),
-          eq(orders.paymentStatus, "refund_reconciliation"),
-          eq(orders.refundIdempotencyKey, order.refundIdempotencyKey!),
-          eq(orders.sellerRevenueStatus, "credited"),
-        )).returning();
-        if (!refundedOrder) throw new Error("refund state changed before reconciliation");
-        await tx.update(commissions).set({ status: "refunded" }).where(eq(commissions.orderId, orderId));
-        await tx.update(users).set({
-          monthlyRevenue: sql`greatest(coalesce(${users.monthlyRevenue}, 0) - ${order.sellerAmount}, 0)`,
-        }).where(eq(users.id, order.sellerId));
-        return refundedOrder;
-      }),
-    });
 
     res.json({
       ok: true,
@@ -402,6 +331,7 @@ router.post("/refund", requireAuth, async (req, res) => {
         updatedAt: new Date(),
       }).where(and(
         eq(orders.id, refundContext.orderId),
+        isNull(orders.squareRefundId),
         eq(orders.paymentStatus, "refund_pending"),
         eq(orders.refundIdempotencyKey, refundContext.idempotencyKey),
       )).returning();
