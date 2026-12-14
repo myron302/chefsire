@@ -515,7 +515,7 @@ const WORKSPACE_MUTATIONS = [
 /** Mirrors what each route answers for a refused early guard, terminal booking coded and wrong actor not. */
 const earlyRefusal = (guard: "allowed" | "read_only" | "forbidden", forbidden: string) => guard === "allowed" ? null
   : guard === "read_only" ? { status: CATERING_WORKSPACE_READ_ONLY_REFUSAL.status, message: CATERING_WORKSPACE_READ_ONLY_REFUSAL.message, code: CATERING_WORKSPACE_READ_ONLY_REFUSAL.code }
-  : { status: 409, message: forbidden, code: undefined };
+  : { status: 403, message: forbidden, code: undefined };
 
 test("every workspace mutation refuses an already-cancelled or already-completed booking with the same coded 409", () => {
   for (const status of TERMINAL_STATUSES) for (const { endpoint, role, resource } of WORKSPACE_MUTATIONS) {
@@ -544,7 +544,7 @@ test("a terminal booking is read-only whoever asks, and an active booking still 
     assert.equal(cateringWorkspaceGuard(status, "provider", "customer-notes"), "forbidden");
     const refusal = earlyRefusal(cateringWorkspaceGuard(status, "customer", "tasks"), "Only the provider may edit tasks on an active workspace")!;
     assert.equal(refusal.code, undefined);
-    assert.equal(refusal.status, 409);
+    assert.equal(refusal.status, 403);
     assert.equal(refusal.message, "Only the provider may edit tasks on an active workspace");
   }
 });

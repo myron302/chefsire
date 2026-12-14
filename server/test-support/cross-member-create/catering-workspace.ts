@@ -5,7 +5,7 @@
  *
  * Every route here resolves the booking with `ownedCateringBooking` (or the negotiation's own provider/customer check), so a stranger
  * always meets 404. The other party's refusal differs by router and is pinned as measured, not unified:
- *   execution and closeout answer the customer 403; the task workspace answers 409 (refuseWorkspaceGuard); the negotiation answers the
+ *   execution, closeout and provider-only task actions answer the customer 403; the negotiation answers the
  *   wrong side 404 ("Booking not found"), the same as a stranger.
  * Messages and read state belong to BOTH parties, so there the customer is entitled and is never the attacker on the owner's rows.
  *
@@ -166,15 +166,14 @@ const mod: CaseModule = {
         ] };
       } },
 
-      // ---------------------------------------------------------------- tasks (provider-only; the workspace answers the customer 409)
+      // ---------------------------------------------------------------- tasks (provider-only)
       "POST /api/catering/bookings/:id/tasks": { ownerStatus: 201, seed: async () => {
         const b = await booking();
         await insert("catering_booking_tasks", { booking_id: b, created_by: U.owner, title: "Fixture existing task", visibility: "shared", sort_order: 0, updated_at: nowMs() });
         const body = { title: "Added by whoever sent this", visibility: "shared" };
         return { url: `/api/catering/bookings/${b}/tasks`, body, probe: bookingProbe(b, TASKS), attempts: [
           { as: "other", status: 404 },
-          // 409, not 403: refuseWorkspaceGuard answers a wrong role 409 in this router (the execution and closeout routers say 403).
-          { as: "customer", holds: party("the booking's customer, who reads its shared tasks", b, "/workspace"), status: 409, why: "the customer sees shared tasks and adds none" },
+          { as: "customer", holds: party("the booking's customer, who reads its shared tasks", b, "/workspace"), status: 403, why: "the customer sees shared tasks and adds none" },
           { as: "customer", holds: party("the booking's customer, who reads its shared tasks", b, "/workspace"), body: { ...body, bookingId: b, createdBy: U.owner, providerId: U.owner }, status: 400, why: "owner ids in the body: the strict schema refuses them before anything is resolved" },
         ] };
       } },
@@ -187,7 +186,7 @@ const mod: CaseModule = {
         const body = { tasks: [{ id: t2.id, ...version(t2) }, { id: t1.id, ...version(t1) }] };
         return { url: `/api/catering/bookings/${b}/tasks/reorder`, body, probe: bookingProbe(b, TASKS), attempts: [
           { as: "other", status: 404 },
-          { as: "customer", holds: party("the booking's customer, who reads its shared tasks", b, "/workspace"), status: 409, why: "the workspace's role refusal is 409" },
+          { as: "customer", holds: party("the booking's customer, who reads its shared tasks", b, "/workspace"), status: 403, why: "the workspace's role refusal is 403" },
           { as: "other", url: `/api/catering/bookings/${mine}/tasks/reorder`, status: 409, why: "the owner's task ids under the attacker's own booking: membership refusal, nothing moves" },
           { as: "other", url: `/api/catering/bookings/${mine}/tasks/reorder`, body: { tasks: [{ id: t1.id, ...version(t1) }, { id: own.id, ...version(own) }] }, status: 409,
             why: "the attacker's own task plus one of the owner's" },
