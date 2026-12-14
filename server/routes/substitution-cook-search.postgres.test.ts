@@ -30,7 +30,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('bm', 'Buttermilk'), ('bm-copy', 'buttermilk'), ('u', 'Butter'), ('m', 'Milk'), ('mi', 'Miso'),
       ('mr', 'Mirin'), ('a', 'Almond Extract'), ('w', 'Worcestershire sauce'), ('e', 'Egg'), ('eu', 'Eggs uncooked'),
       ('bs', 'Brown sugar'), ('ap', 'All purpose flour'), ('cb', 'Chicken breast'),
-      ('tom', 'Tomato'), ('tlo', 'Tomatillo'), ('tc', 'Tortilla chip'), ('jute', 'Jute leaf'),
+      ('tom', 'Tomato'), ('tlo', 'Tomatillo'), ('tc', 'Tortilla chip'), ('jute', 'Jute leaf'), ('amaranth', 'Amaranth leaf'), ('dried-apple', 'Dried apple'),
       ('lime-tc', 'Lime tortilla chips'), ('canned-tuna', 'Canned tuna'), ('sc', 'Scallion'), ('go', 'Green onion'), ('bks', 'Baking soda'),
       ('cs', 'Confectioners sugar'), ('sb', 'Salted butter'), ('usb', 'Unsalted butter'),
       ('cor', 'Coriander'), ('cil', 'Cilantro'), ('bkp', 'Baking powder'),
@@ -56,6 +56,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('tc-direct', 'tc', 'Pita chip', NULL, NULL),
       ('jute-direct', 'jute', 'Spinach', NULL, NULL),
       ('jute-reverse', 'u', 'Jute leaf', NULL, NULL),
+      ('amaranth-direct', 'amaranth', 'Baby spinach', NULL, NULL),
+      ('amaranth-reverse', 'u', 'Amaranth leaf', NULL, NULL),
+      ('dried-apple-direct', 'dried-apple', 'Dried pear', NULL, NULL),
       ('tc-flavored-direct', 'lime-tc', 'Lime pita chip', NULL, NULL),
       ('canned-tuna-direct', 'canned-tuna', 'Canned salmon', NULL, NULL),
       ('tc-reverse', 'u', 'Tortilla chip', NULL, NULL),
@@ -125,7 +128,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
     ["all‑purpose flour", "flour-direct"], ["chicken breasts", "chicken-direct"], ["tomatoes", "tomato-direct"],
-    ["tomatillos", "tomatillo-direct"], ["tortilla chips", "tc-direct"], ["Jute leaves", "jute-direct"],
+    ["tomatillos", "tomatillo-direct"], ["tortilla chips", "tc-direct"], ["Jute leaves", "jute-direct"], ["Amaranth leaves", "amaranth-direct"], ["dried apples", "dried-apple-direct"],
     ["lime tortilla chips", "tc-flavored-direct"], ["canned tuna", "canned-tuna-direct"],
     ["scallions", "scallion-direct"], ["green onions", "green-onion-direct"],
     ["  BICARBONATE   OF  SODA ", "soda-direct"], ["confectioner's sugar", "confsugar-direct"],
@@ -136,7 +139,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   ]) {
     assert.deepEqual((await lookup(input)).direct.map((row) => row.id), [expected], input);
   }
-  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves", "green tomatillos", "chili tortilla chips", "fresh tuna", "dried jute leaves", "jute leaves powder"]) {
+  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves", "green tomatillos", "chili tortilla chips", "fresh tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples"]) {
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
@@ -145,6 +148,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("jute leaves")).direct, (await lookup("jute leaf")).direct);
   assert.deepEqual((await lookup("jute leaves", "vegan")).direct, []);
   assert.ok((await lookup("jute leaves")).related.some((row) => row.id === "jute-reverse"));
+  for (const [plural, singular] of [["amaranth leaves", "amaranth leaf"], ["dried apples", "dried apple"]]) {
+    assert.deepEqual((await lookup(plural)).direct, (await lookup(singular)).direct);
+    assert.deepEqual((await lookup(plural, "vegan")).direct, []);
+  }
+  assert.ok((await lookup("amaranth leaves")).related.some((row) => row.id === "amaranth-reverse"));
   await client.query(`
     INSERT INTO substitutions (id, ingredient_id, text, ratio, signature, context, components, method) VALUES
       ('bael-mangosteen', 'bael', 'ripe mangosteen segments', '1 cup per 1 cup', 'ripe mangosteen segments', '', '[]', '{}'),
@@ -181,11 +189,13 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
   assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
     "exact hyphenated catalog names still take precedence");
-  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-tlo', 'Tomatillos'), ('exact-tc', 'Tortilla chips'), ('exact-jute', 'Jute leaves')");
-  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('tlo-exact-direct', 'exact-tlo', 'Exact plural source swap'), ('tc-exact-direct', 'exact-tc', 'Another exact plural source swap'), ('jute-exact-direct', 'exact-jute', 'Exact jute source swap')");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-tlo', 'Tomatillos'), ('exact-tc', 'Tortilla chips'), ('exact-jute', 'Jute leaves'), ('exact-amaranth', 'Amaranth leaves'), ('exact-dried-apple', 'Dried apples')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('tlo-exact-direct', 'exact-tlo', 'Exact plural source swap'), ('tc-exact-direct', 'exact-tc', 'Another exact plural source swap'), ('jute-exact-direct', 'exact-jute', 'Exact jute source swap'), ('amaranth-exact-direct', 'exact-amaranth', 'Exact amaranth source swap'), ('dried-apple-exact-direct', 'exact-dried-apple', 'Exact dried apple source swap')");
   assert.deepEqual((await lookup("tomatillos")).direct.map((row) => row.id), ["tlo-exact-direct"]);
   assert.deepEqual((await lookup("tortilla chips")).direct.map((row) => row.id), ["tc-exact-direct"]);
   assert.deepEqual((await lookup("jute leaves")).direct.map((row) => row.id), ["jute-exact-direct"]);
+  assert.deepEqual((await lookup("amaranth leaves")).direct.map((row) => row.id), ["amaranth-exact-direct"]);
+  assert.deepEqual((await lookup("dried apples")).direct.map((row) => row.id), ["dried-apple-exact-direct"]);
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
