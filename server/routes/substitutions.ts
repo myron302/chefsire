@@ -226,9 +226,14 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
       suggestion = suggestCookIngredient(query, candidates.map((row) => String(row.ingredient)));
   }
 
+  // Keep the imported identity for selection and deduplication, but do not show its
+  // misspelling in Cook. Qualified and unrelated groups retain their own labels.
+  const isLegacyMolass = group?.normalized === "molass";
+  let visibleDirect = dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT);
+  if (isLegacyMolass) visibleDirect = visibleDirect.map((row) => ({ ...row, ingredient: "Molasses" }));
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
-    direct: dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT),
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : isLegacyMolass ? "Molasses" : group?.ingredient ?? null,
+    direct: visibleDirect,
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,
     supportedDietTags,

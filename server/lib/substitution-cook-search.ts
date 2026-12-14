@@ -27,6 +27,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["bicarbonate of soda", "baking soda"],
   ["confectioner's sugar", "confectioners sugar"],
   ["confectioners' sugar", "confectioners sugar"],
+  // The existing unqualified molasses catalog is stored under the import label "molass".
+  ["molasses", "molass"],
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {

@@ -92,6 +92,25 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return response.json() as Promise<Results>;
   };
 
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('molass', 'molass'), ('sorghum-molasses', 'Sorghum molasses'), ('blackstrap-molasses', 'Blackstrap molasses');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
+      ('molass-1', 'molass', 'Dark corn syrup', '1 cup per 1 cup', '[]'),
+      ('molass-2', 'molass', 'Date syrup', NULL, '["vegan"]'),
+      ('sorghum-1', 'sorghum-molasses', 'Sorghum-only swap', NULL, '[]'),
+      ('blackstrap-1', 'blackstrap-molasses', 'Blackstrap-only swap', NULL, '[]');
+  `);
+  const molasses = await lookup(" Molasses ");
+  assert.equal(molasses.ingredient, "Molasses");
+  assert.deepEqual(molasses.direct.map((row) => row.id), ["molass-1", "molass-2"]);
+  assert.deepEqual(molasses.direct.map((row) => row.ingredient), ["Molasses", "Molasses"]);
+  assert.deepEqual(molasses.direct, (await lookup("molass")).direct);
+  assert.deepEqual((await lookup("molasses", "vegan")).direct.map((row) => row.id), ["molass-2"]);
+  assert.deepEqual((await lookup("sorghum molasses")).direct.map((row) => row.id), ["sorghum-1"]);
+  assert.deepEqual((await lookup("blackstrap molasses")).direct.map((row) => row.id), ["blackstrap-1"]);
+  assert.deepEqual((await lookup("light molasses")).direct, []);
+
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
@@ -166,6 +185,13 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
   assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
     "exact hyphenated catalog names still take precedence");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-molasses', 'MOLASSES')");
+  assert.deepEqual((await lookup("molasses")).direct, [], "an exact ingredient owns the query even if it has no swaps");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-molasses-1', 'exact-molasses', 'Exact source swap')");
+  const exactMolasses = await lookup("molasses");
+  assert.equal(exactMolasses.ingredient, "MOLASSES");
+  assert.deepEqual(exactMolasses.direct.map((row) => row.id), ["exact-molasses-1"]);
+
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
