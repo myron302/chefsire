@@ -92,6 +92,41 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return response.json() as Promise<Results>;
   };
 
+  const reviewedFoodLabels = [
+    ["blueberries", "blueberry"],
+    ["blackberries", "blackberry"],
+    ["boysenberries", "boysenberry"],
+    ["cape gooseberries", "cape gooseberry"],
+    ["chives", "chive"],
+    ["dried cherries", "dried cherry"],
+    ["cloudberries", "cloudberry"],
+    ["octopus", "octopu"],
+    ["punt e mes", "punt è me"],
+    ["maggi seasoning", "maggi s seasoning sauce"],
+    ["paneer", "panir"],
+    ["pont-l'évêque", "pont l evêque"],
+    ["bleu d'auvergne", "bleu d auvergne"],
+    ["fourme d'ambert", "fourme d ambert"],
+  ];
+  for (const [index, [alias, canonical]] of reviewedFoodLabels.entries()) {
+    const key = "reviewed-food-" + index;
+    await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES($1, $2)", [key, canonical]);
+    await client.query(
+      "INSERT INTO substitutions(id, ingredient_id, text, diet_tags, ratio) VALUES ($1, $2, $3, $4, $5), ($6, $2, $7, $8, $9)",
+      [key + "-tagged", key, "Fixture swap", '["vegan"]', "fixture ratio",
+        key + "-untagged", "Other fixture swap", '[]', null],
+    );
+    const normalized = await lookup(canonical);
+    assert.equal(normalized.direct.length, 2, canonical);
+    assert.deepEqual((await lookup(alias)).direct, normalized.direct, alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct.map((r) => r.id), [key + "-tagged"], alias);
+    await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES($1, $2)", [key + "-exact", alias]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES($1, $2, $3)",
+      [key + "-exact-result", key + "-exact", "Exact ingredient swap"]);
+    assert.deepEqual((await lookup(alias)).direct.map((r) => r.id), [key + "-exact-result"], alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, [], "diet filters do not fall through an exact label");
+  }
+
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
