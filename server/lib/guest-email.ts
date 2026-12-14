@@ -1,4 +1,4 @@
-import addressparser from "nodemailer/lib/addressparser";
+import addressparser from "nodemailer/lib/addressparser/index.js";
 
 /**
  * One mailbox, as a dot-atom: letters, digits and the RFC 5322 `atext` symbols, dots only between characters, and a domain of
