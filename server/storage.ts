@@ -118,6 +118,7 @@ export interface IStorage {
 
   // Email Verification
   findByEmail(email: string): Promise<User | undefined>;
+  isUsernameTaken(username: string): Promise<boolean>;
   findByLoginUsername(username: string): Promise<User | undefined>;
   findByLoginPhone(phone: string): Promise<User | undefined>;
   findById(id: string): Promise<User | undefined>;
@@ -501,6 +502,13 @@ export class DrizzleStorage implements IStorage {
     const db = getDb();
     const result = await db.select().from(users).where(eq(users.phone, phone)).limit(2);
     return result.length === 1 ? result[0] : undefined;
+  }
+
+  // Signup needs only existence, even when legacy case variants make login ambiguous.
+  async isUsernameTaken(username: string): Promise<boolean> {
+    const matches = await getDb().select({ id: users.id }).from(users)
+      .where(sql`lower(${users.username}) = lower(${username.trim()})`).limit(1);
+    return matches.length > 0;
   }
 
   async findByLoginUsername(username: string): Promise<User | undefined> {

@@ -66,6 +66,29 @@ if (!PG_URL) {
       [username, email, password ? await bcryptjs.hash(password, 4) : null, verified ? new Date() : null],
     )).rows[0].id as string;
 
+  test("signup rejects ambiguous usernames identically for registered and unknown emails", async (t) => {
+    const { AuthService } = await import("../services/auth.service");
+    const mail = t.mock.method(AuthService, "createAndSendVerification", async () => ({ success: true }));
+    await seed("Twin", "first@example.test", null);
+    await seed("twin", "second@example.test", null);
+    const signup = async (username: string, email: string) => {
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/auth/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": nextIp() },
+        body: JSON.stringify({ firstName: "A", lastName: "B", username, email, password: "signup-password" }),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+
+    for (const username of ["Twin", "TWIN"]) {
+      const registered = await signup(username, "first@example.test");
+      const unknown = await signup(username, "unknown@example.test");
+      assert.deepEqual(registered, unknown);
+      assert.deepEqual(registered, { status: 400, body: { error: "That username is taken. Try another" } });
+    }
+    assert.equal(mail.mock.callCount(), 0);
+  });
+
   test("username or email logs in; wildcards, ambiguity and the usual refusals still hold", async () => {
     const chef = await seed("chef_alexandra", "alexandra@example.test", "correct-horse");
     await seed("Dup", "dup1@example.test", "dup-password");

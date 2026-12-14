@@ -21,7 +21,7 @@ import {
   oauthInitiationLimiter,
   oauthCallbackLimiter,
 } from "../middleware/rate-limit";
-import { UnsupportedMediaError, storeVerifiedImage } from "../services/image-upload";
+import { UnsupportedMediaError, prepareVerifiedImage } from "../services/image-upload";
 import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
 import { hashPassword } from "../lib/password-hash";
 import { isEmailAuthoritativelyVerified } from "../lib/email-verification-provenance";
@@ -81,7 +81,7 @@ function safeInternalDestination(value: unknown): string | null {
  * failed, because the file was written by the parser before the handler ever ran.
  *
  * Both of those are gone. Avatars are parsed into memory -- 5MB is well inside a request's budget -- so nothing is
- * on disk until `storeVerifiedImage` has decoded the bytes and named the object from the DETECTED format. A
+ * on disk until `prepareVerifiedImage` has decoded the bytes and named the object from the DETECTED format. A
  * failed signup now leaves nothing behind for the same reason.
  */
 const AVATAR_UPLOAD_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -121,10 +121,30 @@ const TITLE_LABELS: Record<string, string> = {
   "baroness": "Baroness",
 };
 
+const validEmail = (value: unknown): value is string =>
+  typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
+// Keep SMTP latency and token/delivery failures out of the public response.
+async function sendVerification(user: { id: string; email: string }, checkoutReturn: unknown) {
+  try {
+    const result = await AuthService.createAndSendVerification(user.id, user.email, undefined, checkoutReturn);
+    if (!result.success) console.error("Verification request failed", result.cause);
+  } catch {
+    console.error("Unexpected verification failure");
+  }
+}
+
+async function verificationResponse(res: Response, started: number) {
+  // Cover the lookup and local write on both the eligible and ineligible paths.
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, 500 - (performance.now() - started))));
+  return res.status(200).json({ message: "Check your email. If verification is needed, look for a link in your inbox or spam folder." });
+}
+
 /**
  * POST /auth/signup
  */
 router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
+  let started = performance.now();
   const { firstName, lastName, username, email, password, selectedTitle, phone } = req.body ?? {};
   // Avatar file comes from req.file if multer is used, or handle manually from FormData
   const avatarFile = (req as any).file; // Will be set if multer middleware is used
@@ -151,30 +171,31 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
 
     // Optional phone: stored normalized (E.164) for phone login. Blank means none; anything unparseable is refused.
     const phoneValue = typeof phone === "string" && phone.trim() ? normalizePhone(phone) : null;
-    if (typeof phone === "string" && phone.trim() && !phoneValue) {
+    if (phone != null && (typeof phone !== "string" || (phone.trim() && !phoneValue))) {
       return res.status(400).json({ error: "Enter a valid phone number, or leave it blank" });
     }
 
-    // Check if user already exists
-    const existing = await storage.findByEmail(email);
-    if (existing) {
-      return res.status(400).json({ error: "Email already registered" });
-    }
+    if (!validEmail(email)) return res.status(400).json({ error: "Email is not valid" });
 
     // Use the username EXACTLY as the user typed it!
     const finalUsername = username.trim();
     const displayName = finalUsername; // Display the username they chose
 
+    // Public username conflicts must behave identically even when the email or phone also conflicts.
+    if (await storage.isUsernameTaken(finalUsername)) {
+      return res.status(400).json({ error: "That username is taken. Try another" });
+    }
+
     // Hash password
     const hashedPassword = await hashPassword(password);
 
-    // Handle avatar URL (if file was uploaded, it will be in /uploads locally or R2 in production).
-    // One call, one rule: the bytes are verified, and the key, the extension and the stored content type are all
-    // generated from what they turned out to be. Neither destination sees an unvalidated byte.
-    let avatarUrl: string | null = null;
-    if (avatarFile) {
-      avatarUrl = await storeVerifiedImage(avatarFile, { folder: "avatars", prefix: "avatar-", maxBytes: AVATAR_UPLOAD_LIMIT_BYTES });
-    }
+    const saveAvatar = avatarFile
+      ? await prepareVerifiedImage(avatarFile, { folder: "avatars", prefix: "avatar-", maxBytes: AVATAR_UPLOAD_LIMIT_BYTES })
+      : null;
+
+    // Expensive hashing and avatar handling must not consume the privacy delay.
+    started = performance.now();
+    if (await storage.findByEmail(email.trim())) return verificationResponse(res, started);
 
     // Create user
     const newUser = await storage.createUser({
@@ -188,38 +209,26 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
       phone: phoneValue,
       showFullName: false,
       emailVerifiedAt: null,
-      avatar: avatarUrl,
+      avatar: null,
       provider: 'local',
     });
 
-    // Create and send verification email
-    const result = await AuthService.createAndSendVerification(newUser.id, email, undefined, req.body?.checkoutReturn);
-
-    if (result.success) {
-      res.status(201).json({
-        message: "Account created! Please check your email to verify your account.",
-        userId: newUser.id,
-      });
-    } else {
-      // Email failed but account was created - log error but don't fail signup
-      console.error('⚠️ Email sending failed:', result.error);
-      res.status(201).json({
-        message: "Account created! Email sending is currently unavailable. Contact support for verification.",
-        userId: newUser.id,
-        emailError: "Email service unavailable",
-      });
+    // An optional upload failure must not reveal that an account was created.
+    if (saveAvatar) {
+      void saveAvatar()
+        .then(avatar => storage.updateUser(newUser.id, { avatar }))
+        .catch(() => console.error("Could not save signup avatar"));
     }
+    void sendVerification(newUser, req.body?.checkoutReturn);
+    return verificationResponse(res, started);
   } catch (error) {
     // A rejected avatar is the caller's error and answers with the media status, not a 500 that hides why.
     if (error instanceof UnsupportedMediaError) {
       return res.status(error.status).json({ error: error.message });
     }
-    // Two concurrent signups for the same address (any casing): the unique index lets exactly one in.
-    if ((error as { code?: string })?.code === "23505" && /email/i.test((error as { constraint?: string }).constraint ?? "")) {
-      return res.status(400).json({ error: "Email already registered" });
-    }
-    if ((error as { code?: string })?.code === "23505" && /phone/i.test((error as { constraint?: string }).constraint ?? "")) {
-      return res.status(400).json({ error: "That phone number can't be used for a new account. Use another or leave it blank" });
+    // Includes concurrent signups that passed the lookup.
+    if ((error as { code?: string })?.code === "23505" && /email|phone/i.test((error as { constraint?: string }).constraint ?? "")) {
+      return verificationResponse(res, started);
     }
     if ((error as { code?: string })?.code === "23505" && /username/i.test((error as { constraint?: string }).constraint ?? "")) {
       return res.status(400).json({ error: "That username is taken. Try another" });
@@ -519,36 +528,17 @@ router.post("/auth/reset-password", passwordResetLimiter, async (req, res) => {
  * POST /auth/resend-verification
  */
 router.post("/auth/resend-verification", emailSendLimiter, async (req, res) => {
+  const started = performance.now();
   const { email } = req.body ?? {};
-
-  if (!email) {
-    return res.status(400).json({ error: "Email is required" });
-  }
+  if (!email) return res.status(400).json({ error: "Email is required" });
+  if (!validEmail(email)) return res.status(400).json({ error: "Email is not valid" });
 
   try {
-    const user = await storage.findByEmail(email);
-
-    if (!user) {
-      return res.json({ message: "If that email exists, a verification email has been sent." });
+    const user = await storage.findByEmail(email.trim());
+    if (user && !isEmailAuthoritativelyVerified(user)) {
+      void sendVerification(user, req.body?.checkoutReturn);
     }
-
-    // "Verified" here means authoritatively verified: a legacy provider-stamped timestamp can be re-proven.
-    if (isEmailAuthoritativelyVerified(user)) {
-      return res.status(400).json({ error: "Email is already verified" });
-    }
-
-    // Create and send verification email
-    const result = await AuthService.createAndSendVerification(user.id, email, undefined, req.body?.checkoutReturn);
-
-    if (result.success) {
-      res.json({ message: "Verification email sent" });
-    } else if (result.cause === "database_unavailable") {
-      // The token could not be stored (database unreachable): nothing was sent, and a retry is the right response.
-      return sendServiceUnavailable(res);
-    } else {
-      console.error('⚠️ Failed to resend email:', result.error);
-      res.status(500).json({ error: "Failed to send verification email. Please try again later." });
-    }
+    return verificationResponse(res, started);
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
       console.error("Resend verification could not reach the database:", (error as Error)?.name);

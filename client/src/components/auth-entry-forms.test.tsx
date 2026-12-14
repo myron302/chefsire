@@ -319,7 +319,7 @@ function verificationPage(t: TestContext, path: string, seeds: Record<string, st
   const alerts: unknown[] = [];
   const fetchMock = async (url: string, init: RequestInit) => {
     requests.push({ url, init });
-    if (url === "/api/auth/signup") return json(201, { userId: "test-buyer" });
+    if (url === "/api/auth/signup") return json(200, { message: "Check your email." });
     if (url === "/api/auth/resend-verification") return json(200);
     throw new Error(`Unexpected request ${url}`);
   };
@@ -386,6 +386,7 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const p = verificationPage(t, "/verify-email" + nextSearch(next), { [verificationEmailKey]: "buyer@example.test" });
     const view = p.render(<VerifyEmailPage />);
+    assert.equal(view.root.findByType("h2").children.join(""), "Check your email");
     const resend = view.root.findAllByType("button").find((node) => node.children.includes("Resend Email"));
     assert.ok(resend);
     await act(async () => { await resend.props.onClick(); });
