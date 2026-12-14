@@ -368,6 +368,30 @@ if (!PG_URL) {
     assert.deepEqual(await stock(productId), inventory);
   });
 
+  test("a completed refund whose local settlement was interrupted is finished by a later pass once", async (ctx) => {
+    ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+    const { order, productId, refund, path } = await pendingRefund();
+    const before = await revenue();
+    const inventory = await stock(productId);
+    const posts = sent("POST", "/v2/refunds").length;
+    refund.status = "COMPLETED";
+    // Evidence was persisted but the accounting transaction never committed.
+    await local.query(
+      "UPDATE orders SET payment_status = 'refund_reconciliation', provider_payment_status = 'REFUND_COMPLETED' WHERE id = $1",
+      [order.id],
+    );
+    assert.deepEqual((await reconcile()).outcomes, [{ orderId: order.id, status: "COMPLETED" }]);
+    assert.deepEqual((await reconcile()).outcomes, []);
+    assert.equal(sent("GET", path).length, 1);
+    assert.equal(sent("POST", "/v2/refunds").length, posts);
+    const row = await orderRow(order.id);
+    assert.equal(row.payment_status, "refunded");
+    assert.equal(row.seller_revenue_status, "reversed");
+    assert.equal((await one("SELECT status FROM commissions WHERE order_id = $1", order.id)).status, "refunded");
+    assert.equal(await revenue(), before - Number(order.sellerAmount));
+    assert.deepEqual(await stock(productId), inventory);
+  });
+
   for (const status of ["FAILED", "REJECTED"]) {
     test(`reconciliation records ${status} without retry`, async (ctx) => {
       ctx.mock.method(refundReconciliationConfig, "enabled", () => true);

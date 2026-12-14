@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { commissions, orders, users } from "../../shared/schema";
 import { db } from "../db";
 import { requireSquareRefundEvidence } from "../lib/marketplace-payment";
@@ -116,8 +116,10 @@ export async function reconcilePendingMarketplaceRefunds(afterId?: string) {
   }
   // A cursor lets operators move past unresolved rows without changing them.
   const limit = 25;
+  // refund_reconciliation rows recorded COMPLETED evidence but their local
+  // settlement was interrupted; the guarded settlement resumes them.
   const page = await db.select().from(orders).where(and(
-    eq(orders.paymentStatus, "refund_pending"),
+    inArray(orders.paymentStatus, ["refund_pending", "refund_reconciliation"]),
     isNotNull(orders.squareRefundId),
     afterId ? gt(orders.id, afterId) : undefined,
   )).orderBy(orders.id).limit(limit);
