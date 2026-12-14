@@ -216,6 +216,17 @@ if (!PG_URL) {
     assert.equal((await local.query(`SELECT left_at FROM cook_together_participants WHERE session_id = $1`, [session.private])).rows[0].left_at !== null, true);
   });
 
+  test("a member who left an active session can rejoin it, reusing their participant row", async () => {
+    assert.equal((await join("member", "public")).status, 200);
+    assert.equal((await call("POST", `/api/cook-together/${session.public}/leave`, "member")).status, 200);
+    const rejoin = await join("member", "public");
+    assert.equal(rejoin.status, 200);
+    const rows = (await local.query(`SELECT left_at FROM cook_together_participants WHERE session_id = $1 AND user_id = $2`, [session.public, ids.member])).rows;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].left_at, null);
+    assert.equal((await join("member", "public")).json.message, "Already in session");
+  });
+
   // ------------------------------------------------------------------ Duets
   const like = (as: string, key: string) => call("POST", `/api/duets/${duet[key]}/like`, as);
 
