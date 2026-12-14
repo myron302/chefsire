@@ -199,6 +199,11 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts
       - name: Build client and server
         run: npm run build
+      # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
+      # tsx, which forgives things Node's ESM loader does not (a directory import took production down on
+      # Dec 13 2026 with every suite green), so only running the real bundle catches a startup crash.
+      - name: Start the built server and wait for /healthz
+        run: node server/scripts/server-startup-smoke.mjs
       # Runs here, on the dist/public the step above just produced, so the page is checked before it can be
       # deployed rather than after. It needs a real browser: the self-referential CSS custom property that once
       # rendered the whole site in Times New Roman is invisible to tsc, to vite build (which exits 0 on it) and
