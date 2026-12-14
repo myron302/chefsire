@@ -26,6 +26,7 @@
  *      session the old owned branch marked completed is not a sale.
  *  Q22 a promo code is counted once per sale, on its first grant, whatever re-runs that grant or however the grants interleave.
  *  Q23 Q16's holder-token rule on every other branch of both webhook reconcilers.
+ *  Q24 a verified mismatch permanently revokes that checkout across webhooks and polling.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -1234,6 +1235,84 @@ if (!PG_URL) {
         assert.deepEqual({ status: row.status, checkoutSessionId: row.checkout_session_id }, { status: "processing", checkoutSessionId: null },
           `${label}: a holder that was overtaken wrote over the row of the copy that overtook it`);
       }
+    }
+  });
+
+  test("Q24 a Square mismatch permanently revokes only that checkout, even across status updates, completion and polling", async () => {
+    for (const kind of ["collection", "bundle"] as const) {
+      const gift = kind === "bundle";
+      const id = gift ? await bundle(U.creator) : await collection(U.creator);
+      const amount = gift ? 1500 : 700;
+      const path = `/api/drinks/${kind}s`;
+      const start = await call("POST", `${path}/${id}/create-checkout`, "buyer", gift ? { purchaseType: "gift" } : {});
+      assert.equal(start.status, 201, start.text);
+      const { checkoutSessionId, squareOrderId } = start.json;
+      const pay = fake.payOrder(squareOrderId);
+      const poll = (session = checkoutSessionId) => call("GET", `${path}/checkout-sessions/${session}/status`, "buyer");
+      const paid = await poll();
+      assert.equal(paid.json.status, "completed", paid.text);
+      if (gift) {
+        const claim = await call("POST", `/api/drinks/gifts/${paid.json.gift.giftCode}/claim`, "stranger");
+        assert.equal(claim.status, 200, claim.text);
+      }
+
+      const money = { amount, currency: "USD" };
+      let refundId = `REFUND_${t()}`;
+      const send = async (type: string, object: Record<string, unknown>) => {
+        const response = await webhook({
+          merchant_id: "MERCHANT_1", type: `${type}.updated`, event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+          data: { type, id: object.id, object: { [type]: { order_id: squareOrderId, amount_money: money, ...object } } },
+        });
+        assert.equal(response.status, 200, response.text);
+        return JSON.parse(response.text).result;
+      };
+      const assertRevoked = async () => {
+        assert.equal((await one(`SELECT status FROM drink_${kind}_checkout_sessions WHERE id = $1`, checkoutSessionId)).status, "revoked");
+        assert.equal(await count(`SELECT count(*) n FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND status = 'completed'`, id), 0);
+        if (gift) assert.equal((await one("SELECT status FROM drink_gifts WHERE gift_code = $1", paid.json.gift.giftCode)).status, "revoked");
+      };
+      // The same refund sequence is reversible before a mismatch.
+      const refund = (status: string) => send("refund", { id: refundId, payment_id: pay.id, status });
+      await refund("PENDING");
+      assert.equal((await poll()).json.status, "refunded_pending");
+      await refund("FAILED");
+      assert.equal((await poll()).json.status, "completed");
+      assert.equal(await count(`SELECT count(*) n FROM drink_${kind}_purchases WHERE ${kind}_id = $1 AND user_id = $2 AND status = 'completed'`,
+        id, gift ? U.stranger : U.buyer), 1);
+      refundId = `REFUND_${t()}`;
+
+      const mismatch = await send("payment", { id: pay.id, status: "COMPLETED",
+        amount_money: gift ? { amount, currency: "CAD" } : { amount: amount - 1, currency: "USD" } });
+      assert.equal(mismatch.reason, gift ? "currency_mismatch" : "amount_mismatch");
+      await assertRevoked();
+      for (const status of ["FAILED", "CANCELED"]) {
+        assert.equal((await send("payment", { id: pay.id, status })).status, "revoked");
+        await assertRevoked();
+      }
+      await send("order", { id: squareOrderId, state: "CANCELED" });
+      await assertRevoked();
+      for (const status of ["PENDING", "FAILED", "COMPLETED"]) {
+        await refund(status);
+        await assertRevoked();
+      }
+      assert.equal((await send("payment", { id: pay.id, status: "COMPLETED" })).status, "revoked");
+      await assertRevoked();
+      const order = await send("order", { id: squareOrderId, state: "COMPLETED", tenders: [{ payment_id: pay.id, amount_money: money }] });
+      assert.equal(order.status, "revoked");
+      await assertRevoked();
+      const after = await poll();
+      assert.equal(after.json.status, "revoked", after.text);
+      assert.equal(after.json.owned, false);
+      await assertRevoked();
+
+      // A new payment for the same item still works.
+      const fresh = await call("POST", `${path}/${id}/create-checkout`, "buyer", {});
+      assert.equal(fresh.status, 201, fresh.text);
+      fake.payOrder(fresh.json.squareOrderId);
+      const valid = await poll(fresh.json.checkoutSessionId);
+      assert.equal(valid.json.status, "completed", valid.text);
+      assert.equal(valid.json.owned, true);
+      assert.equal((await poll()).json.status, "revoked");
     }
   });
 }

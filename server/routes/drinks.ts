@@ -16429,11 +16429,14 @@ async function loadBundleCheckoutSessionForWebhookLookup(input: {
 async function lockCheckoutSessionStatus(tx: typeof db, table: "drink_collection_checkout_sessions" | "drink_bundle_checkout_sessions", id: string) {
   const result = (await tx.execute(sql`SELECT status FROM ${sql.identifier(table)} WHERE id = ${id} FOR UPDATE`)) as unknown;
   const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
-  return ((rows[0] as { status?: string } | undefined)?.status ?? null) as string | null;
+  const status = (rows[0] as { status?: string } | undefined)?.status;
+  if (!status) throw new Error("Checkout session missing while locking");
+  return status;
 }
 
 /** Whether a grant may run on a session whose status is `locked`. A refunded session is only re-granted by a refund that failed. */
-function grantAllowedOnLockedStatus(locked: string | null, reversesRefund: boolean) {
+function grantAllowedOnLockedStatus(locked: string, reversesRefund: boolean) {
+  if (locked === "revoked") return false;
   if (reversesRefund) return locked === "refunded_pending";
   return !isRefundRelatedStatus(locked);
 }
@@ -16447,9 +16450,9 @@ async function grantCollectionPurchase(
     throw new Error("Database unavailable");
   }
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
-    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return lockedStatus;
     const collectionRows = await tx
       .select({
         creatorUserId: drinkCollections.userId,
@@ -16578,6 +16581,7 @@ async function grantCollectionPurchase(
         })
         .where(eq(drinkCollectionPromotions.id, session.promotionId));
     }
+    return "completed";
   });
 }
 
@@ -16589,8 +16593,10 @@ async function updateCollectionAccessState(
     throw new Error("Database unavailable");
   }
 
-  await db.transaction(async (tx) => {
-    await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
+  return db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_collection_checkout_sessions", session.id);
+    // Even a pending refund would reopen a revoked checkout through failed-refund recovery.
+    if (lockedStatus === "revoked") return lockedStatus;
     const now = new Date();
     const purchaseStatus = DRINK_COLLECTION_PURCHASE_STATUS_SET.has(input.purchaseStatus) ? input.purchaseStatus : "revoked";
     const ledgerStatus = DRINK_COLLECTION_SALES_LEDGER_STATUS_SET.has(input.ledgerStatus) ? input.ledgerStatus : "revoked";
@@ -16694,6 +16700,7 @@ async function updateCollectionAccessState(
         })
         .where(eq(drinkCollectionSalesLedger.checkoutSessionId, session.id));
     }
+    return input.checkoutStatus;
   });
 }
 
@@ -16704,9 +16711,9 @@ async function grantBundlePurchase(
 ) {
   if (!db) throw new Error("Database unavailable");
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
-    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return;
+    if (!grantAllowedOnLockedStatus(lockedStatus, options.reversesRefund === true)) return lockedStatus;
     const now = new Date();
     // As grantCollectionPurchase: a claimed gift's access belongs to its claimant, and a re-run grant restores it (Q15).
     let accessUserId: string | null = session.userId;
@@ -16756,6 +16763,7 @@ async function grantBundlePurchase(
         updatedAt: now,
       })
       .where(eq(drinkBundleCheckoutSessions.id, session.id));
+    return "completed";
   });
 }
 
@@ -16772,8 +16780,10 @@ async function updateBundleAccessState(
 ) {
   if (!db) throw new Error("Database unavailable");
 
-  await db.transaction(async (tx) => {
-    await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
+  return db.transaction(async (tx) => {
+    const lockedStatus = await lockCheckoutSessionStatus(tx as typeof db, "drink_bundle_checkout_sessions", session.id);
+    // Even a pending refund would reopen a revoked checkout through failed-refund recovery.
+    if (lockedStatus === "revoked") return lockedStatus;
     const now = new Date();
     const revokeTimestamp = input.purchaseStatus === "completed" ? null : (input.refundedAt ?? now);
     const purchaseType = normalizePurchaseType(session.purchaseType);
@@ -16850,6 +16860,7 @@ async function updateBundleAccessState(
         })
         .where(eq(drinkGifts.id, gift.id));
     }
+    return input.checkoutStatus;
   });
 }
 
@@ -17413,19 +17424,20 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
     return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
+  let status: string = getCollectionCheckoutPollStatus(session);
   if (eventType.startsWith("payment.")) {
     const paymentStatus = String(resource?.status || "").toUpperCase();
     if (paymentStatus === "COMPLETED") {
-      await grantCollectionPurchase(session, {
+      status = await grantCollectionPurchase(session, {
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
       });
       await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
-      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "completed" } as const;
+      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
     }
 
     if (paymentStatus === "FAILED") {
-      await updateCollectionAccessState(session, {
+      status = await updateCollectionAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: "failed",
         ledgerStatus: "revoked",
@@ -17436,11 +17448,11 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
           : "Square reported the payment as failed.",
       });
       await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
-      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "failed" } as const;
+      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
     }
 
     if (paymentStatus === "CANCELED") {
-      await updateCollectionAccessState(session, {
+      status = await updateCollectionAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: "canceled",
         ledgerStatus: "revoked",
@@ -17449,19 +17461,19 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
         reason: "Square checkout was canceled before payment completed.",
       });
       await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
-      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: "canceled" } as const;
+      return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
     }
   }
 
   if (eventType.startsWith("order.")) {
     const parsed = parseSquareOrderState(resource, null, session.amountCents);
     if (parsed.status === "completed") {
-      await grantCollectionPurchase(session, {
+      status = await grantCollectionPurchase(session, {
         squareOrderId: parsed.squareOrderId ?? lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: parsed.squarePaymentId ?? lookup.squarePaymentId ?? session.squarePaymentId,
       });
     } else if (parsed.status === "failed" || parsed.status === "canceled") {
-      await updateCollectionAccessState(session, {
+      status = await updateCollectionAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: parsed.status,
         ledgerStatus: "revoked",
@@ -17482,27 +17494,27 @@ async function reconcileSquareWebhookEventOnce(payload: SquareWebhookEventBody, 
     }
 
     await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getCollectionCheckoutPollStatus(session) } as const;
+    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   if (eventType.startsWith("refund.")) {
     const refundStatus = String(resource?.status || "").toUpperCase();
     const refundState = mapSquareRefundState(refundStatus);
     if (refundState) {
-      await updateCollectionAccessState(session, {
+      status = await updateCollectionAccessState(session, {
         ...refundState,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
       });
     } else if ((refundStatus === "FAILED" || refundStatus === "REJECTED" || refundStatus === "CANCELED")
       && session.status === "refunded_pending") {
-      await grantCollectionPurchase(session, {
+      status = await grantCollectionPurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
       }, { reversesRefund: true });
     }
     await db.update(drinkCollectionSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
+    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   await db.update(drinkCollectionSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkCollectionSquareWebhookEvents, eventId, claim));
@@ -17607,15 +17619,16 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
     return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "session_refunded" } as const;
   }
 
+  let status: string = getBundleCheckoutPollStatus(session);
   if (eventType.startsWith("payment.")) {
     const paymentStatus = String(resource?.status || "").toUpperCase();
     if (paymentStatus === "COMPLETED") {
-      await grantBundlePurchase(session, {
+      status = await grantBundlePurchase(session, {
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.id ?? session.squarePaymentId,
       });
     } else if (paymentStatus === "FAILED") {
-      await updateBundleAccessState(session, {
+      status = await updateBundleAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: "failed",
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
@@ -17623,7 +17636,7 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
         reason: "Square reported the payment as failed.",
       });
     } else if (paymentStatus === "CANCELED") {
-      await updateBundleAccessState(session, {
+      status = await updateBundleAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: "canceled",
         squareOrderId: lookup.squareOrderId ?? resource?.orderId ?? session.squareOrderId,
@@ -17633,18 +17646,18 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
     }
 
     await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
+    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   if (eventType.startsWith("order.")) {
     const parsed = parseSquareOrderState(resource, null, session.amountCents);
     if (parsed.status === "completed") {
-      await grantBundlePurchase(session, {
+      status = await grantBundlePurchase(session, {
         squareOrderId: parsed.squareOrderId ?? lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: parsed.squarePaymentId ?? lookup.squarePaymentId ?? session.squarePaymentId,
       });
     } else if (parsed.status === "failed" || parsed.status === "canceled") {
-      await updateBundleAccessState(session, {
+      status = await updateBundleAccessState(session, {
         purchaseStatus: "revoked",
         checkoutStatus: parsed.status,
         squareOrderId: parsed.squareOrderId ?? lookup.squareOrderId ?? session.squareOrderId,
@@ -17654,14 +17667,14 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
     }
 
     await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: getBundleCheckoutPollStatus(session) } as const;
+    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   if (eventType.startsWith("refund.")) {
     const refundStatus = String(resource?.status || "").toUpperCase();
     const refundState = mapSquareRefundState(refundStatus);
     if (refundState) {
-      await updateBundleAccessState(session, {
+      status = await updateBundleAccessState(session, {
         purchaseStatus: refundState.purchaseStatus,
         checkoutStatus: refundState.checkoutStatus,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
@@ -17671,14 +17684,14 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
       });
     } else if ((refundStatus === "FAILED" || refundStatus === "REJECTED" || refundStatus === "CANCELED")
       && session.status === "refunded_pending") {
-      await grantBundlePurchase(session, {
+      status = await grantBundlePurchase(session, {
         squareOrderId: lookup.squareOrderId ?? session.squareOrderId,
         squarePaymentId: lookup.squarePaymentId ?? resource?.paymentId ?? session.squarePaymentId,
       }, { reversesRefund: true });
     }
 
     await db.update(drinkBundleSquareWebhookEvents).set({ status: "processed" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: refundStatus } as const;
+    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   await db.update(drinkBundleSquareWebhookEvents).set({ status: "ignored" }).where(heldEventRow(drinkBundleSquareWebhookEvents, eventId, claim));
@@ -17847,7 +17860,7 @@ async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutS
 
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedCollectionIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedCollectionIdsForUser(session.userId);
-  if (purchaseType !== "gift" && ownedCollectionIds.has(session.collectionId)) {
+  if (session.status !== "revoked" && purchaseType !== "gift" && ownedCollectionIds.has(session.collectionId)) {
     // Already owned through another payment, a bundle, a gift or a membership: report the checkout as done, but do NOT mark this
     // session completed. It has not been paid. Marked, the poll below answered from the stored status once the buyer stopped owning
     // the item and never asked Square again, so a payment on this link was credited by the webhook alone; and on the next process start
@@ -17876,64 +17889,40 @@ async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutS
   }
 
   const verification = await fetchSquareOrderVerification(session);
-  if (!verification) {
-    await db
-      .update(drinkCollectionCheckoutSessions)
-      .set({
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkCollectionCheckoutSessions.id, session.id));
-
-    return {
-      status: "pending",
-      owned: false,
-      collectionId: session.collectionId,
-      checkoutSessionId: session.id,
-      squareOrderId: session.squareOrderId,
-      squarePaymentId: session.squarePaymentId,
-      failureReason: null,
-    };
-  }
-
-  const parsed = parseSquareOrderState(verification.order, verification.payment, session.amountCents);
-
-  if (parsed.status === "completed") {
+  const parsed = verification ? parseSquareOrderState(verification.order, verification.payment, session.amountCents) : null;
+  if (parsed?.status === "completed") {
     await grantCollectionPurchase(session, {
       squareOrderId: parsed.squareOrderId,
       squarePaymentId: parsed.squarePaymentId,
     });
-    return {
-      status: "completed",
-      owned: purchaseType === "gift" ? false : true,
-      collectionId: session.collectionId,
-      checkoutSessionId: session.id,
-      squareOrderId: parsed.squareOrderId,
-      squarePaymentId: parsed.squarePaymentId,
-      failureReason: null,
-    };
+  } else {
+    // Square readback runs outside the transaction. Only update a checkout that is still pending.
+    await db
+      .update(drinkCollectionCheckoutSessions)
+      .set({
+        ...(parsed && {
+          status: parsed.status,
+          squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
+          squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
+          failureReason: parsed.failureReason ?? null,
+        }),
+        lastVerifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(drinkCollectionCheckoutSessions.id, session.id), eq(drinkCollectionCheckoutSessions.status, "pending")));
   }
 
-  await db
-    .update(drinkCollectionCheckoutSessions)
-    .set({
-      status: parsed.status === "pending" ? session.status : parsed.status,
-      squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
-      squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
-      failureReason: parsed.failureReason ?? null,
-      lastVerifiedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(drinkCollectionCheckoutSessions.id, session.id));
-
+  // A webhook may have won the lock while this poll was verifying the order.
+  const current = await loadCheckoutSessionForUser(session.id, session.userId);
+  if (!current) throw new Error("Checkout session missing after verification");
   return {
-    status: parsed.status,
-    owned: false,
+    status: getCollectionCheckoutPollStatus(current),
+    owned: purchaseType !== "gift" && current.status === "completed",
     collectionId: session.collectionId,
     checkoutSessionId: session.id,
-    squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
-    squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
-    failureReason: parsed.failureReason ?? null,
+    squareOrderId: current.squareOrderId,
+    squarePaymentId: current.squarePaymentId,
+    failureReason: current.failureReason,
   };
 }
 
@@ -17942,7 +17931,7 @@ async function verifyBundleCheckoutSession(session: DrinkBundleCheckoutSessionRe
 
   const purchaseType = normalizePurchaseType(session.purchaseType);
   const ownedBundleIds = purchaseType === "gift" ? new Set<string>() : await loadOwnedBundleIdsForUser(session.userId);
-  if (purchaseType !== "gift" && ownedBundleIds.has(session.bundleId)) {
+  if (session.status !== "revoked" && purchaseType !== "gift" && ownedBundleIds.has(session.bundleId)) {
     // As verifyCollectionCheckoutSession: owned already, so report done, but an unpaid session is not recorded as completed (Q17).
     return {
       status: "completed" as const,
@@ -17968,63 +17957,40 @@ async function verifyBundleCheckoutSession(session: DrinkBundleCheckoutSessionRe
   }
 
   const verification = await fetchSquareOrderVerificationForBundle(session);
-  if (!verification) {
-    await db
-      .update(drinkBundleCheckoutSessions)
-      .set({
-        lastVerifiedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(drinkBundleCheckoutSessions.id, session.id));
-
-    return {
-      status: "pending" as const,
-      owned: false,
-      bundleId: session.bundleId,
-      checkoutSessionId: session.id,
-      squareOrderId: session.squareOrderId,
-      squarePaymentId: session.squarePaymentId,
-      failureReason: null,
-    };
-  }
-
-  const parsed = parseSquareOrderState(verification.order, verification.payment, session.amountCents);
-  if (parsed.status === "completed") {
+  const parsed = verification ? parseSquareOrderState(verification.order, verification.payment, session.amountCents) : null;
+  if (parsed?.status === "completed") {
     await grantBundlePurchase(session, {
       squareOrderId: parsed.squareOrderId,
       squarePaymentId: parsed.squarePaymentId,
     });
-    return {
-      status: "completed" as const,
-      owned: purchaseType === "gift" ? false : true,
-      bundleId: session.bundleId,
-      checkoutSessionId: session.id,
-      squareOrderId: parsed.squareOrderId,
-      squarePaymentId: parsed.squarePaymentId,
-      failureReason: null,
-    };
+  } else {
+    // Square readback runs outside the transaction. Only update a checkout that is still pending.
+    await db
+      .update(drinkBundleCheckoutSessions)
+      .set({
+        ...(parsed && {
+          status: parsed.status,
+          squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
+          squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
+          failureReason: parsed.failureReason ?? null,
+        }),
+        lastVerifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(drinkBundleCheckoutSessions.id, session.id), eq(drinkBundleCheckoutSessions.status, "pending")));
   }
 
-  await db
-    .update(drinkBundleCheckoutSessions)
-    .set({
-      status: parsed.status === "pending" ? session.status : parsed.status,
-      squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
-      squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
-      failureReason: parsed.failureReason ?? null,
-      lastVerifiedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(drinkBundleCheckoutSessions.id, session.id));
-
+  // A webhook may have won the lock while this poll was verifying the order.
+  const current = await loadBundleCheckoutSessionForUser(session.id, session.userId);
+  if (!current) throw new Error("Checkout session missing after verification");
   return {
-    status: parsed.status,
-    owned: false,
+    status: getBundleCheckoutPollStatus(current),
+    owned: purchaseType !== "gift" && current.status === "completed",
     bundleId: session.bundleId,
     checkoutSessionId: session.id,
-    squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
-    squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
-    failureReason: parsed.failureReason ?? null,
+    squareOrderId: current.squareOrderId,
+    squarePaymentId: current.squarePaymentId,
+    failureReason: current.failureReason,
   };
 }
 
@@ -26118,7 +26084,7 @@ r.post("/bundles/:id/create-checkout", requireAuth, async (req, res) => {
         failureReason: "Square did not return a usable checkout link.",
         lastVerifiedAt: new Date(),
         updatedAt: new Date(),
-      }).where(eq(drinkBundleCheckoutSessions.id, checkoutSession.id));
+      }).where(and(eq(drinkBundleCheckoutSessions.id, checkoutSession.id), eq(drinkBundleCheckoutSessions.status, "pending")));
       return res.status(502).json({ ok: false, error: "Failed to create Square checkout link" });
     }
 
@@ -28959,7 +28925,7 @@ r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimi
           lastVerifiedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(drinkCollectionCheckoutSessions.id, checkoutSession.id));
+        .where(and(eq(drinkCollectionCheckoutSessions.id, checkoutSession.id), eq(drinkCollectionCheckoutSessions.status, "pending")));
 
       return res.status(502).json({ ok: false, error: "Failed to create Square checkout link" });
     }
