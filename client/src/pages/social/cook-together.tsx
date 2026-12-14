@@ -1,5 +1,7 @@
-import CookTogether from "@/components/CookTogether";
+import { useParams } from "wouter";
+import CookTogether, { SessionRoom } from "@/components/CookTogether";
 
 export default function CookTogetherPage() {
-  return <CookTogether />;
+  const { sessionId } = useParams<{ sessionId?: string }>();
+  return sessionId ? <SessionRoom key={sessionId} sessionId={sessionId} /> : <CookTogether />;
 }

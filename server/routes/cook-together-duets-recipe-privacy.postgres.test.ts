@@ -101,6 +101,57 @@ if (!PG_URL) {
   const join = (as: string, key: string) => call("POST", `/api/cook-together/${session[key]}/join`, as);
 
   // ------------------------------------------------------------------ Cook Together
+  test("unlisted links require sign-in, stay out of discovery and reopen through personal history", async () => {
+    const base = "/api/cook-together";
+    const created = await call("POST", base + "/create", "owner", {
+      title: "Shared supper", recipeId: recipe.public, isPublic: false, maxParticipants: 2,
+      scheduledFor: new Date(Date.now() + 86400000).toISOString(),
+    });
+    assert.equal(created.status, 200);
+    const id = created.json.session.id;
+    const path = base + "/" + id;
+    const missing = await call("GET", base + "/missing");
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await call("GET", path), missing);
+    assert.equal((await call("GET", base + "/" + session.public)).status, 200);
+    assert.equal((await call("GET", path, "owner")).json.session.isPublic, false);
+    assert.equal((await call("GET", path, "member")).status, 200);
+    const hidden = async (listing: string) => {
+      for (const who of ["anon", "member", "owner"]) {
+        const result = await call("GET", base + "/" + listing, who);
+        assert.equal(result.status, 200);
+        assert.ok(!result.text.includes(id));
+      }
+    };
+    await hidden("scheduled");
+    assert.equal((await call("POST", path + "/join", "member")).status, 200);
+    assert.equal(await status(id), "active");
+    await hidden("active");
+    assert.equal((await call("POST", path + "/join", "fan")).json.error, "Session is full");
+    assert.equal((await call("POST", path + "/complete", "member", {})).status, 403);
+    assert.equal((await call("POST", path + "/complete", "owner", {})).status, 200);
+    assert.equal((await call("POST", path + "/join", "fan")).json.error, "Session already completed");
+    const history = base + "/user/me/history";
+    assert.deepEqual((await call("GET", history, "fan")).json.sessions, []);
+    assert.equal((await call("GET", base + "/user/" + ids.member + "/history", "fan")).status, 403);
+    for (const who of ["member", "owner"]) {
+      const [entry] = (await call("GET", history, who)).json.sessions;
+      assert.equal(entry.id, id);
+      assert.equal((await call("GET", base + "/" + entry.id, who)).json.session.status, "completed");
+    }
+  });
+
+  test("an unlisted link never grants access to the underlying club recipe", async () => {
+    await local.query("UPDATE cook_together_sessions SET is_public = false WHERE id = $1", [session.private]);
+    const path = "/api/cook-together/" + session.private;
+    const missing = await call("GET", "/api/cook-together/missing", "outsider");
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await call("GET", path, "outsider"), missing);
+    assert.deepEqual(await join("outsider", "private"), missing);
+    assert.equal(await participants(session.private), 0);
+    assert.equal((await call("GET", path, "member")).json.session.recipe.title, SECRET_TITLE);
+  });
+
   test("join: anonymous and outsiders get a non-disclosing 404 and change nothing", async () => {
     const missing = await call("POST", "/api/cook-together/no-such-session/join", "outsider");
     for (const who of ["anon", "outsider"]) {

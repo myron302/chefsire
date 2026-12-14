@@ -109,6 +109,7 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
   try {
     const { sessionId } = req.params;
 
+    const viewerId = viewerIdFrom(req);
     const session = await db.execute(sql`
       SELECT
         cts.*,
@@ -124,7 +125,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
       WHERE cts.id = ${sessionId}
-        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
+        AND (cts.is_public = true OR ${viewerId !== null})
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerId)}
     `);
 
     // A session whose recipe the viewer cannot read is indistinguishable from a missing one.
