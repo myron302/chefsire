@@ -34,6 +34,10 @@ const COOK_INPUT_ALIASES = new Map([
   ["mustard seeds", "mustard seed"],
   ["coriander seeds", "coriander seed"],
   ["red lentils", "red lentil"],
+  ["flaxseed", "flax seed"],
+  ["ground flaxseed", "ground flax seed"],
+  ["old-fashioned rolled oats", "old fashioned oat"],
+  ["old fashioned rolled oats", "old fashioned oat"],
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {
