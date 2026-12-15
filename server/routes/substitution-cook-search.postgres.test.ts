@@ -372,11 +372,14 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal((await lookup("smoked atsu-age")).direct.length,0,"no qualifier folding");
 
 
-  // These three observed false-empty plural queries are exact fallbacks only.
+  // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
     [1, "coriander seeds", "coriander seed", "ground coriander seeds"],
     [2, "red lentils", "red lentil", "canned red lentils"],
+    [3, "flaxseed", "flax seed", "toasted flaxseed"],
+    [4, "ground flaxseed", "ground flax seed", "golden ground flaxseed"],
+    [5, "old-fashioned rolled oats", "old fashioned oat", "instant rolled oats"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
@@ -400,6 +403,17 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const fallback = await lookup("  " + spacedUppercase + "  ");
     assert.equal(fallback.ingredient, singular, plural);
     assert.deepEqual(fallback.direct, normally.direct, plural + " direct cards");
+    if (i === 5) {
+      assert.deepEqual((await lookup("old fashioned rolled oats")).direct, normally.direct);
+      assert.equal((await lookup("quick-cooking rolled oats")).direct.length, 0);
+    }
+    if (i === 4) {
+      const whole = await lookup("flax seed");
+      assert.equal(whole.ingredient, "flax seed");
+      assert.ok(whole.direct.length > 0);
+      assert.ok(whole.direct.every(row => !fallback.direct.some(card => card.id === row.id)));
+      assert.equal((await lookup("ground golden flaxseed")).direct.length, 0);
+    }
     assert.deepEqual((await lookup(plural, "vegan")).direct.map(row => row.id), [taggedId]);
     assert.deepEqual((await lookup(qualified)).direct.map(row => row.id), [qualifiedId]);
 
