@@ -14,7 +14,9 @@ export function preflight226(manifestBytes, observationBytes) {
   require(Buffer.isBuffer(manifestBytes) && manifestBytes.length <= 1024**2 && sha(manifestBytes) === MANIFEST, "Wrong exact 226 manifest");
   require(Buffer.isBuffer(observationBytes) && observationBytes.length <= 8*1024**2, "Invalid observation bytes");
   const manifest = JSON.parse(manifestBytes);
-  const observation = JSON.parse(observationBytes);
+  let observation;
+  try { observation = JSON.parse(observationBytes); }
+  catch { throw new Error("Invalid observation JSON"); }
   require(Array.isArray(manifest.chunks) && manifest.chunks.length === 3 &&
     manifest.chunks.every((c,i) => c?.manifest?.entries?.length === [97,99,30][i]) &&
     Array.isArray(manifest.excludedRowIds) && new Set(manifest.excludedRowIds).size === 7, "Wrong manifest scope");
@@ -62,7 +64,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     require(process.argv.length === 5 && process.argv[2] === "plan",
       "Usage: node che13-reviewed-226-preflight.mjs plan MANIFEST OBSERVATION; no apply mode");
-    const result = preflight226(await readFile(process.argv[3]),await readFile(process.argv[4]));
+    let inputs;
+    try { inputs = await Promise.all(process.argv.slice(3).map(path => readFile(path))); }
+    catch { throw new Error("Cannot read private preflight inputs"); }
+    const result = preflight226(...inputs);
     process.stdout.write(JSON.stringify(result)+"\n");
   } catch (error) {
     process.stderr.write(String(error.message)+"\n");
