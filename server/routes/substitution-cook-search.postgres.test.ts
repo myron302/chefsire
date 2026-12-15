@@ -130,6 +130,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["pont-l'évêque", "pont l evêque"],
     ["bleu d'auvergne", "bleu d auvergne"],
     ["fourme d'ambert", "fourme d ambert"],
+    ["atsu-age", "atsu age"],
+    ["baker's caramel", "baker s caramel"],
+    ["papaw", "pawpaw"],
+    ["shrimp chips", "shrimp chip"],
+    ["açaí", "açai"],
   ];
   for (const [index, [alias, canonical]] of reviewedFoodLabels.entries()) {
     const key = "reviewed-food-" + index;
@@ -182,6 +187,14 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   `);
   assert.deepEqual((await lookup("frisée")).direct.map((row) => row.id), ["frisee-exact-swap"]);
   assert.deepEqual((await lookup("frisee")).direct.map((row) => row.id), ["frisee-swap"]);
+
+  assert.deepEqual((await lookup("Atsu‑age")).direct, (await lookup("atsu age")).direct);
+  assert.deepEqual((await lookup("Baker’s caramel")).direct, (await lookup("baker s caramel")).direct);
+  assert.deepEqual((await lookup("Acai")).direct, (await lookup("açai")).direct);
+  for (const input of [
+    "papaya", "green papaw", "curry shrimp chips", "dried shrimp", "açaí juice", "acai powder",
+    "smoked atsu-age", "caramel sauce", "water chestnut powder",
+  ]) assert.deepEqual((await lookup(input)).direct, [], input);
 
   const molasses = await lookup(" Molasses ");
   assert.equal(molasses.ingredient, "Molasses");
