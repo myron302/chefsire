@@ -89,12 +89,14 @@ function createEngine({manifestBytes,preflight,before,ratios,schemaBytes,target,
       has_any_column_privilege(current_user,'public.substitution_ingredients','UPDATE') bad_roster_column,
       has_any_column_privilege(current_user,'public.substitution_ingredients','INSERT') bad_roster_insert,
       has_any_column_privilege(current_user,'public.substitutions','INSERT') bad_swap_insert,
+      EXISTS(SELECT 1 FROM pg_catalog.pg_namespace n WHERE n.nspname IN ('public','che13_226_manual_lock') AND pg_has_role(current_user,n.nspowner,'USAGE')) bad_schema_owner,
+      EXISTS(SELECT 1 FROM pg_catalog.pg_database d JOIN pg_catalog.pg_roles r ON r.oid=d.datdba WHERE d.datname=current_database() AND r.rolname=current_user) bad_database_owner,
       EXISTS(SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON r.oid=m.member WHERE r.rolname=current_user) bad_membership,
       has_column_privilege(current_user,'public.substitutions','ratio','UPDATE') ratio_allowed,
       EXISTS(SELECT 1 FROM pg_catalog.pg_attribute a WHERE a.attrelid='public.substitutions'::regclass AND a.attnum>0 AND NOT a.attisdropped AND a.attname<>'ratio' AND has_column_privilege(current_user,a.attrelid,a.attnum,'UPDATE')) bad_swap_column,
       EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb)) bad_role
       FROM pg_catalog.pg_proc p WHERE p.oid=to_regprocedure('che13_226_manual_lock.lock_catalog()')`);
-    assert(r && r.definer && !r.public_execute && r.allowed_execute && r.ratio_allowed && !r.bad_swaps && !r.bad_roster && !r.bad_roster_column && !r.bad_swap_column && !r.bad_roster_insert && !r.bad_swap_insert && !r.bad_membership && !r.bad_role);
+    assert(r && r.definer && !r.public_execute && r.allowed_execute && r.ratio_allowed && !r.bad_swaps && !r.bad_roster && !r.bad_roster_column && !r.bad_swap_column && !r.bad_roster_insert && !r.bad_swap_insert && !r.bad_membership && !r.bad_schema_owner && !r.bad_database_owner && !r.bad_role);
     assert.equal(r.owner,pin.brokerOwner);assert.notEqual(r.owner,pin.role);
     assert.deepEqual(r.settings,["search_path=pg_catalog, pg_temp"]);
     assert.equal(r.body.replace(/\s+/g," ").trim(),"BEGIN LOCK TABLE public.substitution_ingredients, public.substitutions IN SHARE ROW EXCLUSIVE MODE; END");
