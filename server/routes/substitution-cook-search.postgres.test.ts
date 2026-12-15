@@ -133,6 +133,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["atsu-age", "atsu age"],
     ["baker's caramel", "baker s caramel"],
     ["papaw", "pawpaw"],
+    ["pre-gel starch", "pre gel starch"], ["fuzzy gourd", "fuzzy melon"],
+    ["pitaya", "dragon fruit"], ["coulommiers", "coulommier"],
     ["shrimp chips", "shrimp chip"],
     ["açaí", "açai"],
   ];
@@ -194,6 +196,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const input of [
     "papaya", "green papaw", "curry shrimp chips", "dried shrimp", "açaí juice", "acai powder",
     "smoked atsu-age", "caramel sauce", "water chestnut powder",
+    "pre-gel starch flour", "fuzzy melon powder", "frozen dragon fruit", "coulommiers rind",
   ]) assert.deepEqual((await lookup(input)).direct, [], input);
 
   const molasses = await lookup(" Molasses ");

@@ -83,6 +83,11 @@ const COOK_INPUT_ALIASES = new Map([
   ["pilchards", "pilchard"],
   ["raisins", "raisin"],
   ["papaw", "pawpaw"],
+  // Verified spellings from the same exact recipe-source headings.
+  ["pre-gel starch", "pre gel starch"],
+  ["fuzzy gourd", "fuzzy melon"],
+  ["pitaya", "dragon fruit"],
+  ["coulommiers", "coulommier"],
   ["shrimp chips", "shrimp chip"],
   ["acai", "açai"],
   ["sardines", "sardine"],
