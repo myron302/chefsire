@@ -50,3 +50,14 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+test("reviewed mustard and self-rising flour searches do not fold other catalog labels", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("  Powdered   MUSTARD ")), "dry mustard");
+  assert.equal(cookIngredientFallback("self rising flour"), "self-rising flour");
+  for (const input of [
+    "mustard powder", "whole mustard seed", "prepared mustard", "smoked powdered mustard",
+    "self raising flour", "self-rising cornmeal", "self rising gluten-free flour", "gluten-free self rising flour",
+  ]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});

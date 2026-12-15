@@ -92,6 +92,45 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return response.json() as Promise<Results>;
   };
 
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('dry-mustard', 'dry mustard'),
+      ('mustard-powder', 'mustard powder'),
+      ('self-rising', 'Self-rising flour'),
+      ('self-raising', 'self raising flour');
+    INSERT INTO substitutions(id, ingredient_id, text, ratio, diet_tags) VALUES
+      ('dry-mustard-swap', 'dry-mustard', 'Dry mustard fixture', 'measured', '["vegan"]'),
+      ('mustard-powder-swap', 'mustard-powder', 'Separate mustard powder fixture', NULL, '[]'),
+      ('self-rising-swap', 'self-rising', 'Hyphenated flour fixture', 'measured', '[]'),
+      ('self-raising-swap', 'self-raising', 'Separate self raising flour fixture', NULL, '[]');
+  `);
+  for (const [alias, canonical] of [
+    ["powdered mustard", "dry mustard"],
+    ["self rising flour", "self-rising flour"],
+  ]) {
+    const exact = await lookup(canonical);
+    const mapped = await lookup(alias);
+    assert.equal(mapped.ingredient, exact.ingredient);
+    assert.ok(mapped.direct.length > 0, alias);
+    assert.deepEqual(mapped.direct, exact.direct, alias);
+  }
+  assert.deepEqual((await lookup("powdered mustard", "vegan")).direct.map((row) => row.id), ["dry-mustard-swap"]);
+  assert.deepEqual((await lookup("self rising flour", "gluten-free")).direct, []);
+  assert.deepEqual((await lookup("mustard powder")).direct.map((row) => row.id), ["mustard-powder-swap"]);
+  assert.deepEqual((await lookup("self raising flour")).direct.map((row) => row.id), ["self-raising-swap"]);
+  for (const input of ["prepared mustard", "smoked powdered mustard", "gluten-free self rising flour"]) {
+    assert.deepEqual((await lookup(input)).direct, [], input);
+  }
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('exact-powdered', 'powdered mustard'), ('exact-spaced-rising', 'self rising flour');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES
+      ('exact-powdered-swap', 'exact-powdered', 'Exact powdered mustard group'),
+      ('exact-spaced-swap', 'exact-spaced-rising', 'Exact spaced flour group');
+  `);
+  assert.deepEqual((await lookup("powdered mustard")).direct.map((row) => row.id), ["exact-powdered-swap"]);
+  assert.deepEqual((await lookup("self rising flour")).direct.map((row) => row.id), ["exact-spaced-swap"]);
+
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);

@@ -32,6 +32,10 @@ const COOK_INPUT_ALIASES = new Map([
 export function cookIngredientFallback(normalizedQuery: string): string {
   // Bound punctuation folding to reviewed aliases; exact catalog lookup uses the original query.
   const spelling = normalizedQuery.replace(/[\u2010\u2011]/g, "-").replace(/\u2019/g, "'");
+  // These exact public inputs had no direct rows. Keep the distinct catalog
+  // sources for "mustard powder" and "self raising flour" unchanged.
+  if (spelling === "powdered mustard") return "dry mustard";
+  if (spelling === "self rising flour") return "self-rising flour";
   return COOK_INPUT_ALIASES.get(spelling) ?? normalizedQuery;
 }
 
