@@ -13,6 +13,20 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// These import labels were verified against separate catalog identities.
+// Treat no other suffix, qualifier or compound as a synonym.
+const LEGACY_COOK_LABELS = new Map([
+  ["molass", "Molasses"],
+  ["blackstrap molass", "Blackstrap molasses"],
+  ["pomegranate molass", "Pomegranate molasses"],
+  ["sorghum molass", "Sorghum molasses"],
+  ["baking powder double acting", "Double-acting baking powder"],
+]);
+
+export function reviewedCookDisplayLabel(normalizedCatalogName: string | undefined): string | null {
+  return normalizedCatalogName ? LEGACY_COOK_LABELS.get(normalizedCatalogName) ?? null : null;
+}
+
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
@@ -65,6 +79,19 @@ const COOK_INPUT_ALIASES = new Map([
   ["pilchards", "pilchard"],
   ["raisins", "raisin"],
   ["sardines", "sardine"],
+  // Exact public searches for these names had no direct results, while each
+  // distinct catalog label below had a direct group. Do not strip "chopped" or
+  // other preparation qualifiers to redirect unverified searches.
+  ["double acting baking powder", "baking powder double acting"],
+  ["sweet onions", "sweet onion"],
+  ["dried currants", "dried currant"],
+  ["rice crackers", "rice cracker"],
+  ["potato chips", "potato chip"],
+  ["sesame seeds", "sesame seed"],
+  ["kiwi berries", "baby kiwifruit"],
+  ["longans", "longan"],
+  ["rambutans", "rambutan"],
+  ...Array.from(LEGACY_COOK_LABELS, ([legacy, label]) => [label.toLowerCase(), legacy] as const),
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {

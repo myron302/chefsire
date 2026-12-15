@@ -17,7 +17,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -167,6 +167,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     .where(sql`${baseName} IN (${query}, ${fallback})`)
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
   const sameSource = sql`${baseName} = ${group?.normalized ?? query}`;
   // The generic catalog group currently has these two reviewed ripe-use options.
   // Do not borrow future options (or broader related results) for this qualifier.
@@ -237,8 +238,11 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
       if (!paged || rows.length < limit || distinct.length > end || limit > COOK_PAGED_SOURCE_CAP) {
         if (previousDigest && (distinct.length < offset || previousDigest !== cookPageDigest(query, diet, distinct.slice(0, offset)))) return null;
         const nextCursor = paged && distinct.length > end ? `${end}.${cookPageDigest(query, diet, distinct.slice(0, end))}` : null;
+        // Keep digests, ranking and membership on the original row values.
+        // Only the returned label is corrected, on the first and later pages.
+        const pageRows = distinct.slice(offset, end);
         return {
-          direct: distinct.slice(offset, end),
+          direct: displayLabel ? pageRows.map((row) => ({ ...row, ingredient: displayLabel })) : pageRows,
           directPage: { nextCursor, limited: scanCapped && !nextCursor },
         };
       }
@@ -275,7 +279,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
     direct: page.direct,
     ...(paged ? { directPage: page.directPage } : {}),
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
+import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient, reviewedCookDisplayLabel } from "./substitution-cook-search.ts";
 
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
@@ -85,7 +85,16 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   assert.equal(cookIngredientFallback("dried apples"), "dried apple");
   assert.equal(cookIngredientFallback("tortilla chips"), "tortilla chip");
   assert.equal(cookIngredientFallback(normalizeCookIngredient(" RIPE  BAEL FRUIT ")), "bael fruit");
+  for (const [display, legacy] of [
+    ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
+    ["Pomegranate molasses", "pomegranate molass"], ["Sorghum molasses", "sorghum molass"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${display.toUpperCase()}  `)), legacy);
+    assert.equal(reviewedCookDisplayLabel(legacy), display);
+    assert.equal(reviewedCookDisplayLabel(normalizeCookIngredient(display)), null);
+  }
   for (const input of [
+    "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar", "sorghum syrup",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
     "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples",
@@ -124,4 +133,22 @@ test("verified catalog spellings return a bounded fallback without stripping qua
     "chocolate corn chips", "canned sardines", "seedless raisins", "mahi fillets"]) {
     assert.equal(cookIngredientFallback(input), input, input);
   }
+});
+
+
+test("exact pantry and fruit inputs do not erase preparation or variety", () => {
+  for (const [input, catalogName] of [
+    ["double-acting baking powder", "baking powder double acting"],
+    ["double acting baking powder", "baking powder double acting"],
+    ["sweet onions", "sweet onion"], ["dried currants", "dried currant"],
+    ["rice crackers", "rice cracker"], ["potato chips", "potato chip"],
+    ["sesame seeds", "sesame seed"], ["kiwi berries", "baby kiwifruit"],
+    ["longans", "longan"], ["rambutans", "rambutan"],
+  ]) assert.equal(cookIngredientFallback(input), catalogName, input);
+  for (const input of [
+    "single-acting baking powder", "baking powder", "storage onions", "fresh currants", "frozen currants",
+    "barbecue potato chips", "black sesame seeds", "toasted sesame seeds", "green kiwifruit",
+    "chopped fresh parsley", "chopped fresh rosemary", "dried longans", "canned rambutans",
+  ]) assert.equal(cookIngredientFallback(input), input, input);
+  assert.equal(reviewedCookDisplayLabel("baking powder double acting"), "Double-acting baking powder");
 });
