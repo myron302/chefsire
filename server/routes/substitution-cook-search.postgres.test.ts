@@ -156,20 +156,6 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const input of ["unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp"]) {
     assert.deepEqual((await lookup(input)).direct, [], input);
   }
-  const reformatted = (await lookup("buttermilk")).direct.map((row) => row.id).sort();
-  assert.deepEqual(reformatted, ["b-fmt-2", "b-fmt-context", "b1", "b2", "b3"],
-    "collapse only formatting-only duplicates; preserve a distinct context, even with identical ingredients");
-  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-ripe-bael', 'Ripe Bael Fruit')");
-  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('bael-exact-direct', 'exact-ripe-bael', 'Dedicated catalog group')");
-  assert.deepEqual((await lookup("ripe bael fruit")).direct.map((row) => row.id), ["bael-exact-direct"]);
-  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-hyphen', 'Brown-sugar')");
-  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
-  assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
-    "exact hyphenated catalog names still take precedence");
-  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
-  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
-  assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
-
   // Synthetic canonical groups prove routing, without using production catalog rows.
   const noodleAndOtherAliases = [
     ["refried beans", "refried bean"],
@@ -198,4 +184,18 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("fried chow mein noodles")).direct.map((row) => row.id), ["exact-fried-swap"]);
   assert.deepEqual((await lookup("chow mein")).direct.map((row) => row.id), ["reviewed-alias-4-swap"]);
 
+  const reformatted = (await lookup("buttermilk")).direct.map((row) => row.id).sort();
+  assert.deepEqual(reformatted, ["b-fmt-2", "b-fmt-context", "b1", "b2", "b3"],
+    "collapse only formatting-only duplicates; preserve a distinct context, even with identical ingredients");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-ripe-bael', 'Ripe Bael Fruit')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('bael-exact-direct', 'exact-ripe-bael', 'Dedicated catalog group')");
+  assert.deepEqual((await lookup("ripe bael fruit")).direct.map((row) => row.id), ["bael-exact-direct"]);
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-hyphen', 'Brown-sugar')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-hyphen-direct', 'exact-hyphen', 'Different exact catalog grouping')");
+  assert.deepEqual((await lookup("brown-sugar")).direct.map((row) => row.id), ["exact-hyphen-direct"],
+    "exact hyphenated catalog names still take precedence");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
+  assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
 });
+
