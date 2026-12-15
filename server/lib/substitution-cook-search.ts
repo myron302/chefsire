@@ -16,6 +16,12 @@ export function normalizeCookIngredient(value: string): string {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["eggs", "egg"],
+  ["ripe bael fruit", "bael fruit"],
+  ["brown-sugar", "brown sugar"],
+  ["all-purpose flour", "all purpose flour"],
+  ["chicken breasts", "chicken breast"],
+  ["tomatoes", "tomato"],
   ["atsu-age", "atsu age"],
   ["bleu d'auvergne", "bleu d auvergne"],
   ["dragées", "dragee"],
@@ -23,12 +29,6 @@ const COOK_INPUT_ALIASES = new Map([
   ["fennel seeds", "fennel seed"],
   ["lima beans", "lima bean"],
   ["lingonberries", "lingonberry"],
-  ["eggs", "egg"],
-  ["ripe bael fruit", "bael fruit"],
-  ["brown-sugar", "brown sugar"],
-  ["all-purpose flour", "all purpose flour"],
-  ["chicken breasts", "chicken breast"],
-  ["tomatoes", "tomato"],
   ["scallions", "scallion"],
   ["green onions", "green onion"],
   ["bicarbonate of soda", "baking soda"],

@@ -2,15 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
 
-test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
-  assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
-  assert.equal(escapeCookLike("10%_\\milk"), "10\\%\\_\\\\milk");
-  assert.deepEqual(parseCookDietTags("vegan,dairy-free,vegan"), ["vegan", "dairy-free"]);
-  assert.deepEqual(parseCookDietTags(undefined), []);
-  assert.equal(parseCookDietTags(["vegan"]), null);
-  assert.equal(parseCookDietTags("vegan,safe"), null);
-});
-
 test("seven measured catalog spellings route to the intended exact food without widening qualifiers", () => {
   for (const [input, expected] of [
     ["ATSU‑AGE", "atsu age"],
@@ -29,6 +20,15 @@ test("seven measured catalog spellings route to the intended exact food without 
   ]) {
     assert.equal(cookIngredientFallback(input), input);
   }
+});
+
+test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
+  assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
+  assert.equal(escapeCookLike("10%_\\milk"), "10\\%\\_\\\\milk");
+  assert.deepEqual(parseCookDietTags("vegan,dairy-free,vegan"), ["vegan", "dairy-free"]);
+  assert.deepEqual(parseCookDietTags(undefined), []);
+  assert.equal(parseCookDietTags(["vegan"]), null);
+  assert.equal(parseCookDietTags("vegan,safe"), null);
 });
 
 test("one-edit suggestions are bounded and ambiguous matches are never selected automatically", () => {

@@ -92,6 +92,44 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return response.json() as Promise<Results>;
   };
 
+  const buttermilk = await lookup("buttermilk");
+  assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
+  assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
+  for (const query of ["milk", "miso", "mirin", "almond extract", "worcestershire sauce"]) {
+    const direct = (await lookup(query)).direct;
+    assert.ok(direct.length > 0, query);
+    assert.deepEqual([...new Set(direct.map((row) => row.ingredient.toLowerCase()))], [query]);
+  }
+  assert.equal((await lookup("butermilk")).suggestion, "buttermilk");
+  assert.deepEqual((await lookup("egg")).supportedDietTags, ["vegan", "vegetarian", "dairy-free"]);
+  const filtered = await lookup("egg", "dairy-free,vegetarian");
+  assert.deepEqual(filtered.direct.map((row) => row.id), ["e1"], "tagged rows must be selected before candidate cap");
+  assert.deepEqual(filtered.related, [], "the diet condition must apply to ingredient as well as substitution-text matches");
+  assert.deepEqual((await lookup("100%")).related.map((row) => row.id), ["percent"], "literal LIKE metacharacters");
+  const plural = await lookup(" Eggs ");
+  const singular = await lookup("egg");
+  assert.equal(plural.ingredient, "Egg");
+  assert.ok(plural.direct.length > 0);
+  assert.deepEqual(plural.direct, singular.direct, "the explicit plural uses the same canonical direct results");
+  assert.deepEqual(plural.related.map((row) => row.id).sort(), ["related-untagged", "reverse-eggs"], "reviewed label variants find canonical related rows, but qualified sources stay related");
+  assert.deepEqual((await lookup("eggs", "vegan")).direct.map((row) => row.id), ["e2"], "alias fallback preserves dietary filtering");
+  assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
+  for (const [input, expected] of [
+    ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
+    ["all‑purpose flour", "flour-direct"], ["chicken breasts", "chicken-direct"], ["tomatoes", "tomato-direct"],
+    ["scallions", "scallion-direct"], ["green onions", "green-onion-direct"],
+    ["  BICARBONATE   OF  SODA ", "soda-direct"], ["confectioner's sugar", "confsugar-direct"],
+    ["confectioners’ sugar", "confsugar-direct"],
+    ["salted butter", "salted-direct"], ["unsalted butter", "unsalted-direct"], ["cilantro", "cilantro-direct"],
+    ["coriander", "coriander-direct"], ["baking powder", "powder-direct"], ["cornstarch", "corn-direct"],
+    ["corn starch", "corn-space-direct"],
+  ]) {
+    assert.deepEqual((await lookup(input)).direct.map((row) => row.id), [expected], input);
+  }
+  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves"]) {
+    assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
+  }
+  assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
   const testedSpellings = [
     ["atsu-age", "atsu age"],
     ["Bleu d’Auvergne", "bleu d auvergne"],
@@ -144,44 +182,6 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("atsu-age")).direct.map((row) => row.id), ["seven-exact-atsu-direct"]);
   assert.deepEqual((await lookup("Lima beans")).direct.map((row) => row.id), ["seven-exact-limas-direct"]);
 
-  const buttermilk = await lookup("buttermilk");
-  assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
-  assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);
-  for (const query of ["milk", "miso", "mirin", "almond extract", "worcestershire sauce"]) {
-    const direct = (await lookup(query)).direct;
-    assert.ok(direct.length > 0, query);
-    assert.deepEqual([...new Set(direct.map((row) => row.ingredient.toLowerCase()))], [query]);
-  }
-  assert.equal((await lookup("butermilk")).suggestion, "buttermilk");
-  assert.deepEqual((await lookup("egg")).supportedDietTags, ["vegan", "vegetarian", "dairy-free"]);
-  const filtered = await lookup("egg", "dairy-free,vegetarian");
-  assert.deepEqual(filtered.direct.map((row) => row.id), ["e1"], "tagged rows must be selected before candidate cap");
-  assert.deepEqual(filtered.related, [], "the diet condition must apply to ingredient as well as substitution-text matches");
-  assert.deepEqual((await lookup("100%")).related.map((row) => row.id), ["percent"], "literal LIKE metacharacters");
-  const plural = await lookup(" Eggs ");
-  const singular = await lookup("egg");
-  assert.equal(plural.ingredient, "Egg");
-  assert.ok(plural.direct.length > 0);
-  assert.deepEqual(plural.direct, singular.direct, "the explicit plural uses the same canonical direct results");
-  assert.deepEqual(plural.related.map((row) => row.id).sort(), ["related-untagged", "reverse-eggs"], "reviewed label variants find canonical related rows, but qualified sources stay related");
-  assert.deepEqual((await lookup("eggs", "vegan")).direct.map((row) => row.id), ["e2"], "alias fallback preserves dietary filtering");
-  assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
-  for (const [input, expected] of [
-    ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
-    ["all‑purpose flour", "flour-direct"], ["chicken breasts", "chicken-direct"], ["tomatoes", "tomato-direct"],
-    ["scallions", "scallion-direct"], ["green onions", "green-onion-direct"],
-    ["  BICARBONATE   OF  SODA ", "soda-direct"], ["confectioner's sugar", "confsugar-direct"],
-    ["confectioners’ sugar", "confsugar-direct"],
-    ["salted butter", "salted-direct"], ["unsalted butter", "unsalted-direct"], ["cilantro", "cilantro-direct"],
-    ["coriander", "coriander-direct"], ["baking powder", "powder-direct"], ["cornstarch", "corn-direct"],
-    ["corn starch", "corn-space-direct"],
-  ]) {
-    assert.deepEqual((await lookup(input)).direct.map((row) => row.id), [expected], input);
-  }
-  for (const qualifier of ["chicken breast cooked", "tomatoes sun dried", "unsalted vegan butter", "coriander leaves"]) {
-    assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
-  }
-  assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
   await client.query(`
     INSERT INTO substitutions (id, ingredient_id, text, ratio, signature, context, components, method) VALUES
       ('bael-mangosteen', 'bael', 'ripe mangosteen segments', '1 cup per 1 cup', 'ripe mangosteen segments', '', '[]', '{}'),
