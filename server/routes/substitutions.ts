@@ -4,7 +4,7 @@ import { Router, Request, Response } from "express";
 
 import type { drizzle } from "drizzle-orm/neon-serverless";
 import { db as sharedDb } from "../db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ilike, notInArray, or, sql } from "drizzle-orm";
 import {
   substitutionIngredients,
   substitutions,
@@ -20,6 +20,34 @@ import {
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
+
+// Hide the reviewed, unqualified legacy recommendations for shark or hijiki below.
+// This does not hide the source ingredient
+// or a different recipe direction. The underlying catalog remains untouched.
+// FDA/EPA differentiates scallops from shark for mercury-sensitive audiences:
+// https://www.fda.gov/food/consumers/advice-about-eating-fish
+// CFIA advises against consuming hijiki:
+// https://inspection.canada.ca/en/food-safety-consumers/fact-sheets/specific-products-and-risks/chemical-hazards/inorganic-arsenic
+const HIDDEN_RECOMMENDATION_IDS = [
+  "4caffa54-57d8-4b3e-aab5-5f8a52114380", // amberjack to shark
+  "10630549-5215-44fe-9ed2-d690ca2cb757", // arame to hijiki
+  "e678d40c-c443-4d66-9163-0be1c26d218f", // bay scallop to shark
+  "95c9d7a9-0e07-49be-a02d-4a48f56fd29b", // bonita to shark
+  "b3a13af6-b2af-4399-a5e2-eb629e6c0d29", // calico scallop to shark
+  "089b4bad-b486-4414-ab2d-d07d21a3d6df", // cobia to shark
+  "45dc9415-9dcb-452a-872f-d8cce0868de4", // dogfish to shark
+  "a40af2f6-931e-41a8-88b4-c633cb0847b7", // dulse to hijiki
+  "6aae8edb-b5da-4a14-ac67-4ce66a34dce9", // mahi mahi to shark
+  "448773f2-a310-4e0b-8038-ea72fa3ee125", // monkfish to shark
+  "61263859-0bc4-4d15-aa27-368a62a31e85", // scallop to shark
+  "136f90c8-8b6d-4aeb-a1f8-bdc24733daaf", // sea scallop to shark
+  "edf6ebc2-d1f5-49a7-99f6-40f18d10b56b", // skate to shark
+  "50b53688-e561-44d5-b5fb-0e62abd7ce0f", // swordfish to shark
+  "77ec064d-eb34-4e0f-96eb-befc04f9bd40", // swordfish to shark
+  "2171799a-010b-46e0-ae60-6db3312d01da", // tuna to shark
+  "5caf92e6-3691-4a64-be3b-7d15eb52de69", // tuna to shark
+];
+const visibleRecommendation = () => notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS);
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 const MAX_SCAN_LIMIT = 500;
@@ -193,7 +221,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     })
       .from(substitutions)
       .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
-      .where(where)
+      .where(and(where, visibleRecommendation()))
       // Collapse copies before the cap. Within identical formulations prefer the curated row.
       .orderBy(...sameFormulation, priority, originPriority, formatOnlyCopy, substitutions.id)
       .as("cook_display_candidates");
@@ -245,7 +273,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
  *  - limit: number (default 10, max 100)
  *  - offset: number (default 0)
  */
-router.get("/", async (req: Request, res: Response) => {
+export async function findSubstitutions(db: ReturnType<typeof drizzle> | null, req: Request, res: Response) {
   if (!db) {
     return res.status(503).json({
       error: "SERVICE_UNAVAILABLE",
@@ -270,14 +298,17 @@ router.get("/", async (req: Request, res: Response) => {
       ? await resolveIngredientLookup(db, ingredientFilter)
       : null;
 
+    const search = q
+      ? or(ilike(substitutionIngredients.ingredient, "%" + q + "%"), ilike(substitutions.text, "%" + q + "%"))
+      : undefined;
     const where =
       ingredientLookup && q
         ? and(
             eq(substitutions.ingredientId, ingredientLookup.id),
-            sql`${substitutionIngredients.ingredient} ILIKE ${"%" + q + "%"} OR ${substitutions.text} ILIKE ${"%" + q + "%"}`
+            search
           )
         : q
-        ? sql`${substitutionIngredients.ingredient} ILIKE ${"%" + q + "%"} OR ${substitutions.text} ILIKE ${"%" + q + "%"}`
+        ? search
         : ingredientLookup
         ? eq(substitutions.ingredientId, ingredientLookup.id)
         : normalizedIngredientFilter
@@ -291,7 +322,7 @@ router.get("/", async (req: Request, res: Response) => {
         substitutionIngredients,
         eq(substitutions.ingredientId, substitutionIngredients.id)
       )
-      .where(where as any);
+      .where(and(where, visibleRecommendation()));
 
     const total = totalRows[0]?.count ?? 0;
 
@@ -315,7 +346,7 @@ router.get("/", async (req: Request, res: Response) => {
         substitutionIngredients,
         eq(substitutions.ingredientId, substitutionIngredients.id)
       )
-      .where(where as any)
+      .where(and(where, visibleRecommendation()))
       .limit(Math.min(Math.max(offset + limit, MIN_RANKING_WINDOW), MAX_SCAN_LIMIT));
 
     const rankedRows = rankSubstitutions(rows, { requestedContext: context });
@@ -332,7 +363,9 @@ router.get("/", async (req: Request, res: Response) => {
       console.info(`[subs] GET /api/substitutions completed in ${elapsedMs.toFixed(1)}ms`);
     }
   }
-});
+}
+
+router.get("/", (req, res) => findSubstitutions(db, req, res));
 
 /**
  * GET /api/substitutions/:ingredient
@@ -375,7 +408,7 @@ router.get("/:ingredient", async (req: Request, res: Response) => {
         provenance: substitutions.provenance,
       })
       .from(substitutions)
-      .where(eq(substitutions.ingredientId, ingredientLookup.id));
+      .where(and(eq(substitutions.ingredientId, ingredientLookup.id), visibleRecommendation()));
 
     const rowsWithIngredient = rows.map((row) => ({
       ...row,

@@ -4,7 +4,7 @@ import test from "node:test";
 import express from "express";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { findCookSwaps } from "./substitutions";
+import { findCookSwaps, findSubstitutions } from "./substitutions";
 
 type Row = { id: string; ingredient: string; text: string; ratio: string | null; dietTags: string[] };
 type Results = { ingredient: string | null; direct: Row[]; related: Row[]; suggestion: string | null; supportedDietTags: string[] };
@@ -71,6 +71,13 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('percent', 'm', '100% sample', '[]');
   `);
   const app = express();
+  app.get("/api/legacy-substitutions", async (req, res, next) => {
+    try {
+      await findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
   app.get("/api/substitutions", async (req, res, next) => {
     try {
       await findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res);
@@ -169,4 +176,100 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('scallop-seafood', 'scallop'), ('shark-source', 'shark'),
+      ('arame-seaweed', 'arame'), ('dulse-seaweed', 'dulse'), ('hijiki-source', 'hijiki');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio) VALUES
+      ('61263859-0bc4-4d15-aa27-368a62a31e85', 'scallop-seafood', 'shark (general)', ''),
+      ('10630549-5215-44fe-9ed2-d690ca2cb757', 'arame-seaweed', 'hijiki', ''),
+      ('a40af2f6-931e-41a8-88b4-c633cb0847b7', 'dulse-seaweed', 'hijiki (general)', ''),
+      ('scallop-existing', 'scallop-seafood', 'sea scallop', '1:1'),
+      ('shark-existing', 'shark-source', 'another fish', '1:1'),
+      ('arame-existing', 'arame-seaweed', 'wakame', '1:1'),
+      ('dulse-existing', 'dulse-seaweed', 'nori', '1:1'),
+      ('hijiki-existing', 'hijiki-source', 'wakame', '1:1');
+  `);
+  const scallops = await lookup("scallops");
+  assert.equal(scallops.ingredient, "scallop");
+  assert.deepEqual(scallops.direct, (await lookup("scallop")).direct);
+  assert.deepEqual(scallops.direct.map((row) => row.id), ["scallop-existing"]);
+  assert.deepEqual((await lookup("arame")).direct.map((row) => row.id), ["arame-existing"]);
+  assert.deepEqual((await lookup("dulse")).direct.map((row) => row.id), ["dulse-existing"]);
+  for (const [ingredient, expected] of [
+    ["scallop", "scallop-existing"], ["arame", "arame-existing"], ["dulse", "dulse-existing"],
+  ]) {
+    for (const filters of [{ q: ingredient }, { q: ingredient, ingredient }, { ingredient }]) {
+      const params = new URLSearchParams({ limit: "100" });
+      for (const [key, value] of Object.entries(filters)) if (value !== undefined) params.set(key, value);
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions` + "?" + params);
+      assert.equal(response.status, 200);
+      const legacy = await response.json() as { total: number; items: Row[] };
+      assert.equal(legacy.total, 1, ingredient + " legacy total must exclude the hidden recommendation");
+      assert.deepEqual(legacy.items.map((row) => row.id), [expected], ingredient + " legacy search");
+    }
+  }
+
+  await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('arame-reverse-control', 'dulse-seaweed', 'arame')");
+  const legacyUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions`;
+  const broadLegacy = await (await fetch(legacyUrl + "?q=arame")).json() as { total: number; items: Row[] };
+  assert.equal(broadLegacy.total, 2, "unfiltered search keeps a non-held reverse match");
+  assert.deepEqual(broadLegacy.items.map((row) => row.id).sort(), ["arame-existing", "arame-reverse-control"]);
+  const narrowLegacy = await (await fetch(legacyUrl + "?q=arame&ingredient=arame")).json() as { total: number; items: Row[] };
+  assert.equal(narrowLegacy.total, 1, "ingredient filter groups with both search alternatives");
+  assert.deepEqual(narrowLegacy.items.map((row) => row.id), ["arame-existing"]);
+  await client.query("DELETE FROM substitutions WHERE id='arame-reverse-control'");
+  const shark = await lookup("shark");
+  assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
+  assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
+  const hijiki = await lookup("hijiki");
+  assert.deepEqual(hijiki.direct.map((row) => row.id), ["hijiki-existing"]);
+  assert.ok(!hijiki.related.some((row) => row.id === "10630549-5215-44fe-9ed2-d690ca2cb757" ||
+    row.id === "a40af2f6-931e-41a8-88b4-c633cb0847b7"));
+  assert.deepEqual((await lookup("dried scallops")).direct, [], "only the exact reviewed plural can fall back");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-scallops', 'scallops')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-scallops-direct', 'exact-scallops', 'An independently labeled swap')");
+  assert.deepEqual((await lookup("scallops")).direct.map((row) => row.id), ["exact-scallops-direct"]);
+  const hiddenRows = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id IN ($1, $2, $3)", [
+    "61263859-0bc4-4d15-aa27-368a62a31e85", "10630549-5215-44fe-9ed2-d690ca2cb757", "a40af2f6-931e-41a8-88b4-c633cb0847b7",
+  ]);
+  assert.equal(hiddenRows.rows[0].count, 3, "no records should be deleted");
+
+  // The expanded editorial list covers every observed unqualified target row,
+  // including distinct source IDs for two swordfish and two tuna copies.
+  const otherReviewedSeafoodRows = [
+    ["amberjack", "4caffa54-57d8-4b3e-aab5-5f8a52114380", "shark"],
+    ["bay scallop", "e678d40c-c443-4d66-9163-0be1c26d218f", "shark (general)"],
+    ["bonita", "95c9d7a9-0e07-49be-a02d-4a48f56fd29b", "shark (general)"],
+    ["calico scallop", "b3a13af6-b2af-4399-a5e2-eb629e6c0d29", "shark (general)"],
+    ["cobia", "089b4bad-b486-4414-ab2d-d07d21a3d6df", "shark (general)"],
+    ["dogfish", "45dc9415-9dcb-452a-872f-d8cce0868de4", "shark (general)"],
+    ["mahi mahi", "6aae8edb-b5da-4a14-ac67-4ce66a34dce9", "shark (general)"],
+    ["monkfish", "448773f2-a310-4e0b-8038-ea72fa3ee125", "shark (general)"],
+    ["sea scallop", "136f90c8-8b6d-4aeb-a1f8-bdc24733daaf", "shark (general)"],
+    ["skate", "edf6ebc2-d1f5-49a7-99f6-40f18d10b56b", "shark (general)"],
+    ["swordfish", "50b53688-e561-44d5-b5fb-0e62abd7ce0f", "shark (general)"],
+    ["swordfish", "77ec064d-eb34-4e0f-96eb-befc04f9bd40", "shark (general)"],
+    ["tuna", "2171799a-010b-46e0-ae60-6db3312d01da", "shark (general)"],
+    ["tuna", "5caf92e6-3691-4a64-be3b-7d15eb52de69", "shark (general)"],
+  ];
+  for (const [index, [ingredient, hiddenId, display]] of otherReviewedSeafoodRows.entries()) {
+    const sourceId = "reviewed-seafood-" + index;
+    await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [sourceId, ingredient]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ($1, $2, $3), ($4, $2, $5)",
+      [hiddenId, sourceId, display, "reviewed-ordinary-" + index, "separate recipe option " + index]);
+  }
+  for (const [index, [ingredient, hiddenId]] of otherReviewedSeafoodRows.entries()) {
+    const cook = await lookup(ingredient);
+    assert.ok(cook.direct.some((row) => row.id === "reviewed-ordinary-" + index), ingredient);
+    assert.ok(!cook.direct.some((row) => row.id === hiddenId), ingredient);
+    const params = new URLSearchParams({ q: ingredient, limit: "100" });
+    const legacy = await (await fetch(legacyUrl + "?" + params)).json() as { items: Row[] };
+    assert.ok(!legacy.items.some((row) => row.id === hiddenId), ingredient + " legacy");
+  }
+  const expandedHidden = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id = ANY($1::text[])", [
+    otherReviewedSeafoodRows.map(([, id]) => id),
+  ]);
+  assert.equal(expandedHidden.rows[0].count, 14, "expanded visibility hold preserves every stored legacy row");
+
 });
