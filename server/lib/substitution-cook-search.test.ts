@@ -11,6 +11,26 @@ test("cook inputs normalize text, keep LIKE metacharacters literal, and validate
   assert.equal(parseCookDietTags("vegan,safe"), null);
 });
 
+test("seven measured catalog spellings route to the intended exact food without widening qualifiers", () => {
+  for (const [input, expected] of [
+    ["ATSU‑AGE", "atsu age"],
+    ["Bleu d’Auvergne", "bleu d auvergne"],
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
+  }
+  for (const input of [
+    "abura-age", "bleu de bresse", "colored sugar sprinkles", "crushed corn flakes", "corn flakes cereal",
+    "ground fennel seeds", "fresh lima beans", "dried lima beans", "frozen lingonberries", "lingonberry preserve",
+  ]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
 test("one-edit suggestions are bounded and ambiguous matches are never selected automatically", () => {
   assert.equal(suggestCookIngredient("butermilk", ["buttermilk", "butter"]), "buttermilk");
   assert.equal(suggestCookIngredient("miirn", ["mirin"]), "mirin");
