@@ -21,9 +21,9 @@ import {
 
 const router = Router();
 
-// Hide the reviewed, unqualified legacy recommendations for shark or hijiki below.
-// This does not hide the source ingredient
-// or a different recipe direction. The underlying catalog remains untouched.
+// Withhold only these reviewed, unqualified legacy recommendations. This does
+// not hide an ingredient's own results or a different, scoped recommendation.
+// The underlying catalog remains untouched.
 // FDA/EPA differentiates scallops from shark for mercury-sensitive audiences:
 // https://www.fda.gov/food/consumers/advice-about-eating-fish
 // CFIA advises against consuming hijiki:
@@ -46,6 +46,12 @@ const HIDDEN_RECOMMENDATION_IDS = [
   "77ec064d-eb34-4e0f-96eb-befc04f9bd40", // swordfish to shark
   "2171799a-010b-46e0-ae60-6db3312d01da", // tuna to shark
   "5caf92e6-3691-4a64-be3b-7d15eb52de69", // tuna to shark
+  // These bare legacy cards omit species/preparation for beechnuts and pit
+  // handling for chokecherries. Withhold the surveyed IDs, not a food family.
+  // https://plants.ces.ncsu.edu/plants/fagus-sylvatica/common-name/european-beech/
+  // https://extension.usu.edu/preserve-the-harvest/research/preserving-the-harvest-how-to-preserve-chokecherries
+  "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
+  "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
 ];
 const visibleRecommendation = () => notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS);
 const DEFAULT_LIMIT = 10;
