@@ -24,7 +24,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     CREATE TEMP TABLE substitutions (
       id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
       method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
-      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]'
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
     );
     INSERT INTO substitution_ingredients(id, ingredient) VALUES
       ('bm', 'Buttermilk'), ('bm-copy', 'buttermilk'), ('u', 'Butter'), ('m', 'Milk'), ('mi', 'Miso'),
@@ -312,4 +312,63 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const physical = await client.query("SELECT ratio FROM substitutions WHERE id = $1", [heldId]);
     assert.deepEqual(physical.rows, [{ ratio: "" }]);
   }
+  const reviewed = [
+    ["f4bb5c2c-3cbd-49e2-b512-e2366a7c2ad0","37db30e1-d868-497c-8a3f-d64bd7877307","490614b8-17d4-46ac-8833-209d07122120","roquefort (general)","Roquefort","roquefort"],
+    ["b0aaaf21-bf7a-42a5-a3f1-95c27051c517","ccbbdd04-30b7-4ac3-b58e-ef504b5ed907","490614b8-17d4-46ac-8833-209d07122120","fourme d ambert (general)","Fourme d'Ambert","fourme d ambert"],
+    ["5c498ca5-5149-4a9c-bed8-5d72a2a665e3","e4ea2822-4032-41ac-9ca2-a87e4e6cfea6","490614b8-17d4-46ac-8833-209d07122120","maytag blue (general)","Maytag Blue","maytag blue"],
+    ["a978bb77-dfa2-42a3-aa67-2e5ed61ae539","9443ed06-3ec4-488f-be08-fe75defddabc","62b30037-811e-4c3c-ad6f-62c0022f8eb9","pont l evêque (general)","Pont-l'Évêque","pont l evêque"],
+    ["8964c2b0-15af-45a1-b0c8-c9ff94fbaecf","c40de6c5-2827-4f82-8389-69a03c2144bb","04dcb201-1b2e-46b8-9e58-72b725445d3f","abura age (general)","abura-age","abura age"],
+  ];
+  const lookups = [
+    ["490614b8-17d4-46ac-8833-209d07122120", "bleu d auvergne", "bleu d’auvergne"],
+    ["62b30037-811e-4c3c-ad6f-62c0022f8eb9", "carré de l est", "carré de l’est"],
+    ["04dcb201-1b2e-46b8-9e58-72b725445d3f", "atsu age", "atsu-age"],
+  ];
+  for (const [id, term] of lookups) {
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [id,term]);
+  }
+  for (const [copy,keeper,source,raw,label,component] of reviewed) {
+    await client.query(`
+      INSERT INTO substitutions (id,ingredient_id,text,ratio,context,components,provenance)
+        VALUES ($1,$3,$4,'','general',$6::jsonb,'[{"source":"substitution_pairs.json"}]'),
+               ($2,$3,$5,'','', '[]','[]')
+    `, [copy,keeper,source,raw,label,JSON.stringify([{ item: component }])]);
+  }
+  const control = "ats-home-independent";
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text,ratio,method) VALUES ($1,$2,$3,'8 oz',$4::jsonb)",
+    [control,lookups[2][0],"Homemade Abura-age",JSON.stringify({action:"Use a separately prepared homemade form."})]);
+  for (const [id, term, alias] of lookups) {
+    const plain = await lookup(term), alternate = await lookup(alias);
+    assert.equal(alternate.ingredient,term);
+    assert.deepEqual(alternate.direct,plain.direct);
+    const targets = reviewed.filter(x=>x[2]===id);
+    for (const [copy,keeper] of targets) {
+      assert.ok(!plain.direct.some(row=>row.id===copy),copy);
+      assert.ok(plain.direct.some(row=>row.id===keeper),keeper);
+    }
+    const params = new URLSearchParams({ ingredient:term, limit:"100" });
+    const legacy = await (await fetch(legacyUrl+"?"+params)).json() as {items: Row[]};
+    for (const [copy,keeper] of targets) {
+      assert.ok(legacy.items.some(row=>row.id===copy),copy);
+      assert.ok(legacy.items.some(row=>row.id===keeper),keeper);
+    }
+  }
+  assert.ok((await lookup("atsu-age")).direct.some(row=>row.id===control));
+  const [copy,keeper] = reviewed[0];
+  await client.query("UPDATE substitutions SET ratio='1 oz per 1 oz' WHERE id=$1",[keeper]);
+  assert.equal((await lookup("bleu d'auvergne")).direct.find(row=>row.id===keeper)?.ratio,"1 oz per 1 oz");
+  assert.ok(!(await lookup("bleu d'auvergne")).direct.some(row=>row.id===copy));
+  await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[copy,JSON.stringify({action:"A separate preparation matters."})]);
+  assert.ok((await lookup("bleu d'auvergne")).direct.some(row=>row.id===copy),"a copy that gained a distinct preparation stays visible");
+  await client.query("UPDATE substitutions SET method='{}' WHERE id=$1",[copy]);
+  await client.query("UPDATE substitutions SET variants='[\"separate keeper variant\"]' WHERE id=$1",[keeper]);
+  assert.ok((await lookup("bleu d'auvergne")).direct.some(row=>row.id===copy),"keep the alternate if the keeper identity drifted");
+  await client.query("DELETE FROM substitutions WHERE id=$1",[keeper]);
+  assert.ok((await lookup("bleu d'auvergne")).direct.some(row=>row.id===copy),"keep the alternate if the keeper is missing");
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('exact-atsu','atsu-age')");
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ('exact-atsu-swap','exact-atsu','Exact source option')");
+  assert.deepEqual((await lookup("atsu-age")).direct.map(x=>x.id),["exact-atsu-swap"]);
+  assert.ok((await lookup("atsu age")).direct.some(row=>row.id===control));
+  assert.equal((await lookup("smoked atsu-age")).direct.length,0,"no qualifier folding");
+
 });
