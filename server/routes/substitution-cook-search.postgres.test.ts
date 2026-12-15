@@ -272,4 +272,44 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   ]);
   assert.equal(expandedHidden.rows[0].count, 14, "expanded visibility hold preserves every stored legacy row");
 
+  const preparationCases = [
+    ["hazelnut", "7f2bf818-059d-446f-b4d2-fad148660c11", "beechnut", "almond"],
+    ["sour cherry", "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", "chokecherry", "tart cherry juice"],
+  ];
+  for (const [source, heldId, target, ordinary] of preparationCases) {
+    const sourceKey = "prep-source-" + target;
+    const reverseKey = "prep-source-" + ordinary;
+    const targetKey = "prep-target-" + target;
+    await client.query(
+      "INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2), ($3, $4), ($5, $6)",
+      [sourceKey, source, targetKey, target, reverseKey, ordinary]
+    );
+    const ordinaryId = "prep-control-" + target;
+    const sourceOwnId = "prep-own-" + target;
+    const reverseId = "prep-other-" + target;
+    await client.query(`
+      INSERT INTO substitutions (id, ingredient_id, text, ratio)
+      VALUES ($1, $2, $3, ''), ($4, $2, $5, '1:1'),
+        ($6, $7, $5, '1:1'), ($8, $9, $10, '1:1')
+    `, [heldId, sourceKey, target + " (general)", ordinaryId, ordinary,
+      sourceOwnId, targetKey, reverseId, reverseKey, "scoped food containing " + target]);
+    const normal = await lookup(source);
+    assert.deepEqual(normal.direct.map(row => row.id), [ordinaryId], source);
+    const ingredient = await lookup(target);
+    assert.deepEqual(ingredient.direct.map(row => row.id), [sourceOwnId], target);
+    assert.ok(ingredient.related.some(row => row.id === reverseId), "unrelated direction with identical food text stays visible");
+    assert.ok(!ingredient.related.some(row => row.id === heldId), "bare row cannot leak as a related match");
+    for (const query of [{ q: source }, { ingredient: source }, { q: source, ingredient: source }]) {
+      const params = new URLSearchParams({ limit: "100" });
+      for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, value);
+      const legacy = await (await fetch(legacyUrl + "?" + params)).json() as { total: number; items: Row[] };
+      assert.equal(legacy.total, 1, source);
+      assert.deepEqual(legacy.items.map(row => row.id), [ordinaryId], source);
+    }
+    const namedTarget = await (await fetch(legacyUrl + "?" + new URLSearchParams({ q: target }))).json() as { items: Row[] };
+    assert.ok(namedTarget.items.some(row => row.id === reverseId), "legacy kept a different row with the same ingredient term");
+    assert.ok(!namedTarget.items.some(row => row.id === heldId));
+    const physical = await client.query("SELECT ratio FROM substitutions WHERE id = $1", [heldId]);
+    assert.deepEqual(physical.rows, [{ ratio: "" }]);
+  }
 });
