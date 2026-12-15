@@ -169,4 +169,33 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
+
+  // Synthetic canonical groups prove routing, without using production catalog rows.
+  const noodleAndOtherAliases = [
+    ["refried beans", "refried bean"],
+    ["kumiss", "kumis"],
+    ["laksa noodles", "laksa noodle"],
+    ["wide rice noodles", "wide rice noodle"],
+    ["chow mein", "chow mein noodle"],
+    ["fried chow mein noodles", "crispy chow mein noodle"],
+    ["chinese egg noodles", "chinese egg noodle"],
+    ["chinese wheat noodles", "chinese wheat noodle"],
+  ];
+  for (const [index, [entered, canonical]] of noodleAndOtherAliases.entries()) {
+    const sourceId = `reviewed-alias-${index}`;
+    const swapId = `${sourceId}-swap`;
+    await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [sourceId, canonical]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ($1, $2, $3)", [swapId, sourceId, "Synthetic cook swap"]);
+    assert.deepEqual((await lookup(entered)).direct, (await lookup(canonical)).direct, entered);
+    assert.deepEqual((await lookup(entered)).direct.map((row) => row.id), [swapId], entered);
+    assert.deepEqual((await lookup(entered, "gluten-free")).direct, [], entered);
+  }
+  for (const query of ["fried chow mein", "chow fun", "dried wide rice noodles", "canned refried beans"]) {
+    assert.equal((await lookup(query)).ingredient, null, query);
+  }
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-fried-chow-mein', 'Fried chow mein noodles')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-fried-swap', 'exact-fried-chow-mein', 'Synthetic exact swap')");
+  assert.deepEqual((await lookup("fried chow mein noodles")).direct.map((row) => row.id), ["exact-fried-swap"]);
+  assert.deepEqual((await lookup("chow mein")).direct.map((row) => row.id), ["reviewed-alias-4-swap"]);
+
 });
