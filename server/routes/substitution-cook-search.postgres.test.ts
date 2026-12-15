@@ -4,7 +4,7 @@ import test from "node:test";
 import express from "express";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { findCookSwaps } from "./substitutions";
+import { findCookSwaps, findSubstitutions } from "./substitutions";
 
 type Row = { id: string; ingredient: string; text: string; ratio: string | null; dietTags: string[] };
 type Results = { ingredient: string | null; direct: Row[]; related: Row[]; suggestion: string | null; supportedDietTags: string[] };
@@ -71,6 +71,13 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('percent', 'm', '100% sample', '[]');
   `);
   const app = express();
+  app.get("/api/legacy-substitutions", async (req, res, next) => {
+    try {
+      await findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
   app.get("/api/substitutions", async (req, res, next) => {
     try {
       await findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res);
@@ -189,6 +196,29 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(scallops.direct.map((row) => row.id), ["scallop-existing"]);
   assert.deepEqual((await lookup("arame")).direct.map((row) => row.id), ["arame-existing"]);
   assert.deepEqual((await lookup("dulse")).direct.map((row) => row.id), ["dulse-existing"]);
+  for (const [ingredient, expected] of [
+    ["scallop", "scallop-existing"], ["arame", "arame-existing"], ["dulse", "dulse-existing"],
+  ]) {
+    for (const filters of [{ q: ingredient }, { q: ingredient, ingredient }, { ingredient }]) {
+      const params = new URLSearchParams({ limit: "100" });
+      for (const [key, value] of Object.entries(filters)) if (value !== undefined) params.set(key, value);
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions` + "?" + params);
+      assert.equal(response.status, 200);
+      const legacy = await response.json() as { total: number; items: Row[] };
+      assert.equal(legacy.total, 1, ingredient + " legacy total must exclude the hidden recommendation");
+      assert.deepEqual(legacy.items.map((row) => row.id), [expected], ingredient + " legacy search");
+    }
+  }
+
+  await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('arame-reverse-control', 'dulse-seaweed', 'arame')");
+  const legacyUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions`;
+  const broadLegacy = await (await fetch(legacyUrl + "?q=arame")).json() as { total: number; items: Row[] };
+  assert.equal(broadLegacy.total, 2, "unfiltered search keeps a non-held reverse match");
+  assert.deepEqual(broadLegacy.items.map((row) => row.id).sort(), ["arame-existing", "arame-reverse-control"]);
+  const narrowLegacy = await (await fetch(legacyUrl + "?q=arame&ingredient=arame")).json() as { total: number; items: Row[] };
+  assert.equal(narrowLegacy.total, 1, "ingredient filter groups with both search alternatives");
+  assert.deepEqual(narrowLegacy.items.map((row) => row.id), ["arame-existing"]);
+  await client.query("DELETE FROM substitutions WHERE id='arame-reverse-control'");
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));

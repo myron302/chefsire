@@ -4,7 +4,7 @@ import { Router, Request, Response } from "express";
 
 import type { drizzle } from "drizzle-orm/neon-serverless";
 import { db as sharedDb } from "../db";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, ilike, notInArray, or, sql } from "drizzle-orm";
 import {
   substitutionIngredients,
   substitutions,
@@ -258,7 +258,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
  *  - limit: number (default 10, max 100)
  *  - offset: number (default 0)
  */
-router.get("/", async (req: Request, res: Response) => {
+export async function findSubstitutions(db: ReturnType<typeof drizzle> | null, req: Request, res: Response) {
   if (!db) {
     return res.status(503).json({
       error: "SERVICE_UNAVAILABLE",
@@ -283,14 +283,17 @@ router.get("/", async (req: Request, res: Response) => {
       ? await resolveIngredientLookup(db, ingredientFilter)
       : null;
 
+    const search = q
+      ? or(ilike(substitutionIngredients.ingredient, "%" + q + "%"), ilike(substitutions.text, "%" + q + "%"))
+      : undefined;
     const where =
       ingredientLookup && q
         ? and(
             eq(substitutions.ingredientId, ingredientLookup.id),
-            sql`${substitutionIngredients.ingredient} ILIKE ${"%" + q + "%"} OR ${substitutions.text} ILIKE ${"%" + q + "%"}`
+            search
           )
         : q
-        ? sql`${substitutionIngredients.ingredient} ILIKE ${"%" + q + "%"} OR ${substitutions.text} ILIKE ${"%" + q + "%"}`
+        ? search
         : ingredientLookup
         ? eq(substitutions.ingredientId, ingredientLookup.id)
         : normalizedIngredientFilter
@@ -345,7 +348,9 @@ router.get("/", async (req: Request, res: Response) => {
       console.info(`[subs] GET /api/substitutions completed in ${elapsedMs.toFixed(1)}ms`);
     }
   }
-});
+}
+
+router.get("/", (req, res) => findSubstitutions(db, req, res));
 
 /**
  * GET /api/substitutions/:ingredient
