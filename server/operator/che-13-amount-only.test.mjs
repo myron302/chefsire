@@ -47,7 +47,7 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
   };
   const withReceipt = (mode, receipt) => operate({ mode, env, receipt });
   const add = async (id, ingredient, text, signature, context, components, provenance) => q(
-    "INSERT INTO public.substitutions VALUES ($1,$2,$3,$4,'',$5::jsonb,'{}',$6,$7,$8::jsonb,'[]','[]')",
+    "INSERT INTO public.substitutions (id, ingredient_id, text, context, ratio, components, method, signature, signature_hash, provenance, diet_tags, allergen_flags) VALUES ($1,$2,$3,$4,'',$5::jsonb,'{}',$6,$7,$8::jsonb,'[]','[]')",
     [id, ingredient, text, context, JSON.stringify(components), signature, hash(signature), JSON.stringify(provenance)]
   );
   try {
@@ -57,7 +57,7 @@ test("fixture: two directional matches, stale and ambiguous aborts, atomic amoun
       "CREATE TABLE public.substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');" +
       "CREATE TABLE public.substitutions (id text PRIMARY KEY, ingredient_id text NOT NULL REFERENCES public.substitution_ingredients(id)," +
       "text text NOT NULL, context text NOT NULL, ratio text, components jsonb NOT NULL, method jsonb NOT NULL, signature text NOT NULL," +
-      "signature_hash text NOT NULL, provenance jsonb NOT NULL, diet_tags jsonb NOT NULL, allergen_flags jsonb NOT NULL);" +
+      "signature_hash text NOT NULL, provenance jsonb NOT NULL, diet_tags jsonb NOT NULL, allergen_flags jsonb NOT NULL, variants jsonb NOT NULL DEFAULT '[]');" +
       "INSERT INTO public.substitution_ingredients (id, ingredient) VALUES ('bael','Bael Fruit'),('onion','onion powder'),('reverse','onion flakes');"
     );
     await add("bael-target", "bael", "ripe mangosteen segments", "ripe mangosteen segments", "", [], []);

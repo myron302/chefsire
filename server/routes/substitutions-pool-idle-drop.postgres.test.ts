@@ -39,7 +39,8 @@ if (!RAW) {
     CREATE TABLE substitutions (
       id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
       method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
-      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]'
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]',
+      variants jsonb NOT NULL DEFAULT '[]'
     );
     INSERT INTO substitution_ingredients(id, ingredient) VALUES ('bm', 'Buttermilk');
     INSERT INTO substitutions (id, ingredient_id, text, ratio, context) VALUES ('s1', 'bm', 'Milk plus lemon juice', '1:1', 'baking');

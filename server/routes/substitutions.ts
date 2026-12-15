@@ -54,6 +54,55 @@ const HIDDEN_RECOMMENDATION_IDS = [
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
 ];
 const visibleRecommendation = () => notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS);
+
+/**
+ * These five reviewed imported rows are spelling copies of existing direct
+ * recommendations in the same source group. Only suppress a plain copy while
+ * the plain keeper still exists. An edited/missing keeper fails open, preserving
+ * formulations that could now differ. Legacy and related reads are unchanged.
+ */
+const REVIEWED_COOK_DIRECT_SHADOWS = [
+  ["f4bb5c2c-3cbd-49e2-b512-e2366a7c2ad0","37db30e1-d868-497c-8a3f-d64bd7877307","490614b8-17d4-46ac-8833-209d07122120","roquefort (general)","Roquefort","roquefort"],
+  ["b0aaaf21-bf7a-42a5-a3f1-95c27051c517","ccbbdd04-30b7-4ac3-b58e-ef504b5ed907","490614b8-17d4-46ac-8833-209d07122120","fourme d ambert (general)","Fourme d'Ambert","fourme d ambert"],
+  ["5c498ca5-5149-4a9c-bed8-5d72a2a665e3","e4ea2822-4032-41ac-9ca2-a87e4e6cfea6","490614b8-17d4-46ac-8833-209d07122120","maytag blue (general)","Maytag Blue","maytag blue"],
+  ["a978bb77-dfa2-42a3-aa67-2e5ed61ae539","9443ed06-3ec4-488f-be08-fe75defddabc","62b30037-811e-4c3c-ad6f-62c0022f8eb9","pont l evêque (general)","Pont-l'Évêque","pont l evêque"],
+  ["8964c2b0-15af-45a1-b0c8-c9ff94fbaecf","c40de6c5-2827-4f82-8389-69a03c2144bb","04dcb201-1b2e-46b8-9e58-72b725445d3f","abura age (general)","abura-age","abura age"],
+] as const;
+
+function visibleCookDirectFormulation() {
+  const pairs = sql.join(REVIEWED_COOK_DIRECT_SHADOWS.map(
+    ([copy, keeper, id, importedText, canonicalText, ingredient]) =>
+      sql`(${copy}::text, ${keeper}::text, ${id}::text, ${importedText}::text, ${canonicalText}::text, ${ingredient}::text)`
+  ), sql`, `);
+  const safetyHidden = sql.join(HIDDEN_RECOMMENDATION_IDS.map(id => sql`${id}`), sql`, `);
+  return sql`NOT EXISTS (
+    SELECT 1
+    FROM (VALUES ${pairs}) AS reviewed(copy_id, keeper_id, source_id, imported_text, canonical_text, component)
+    INNER JOIN ${substitutions} AS keeper ON keeper.id = reviewed.keeper_id
+    WHERE ${substitutions.id} = reviewed.copy_id
+      AND ${substitutions.ingredientId} = reviewed.source_id
+      AND ${substitutions.text} = reviewed.imported_text
+      AND ${substitutions.context} = 'general'
+      AND ${substitutions.ratio} = ''
+      AND ${substitutions.method} = '{}'::jsonb
+      AND ${substitutions.components} = jsonb_build_array(jsonb_build_object('item', reviewed.component))
+      AND ${substitutions.dietTags} = '[]'::jsonb
+      AND ${substitutions.allergenFlags} = '[]'::jsonb
+      AND ${substitutions.variants} = '[]'::jsonb
+      AND ${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb
+      AND keeper.ingredient_id = reviewed.source_id
+      AND keeper.id NOT IN (${safetyHidden})
+      AND keeper.text = reviewed.canonical_text
+      AND keeper.context = ''
+      AND keeper.components = '[]'::jsonb
+      AND keeper.method = '{}'::jsonb
+      AND keeper.diet_tags = '[]'::jsonb
+      AND keeper.allergen_flags = '[]'::jsonb
+      AND keeper.variants = '[]'::jsonb
+      AND keeper.provenance = '[]'::jsonb
+  )`;
+}
+
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 const MAX_SCAN_LIMIT = 500;
@@ -242,7 +291,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   };
 
   const [directRows, relatedRows, supportedDietTags] = await Promise.all([
-    loadRows(and(direct, tagged)),
+    loadRows(and(direct, tagged, visibleCookDirectFormulation())),
     loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
     getCookDietOptions(dbClient),
   ]);
