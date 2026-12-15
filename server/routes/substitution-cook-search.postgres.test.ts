@@ -183,7 +183,6 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("frisée")).direct.map((row) => row.id), ["frisee-exact-swap"]);
   assert.deepEqual((await lookup("frisee")).direct.map((row) => row.id), ["frisee-swap"]);
 
-
   const molasses = await lookup(" Molasses ");
   assert.equal(molasses.ingredient, "Molasses");
   assert.deepEqual(molasses.direct.map((row) => row.id), ["molass-1", "molass-2"]);
