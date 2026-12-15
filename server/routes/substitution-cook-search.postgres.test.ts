@@ -130,6 +130,13 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["pont-l'évêque", "pont l evêque"],
     ["bleu d'auvergne", "bleu d auvergne"],
     ["fourme d'ambert", "fourme d ambert"],
+    ["atsu-age", "atsu age"],
+    ["baker's caramel", "baker s caramel"],
+    ["papaw", "pawpaw"],
+    ["pre-gel starch", "pre gel starch"], ["fuzzy gourd", "fuzzy melon"],
+    ["pitaya", "dragon fruit"], ["coulommiers", "coulommier"],
+    ["shrimp chips", "shrimp chip"],
+    ["açaí", "açai"],
   ];
   for (const [index, [alias, canonical]] of reviewedFoodLabels.entries()) {
     const key = "reviewed-food-" + index;
@@ -162,6 +169,36 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('pomegranate-1', 'pomegranate-molasses', 'Pomegranate-only swap', NULL, '[]'),
       ('molasses-sugar-1', 'molasses-sugar', 'Molasses sugar-only swap', NULL, '[]');
   `);
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('frisee-base', 'frisee'), ('friselle-base', 'friselle');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES
+      ('frisee-swap', 'frisee-base', 'Fixture endive'), ('friselle-swap', 'friselle-base', 'Fixture bread');
+  `);
+  const frisee = await lookup("frisee");
+  assert.equal(frisee.ingredient, "Frisée");
+  assert.deepEqual(frisee.direct.map((row) => row.id), ["frisee-swap"]);
+  assert.deepEqual(frisee.direct.map((row) => row.ingredient), ["Frisée"]);
+  assert.deepEqual((await lookup(" FRISÉE ")).direct, frisee.direct);
+  assert.equal((await lookup("frisée")).ingredient, "Frisée");
+  assert.deepEqual((await lookup("dried frisée")).direct, []);
+  assert.deepEqual((await lookup("friselle")).direct.map((row) => row.id), ["friselle-swap"]);
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('frisee-exact', 'Frisée');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES ('frisee-exact-swap', 'frisee-exact', 'Literal label swap');
+  `);
+  assert.deepEqual((await lookup("frisée")).direct.map((row) => row.id), ["frisee-exact-swap"]);
+  assert.deepEqual((await lookup("frisee")).direct.map((row) => row.id), ["frisee-swap"]);
+
+  assert.deepEqual((await lookup("Atsu‑age")).direct, (await lookup("atsu age")).direct);
+  assert.deepEqual((await lookup("Baker’s caramel")).direct, (await lookup("baker s caramel")).direct);
+  assert.deepEqual((await lookup("Acai")).direct, (await lookup("açai")).direct);
+  for (const input of [
+    "papaya", "green papaw", "curry shrimp chips", "dried shrimp", "açaí juice", "acai powder",
+    "smoked atsu-age", "caramel sauce", "water chestnut powder",
+    "pre-gel starch flour", "fuzzy melon powder", "frozen dragon fruit", "coulommiers rind",
+  ]) assert.deepEqual((await lookup(input)).direct, [], input);
+
   const molasses = await lookup(" Molasses ");
   assert.equal(molasses.ingredient, "Molasses");
   assert.deepEqual(molasses.direct.map((row) => row.id), ["molass-1", "molass-2"]);

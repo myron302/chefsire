@@ -21,6 +21,10 @@ const LEGACY_COOK_LABELS = new Map([
   ["pomegranate molass", "Pomegranate molasses"],
   ["sorghum molass", "Sorghum molasses"],
   ["baking powder double acting", "Double-acting baking powder"],
+  ["frisee", "Frisée"],
+  ["atsu age", "Atsu-age"],
+  ["baker s caramel", "Baker's caramel"],
+  ["açai", "Açaí"],
 ]);
 
 export function reviewedCookDisplayLabel(normalizedCatalogName: string | undefined): string | null {
@@ -78,6 +82,14 @@ const COOK_INPUT_ALIASES = new Map([
   ["periwinkles", "periwinkle"],
   ["pilchards", "pilchard"],
   ["raisins", "raisin"],
+  ["papaw", "pawpaw"],
+  // Verified spellings from the same exact recipe-source headings.
+  ["pre-gel starch", "pre gel starch"],
+  ["fuzzy gourd", "fuzzy melon"],
+  ["pitaya", "dragon fruit"],
+  ["coulommiers", "coulommier"],
+  ["shrimp chips", "shrimp chip"],
+  ["acai", "açai"],
   ["sardines", "sardine"],
   // Exact public searches for these names had no direct results, while each
   // distinct catalog label below had a direct group. Do not strip "chopped" or

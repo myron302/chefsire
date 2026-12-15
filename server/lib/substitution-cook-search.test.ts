@@ -88,13 +88,25 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   for (const [display, legacy] of [
     ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
     ["Pomegranate molasses", "pomegranate molass"], ["Sorghum molasses", "sorghum molass"],
+    ["Frisée", "frisee"],
+    ["Atsu-age", "atsu age"], ["Baker's caramel", "baker s caramel"], ["Açaí", "açai"],
   ]) {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${display.toUpperCase()}  `)), legacy);
     assert.equal(reviewedCookDisplayLabel(legacy), display);
     assert.equal(reviewedCookDisplayLabel(normalizeCookIngredient(display)), null);
   }
+  for (const [input, expected] of [
+    ["Atsu‑age", "atsu age"], ["Baker’s caramel", "baker s caramel"],
+    ["papaw", "pawpaw"], ["shrimp chips", "shrimp chip"], ["Acai", "açai"],
+    ["pre-gel starch", "pre gel starch"], ["fuzzy gourd", "fuzzy melon"],
+    ["pitaya", "dragon fruit"], ["coulommiers", "coulommier"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
   for (const input of [
     "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar", "sorghum syrup",
+    "frisee", "friselle", "dried frisée", "frisée salad", "curly endive",
+    "papaya", "green papaw", "curry shrimp chips", "dried shrimp", "açaí juice", "acai powder",
+    "smoked atsu-age", "caramel sauce", "water chestnut powder",
+    "pre-gel starch flour", "fuzzy melon powder", "frozen dragon fruit", "coulommiers rind",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
     "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples",
