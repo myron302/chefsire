@@ -312,4 +312,48 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const physical = await client.query("SELECT ratio FROM substitutions WHERE id = $1", [heldId]);
     assert.deepEqual(physical.rows, [{ ratio: "" }]);
   }
+
+  // These three observed false-empty plural queries are exact fallbacks only.
+  for (const [i, plural, singular, qualified] of [
+    [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
+    [1, "coriander seeds", "coriander seed", "ground coriander seeds"],
+    [2, "red lentils", "red lentil", "canned red lentils"],
+  ] as const) {
+    const source = "bounded-plural-source-" + i;
+    const qualifiedSource = source + "-qualified";
+    const exactSource = source + "-exact";
+    const taggedId = source + "-tagged";
+    const untaggedId = source + "-untagged";
+    const qualifiedId = qualifiedSource + "-own";
+    const exactId = exactSource + "-own";
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2), ($3, $4)",
+      [source, singular, qualifiedSource, qualified]);
+    await client.query(`
+      INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
+        ($1, $2, 'Tagged native fixture', '["vegan"]'),
+        ($3, $2, 'Untagged native fixture', '[]'),
+        ($4, $5, 'Separate qualified fixture', '[]')
+    `, [taggedId, source, untaggedId, qualifiedId, qualifiedSource]);
+
+    const normally = await lookup(singular);
+    assert.equal(normally.direct.length, 2, singular);
+    const spacedUppercase = plural.toUpperCase().replace(" ", "  ");
+    const fallback = await lookup("  " + spacedUppercase + "  ");
+    assert.equal(fallback.ingredient, singular, plural);
+    assert.deepEqual(fallback.direct, normally.direct, plural + " direct cards");
+    assert.deepEqual((await lookup(plural, "vegan")).direct.map(row => row.id), [taggedId]);
+    assert.deepEqual((await lookup(qualified)).direct.map(row => row.id), [qualifiedId]);
+
+    const legacyResponse = await fetch(legacyUrl + "?" + new URLSearchParams({ ingredient: plural }));
+    assert.equal(legacyResponse.status, 200);
+    const legacy = await legacyResponse.json() as { items: Row[] };
+    assert.ok(!legacy.items.some(row => [taggedId, untaggedId].includes(row.id)), "Cook aliases do not change legacy lookup");
+
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [exactSource, plural]);
+    await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Exact catalog fixture')",
+      [exactId, exactSource]);
+    const exact = await lookup(plural);
+    assert.equal(exact.ingredient, plural);
+    assert.deepEqual(exact.direct.map(row => row.id), [exactId], "existing exact labels keep priority");
+  }
 });
