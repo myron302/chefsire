@@ -88,6 +88,7 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   for (const [display, legacy] of [
     ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
     ["Pomegranate molasses", "pomegranate molass"], ["Sorghum molasses", "sorghum molass"],
+    ["Frisée", "frisee"],
   ]) {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${display.toUpperCase()}  `)), legacy);
     assert.equal(reviewedCookDisplayLabel(legacy), display);
@@ -95,6 +96,7 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   }
   for (const input of [
     "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar", "sorghum syrup",
+    "frisee", "friselle", "dried frisée", "frisée salad", "curly endive",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
     "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples",
