@@ -21,6 +21,7 @@ const LEGACY_COOK_LABELS = new Map([
   ["pomegranate molass", "Pomegranate molasses"],
   ["sorghum molass", "Sorghum molasses"],
   ["baking powder double acting", "Double-acting baking powder"],
+  ["frisee", "Frisée"],
 ]);
 
 export function reviewedCookDisplayLabel(normalizedCatalogName: string | undefined): string | null {
