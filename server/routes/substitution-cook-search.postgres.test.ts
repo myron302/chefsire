@@ -169,4 +169,40 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-eggs', 'Eggs')");
   await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('eggs-direct', 'exact-eggs', 'Exact source swap')");
   assert.deepEqual((await lookup("eggs")).direct.map((row) => row.id), ["eggs-direct"], "exact catalog names take precedence over the alias");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('scallop-seafood', 'scallop'), ('shark-source', 'shark'),
+      ('arame-seaweed', 'arame'), ('dulse-seaweed', 'dulse'), ('hijiki-source', 'hijiki');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio) VALUES
+      ('61263859-0bc4-4d15-aa27-368a62a31e85', 'scallop-seafood', 'shark (general)', ''),
+      ('10630549-5215-44fe-9ed2-d690ca2cb757', 'arame-seaweed', 'hijiki', ''),
+      ('a40af2f6-931e-41a8-88b4-c633cb0847b7', 'dulse-seaweed', 'hijiki (general)', ''),
+      ('scallop-existing', 'scallop-seafood', 'sea scallop', '1:1'),
+      ('shark-existing', 'shark-source', 'another fish', '1:1'),
+      ('arame-existing', 'arame-seaweed', 'wakame', '1:1'),
+      ('dulse-existing', 'dulse-seaweed', 'nori', '1:1'),
+      ('hijiki-existing', 'hijiki-source', 'wakame', '1:1');
+  `);
+  const scallops = await lookup("scallops");
+  assert.equal(scallops.ingredient, "scallop");
+  assert.deepEqual(scallops.direct, (await lookup("scallop")).direct);
+  assert.deepEqual(scallops.direct.map((row) => row.id), ["scallop-existing"]);
+  assert.deepEqual((await lookup("arame")).direct.map((row) => row.id), ["arame-existing"]);
+  assert.deepEqual((await lookup("dulse")).direct.map((row) => row.id), ["dulse-existing"]);
+  const shark = await lookup("shark");
+  assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
+  assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
+  const hijiki = await lookup("hijiki");
+  assert.deepEqual(hijiki.direct.map((row) => row.id), ["hijiki-existing"]);
+  assert.ok(!hijiki.related.some((row) => row.id === "10630549-5215-44fe-9ed2-d690ca2cb757" ||
+    row.id === "a40af2f6-931e-41a8-88b4-c633cb0847b7"));
+  assert.deepEqual((await lookup("dried scallops")).direct, [], "only the exact reviewed plural can fall back");
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-scallops', 'scallops')");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-scallops-direct', 'exact-scallops', 'An independently labeled swap')");
+  assert.deepEqual((await lookup("scallops")).direct.map((row) => row.id), ["exact-scallops-direct"]);
+  const hiddenRows = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id IN ($1, $2, $3)", [
+    "61263859-0bc4-4d15-aa27-368a62a31e85", "10630549-5215-44fe-9ed2-d690ca2cb757", "a40af2f6-931e-41a8-88b4-c633cb0847b7",
+  ]);
+  assert.equal(hiddenRows.rows[0].count, 3, "no records should be deleted");
+
 });

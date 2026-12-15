@@ -4,7 +4,7 @@ import { Router, Request, Response } from "express";
 
 import type { drizzle } from "drizzle-orm/neon-serverless";
 import { db as sharedDb } from "../db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import {
   substitutionIngredients,
   substitutions,
@@ -20,6 +20,19 @@ import {
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
+
+// Hide only these reviewed legacy recommendations, never the source ingredient
+// or a different recipe direction. The underlying catalog remains untouched.
+// FDA/EPA differentiates scallops from shark for mercury-sensitive audiences:
+// https://www.fda.gov/food/consumers/advice-about-eating-fish
+// CFIA advises against consuming hijiki:
+// https://inspection.canada.ca/en/food-safety-consumers/fact-sheets/specific-products-and-risks/chemical-hazards/inorganic-arsenic
+const HIDDEN_RECOMMENDATION_IDS = [
+  "61263859-0bc4-4d15-aa27-368a62a31e85", // scallop to shark
+  "10630549-5215-44fe-9ed2-d690ca2cb757", // arame to hijiki
+  "a40af2f6-931e-41a8-88b4-c633cb0847b7", // dulse to hijiki
+];
+const visibleRecommendation = () => notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS);
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 const MAX_SCAN_LIMIT = 500;
@@ -193,7 +206,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     })
       .from(substitutions)
       .innerJoin(substitutionIngredients, eq(substitutions.ingredientId, substitutionIngredients.id))
-      .where(where)
+      .where(and(where, visibleRecommendation()))
       // Collapse copies before the cap. Within identical formulations prefer the curated row.
       .orderBy(...sameFormulation, priority, originPriority, formatOnlyCopy, substitutions.id)
       .as("cook_display_candidates");
@@ -291,7 +304,7 @@ router.get("/", async (req: Request, res: Response) => {
         substitutionIngredients,
         eq(substitutions.ingredientId, substitutionIngredients.id)
       )
-      .where(where as any);
+      .where(and(where, visibleRecommendation()));
 
     const total = totalRows[0]?.count ?? 0;
 
@@ -315,7 +328,7 @@ router.get("/", async (req: Request, res: Response) => {
         substitutionIngredients,
         eq(substitutions.ingredientId, substitutionIngredients.id)
       )
-      .where(where as any)
+      .where(and(where, visibleRecommendation()))
       .limit(Math.min(Math.max(offset + limit, MIN_RANKING_WINDOW), MAX_SCAN_LIMIT));
 
     const rankedRows = rankSubstitutions(rows, { requestedContext: context });
@@ -375,7 +388,7 @@ router.get("/:ingredient", async (req: Request, res: Response) => {
         provenance: substitutions.provenance,
       })
       .from(substitutions)
-      .where(eq(substitutions.ingredientId, ingredientLookup.id));
+      .where(and(eq(substitutions.ingredientId, ingredientLookup.id), visibleRecommendation()));
 
     const rowsWithIngredient = rows.map((row) => ({
       ...row,
