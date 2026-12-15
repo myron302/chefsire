@@ -162,6 +162,28 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ('pomegranate-1', 'pomegranate-molasses', 'Pomegranate-only swap', NULL, '[]'),
       ('molasses-sugar-1', 'molasses-sugar', 'Molasses sugar-only swap', NULL, '[]');
   `);
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('frisee-base', 'frisee'), ('friselle-base', 'friselle');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES
+      ('frisee-swap', 'frisee-base', 'Fixture endive'), ('friselle-swap', 'friselle-base', 'Fixture bread');
+  `);
+  const frisee = await lookup("frisee");
+  assert.equal(frisee.ingredient, "Frisée");
+  assert.deepEqual(frisee.direct.map((row) => row.id), ["frisee-swap"]);
+  assert.deepEqual(frisee.direct.map((row) => row.ingredient), ["Frisée"]);
+  assert.deepEqual((await lookup(" FRISÉE ")).direct, frisee.direct);
+  assert.equal((await lookup("frisée")).ingredient, "Frisée");
+  assert.deepEqual((await lookup("dried frisée")).direct, []);
+  assert.deepEqual((await lookup("friselle")).direct.map((row) => row.id), ["friselle-swap"]);
+  await client.query(`
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('frisee-exact', 'Frisée');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES ('frisee-exact-swap', 'frisee-exact', 'Literal label swap');
+  `);
+  assert.deepEqual((await lookup("frisée")).direct.map((row) => row.id), ["frisee-exact-swap"]);
+  assert.deepEqual((await lookup("frisee")).direct.map((row) => row.id), ["frisee-swap"]);
+
+
   const molasses = await lookup(" Molasses ");
   assert.equal(molasses.ingredient, "Molasses");
   assert.deepEqual(molasses.direct.map((row) => row.id), ["molass-1", "molass-2"]);
