@@ -50,3 +50,34 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+test("verified catalog spellings return a bounded fallback without stripping qualifiers", () => {
+  const verified = [
+    ["clams", "clam"],
+    ["cockles", "cockle"],
+    ["corn chips", "corn chip"],
+    ["crackers", "cracker"],
+    ["cranberries", "cranberry"],
+    ["dragees", "dragee"],
+    ["dried cranberries", "dried cranberry"],
+    ["dublin bay prawns", "dublin bay prawn"],
+    ["frankfurters", "frankfurter"],
+    ["mahi-mahi", "mahi mahi"],
+    ["maroilles", "maroille"],
+    ["mussels", "mussel"],
+    ["nonpareils", "nonpareil"],
+    ["oysters", "oyster"],
+    ["peaches", "peach"],
+    ["periwinkles", "periwinkle"],
+    ["pilchards", "pilchard"],
+    ["raisins", "raisin"],
+    ["sardines", "sardine"],
+  ] as const;
+  for (const [input, catalogName] of verified) {
+    assert.equal(cookIngredientFallback(input), catalogName, input);
+  }
+  for (const input of ["canned clams", "smoked oysters", "dried peaches", "fresh cranberries",
+    "chocolate corn chips", "canned sardines", "seedless raisins", "mahi fillets"]) {
+    assert.equal(cookIngredientFallback(input), input, input);
+  }
+});
