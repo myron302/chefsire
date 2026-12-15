@@ -429,4 +429,27 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(exact.ingredient, plural);
     assert.deepEqual(exact.direct.map(row => row.id), [exactId], "existing exact labels keep priority");
   }
+
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('clam-review', 'Clam'), ('mahi-review', 'Mahi mahi'), ('dcran-review', 'Dried cranberry');
+    INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
+      ('clam-reviewed', 'clam-review', 'Cockle', '[]'),
+      ('mahi-reviewed', 'mahi-review', 'Swordfish', '[]'),
+      ('dcran-reviewed', 'dcran-review', 'Dried blueberry', '["vegan"]');
+  `);
+  assert.deepEqual((await lookup("clams")).direct.map((row) => row.id), ["clam-reviewed"]);
+  const mahiBaseline = await lookup("mahi mahi");
+  const mahiAlternate = await lookup("mahi-mahi");
+  assert.deepEqual(mahiAlternate.direct, mahiBaseline.direct, "the exact fallback keeps both canonical fixture rows");
+  assert.ok(mahiAlternate.direct.some(row => row.id === "mahi-reviewed"));
+  assert.ok(mahiAlternate.direct.some(row => row.id === "reviewed-ordinary-6"), "do not hide a canonical fixture row");
+  assert.deepEqual((await lookup("dried cranberries", "vegan")).direct.map((row) => row.id), ["dcran-reviewed"]);
+  assert.deepEqual((await lookup("clams", "vegan")).direct, []);
+  assert.deepEqual((await lookup("canned clams")).direct, []);
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('clams-exact', 'Clams');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES ('clam-exact-only', 'clams-exact', 'Exact label swap');
+  `);
+  assert.deepEqual((await lookup("clams")).direct.map((row) => row.id), ["clam-exact-only"]);
 });
