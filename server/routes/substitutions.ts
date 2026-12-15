@@ -1,5 +1,6 @@
 // server/routes/substitutions.ts
 import "../lib/load-env";
+import { createHash } from "node:crypto";
 import { Router, Request, Response } from "express";
 
 import type { drizzle } from "drizzle-orm/neon-serverless";
@@ -16,7 +17,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -92,6 +93,12 @@ async function resolveIngredientLookup(
 
 const COOK_SECTION_LIMIT = 24;
 const COOK_SOURCE_WINDOW = 100;
+const COOK_PAGED_SOURCE_CAP = 1024;
+const COOK_CURSOR = /^([1-9][0-9]{0,3})\.([a-f0-9]{64})$/;
+
+function cookPageDigest(query: string, diet: string[], displayed: unknown[]) {
+  return createHash("sha256").update(JSON.stringify([query, diet, displayed])).digest("hex");
+}
 let cookDietCache: { expiresAt: number; options: string[] } | undefined;
 
 async function getCookDietOptions(dbClient: NonNullable<typeof db>): Promise<string[]> {
@@ -135,6 +142,17 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   if (query.length < 2) return res.status(400).json({ error: "Enter at least two characters." });
   const diet = parseCookDietTags(req.query.diet);
   if (!diet) return res.status(400).json({ error: "Unknown dietary tag." });
+  const paged = req.query.directPages === "1";
+  let offset = 0;
+  let previousDigest: string | undefined;
+  if (req.query.directCursor !== undefined) {
+    const cursor = paged && typeof req.query.directCursor === "string" && COOK_CURSOR.exec(req.query.directCursor);
+    if (!cursor || Number(cursor[1]) >= COOK_PAGED_SOURCE_CAP || Number(cursor[1]) % COOK_SECTION_LIMIT !== 0) {
+      return res.status(400).json({ error: "Invalid direct swap page." });
+    }
+    offset = Number(cursor[1]);
+    previousDigest = cursor[2];
+  }
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
   // Keep aliases explicit: stemming can conflate distinct cooking ingredients.
@@ -149,6 +167,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     .where(sql`${baseName} IN (${query}, ${fallback})`)
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
   const sameSource = sql`${baseName} = ${group?.normalized ?? query}`;
   // The generic catalog group currently has these two reviewed ripe-use options.
   // Do not borrow future options (or broader related results) for this qualifier.
@@ -184,7 +203,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.dietTags}) ORDER BY 1)`,
     sql`ARRAY(SELECT jsonb_array_elements_text(${substitutions.allergenFlags}) ORDER BY 1)`,
   ];
-  const loadRows = (where: ReturnType<typeof and>) => {
+  const loadRows = (where: ReturnType<typeof and>, limit = COOK_SOURCE_WINDOW) => {
     const candidates = dbClient.selectDistinctOn(sameFormulation, {
       ...cookRowWindow(),
       sourceSort: baseName.as("cook_source_sort"),
@@ -204,14 +223,47 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
       dietTags: candidates.dietTags, allergenFlags: candidates.allergenFlags, provenance: candidates.provenance,
     }).from(candidates).orderBy(
       candidates.priority, candidates.originPriority, candidates.sourceSort, candidates.text, candidates.id,
-    ).limit(COOK_SOURCE_WINDOW);
+    ).limit(limit);
   };
 
-  const [directRows, relatedRows, supportedDietTags] = await Promise.all([
-    loadRows(and(direct, tagged)),
+  async function loadDirectPage() {
+    let limit = paged
+      ? Math.min(COOK_PAGED_SOURCE_CAP + 1, Math.max(COOK_SOURCE_WINDOW, offset + COOK_SECTION_LIMIT + 1))
+      : COOK_SOURCE_WINDOW;
+    while (true) {
+      const rows = await loadRows(and(direct, tagged), limit);
+      const scanCapped = rows.length > COOK_PAGED_SOURCE_CAP;
+      const distinct = dedupeCookRows(scanCapped ? rows.slice(0, COOK_PAGED_SOURCE_CAP) : rows);
+      const end = offset + COOK_SECTION_LIMIT;
+      if (!paged || rows.length < limit || distinct.length > end || limit > COOK_PAGED_SOURCE_CAP) {
+        if (previousDigest && (distinct.length < offset || previousDigest !== cookPageDigest(query, diet, distinct.slice(0, offset)))) return null;
+        const nextCursor = paged && distinct.length > end ? `${end}.${cookPageDigest(query, diet, distinct.slice(0, end))}` : null;
+        // Keep digests, ranking and membership on the original row values.
+        // Only the returned label is corrected, on the first and later pages.
+        const pageRows = distinct.slice(offset, end);
+        return {
+          direct: displayLabel ? pageRows.map((row) => ({ ...row, ingredient: displayLabel })) : pageRows,
+          directPage: { nextCursor, limited: scanCapped && !nextCursor },
+        };
+      }
+      // SQL collapses exact forms first, but JS also handles display-equivalent
+      // whitespace and Unicode. Expand only if that second pass hides the lookahead.
+      limit = Math.min(COOK_PAGED_SOURCE_CAP + 1, limit * 2);
+    }
+  }
+
+  if (previousDigest) {
+    const page = await loadDirectPage();
+    if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
+    return res.json(page);
+  }
+
+  const [page, relatedRows, supportedDietTags] = await Promise.all([
+    loadDirectPage(),
     loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
     getCookDietOptions(dbClient),
   ]);
+  if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
 
   let suggestion: string | null = null;
   if (!group && /^[a-z][a-z ]{4,39}$/.test(query)) {
@@ -227,8 +279,9 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
-    direct: dedupeCookRows(directRows).slice(0, COOK_SECTION_LIMIT),
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
+    direct: page.direct,
+    ...(paged ? { directPage: page.directPage } : {}),
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,
     supportedDietTags,

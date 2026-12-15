@@ -14,9 +14,13 @@ type Swap = {
   provenance: { source?: string }[] | null;
 };
 
+type DirectPage = { nextCursor: string | null; limited: boolean };
+type NextDirect = { direct: Swap[]; directPage: DirectPage };
+
 type CookResults = {
   ingredient: string | null;
   direct: Swap[];
+  directPage?: DirectPage;
   related: Swap[];
   suggestion: string | null;
   supportedDietTags: string[];
@@ -36,7 +40,11 @@ const IMPORTED_CONTEXT_LABEL = /\s+\((?:general|dairy|baking|seasoning)\)$/i;
 const pill = "rounded-full border border-purple-200 px-3 py-2 text-sm font-medium text-purple-900 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 const quiet = "rounded-md px-3 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 
-function SwapCard({ swap }: { swap: Swap }) {
+function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focus) card.current?.focus();
+  }, [focus]);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const fromPairs = swap.provenance?.some((entry) => entry?.source === "substitution_pairs.json");
   const text = fromPairs ? swap.text.replace(IMPORTED_CONTEXT_LABEL, "") : swap.text;
@@ -56,7 +64,7 @@ function SwapCard({ swap }: { swap: Swap }) {
     }
   };
   return (
-    <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
+    <article ref={card} tabIndex={-1} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-purple-700">Replacing {swap.ingredient}</p>
       <h3 className="text-lg font-semibold text-slate-900">{text}</h3>
       {ratio ? (
@@ -105,10 +113,17 @@ export default function SubstitutionsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const pageRequest = useRef<AbortController | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState<"changed" | "retry" | null>(null);
+  const [focusSwapId, setFocusSwapId] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const term = query.trim();
 
   useEffect(() => {
+    setLoadingMore(false);
+    setPageError(null);
+    setFocusSwapId(null);
     if (term.length < 2) {
       setResults(null);
       setLoading(false);
@@ -121,7 +136,7 @@ export default function SubstitutionsPage() {
     setResults(null);
     const timer = window.setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ q: term, view: "cook" });
+        const params = new URLSearchParams({ q: term, view: "cook", directPages: "1" });
         if (diet.length) params.set("diet", diet.join(","));
         const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
         if (!response.ok) throw new Error("Substitution search failed");
@@ -139,8 +154,44 @@ export default function SubstitutionsPage() {
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      pageRequest.current?.abort();
+      pageRequest.current = null;
     };
   }, [term, diet, retry]);
+
+  async function loadMoreDirect() {
+    const cursor = results?.directPage?.nextCursor;
+    if (!cursor || pageRequest.current) return;
+    const controller = new AbortController();
+    pageRequest.current = controller;
+    setLoadingMore(true);
+    setPageError(null);
+    setFocusSwapId(null);
+    try {
+      const params = new URLSearchParams({ q: term, view: "cook", directPages: "1", directCursor: cursor });
+      if (diet.length) params.set("diet", diet.join(","));
+      const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (response.status === 409) {
+        setPageError("changed");
+        return;
+      }
+      if (!response.ok) throw new Error("Could not load more direct swaps");
+      const data: NextDirect = await response.json();
+      if (controller.signal.aborted) return;
+      setResults((previous) => previous?.directPage?.nextCursor === cursor
+        ? { ...previous, direct: [...previous.direct, ...data.direct], directPage: data.directPage }
+        : previous);
+      setFocusSwapId(data.direct[0]?.id ?? null);
+    } catch {
+      if (!controller.signal.aborted) setPageError("retry");
+    } finally {
+      if (pageRequest.current === controller) {
+        pageRequest.current = null;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   function run(value: string) {
     setQuery(value);
@@ -190,7 +241,7 @@ export default function SubstitutionsPage() {
         </section>
         <div aria-live="polite" role="status" className="text-sm text-slate-700">
           {loading ? "Looking for swaps…" : results ?
-            `${results.direct.length} direct ${results.direct.length === 1 ? "swap" : "swaps"}, ${results.related.length} related` :
+            `${results.direct.length} direct ${results.direct.length === 1 ? "swap" : "swaps"}${results.directPage?.nextCursor || results.directPage?.limited ? " loaded" : ""}, ${results.related.length} related` :
             term.length === 1 ? "Enter at least two characters." : ""}
         </div>
         {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900">
@@ -208,9 +259,18 @@ export default function SubstitutionsPage() {
           <div className={grid}>{firstDirect.map((swap) => <SwapCard key={swap.id} swap={swap} />)}</div>
           {moreDirect.length > 0 && <details className="mt-3">
             <summary className="cursor-pointer py-2 text-sm font-semibold text-purple-800">Show {moreDirect.length} more direct swaps</summary>
-            <div className={grid}>{moreDirect.map((swap) => <SwapCard key={swap.id} swap={swap} />)}</div>
+            <div className={grid}>{moreDirect.map((swap) => <SwapCard key={swap.id} swap={swap} focus={focusSwapId === swap.id} />)}</div>
+            {pageError === "changed" ? <p role="alert" className="mt-3 text-sm text-slate-700">
+              These swaps changed while you were browsing. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Refresh swaps</button>
+            </p> : results?.directPage?.nextCursor && <div className="mt-3">
+              {pageError === "retry" && <p role="alert" className="text-sm text-slate-700">Couldn’t load more swaps. The ones already shown are still available.</p>}
+              <button type="button" className={pill} disabled={loadingMore} onClick={() => void loadMoreDirect()}>
+                {loadingMore ? "Loading more swaps…" : pageError === "retry" ? "Try loading more again" : "Load more direct swaps"}
+              </button>
+            </div>}
           </details>}
         </section>}
+        {results?.directPage?.limited && <p className="mt-3 text-sm text-slate-700">There are more catalog entries than this search can show. Try a more specific ingredient or dietary filters.</p>}
         {results && results.related.length > 0 && <details className="rounded-xl border border-slate-200 bg-white p-4">
           <summary className="cursor-pointer font-semibold text-slate-900">Related and reverse matches ({results.related.length})</summary>
           <p className="mt-2 text-sm text-slate-700">These replace a different ingredient. They aren’t recommendations for replacing {term}.</p>
