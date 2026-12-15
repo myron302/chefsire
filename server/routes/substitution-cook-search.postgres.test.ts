@@ -235,4 +235,41 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   ]);
   assert.equal(hiddenRows.rows[0].count, 3, "no records should be deleted");
 
+  // The expanded editorial list covers every observed unqualified target row,
+  // including distinct source IDs for two swordfish and two tuna copies.
+  const otherReviewedSeafoodRows = [
+    ["amberjack", "4caffa54-57d8-4b3e-aab5-5f8a52114380", "shark"],
+    ["bay scallop", "e678d40c-c443-4d66-9163-0be1c26d218f", "shark (general)"],
+    ["bonita", "95c9d7a9-0e07-49be-a02d-4a48f56fd29b", "shark (general)"],
+    ["calico scallop", "b3a13af6-b2af-4399-a5e2-eb629e6c0d29", "shark (general)"],
+    ["cobia", "089b4bad-b486-4414-ab2d-d07d21a3d6df", "shark (general)"],
+    ["dogfish", "45dc9415-9dcb-452a-872f-d8cce0868de4", "shark (general)"],
+    ["mahi mahi", "6aae8edb-b5da-4a14-ac67-4ce66a34dce9", "shark (general)"],
+    ["monkfish", "448773f2-a310-4e0b-8038-ea72fa3ee125", "shark (general)"],
+    ["sea scallop", "136f90c8-8b6d-4aeb-a1f8-bdc24733daaf", "shark (general)"],
+    ["skate", "edf6ebc2-d1f5-49a7-99f6-40f18d10b56b", "shark (general)"],
+    ["swordfish", "50b53688-e561-44d5-b5fb-0e62abd7ce0f", "shark (general)"],
+    ["swordfish", "77ec064d-eb34-4e0f-96eb-befc04f9bd40", "shark (general)"],
+    ["tuna", "2171799a-010b-46e0-ae60-6db3312d01da", "shark (general)"],
+    ["tuna", "5caf92e6-3691-4a64-be3b-7d15eb52de69", "shark (general)"],
+  ];
+  for (const [index, [ingredient, hiddenId, display]] of otherReviewedSeafoodRows.entries()) {
+    const sourceId = "reviewed-seafood-" + index;
+    await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [sourceId, ingredient]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ($1, $2, $3), ($4, $2, $5)",
+      [hiddenId, sourceId, display, "reviewed-ordinary-" + index, "separate recipe option " + index]);
+  }
+  for (const [index, [ingredient, hiddenId]] of otherReviewedSeafoodRows.entries()) {
+    const cook = await lookup(ingredient);
+    assert.ok(cook.direct.some((row) => row.id === "reviewed-ordinary-" + index), ingredient);
+    assert.ok(!cook.direct.some((row) => row.id === hiddenId), ingredient);
+    const params = new URLSearchParams({ q: ingredient, limit: "100" });
+    const legacy = await (await fetch(legacyUrl + "?" + params)).json() as { items: Row[] };
+    assert.ok(!legacy.items.some((row) => row.id === hiddenId), ingredient + " legacy");
+  }
+  const expandedHidden = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id = ANY($1::text[])", [
+    otherReviewedSeafoodRows.map(([, id]) => id),
+  ]);
+  assert.equal(expandedHidden.rows[0].count, 14, "expanded visibility hold preserves every stored legacy row");
+
 });
