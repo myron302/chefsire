@@ -876,6 +876,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [13, "strawberries", "strawberry", "dried strawberries"],
     [14, "strawberry preserves", "strawberry preserve", "strawberry jam"],
     [15, "stilton", "stilton cheese", "white stilton"],
+    [16, "sunflower seeds", "sunflower seed", "roasted sunflower seeds"],
+    [17, "sunflower sprouts", "sunflower sprout", "mung bean sprouts"],
+    [18, "sunchoke", "jerusalem artichoke", "artichoke heart"],
+    [19, "sun-dried tomatoes", "sun dried tomato", "oil-packed sun-dried tomatoes"],
+    [20, "sweet-and-sour sauce", "sweet and sour sauce", "sweet chili sauce"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
@@ -911,6 +916,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('separate-labeled-sorghum-syrup', 'sorghum syrup')");
       await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('separate-sorghum-syrup-card','separate-labeled-sorghum-syrup','Separate exact sorghum syrup fixture')");
       assert.deepEqual((await lookup("sorghum syrup")).direct.map(row=>row.id), ["separate-sorghum-syrup-card"]);
+    }
+    if (i === 18 || i === 19) {
+      const second = i === 18 ? "sunchokes" : "sundried tomatoes";
+      assert.deepEqual((await lookup(second)).direct, normally.direct);
+      assert.deepEqual((await lookup(second, "vegan")).direct.map(row=>row.id), [taggedId]);
+      const suffix=source+"-second";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[suffix,second]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Independently named second spelling')",[suffix+"-own",suffix]);
+      assert.deepEqual((await lookup(second)).direct.map(row=>row.id),[suffix+"-own"]);
     }
     if (i === 4) {
       const whole = await lookup("flax seed");
