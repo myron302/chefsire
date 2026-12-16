@@ -59,11 +59,13 @@ const HIDDEN_RECOMMENDATION_IDS = [
 // unrelated turkey rows, and any subsequently edited formulation intact.
 const UNQUALIFIED_DRIED_PORCINI_PAIR = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fbd7","ingredient_id":"2a591a55-954e-471f-b1ad-9dde76672bbe","text":"ground turkey (general)","signature":"dried porcini mushroom => ground turkey | context:general","provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c2374ab2","ingredient_processed_id":"d270ee92","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]} as const;
 
-// Suppress only two observed unqualified catalog import rows: cookware and
+// Suppress only reviewed unqualified catalog imports: cookware and
 // cooking equipment are not ingredient substitutes. Preserve edited rows.
-const OLIVE_OIL_NONFOOD_IMPORTS = [
-  {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]},
-  {"id":"7640c510-8d42-4821-b41a-37f273f6d710","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"aluminum foil (general)","signature":"olive oil => aluminum foil | context:general","components":[{"item":"aluminum foil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"82df40e0","substitution_processed_id":"5ae8fb03"}]},
+const NONFOOD_RECOMMENDATION_IMPORTS = [
+  {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}],"context":"general"},
+  {"id":"7640c510-8d42-4821-b41a-37f273f6d710","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"aluminum foil (general)","signature":"olive oil => aluminum foil | context:general","components":[{"item":"aluminum foil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"82df40e0","substitution_processed_id":"5ae8fb03"}],"context":"general"},
+  {"id":"03020252-a3e3-44a8-86f8-7924e39f8b14","ingredientId":"f2a8a7e5-6ef8-410e-a5dc-bb084e4f255b","text":"jar (seasoning)","signature":"banana pepper => jar | context:seasoning","context":"seasoning","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a5cc07ce","ingredient_processed_id":"24915694","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
+  {"id":"e7fab6d9-012f-4ddd-99fa-e81195fde653","ingredientId":"037b2061-bbc1-40eb-abad-b9a36a191122","text":"cheesecloth (dairy)","signature":"habanero pepper => cheesecloth | context:dairy","context":"dairy","components":[{"item":"cheesecloth"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2e9d886c","ingredient_processed_id":"93a4c486","substitution_original_id":"7c4fbdcb","substitution_processed_id":"ec833447"}]},
 ] as const;
 
 function visibleRecommendation() {
@@ -84,12 +86,12 @@ function visibleRecommendation() {
       AND ${substitutions.variants} = '[]'::jsonb
       AND ${substitutions.provenance} = ${JSON.stringify(row.provenance)}::jsonb
     ) IS NOT TRUE`,
-    ...OLIVE_OIL_NONFOOD_IMPORTS.map(item => sql`(
+    ...NONFOOD_RECOMMENDATION_IMPORTS.map(item => sql`(
       ${substitutions.id} = ${item.id}
       AND ${substitutions.ingredientId} = ${item.ingredientId}
       AND ${substitutions.text} = ${item.text}
       AND ${substitutions.signature} = ${item.signature}
-      AND ${substitutions.context} = 'general'
+      AND ${substitutions.context} = ${item.context}
       AND ${substitutions.ratio} = ''
       AND ${substitutions.components} = ${JSON.stringify(item.components)}::jsonb
       AND ${substitutions.method} = '{}'::jsonb
