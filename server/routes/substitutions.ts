@@ -58,6 +58,13 @@ const HIDDEN_RECOMMENDATION_IDS = [
 // unrelated turkey rows, and any subsequently edited formulation intact.
 const UNQUALIFIED_DRIED_PORCINI_PAIR = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fbd7","ingredient_id":"2a591a55-954e-471f-b1ad-9dde76672bbe","text":"ground turkey (general)","signature":"dried porcini mushroom => ground turkey | context:general","provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c2374ab2","ingredient_processed_id":"d270ee92","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]} as const;
 
+// Suppress only two observed unqualified catalog import rows: cookware and
+// cooking equipment are not ingredient substitutes. Preserve edited rows.
+const OLIVE_OIL_NONFOOD_IMPORTS = [
+  {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]},
+  {"id":"7640c510-8d42-4821-b41a-37f273f6d710","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"aluminum foil (general)","signature":"olive oil => aluminum foil | context:general","components":[{"item":"aluminum foil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"82df40e0","substitution_processed_id":"5ae8fb03"}]},
+] as const;
+
 function visibleRecommendation() {
   const row = UNQUALIFIED_DRIED_PORCINI_PAIR;
   return and(
@@ -76,6 +83,20 @@ function visibleRecommendation() {
       AND ${substitutions.variants} = '[]'::jsonb
       AND ${substitutions.provenance} = ${JSON.stringify(row.provenance)}::jsonb
     ) IS NOT TRUE`,
+    ...OLIVE_OIL_NONFOOD_IMPORTS.map(item => sql`(
+      ${substitutions.id} = ${item.id}
+      AND ${substitutions.ingredientId} = ${item.ingredientId}
+      AND ${substitutions.text} = ${item.text}
+      AND ${substitutions.signature} = ${item.signature}
+      AND ${substitutions.context} = 'general'
+      AND ${substitutions.ratio} = ''
+      AND ${substitutions.components} = ${JSON.stringify(item.components)}::jsonb
+      AND ${substitutions.method} = '{}'::jsonb
+      AND ${substitutions.dietTags} = '[]'::jsonb
+      AND ${substitutions.allergenFlags} = '[]'::jsonb
+      AND ${substitutions.variants} = '[]'::jsonb
+      AND ${substitutions.provenance} = ${JSON.stringify(item.provenance)}::jsonb
+    ) IS NOT TRUE`),
   );
 }
 
