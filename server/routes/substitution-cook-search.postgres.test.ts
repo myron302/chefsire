@@ -873,6 +873,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [10, "shropshire blue", "shropshire blue cheese", "aged shropshire blue"],
     [11, "silverwasser", "silberwasser", "alcohol-free silverwasser"],
     [12, "sorghum molasses", "sorghum molass", "blackstrap molasses"],
+    [13, "strawberries", "strawberry", "dried strawberries"],
+    [14, "strawberry preserves", "strawberry preserve", "strawberry jam"],
+    [15, "stilton", "stilton cheese", "white stilton"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
