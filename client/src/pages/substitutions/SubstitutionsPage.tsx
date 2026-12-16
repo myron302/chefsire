@@ -201,6 +201,8 @@ export default function SubstitutionsPage() {
   const firstDirect = results?.direct.slice(0, 5) ?? [];
   const moreDirect = results?.direct.slice(5) ?? [];
   const noResults = results && !results.direct.length && !results.related.length;
+  const saltTerm = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+  const preservingSaltSearch = saltTerm === "pickling salt" || saltTerm === "canning salt";
   const grid = "mt-3 grid min-w-0 gap-3 sm:grid-cols-2";
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50">
@@ -248,6 +250,12 @@ export default function SubstitutionsPage() {
           Couldn’t load swaps. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Try again</button>
         </div>}
         {results?.suggestion && <p>Did you mean <button type="button" className={pill} onClick={() => run(results.suggestion!)}>{results.suggestion}</button>?</p>}
+        {preservingSaltSearch && (
+          <aside role="note" aria-labelledby="preserving-salt-note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-slate-900">
+            <h2 id="preserving-salt-note" className="font-semibold">Preserving food?</h2>
+            <p>For canning, fermenting or curing, use the type and amount of salt in a tested recipe. General swaps below aren’t preservation instructions.</p>
+          </aside>
+        )}
         {noResults && <p className="rounded-lg border border-slate-200 p-4">
           {diet.length ? "No results carry all the selected tags. Untagged swaps may still exist." : "No swaps found. Try a different ingredient or spelling."}
         </p>}
