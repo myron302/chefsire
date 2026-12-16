@@ -133,6 +133,39 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await lookup(alias, "vegan")).direct, [], "diet filters do not fall through an exact label");
   }
 
+
+  await client.query("BEGIN");
+  try {
+    const bareMushroomAliases = [["porcini mushroom", "porcini"], ["morel mushroom", "morel"]];
+    const mushroomIds = [];
+    for (const [i, [query, canonical]] of bareMushroomAliases.entries()) {
+      const id = "fixture-bare-mushroom-" + i;
+      mushroomIds.push(id + "-tagged", id + "-ordinary");
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1,$2)", [id, canonical]);
+      await client.query(`INSERT INTO substitutions (id,ingredient_id,text,ratio,diet_tags) VALUES
+        ($1,$3,'Fixture commercial mushroom A','fixture only','["vegan"]'),
+        ($2,$3,'Fixture commercial mushroom B',NULL,'[]')`, [id + "-tagged", id + "-ordinary", id]);
+      const baseline = await lookup(canonical);
+      assert.equal(baseline.ingredient, canonical);
+      assert.equal(baseline.direct.length, 2);
+      assert.deepEqual((await lookup(query)).direct, baseline.direct, query);
+      assert.deepEqual((await lookup(query, "vegan")).direct, (await lookup(canonical, "vegan")).direct, query);
+      await client.query("INSERT INTO substitution_ingredients (id,ingredient) VALUES ($1,$2)", [id+"-exact",query]);
+      await client.query("INSERT INTO substitutions (id,ingredient_id,text) VALUES ($1,$2,'Separate exact label fixture')", [id+"-exact-row",id+"-exact"]);
+      assert.deepEqual((await lookup(query)).direct.map(r=>r.id),[id+"-exact-row"],query);
+      assert.deepEqual((await lookup(query,"vegan")).direct,[],query);
+    }
+    for (const q of ["dried porcini", "dried porcini mushroom", "dried morel", "dried morel mushroom", "king oyster mushroom", "lion’s mane mushroom", "lion's mane mushroom", "fresh porcini", "fresh morel"]) {
+      assert(!(await lookup(q)).direct.some(x=>mushroomIds.includes(x.id)),q);
+    }
+    await client.query("INSERT INTO substitution_ingredients (id,ingredient) VALUES ('fixture-dried-porcini','dried porcini mushroom')");
+    await client.query("INSERT INTO substitutions (id,ingredient_id,text) VALUES ('fixture-dried-row','fixture-dried-porcini','Separate dried exact fixture')");
+    assert.deepEqual((await lookup("dried porcini mushroom")).direct.map(x=>x.id),["fixture-dried-row"]);
+    assert(!(await lookup("dried porcini")).direct.some(x=>x.id==="fixture-dried-row"));
+  } finally {
+    await client.query("ROLLBACK");
+  }
+
   const buttermilk = await lookup("buttermilk");
   assert.deepEqual(buttermilk.direct.map((row) => row.id).sort(), ["b1", "b2", "b3"], "copies must not consume the source quota or hide a variant");
   assert.deepEqual(buttermilk.related.map((row) => row.id), ["u1"]);

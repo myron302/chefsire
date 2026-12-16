@@ -24,6 +24,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["tomatoes", "tomato"],
   ["scallions", "scallion"],
   ["scallops", "scallop"],
+  ["porcini mushroom", "porcini"],
+  ["morel mushroom", "morel"],
   ["bleu d'auvergne", "bleu d auvergne"],
   ["carré de l'est", "carré de l est"],
   ["atsu-age", "atsu age"],
