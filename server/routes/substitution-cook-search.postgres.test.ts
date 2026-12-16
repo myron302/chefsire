@@ -7,7 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { findCookSwaps, findSubstitutions } from "./substitutions";
 
 type Row = { id: string; ingredient: string; text: string; ratio: string | null; dietTags: string[] };
-type Results = { ingredient: string | null; direct: Row[]; related: Row[]; suggestion: string | null; supportedDietTags: string[] };
+type Results = { ingredient: string | null; direct: Row[]; related: Row[]; suggestion: string | null; supportedDietTags: string[]; directPage?: { nextCursor: string | null; limited: boolean } };
 
 const localUrl = process.env.CHE13_POSTGRES_URL;
 test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet filtering, and typo suggestion", {
@@ -91,12 +91,24 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     server.once("error", reject);
   });
   t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
-  const lookup = async (q: string, diet?: string): Promise<Results> => {
-    const params = new URLSearchParams({ q, view: "cook" });
-    if (diet !== undefined) params.set("diet", diet);
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+  const request = (params: URLSearchParams) =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+  const search = async (params: URLSearchParams): Promise<Results> => {
+    const response = await request(params);
     assert.equal(response.status, 200, await response.clone().text());
     return response.json() as Promise<Results>;
+  };
+  const paramsFor = (q: string, diet?: string) => {
+    const params = new URLSearchParams({ q, view: "cook" });
+    if (diet !== undefined) params.set("diet", diet);
+    return params;
+  };
+  const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
+  const pageParams = (q: string, cursor?: string, diet?: string) => {
+    const params = paramsFor(q, diet);
+    params.set("directPages", "1");
+    if (cursor) params.set("directCursor", cursor);
+    return params;
   };
 
   const reviewedFoodLabels = [
@@ -187,6 +199,80 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(plural.direct, singular.direct, "the explicit plural uses the same canonical direct results");
   assert.deepEqual(plural.related.map((row) => row.id).sort(), ["related-untagged", "reverse-eggs"], "reviewed label variants find canonical related rows, but qualified sources stay related");
   assert.deepEqual((await lookup("eggs", "vegan")).direct.map((row) => row.id), ["e2"], "alias fallback preserves dietary filtering");
+  assert.equal("directPage" in singular, false, "non-opt-in response retains the previous shape");
+  const first = await search(pageParams("egg"));
+  assert.deepEqual(first.direct, singular.direct);
+  assert.deepEqual(first.related, singular.related);
+  assert.ok(first.directPage?.nextCursor);
+  const firstCursor = first.directPage.nextCursor;
+  const displayed = first.direct.map((row) => row.id);
+  let next: string | null = firstCursor;
+  const pageSizes = [first.direct.length];
+  while (next) {
+    assert.ok(pageSizes.length < 8, "pagination must terminate");
+    const page = await search(pageParams("egg", next));
+    assert.deepEqual(Object.keys(page).sort(), ["direct", "directPage"], "continuations never query or append related results");
+    displayed.push(...page.direct.map((row) => row.id));
+    pageSizes.push(page.direct.length);
+    assert.equal(page.directPage?.limited, false);
+    next = page.directPage?.nextCursor ?? null;
+  }
+  assert.deepEqual(pageSizes, [24, 24, 24, 24, 24, 12]);
+  assert.equal(new Set(displayed).size, 132);
+  assert.ok(displayed.includes("e2"), "an old swap outside the top 100 is reachable");
+  assert.deepEqual((await search(pageParams("eggs", undefined, "vegan"))).direct.map((row) => row.id), ["e2"]);
+  for (const bad of [pageParams("egg", "24.bad"), pageParams("egg", `1024.${"a".repeat(64)}`), pageParams("egg", `25.${"a".repeat(64)}`)]) {
+    assert.equal((await request(bad)).status, 400);
+  }
+  assert.equal((await request(pageParams("eggs", firstCursor))).status, 409);
+  assert.equal((await request(pageParams("egg", firstCursor, "vegan"))).status, 409);
+  await client.query("UPDATE substitutions SET ratio = '1 tsp per 1 tsp' WHERE id = 'e2'");
+  assert.equal((await request(pageParams("egg", firstCursor))).status, 409, "a ranking change before the cursor requires restarting");
+  const changed = await search(pageParams("egg"));
+  assert.equal(changed.direct[0].id, "e2");
+  assert.ok(changed.directPage?.nextCursor);
+  const afterChange = await search(pageParams("egg", changed.directPage.nextCursor));
+  assert.ok(afterChange.direct.some((row) => row.id === first.direct.at(-1)?.id), "previously visible swap is recoverable after dropping to rank 25");
+
+  // The SQL and JS dedup passes are intentionally not identical: inner
+  // whitespace collapses only in JS. More than one SQL window can collapse.
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('dup-spaces', 'Duplicate spaces');
+    INSERT INTO substitutions (id, ingredient_id, text)
+      SELECT 'duplicate-space-' || n, 'dup-spaces', 'A' || repeat(' ', n) || 'copy' FROM generate_series(1, 130) n;
+    INSERT INTO substitutions (id, ingredient_id, text)
+      SELECT 'unique-space-' || n, 'dup-spaces', 'Z unique ' || lpad(n::text, 4, '0') FROM generate_series(1, 1040) n;
+  `);
+  assert.equal((await lookup("duplicate spaces")).direct.length, 1, "legacy SQL window remains unchanged");
+  const withDuplicates = await search(pageParams("duplicate spaces"));
+  assert.equal(withDuplicates.direct.length, 24);
+  assert.equal(withDuplicates.direct.filter((row) => row.id.startsWith("duplicate-space-")).length, 1);
+  const capIds = new Set<string>();
+  let capPage = withDuplicates;
+  let iterations = 0;
+  while (true) {
+    assert.ok(++iterations <= 43, "bounded catalog window");
+    for (const row of capPage.direct) {
+      assert.ok(!capIds.has(row.id), "never repeat an earlier display card");
+      capIds.add(row.id);
+    }
+    const cursor = capPage.directPage?.nextCursor;
+    if (!cursor) break;
+    assert.equal(capPage.directPage?.limited, false);
+    capPage = await search(pageParams("duplicate spaces", cursor));
+  }
+  assert.equal(capIds.size, 895);
+  assert.equal(capPage.directPage?.limited, true, "explicitly report the final bounded page as incomplete");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('one-display', 'One display card');
+    INSERT INTO substitutions (id, ingredient_id, text)
+      SELECT 'copy-only-' || n, 'one-display', 'A' || repeat(' ', n) || 'copy' FROM generate_series(1, 1024) n;
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES ('one-excluded', 'one-display', 'Z additional swap');
+  `);
+  const singleCapped = await search(pageParams("one display card"));
+  assert.equal(singleCapped.direct.length, 1);
+  assert.deepEqual(singleCapped.directPage, { nextCursor: null, limited: true },
+    "surface a reached scan limit even when the first page contains only one display card");
   assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
@@ -326,6 +412,52 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
+  // The two live olive-oil cards were plain catalog-import artifacts. Keep
+  // other candidates and any subsequent authored change on the same ID.
+  const oilObserved = [
+    {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]},
+    {"id":"7640c510-8d42-4821-b41a-37f273f6d710","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"aluminum foil (general)","signature":"olive oil => aluminum foil | context:general","components":[{"item":"aluminum foil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"82df40e0","substitution_processed_id":"5ae8fb03"}]},
+  ];
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'olive oil'),('fixture-different-cookware','baking dish'),('fixture-aluminum-lookup','aluminum foil')", [oilObserved[0].ingredientId]);
+  for (const u of oilObserved) {
+    await client.query(
+      "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+      [u.id,u.ingredientId,u.text,u.signature,JSON.stringify(u.components),JSON.stringify(u.provenance)]);
+  }
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,context,components,method) VALUES('oil-reviewed-food',$1,'Canola oil','cooking','[{\"item\":\"canola oil\"}]','{\"action\":\"Use as a cooking oil.\"}'),('oil-different-source','fixture-different-cookware','aluminum foil (general)','lining','[{\"item\":\"aluminum foil\"}]','{\"action\":\"Use as a liner.\"}')",
+    [oilObserved[0].ingredientId]);
+  async function observedOilRows() {
+    return (await client.query("SELECT * FROM substitutions WHERE ingredient_id=$1 ORDER BY id", [oilObserved[0].ingredientId])).rows;
+  }
+  const originalOilScope = await observedOilRows();
+  const forbiddenOilIds = new Set(oilObserved.map(r=>r.id));
+  assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
+  assert.ok(!(await lookup("aluminum foil")).related.some(r=>forbiddenOilIds.has(r.id)));
+  assert.ok((await lookup("baking dish")).direct.some(r=>r.id==="oil-different-source"));
+  for (const params of [{q:"olive oil",limit:"50"},{ingredient:"olive oil",limit:"50"},{q:"aluminum foil",limit:"50"}]) {
+    const qs = new URLSearchParams(params as Record<string,string>);
+    const result = await fetch(legacyUrl+"?"+qs);
+    assert.equal(result.status,200);
+    const json = await result.json() as {total:number;items:Row[]};
+    assert.equal(json.total,json.items.length);
+    assert.ok(!json.items.some(r=>forbiddenOilIds.has(r.id)));
+    if (params.q==="aluminum foil") assert.ok(json.items.some(r=>r.id==="oil-different-source"));
+    else assert.ok(json.items.some(r=>r.id==="oil-reviewed-food"));
+  }
+  assert.deepEqual(await observedOilRows(),originalOilScope);
+  for (const u of oilObserved) {
+    // A null/changed ratio or editor-authored preparation is not the pinned
+    // recommendation, so neither row is globally banned by ID or keyword.
+    await client.query("UPDATE substitutions SET ratio=NULL WHERE id=$1",[u.id]);
+    assert.ok((await lookup("olive oil")).direct.some(r=>r.id===u.id));
+    await client.query("UPDATE substitutions SET ratio='',method=$2::jsonb WHERE id=$1",[u.id,JSON.stringify({action:"fixture editorial follow-up"})]);
+    assert.ok((await lookup("olive oil")).direct.some(r=>r.id===u.id));
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[u.id]);
+  }
+  assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
+  assert.deepEqual(await observedOilRows(),originalOilScope);
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
@@ -461,6 +593,28 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
   assert.ok((await lookup("atsu-age")).direct.some(row=>row.id===control));
+  // The freshly integrated exact-source guard must also apply after the
+  // first ranked page. A continuation cannot reintroduce imported shadows.
+  const bleuSource = lookups[0][0];
+  const bleuTerm = "bleu d’auvergne";
+  await client.query(`
+    INSERT INTO substitutions (id,ingredient_id,text,ratio,context)
+    SELECT 'page-shadow-control-' || n, $1, 'Fixture measured ' || lpad(n::text,2,'0'), 'fixture only', 'cooking'
+    FROM generate_series(1,26) n
+  `, [bleuSource]);
+  const initialBleu = await search(pageParams(bleuTerm));
+  assert.equal(initialBleu.direct.length,24);
+  const bleuContinuation = initialBleu.directPage?.nextCursor;
+  assert.ok(bleuContinuation,"later canonical cards must remain reachable");
+  const laterBleu = await search(pageParams(bleuTerm,bleuContinuation));
+  const expectedBleu = reviewed.filter(value=>value[2]===bleuSource);
+  assert.equal(laterBleu.directPage?.nextCursor,null);
+  for (const [shadowId,keeperId] of expectedBleu) {
+    assert.ok(laterBleu.direct.some(row=>row.id===keeperId),keeperId);
+    assert.ok(!laterBleu.direct.some(row=>row.id===shadowId),shadowId);
+  }
+  assert.equal((await client.query("DELETE FROM substitutions WHERE id LIKE 'page-shadow-control-%'")).rowCount,26);
+
   const [copy,keeper] = reviewed[0];
   await client.query("UPDATE substitutions SET ratio='1 oz per 1 oz' WHERE id=$1",[keeper]);
   assert.equal((await lookup("bleu d'auvergne")).direct.find(row=>row.id===keeper)?.ratio,"1 oz per 1 oz");
