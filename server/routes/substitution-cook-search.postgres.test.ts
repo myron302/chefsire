@@ -534,6 +534,38 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("plantain")).direct.map(r=>r.id),["plantain-food-control"]);
   assert.deepEqual(await readPlantainFragment(),initialPlantainFragment);
 
+
+  // P403 has no standalone Green or Stick option for fresh parsley.
+  // The exact legacy import is hidden, not edited or deleted.
+  const parsleyFragments = [{"id":"69ec5eae-710d-487f-9e5d-1cef6985997d","ingredientId":"a456488f-7973-4f24-9ed1-731bca070bdb","text":"stick (seasoning)","signature":"fresh parsley => stick | context:seasoning","context":"seasoning","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"05ce0b22","ingredient_processed_id":"1faff5d2","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}]},{"id":"971208cc-95b4-4707-87af-3b27c5255898","ingredientId":"a456488f-7973-4f24-9ed1-731bca070bdb","text":"green (seasoning)","signature":"fresh parsley => green | context:seasoning","context":"seasoning","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"05ce0b22","ingredient_processed_id":"1faff5d2","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]}];
+  const parsleySource = parsleyFragments[0].ingredientId;
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'fresh parsley'),('fixture-dried-parsley','dried parsley')",[parsleySource]);
+  for(const f of parsleyFragments){
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+      [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+  }
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES ('parsley-herb-control',$1,'fresh chervil','cooking'),('dried-parsley-control','fixture-dried-parsley','dried chervil','cooking')",[parsleySource]);
+  const fragmentIds=parsleyFragments.map(f=>f.id);
+  const storedFragments=async()=> (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[fragmentIds])).rows;
+  const originalFragments=await storedFragments();
+  assert.deepEqual((await lookup("fresh parsley")).direct.map(x=>x.id),["parsley-herb-control"]);
+  assert.deepEqual((await lookup("dried parsley")).direct.map(x=>x.id),["dried-parsley-control"]);
+  for(const term of ["fresh parsley","green","stick"]){
+    assert.ok(!(await lookup(term)).related.some(x=>fragmentIds.includes(x.id)));
+    const response=await fetch(legacyUrl+"?"+new URLSearchParams({q:term,limit:"50"}));
+    assert.equal(response.status,200);
+    const legacy=await response.json() as {items:Row[]};
+    assert.ok(!legacy.items.some(x=>fragmentIds.includes(x.id)));
+    if(term==="fresh parsley")assert.ok(legacy.items.some(x=>x.id==="parsley-herb-control"));
+  }
+  for(const id of fragmentIds){
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[id,JSON.stringify({action:"Manual culinary qualification"})]);
+    assert.ok((await lookup("fresh parsley")).direct.some(x=>x.id===id));
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[id]);
+  }
+  assert.deepEqual(await storedFragments(),originalFragments);
+  assert.deepEqual((await lookup("fresh parsley")).direct.map(x=>x.id),["parsley-herb-control"]);
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
