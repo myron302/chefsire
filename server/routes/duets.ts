@@ -113,7 +113,7 @@ router.get("/user/:userId", optionalAuth, async (req, res) => {
  */
 router.get("/feed", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const limit = parseInt(req.query.limit as string) || 20;
     const offset = parseInt(req.query.offset as string) || 0;
 
@@ -155,7 +155,7 @@ router.get("/feed", requireAuth, async (req, res) => {
  */
 router.post("/create", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
@@ -238,7 +238,7 @@ router.post("/create", requireAuth, async (req, res) => {
  */
 router.post("/:duetId/like", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { duetId } = req.params;
 
     // The duet must exist and its recipe must be readable by this user NOW, for liking and unliking alike. A duet that does not
@@ -324,7 +324,7 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
  */
 router.delete("/:duetId", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { duetId } = req.params;
 
     // Check ownership

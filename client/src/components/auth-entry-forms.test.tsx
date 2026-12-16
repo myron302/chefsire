@@ -21,7 +21,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function setup(page: "login" | "signup" | "dashboard") {
+async function setup(page: "login" | "signup" | "dashboard", search = "") {
   const browser = new EventTarget();
   const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
   const storage = new Map<string, string>();
@@ -36,7 +36,7 @@ async function setup(page: "login" | "signup" | "dashboard") {
   };
   const win = Object.assign(browser, {
     fetch: fetchMock,
-    location: new URL(`https://chefsire.test/${page}`),
+    location: new URL(`https://chefsire.test/${page}${search}`),
     history: { replaceState() {} },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
   });
@@ -128,6 +128,19 @@ for (const [name, status, message] of [
     } finally { await s.close(); }
   });
 }
+
+test("login: a member who forgot their password has a way back, and is told when the reset worked", async () => {
+  const plain = await setup("login");
+  try {
+    const link = plain.view.root.findAll((node) => node.type === "a" && node.props.href === "/api/auth/forgot-password");
+    assert.equal(link.length, 1, "the login page links to the server's forgot-password page");
+    assert.equal(JSON.stringify(plain.view.toJSON()).includes("Your password has been changed"), false, "no reset notice without ?reset=done");
+  } finally { await plain.close(); }
+  const after = await setup("login", "?reset=done");
+  try {
+    assert.ok(JSON.stringify(after.view.toJSON()).includes("Your password has been changed and every device was signed out"));
+  } finally { await after.close(); }
+});
 
 for (const page of ["login", "signup"] as const) {
   test(`${page}: focus, visibility and cross-tab checks retain fields and validation; outage remains retryable`, async () => {
@@ -306,7 +319,7 @@ function verificationPage(t: TestContext, path: string, seeds: Record<string, st
   const alerts: unknown[] = [];
   const fetchMock = async (url: string, init: RequestInit) => {
     requests.push({ url, init });
-    if (url === "/api/auth/signup") return json(201, { userId: "test-buyer" });
+    if (url === "/api/auth/signup") return json(200, { message: "Check your email." });
     if (url === "/api/auth/resend-verification") return json(200);
     throw new Error(`Unexpected request ${url}`);
   };
@@ -373,6 +386,7 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const p = verificationPage(t, "/verify-email" + nextSearch(next), { [verificationEmailKey]: "buyer@example.test" });
     const view = p.render(<VerifyEmailPage />);
+    assert.equal(view.root.findByType("h2").children.join(""), "Check your email");
     const resend = view.root.findAllByType("button").find((node) => node.children.includes("Resend Email"));
     assert.ok(resend);
     await act(async () => { await resend.props.onClick(); });

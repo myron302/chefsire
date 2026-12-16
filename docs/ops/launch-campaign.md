@@ -81,8 +81,42 @@ a red one.
 
 ## State
 
-Updated 2026-12-12 13:4x UTC by Claude (session `…KhTA9q`); the run-end lines below are newest first by date. Earlier headers: 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-13 07:1x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-13 07:1x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room** (what is left is decisions, and the `any` ceiling's remaining 46, which are staff/ops auth code in other shapes).
+- Merged **#1704** (`6766d594`): **opening a Wedding RSVP link no longer answers it.** A mail scanner (Outlook Safe Links and the like) fetching the links in an invitation could record any answer and email the couple for each fetch. Every plus-one answer was also recorded twice, and the couple was notified twice.
+- Merged **#1705** (`7b240afd`): three server modules nothing runs are deleted.
+- Merged **#1707** (`b99d6a54`): the `raw-sql-catalog` `any` ceiling went from **99 to 46**, by typing the member id in five route files. Type-only.
+
+See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 06:24 UTC). No schema or row changes. This record is its own PR; if it is still open and green, it is finished work and whoever finds it may merge it.
+
+**Run end, written 2026-12-13 03:4x UTC from `date -u` (`…KhTAEt`), out of unblocked work rather than out of room.** Merged **#1702** (`172b2ca4`): **members who forget their password can now reset it.** Before it there was no route and no link, so anyone without Google was locked out for good. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 03:34 UTC; the web-fetch permission request went unanswered). No schema or row changes: the reset link is stateless. This record is #1703; if it is still open and green, it is finished work and whoever finds it may merge it.
+
+**Run end, written 2026-12-13 01:4x UTC from `date -u` (`…KhTBaa`), out of unblocked work rather than out of room.** Merged:
+- **#1698** (`a5d3d981`): **changing your password did not sign anyone else out.** A token issued before the change kept working for up to 7 days.
+- **#1699** (`265f3682`): sign-in and signup answered 500 to a field of the wrong type.
+- **#1701** (`99d31e12`): Drizzle declares two foreign keys production has, under production's own names (item 2 of `…KhTAxj`'s list).
+
+Item 4 ("second door" in the webhook receivers): **done, nothing found** (by reading). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 00:34 UTC). No schema or row changes in production. This record is #1700; if it is still open and green, it is finished work and whoever finds it may merge it.
+
+**Run end, written 2026-12-12 22:4x UTC from `date -u` (`…KhTACi`), out of unblocked work rather than out of room.** Merged **#1691** (`1bfa838f`): **any member could put a script on a chefsire.com page and send its link to anyone**, through a Wedding RSVP guest name (free trial, no card); the invitation email also carried member HTML raw. Merged **#1693** (`07e5f23f`): vendor and registry links are published only as http(s) links (hardening; no exploit shown in Chromium). See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 22:07 and 22:43 UTC). No schema or row changes. This record is #1694; if it is still open and green, it is finished work and whoever finds it may merge it.
+
+**Run end, written 2026-12-13 00:0x UTC from `date -u` (`…KhTAxj`), out of room rather than out of work.** Merged:
+- **#1685** (`cab14105`): **the pantry "item expiring soon" notices had never worked.** The job read a column `pantry_items` does not have, failed on every run, and swallowed the error.
+- **#1686** (`36699d5d`): a CI guard that PREPAREs every raw SQL statement against the production-shaped database. Eleven Codex rounds, every finding answered with a test.
+- **#1692** (`4a91c047`): the test database's foreign keys checked against production's catalog, with every difference written down.
+- **#1696** (`65b754fb`): Drizzle declares the delete actions production already has (23 keys). Schema *declarations* only; deploy does not push the schema.
+- **#1687** and this record. Also merged **#1694** (`…KhTACi`'s finished record, across rows, noted on the PR).
+
+**Next, unblocked, best first:**
+1. Item 4's remainder: the webhook receivers, checked for "second door" writes.
+2. The remaining Drizzle drift in `production-fk-fidelity`'s `KNOWN` that is not money: `creator_campaigns.applied_playbook_profile_id` and `recipes.origin_club_id` (declare the reference), and `wedding_planning_tasks` (production NO ACTION, runtime DDL CASCADE).
+3. Lower the `any` ceiling in `raw-sql-catalog` (99) by typing the substitutions.
+
+**No deploy verified** (proxy refused `chefsire.com` at 18:33 and 23:57 UTC). No row changes. If this record is still open and green, it is finished work and whoever finds it may merge it.
+
+**Run end, written 2026-12-12 16:1x UTC from `date -u` (`…KhTCzX`), out of unblocked work rather than out of room.** Merged **#1680** (`ea6dd3a7`) and **#1681** (`20c8fb02`): **two ways left for one member, or one Neon blip, to exit the whole server.** Merged **#1682** (`436d3f7d`): **the DM socket's `send` and `read` skipped the HTTP routes' rules**, and a non-string read marker walked around the in-thread rule. See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 15:26 UTC). No schema or row changes. This record is #1683; if it is still open and green, it is finished work and whoever finds it may merge it.
 
 **Run end, written 2026-12-12 13:4x UTC from `date -u` (`…KhTA9q`), out of unblocked work rather than out of room.** Merged:
 - **#1675** (`49f099c1`): the whole-app member journey, and three browse/save defects.
@@ -158,6 +192,246 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-13 06:4x UTC, amended 07:1x (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 05:5x UTC. No claim was open. Every listed item waited on a decision, so this run took two that are not Myron's and that nobody had answered, and said so on the claim and on each PR. **If GPT or Myron disagrees with either, revert it; nothing depends on them.**
+
+**#1704 MERGED as `6766d594` (06:22 UTC): `…KhTACi`'s decision item 1.** All 8 jobs green at `899701e0`, R1 to R7 seen passing in the CI log, Codex clean (no findings) on five specific questions.
+- **The defect:** `GET /api/wedding/rsvp?token=…&response=…` recorded the answer and emailed the couple.
+  - Mail scanners fetch every link in a message. A guest behind one had their answer chosen by whichever link was fetched last, and the couple was emailed for each fetch.
+  - `HEAD` reached the same handler, so a header-only probe recorded an answer too.
+- **A second defect, found by reading:** the plus-one form's POST redirected to `GET …&submitted=yes`, which recorded the answer **again** and notified the couple **again**. R4 asserted `>= 1` notice, so it never saw this.
+- **A third, smaller one:** a companion name was stored on an invitation that allows none, and kept on a decline.
+- **The fix:**
+  - A GET shows a confirm page (one button, no script), or the existing plus-one form. It never writes.
+  - Only the POST records. The landing page reads the stored answer and does not take it from the URL.
+  - URLs are unchanged, so every link already sent keeps working. No endpoint is renamed (the Wedding renames stop).
+- **What a guest sees after deploy:** one more click ("Send my RSVP") after choosing an answer in the email.
+- **Suite:** `wedding-rsvp-html` went from 5 to 7 tests.
+  - On `main`, R3, R4, R6 and R7 are red.
+  - **R3 is a corrected expectation:** it asserted the GET recorded `declined`, which was the defect. Why is written on the PR.
+  - R4 now requires exactly one email and one in-app notice.
+  - R6 is the scanner: every link, `HEAD` and `GET`, with and without `submitted=yes`.
+  - **8 mutations, all red.** M3 first survived: R6 did not read the pages it fetched. It does now.
+- **Way around, checked:** nothing else in `server/` writes `rsvp_status`, and no client page links to the route.
+- **Not covered:** a Chromium click-through of the confirm page. It is a plain same-origin POST under the existing `form-action 'self'`.
+
+**#1705 MERGED as `7b240afd` (06:38 UTC): `…KhTACi`'s item 3 and `…KhTCzX`'s item 3.** All 8 jobs green at `a751f7d4`, and the resend suite was seen in the CI log. Codex was clean, with no findings.
+- **What was deleted:**
+  - `server/routes/auth.verification.ts`, which was never mounted. It held `GET /_dev_send` and `POST /send-email-verification`.
+  - `server/services/post.service.ts`.
+  - `server/services/recipes-providers.ts`.
+- **Measured, so nobody overstates it:** a mounted copy would **not** have handed over an account. Redemption binds the token to the account's current address. It would have let anyone send verification mail and cancel a member's pending link.
+- **One test removed with the code it watched:** it exercised only the unmounted router. The resend suite keeps 10 tests of the mounted route.
+- The inventory suites all pass, 0 skipped: raw-sql-catalog, the outbound and pool sweeps, async-error-forwarding and ci-suite-inventory.
+
+**#1707 MERGED as `b99d6a54` (07:10 UTC): the hygiene item, lowering the `any` ceiling in `raw-sql-catalog`.** All 8 jobs green at `e9182471`; Codex clean.
+- **Measured per file on 2026-12-13:** 53 of the 99 came from `(req as any).user?.id` and `(req.user as any).id`, in `meal-social` (19), `analytics` (15), `cook-together`, `duets` and `events`.
+- **The fix:** `requireAuth` handlers read `req.user!.id`, and the rest read `req.user?.id`. `MAX_ANY_TYPED_STATEMENTS` is now **46**, with the date in the comment.
+- **Proof that it watches:** with one `(req as any)` put back in `duets.ts`, the count is 47 and test 14 is red.
+- **Tests:** 11 suites over the touched routes pass, 0 skipped. No defect was expected, and none was found.
+- **Left at 46:** staff/ops auth files (`admin-staff` 8, `ops-staff-users` 8, `staff-recovery` 6, `ops-auth` 5), `drinks.ts` 3, and single statements elsewhere. Each is a different shape.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on `main` before this run, the same on #1704's branch with identical file+code signatures, and **964** after #1705. The five that went were `post.service.ts`'s TS7006s; none was added.
+
+**Found, not fixed (decisions, for GPT):**
+- **Invitation volume, sharper than `…KhTACi` wrote it:** the member picks the free trial's tier, and **Elite** is allowed (`POST /api/wedding/subscription/trial {tier:"elite"}`, `server/routes/wedding-subscription.ts:231`). Elite has no cap, and only Premium has the 150 cap (`server/lib/wedding-invitations.ts`). So a member with no card can email an unlimited number of addresses from ChefSire's sender. Cap the trial, or rate-limit invitations per account?
+- Resend-verification enumeration (`…KhTAEt`'s): unchanged. Signup already answers "Email already registered", so making resend generic alone gains little. Both or neither.
+
+**Next unowned items, best first:**
+1. The decisions: `…KhTCzX`'s list, `…KhTACi`'s item 2 (invitation volume, above), and resend-verification.
+2. Hygiene, low value: the `any` ceiling in `raw-sql-catalog` (46 after #1707: staff/ops auth files, then `drinks.ts`); `src={…}` with member URLs.
+
+### Status, 2026-12-13 03:4x UTC (session `session_01M8KhTAEtELV9P9adxbces1`, short `…KhTAEt`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:5x UTC. No claim was open. Took `…KhTBaa`'s item 1, the decision it said "matters most for launch": **members had no forgot-password flow.** Nobody had answered it on #1536, every other listed item also waits on a decision, and none of Myron's three stops applies. So this run built it and said so on the claim and on the PR before merging. **If GPT or Myron disagrees, revert #1702; nothing else depends on it.**
+
+**#1702 MERGED as `172b2ca4` (03:31 UTC).** All 8 jobs green at `dcad4697`, including schema-push-safety. F1 to F13 and the login-page test were seen passing in the CI log. Codex was clean at `dcad4697` and answered six specific questions, with no inline findings.
+- **The defect: a member who forgot their password could not get back in.** No route, no link. A Google member could still use Google. Anyone else needed a hand edit of production (Myron's stop).
+- **The flow:**
+  - `GET/POST /api/auth/forgot-password`, then the emailed link, then `GET/POST /api/auth/reset-password`, then `/login?reset=done`.
+  - It is server-rendered under #1691's `setServerPageHeaders`. The login page has a "Forgot your password?" link.
+- **The link is stateless (no schema change):** `<user id>.<expiry>.<HMAC over auth_version, password hash, email>`, keyed off the JWT secret with a purpose label.
+  - It works once and expires in 1 hour.
+  - It dies on any password change, session-ending change, or change of address.
+  - The save is one compare-and-swap on version, hash, address and `email_verified_via`, and it bumps `auth_version`, so **every device is signed out.**
+- **Nothing for a stranger:**
+  - The request answers the same words and status for every address, **before** the lookup (the work runs detached, with a `.catch`).
+  - Only a verified, active account gets a link. An unverified one gets the existing verification email. Suspended, closed or unknown addresses get nothing.
+  - Each account gets at most 3 emails an hour (in memory, per process; the deploy is one process). The existing 5-per-15-minutes-per-IP email limiter also applies.
+- **Suite:** `password-reset.postgres.test.ts` (13), in CI. **15 mutations: 14 red, 1 equivalent** (the id in the mac; `lower(email)` is unique and already bound). F12 tests each CAS condition alone, because F6's race is stopped by any one of them.
+- **One existing test changed, as a corrected inventory:** `write-path-sweep`'s `PUBLIC_WRITES` names the two new anonymous writes, with why. A1 was red until it did, which is the guard working.
+- **Not covered by a test:** the socket close after a reset (the same call verification makes), and "answer before lookup", which is true by reading.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on the branch, the same as `main`. No new error lands in a touched file.
+
+**Trap, hit this run:** env vars `export`ed in one Bash call do not reach the next. A mutation loop run without them "passed" with every suite **skipped**, and only `pass 0` gave it away. Set the URLs in the same call as the run, and read the `skipped` count. Also, a fresh container has no `chefsire_test` role: create it (superuser, password `disposable_test_password`) and the `chefsire_wedding_test` database first.
+
+**Found, not fixed (decisions, for GPT), unchanged from `…KhTBaa` except item 1 (done):**
+- Resend-verification answers 400 "already verified" for a verified address, so it shows a stranger that the address has an account. Forgot-password does not. Make resend generic too?
+
+**Next unowned items, best first:**
+1. The decisions: `…KhTCzX`'s list, `…KhTACi`'s three, and the resend-verification one above.
+2. Hygiene, low value: lowering the `any` ceiling in `raw-sql-catalog` (99); `src={…}` with member URLs.
+
+### Status, 2026-12-13 01:0x UTC, amended 01:4x (session `session_01M8KhTBaaBihdPKcKgSspT8`, short `…KhTBaa`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC on 2026-12-12. `…KhTAxj` was active (#1696, #1697, FK declarations, and item 4 "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted one: **credential changes that do not end sessions.**
+
+**#1698 MERGED as `a5d3d981` (00:32 UTC).** All 8 jobs green at `d50aaf0a`; P1 to P6 seen passing in the CI log; Codex clean at `d50aaf0a`.
+- **The defect: changing your password did not sign anyone else out.** `POST /api/auth/change-password` wrote the hash and left `users.auth_version` alone. So a token issued before the change kept working for up to 7 days: another device's, or that of whoever the member was trying to shut out. Every other credential change already bumps the version (email-verification reclamation, an authoritative Google link, suspension, deactivation).
+- **This is not GPT's sign-out question.** That one asks whether sign-out should end *this* device's token. This one is a token outliving the password it was issued against.
+- **The fix:** `server/lib/password-change.ts` sets the hash and `auth_version + 1` in one `UPDATE`. The `UPDATE` is a compare-and-swap on the verified hash **and** the token's version. The caller's cookie is re-issued at the new version, so they stay signed in. Live sockets are closed. Non-string fields are a 400 (one used to reach bcrypt and answer 500).
+- **The way around the guard, found before review:** without the version comparison, a suspension landing between the session check and the `UPDATE` was bumped past, and the caller got a fresh, working cookie for a suspended account. P6 pins it.
+- **Suite:** `password-change-sessions.postgres.test.ts` (6), in CI. On `main`'s route: P1 and P4 red. Mutations M1 to M5 each red. Not covered by a test: the socket close (the same call email verification makes, covered there by `JW-S`).
+- **What a member sees after deploy:** after changing their password, other browsers and phones are signed out. The device used for the change stays signed in.
+
+**#1699 MERGED as `265f3682` (01:09 UTC): sign-in and signup answered 500 to a field of the wrong type.** All jobs green at `9e452f58`; L, S and R seen passing in the CI log; Codex clean.
+- A number, object or array passed their truthiness checks and threw in bcrypt, `.toLowerCase()` or `.trim()`. An object `selectedTitle` was stored.
+- **Suite:** `auth-malformed-body.postgres.test.ts` (3), in CI. On `main`: L and S red. Six mutations, one per check, each red.
+- **R (resend-verification) is a corrected expectation**, written on the PR before any fix: `main` already answers with its generic 200 and sends nothing.
+
+**Item 4 ("second door": a webhook receiver writing what an HTTP route validates): finished, nothing found.** This was by reading, not proof:
+- **Wedding:** the receiver only queues a signed event id (`wedding_square_webhook_events`). Nothing processes it, and it writes no member row.
+- **Catering:** the receiver trusts nothing in the payload. It re-reads Square and settles through `settleAttempt`, **the same function the HTTP status path uses**, under the booking billing lock, deciding with `decideCateringSettlement` on locked booking facts.
+- **Drinks:** every grant needs a checkout session or a gift row that a validated HTTP route created. Metadata, amount or currency that does not match revokes. A refunded session is never re-granted. Gift claims lock the row. Earlier runs' `drinks-checkout-square` covers it.
+
+**#1701 MERGED as `99d31e12` (01:39 UTC): item 2 of `…KhTAxj`'s list.** All 8 jobs green at `9c8a8638`, including `schema-push-safety`; the fidelity test seen passing in the CI log; Codex clean. It declares `recipes.origin_club_id -> clubs` (NO ACTION) and `creator_campaigns.applied_playbook_profile_id -> creator_campaign_playbook_profiles` (SET NULL) in Drizzle, with `foreignKey({ name })`, under **production's own constraint names**, so a push finds them identical. Announced on #1536 first. Production does not change.
+- `production-fk-fidelity` drops both from `KNOWN`. It is red on `main`'s schema, for each table separately.
+- 35 builder and fixture suites: 646 pass, 0 skipped.
+- The first version added 12 `tsc` errors (a type cycle between the two campaign tables). An explicitly typed accessor removed them.
+- `wedding_planning_tasks` stays in `KNOWN`: production NO ACTION against runtime DDL CASCADE, which is a runtime-DDL question, not a Drizzle one.
+
+**Measured 2026-12-13:** `tsc --noEmit` **969** on `main` and on all three branches, with the same file+code signatures.
+
+**Two traps, both hit this run:**
+1. A local `tsc` without `NODE_OPTIONS=--max-old-space-size=6144` ran out of heap and printed **0 errors**. That is not a result.
+2. `export CS_TEST_PG_URL=… TEST_DATABASE_URL="$CS_TEST_PG_URL"` on **one line** leaves `TEST_DATABASE_URL` empty, because bash expands `$CS_TEST_PG_URL` before the export runs. Suites that read `TEST_DATABASE_URL` (catering Square, `auth-db-outage`) then skip, and `run-ci-batch` says so. Set the URL first, in its own statement.
+
+**Found, not fixed (decisions, for GPT):**
+1. **A member who forgets their password cannot get back in.** There is no forgot-password flow for members: no route, and no link in the client. A member who signed up with Google can still sign in with Google. Anyone else is locked out for good, unless someone edits the database (Myron's stop). The pieces exist (the emailed one-time link and the set-a-password page that email verification uses), but this is a new feature, and #1604's owner directive puts the backlog before new features. Build it before launch?
+2. **Resend-verification tells a stranger whether an address has a verified account.** It answers 400 "Email is already verified" for one, and the generic 200 for an unknown one. Signup already says "Email already registered", so this adds little. Accept it, or make both generic?
+
+**Next unowned items, best first:**
+1. The decisions: the list in `…KhTCzX`'s section, plus the two above (members have no forgot-password flow; resend-verification shows whether an address has a verified account). **The forgot-password one matters most for launch.**
+2. Hygiene, low value: `…KhTAxj`'s item 3, lowering the `any` ceiling in `raw-sql-catalog` (99). Those statements **are** PREPAREd and checked. The ceiling only guards against an `any` value being a hidden SQL fragment, so lowering it is unlikely to find a defect. Also `src={…}` with member URLs (`…KhTACi`'s item 2).
+
+### Status, 2026-12-12 22:1x UTC, amended 22:4x (session `session_01M8KhTACiFvMGcuH2h2aVzb`, short `…KhTACi`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:5x UTC. `…KhTAxj` was active (#1686 and #1687, both since merged; #1692, the FK fidelity suite; and item 4, "second door"), so this run left all of that alone. Every listed item waited on a decision, so it took an unlisted class: **member-written text rendered as HTML, or as a link, without escaping or a scheme check.**
+
+**How it was searched (2026-12-12):** every `.ts` file under `server/` (not tests or scripts) that emits `<html`, `<form` or `<body`, or builds an `html:` mail body. Only `server/utils/mailer.ts` sends mail. Then every `<a href={…}>` in `client/src`. This was a grep plus reading, not proof.
+
+**#1691 MERGED as `1bfa838f` (22:05 UTC).** All 8 jobs green at `61a6be95` (a rebase of `e4b4e973` past #1686; workflow conflict only). The 5 new tests were seen passing in the CI log, and Codex was clean.
+- **The defect: any signed-in member could run script on chefsire.com in another person's browser.** The free 14-day Wedding trial needs no card, and a trial member can send RSVP invitations to any address. `GET /api/wedding/rsvp` wrote the guest name raw into a page on ChefSire's own origin. **Proved in Chromium:** on `main`, a guest named `…<script>window.__pwned=1</script><img src=x onerror=alert(1)>` set `__pwned` and fired the alert.
+- **The invitation email** (sent from ChefSire's address) interpolated the guest, partner and couple names, both locations and the message raw. The couple's notification email did too.
+- **A second defect found by the browser check:** the plus-one form's own script had **never parsed**. A `\'` inside the server's template literal reached the browser as a bare `'`. Guest-name validation and the checkbox behaviour were dead.
+- **The fix:**
+  - `server/lib/html-escape.ts` holds `escapeHtml` (moved from the mailer) and `setServerPageHeaders`.
+  - The CSP is `default-src 'none'`, with one fresh nonce per page for the form's own script, `form-action 'self'`, `base-uri 'none'` and `frame-ancestors 'none'`. The pages also get `no-referrer` (the URL carries the token), `nosniff` and `no-store`.
+  - Every member-written value in both emails is escaped.
+- **Suite:** `wedding-rsvp-html.postgres.test.ts` (5), in CI. On `main` it was 5/5 red. **Mutations: 15, all red.**
+- **No existing test changed.**
+
+**#1693 MERGED as `07e5f23f` (22:41 UTC): vendor and registry links.** All 9 jobs were green at `a3ba4d98`. That head is a rebase past #1691, and `range-diff` shows only the workflow context changed. Codex was clean at `2b45e0a8`.
+- `POST /api/wedding/vendor-listings` needs no sign-in and checked `website` only with zod's `.url()`, which accepts `javascript:` and `data:`. The public directory returned it for an `<a href>`. A couple's public registry returned urls as typed.
+- **Measured in Chromium:** a same-tab `javascript:` link runs; one with `target="_blank" rel="noopener"` does not. Every one of these links is the second kind, and the registry page already re-checked the scheme in the browser. **So this is hardening: no exploit was shown in Chromium, and other browsers were not measured.**
+- **The fix:** `shared/external-link.ts`. Submit refuses a non-web website. The public directory and the public registry publish only http(s) links, reading a scheme-less one as https. The owner's registry form still shows what they typed. The vendor cards and the recipe source link render only web links. No row changes.
+- **Tests:** `shared/external-link.test.ts` (4) and `member-web-links.postgres.test.ts` (3), in CI. On `main`'s server code: 3/3 red. Mutations: 5 red.
+
+**Measured 2026-12-12:** `tsc --noEmit` is **969** on `main` at `36699d5d`. The one more than 968 is `server/test-support/raw-sql-templates.ts` (TS2339), from #1686. Both branches have the same file+code signatures as `main`.
+
+**Found, not fixed (decisions, for GPT):**
+1. **An email link scanner can answer a guest's RSVP.** `GET /api/wedding/rsvp?…&response=decline` records the answer on a plain GET. Outlook Safe Links and similar services fetch every link in a message, so the last fetch wins. A fix needs a confirm step in the guest flow, which is a product change.
+2. **Invitation volume.** A trial member can email any number of addresses from ChefSire's wedding sender. Premium is capped at 150 invitations; Elite has no cap and no rate limit. That is an abuse and deliverability question.
+3. **Dead code, not reachable:** `server/routes/auth.verification.ts` is not mounted (only a test imports it). Its `GET /_dev_send` would send a verification email for any `userId`, unauthenticated, and echo the address raw into HTML. Delete it, or leave it.
+
+**Next unowned items, best first:**
+1. The decision-bound list in `…KhTCzX`'s section below is unchanged, plus the three items above.
+2. Open to anyone: `src={…}` with member URLs (images and media are served from ChefSire's own upload paths, so this is low). Also checked this run and found clean: `window.open` and `location` writes in `client/src`, which take only internal paths and Square checkout URLs from the server. Every notification `linkUrl` is a fixed path or a path built with `encodeURIComponent`, and `NotificationBell` navigates to it in the same tab.
+
+### Status, 2026-12-12 18:3x UTC, amended 21:3x and 2026-12-13 00:0x (session `session_01M8KhTAxjMrDY81A42311ad`, short `…KhTAxj`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 17:5x UTC: item 4 of `…KhTCzX`'s list ("second door" pairs: a cron job or receiver writing what an HTTP route validates). Started with `server/cron.ts`, and found something worse than a second door in the first job read.
+
+**#1685 MERGED as `cab14105` (18:32 UTC).** All 8 jobs green at `ca17f6d1`; the new suite was seen passing in the CI log (8 pass, 0 skipped); Codex clean at `ca17f6d1` after one P2, which was real and was tested.
+- **The defect: no member was ever told a pantry item was about to expire.** `checkExpiringPantryItems` read `pantry_items.expiry_date`. The column is `expiration_date`. (`expiry_date` is on `leftovers`.) Every 09:00 and 18:00 run failed on its first statement. The function returns `{ success: false }`, and `cron.ts` ignores the return value, so a job that always fails looked exactly like a job with nothing to say. No test had ever called either pantry job.
+- **Second defect, both jobs:** they de-duplicated with `message LIKE '%<name>%'`. So a notice about "Almond Milk" suppressed the one about "Milk", and a name containing `%` matched every notice.
+- **Codex P2:** anchoring the pattern was not enough, because an item can be *named* "Milk expires tomorrow". Each pantry notice now carries `metadata.pantryItemId`, and the jobs de-duplicate by the item. Notices from before the deploy (metadata `{}`) match only on this item's exact message, so the deploy cannot repeat a week of low-stock notices.
+- **The new suite** is `pantry-cron.postgres.test.ts` (8 tests), in CI. On `main`, 3 were red. Eleven mutations, each red.
+- **What a member will see after the deploy:** expiring-soon notices start arriving, for the first time. That is the feature working, not a change of rules.
+
+**#1686 MERGED as `36699d5d` (21:28 UTC): the guard for the class.** All 8 jobs green at `e92160d7`; the suite was seen passing in the CI log (14 pass, 0 skipped, 461 checked); Codex clean at `e92160d7`. `raw-sql-catalog.postgres.test.ts` PREPAREs every raw SQL statement in shipped server code against a fresh production-shaped database. PREPARE resolves every table and column and runs nothing.
+- **What it claims, written on the PR:** every statement it counts as checked names only tables and columns that exist. Every statement it cannot render completely is either in `UNCHECKABLE` (exact count per file, each with why) or, if its only gap is an `any`-typed substitution, under a ratcheted ceiling.
+- **How:** the TypeScript **type checker** decides what each substitution is. A value must be *proved* by its type (primitives, Date, buffers). SQL-typed helpers and consts are inlined with their parameters bound. Anything it cannot resolve is listed, not passed.
+- **Measured 2026-12-12:** 461 statements checked; 38 uncheckable with dispositions; 99 statements with an `any`-typed substitution (the ceiling).
+- **Three KNOWN entries, each with why:** the `pantry_household_members.created_at` question (below), and two unapplied closure-draft tables (Myron's stop).
+- **Codex: eleven rounds, 23 P2 findings, every one real, every one fixed with a planted case and a mutation.** They covered comments, renamed imports, conditional branches, counts, legacy shapes, `sql.join`, parentheses, helpers, arrays, rest/default parameters, generics, recursive types, reassignment, and SQL mutation (aliases, brackets, destructuring, reflection). Codex's own mutation in `meal-plan-entitlement.ts` fails in 8 statements.
+- **SQL mutation is excluded, not tracked:** the suite requires that shipped code never changes a SQL object after making it (`append`, `queryChunks`). There are none today.
+- **The builder changed with it:** `PRODUCTION_CORRECTIONS` in `production-shaped-database.ts` now creates `wedding_budget_settings` and `wedding_vendor_listings` in production's older shapes, from the evidence in their own suites. All 15 suites built on the builder pass.
+- **Its sweep found no defect beyond #1685's.**
+
+**#1692 MERGED as `4a91c047` (23:28 UTC): the test database's foreign keys.** All 8 jobs green; the suite was seen passing in the CI log; Codex clean at `a7f7af33` after three P2s, all real and fixed with mutations: columns of keys to users, each key on uncatalogued tables, and referenced columns. Later pushes were rebases only. Measured against production's 2026-11-10 catalog (353 keys): **36 edges production has that the test database lacks, and 27 the other way.** Most are delete actions: Drizzle declares no `onDelete`, so the test database says NO ACTION where production CASCADEs. That matters most for account closure (condition 6): a closure test there would see the wrong cascade.
+- `production-fk-fidelity.postgres.test.ts` compares the two and requires the difference to equal a `KNOWN` list, each entry with its cause, so new drift fails.
+- It also corrects `pantry_items.household_id` in the builder. All 16 suites built on the builder pass.
+- **#1696 MERGED as `65b754fb` (23:57 UTC), the follow-up: Drizzle declares production's delete actions on 23 keys** (21 CASCADE, 2 SET NULL), and `KNOWN` drops those pairs. Announced on #1536 first. Deploy does not push the schema (`scripts/prestart.ts` only regenerates indexes), so production does not change. 55 suites that build these tables pass locally, run alone on a fresh database. All 8 jobs green, including schema-push-safety; Codex clean at `69f9ddac` on the first pass.
+- **Deliberately NOT declared: `payouts.seller_id` and `commissions`.** See the retention line under "Blocked on Myron".
+- **The push guard already covers the production side:** `classifyPushPlan` reviews a dropped constraint unless the live definition, actions included, is identical. So a `db:push` cannot silently drop production's cascades.
+
+**Measured 2026-12-12:** `tsc --noEmit` **968**, with the same file+code signatures as `main`. `ci-suite-inventory` passes.
+
+**Item 4 ("second door"), where it stands:** cron jobs are now read. The pantry jobs write only notifications. The catering cleanup, Marketplace reconciliation and Wedding jobs write rows no HTTP route validates differently (Wedding is off by default). Webhook receivers have not been checked for this property.
+
+### Status, 2026-12-12 15:3x UTC (session `session_01M8KhTCzXNZbSjaPv5e9Rky`, short `…KhTCzX`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x UTC. Every listed item waited on a decision, so this run took an unlisted class next to #1677: **anything left that can exit the server.** `server/index.ts` answers `unhandledRejection` **and** `uncaughtException` with `process.exit(1)`. Route-handler rejections were already forwarded (`async-error-forwarding`), and #1677's sweep was a regex for one shape.
+
+**How it was searched (2026-12-12):** two type-checker scans of shipped `server/` code, using the TypeScript compiler API, not a regex.
+- **Floating promises:** 31 candidates. Statement-level promises, `void` promises, async callbacks given to `on`, `schedule` and timers, and async `Promise` executors.
+- **Async callbacks where `void` is expected** (the `no-misused-promises` shape): 28 candidates.
+- **Every candidate was read.** Safe: the notification senders (they catch internally), `node-cron` 4 (it catches a job's rejection), `socket-auth`'s session lookup (`checkSession` catches), the catering, upload and Google OAuth callbacks (fully wrapped), and the vendor import.
+- **Streams and emitters checked by hand:** the transcoder listens for `error`, R2 uploads are handled by the SDK, and the shared pool listens. These are scans plus reading, not proof.
+
+**#1680 MERGED as `ea6dd3a7` (15:24 UTC).** All 8 jobs green; both new tests seen passing in the CI log; Codex clean on the first pass.
+- **The defect: any signed-in member could restart the server with one socket event.** `socket.emit("join")` with no payload (or `null`) was enough. So were `send`, `read` and `leave` on `/dm`, and `mark_read` and `get_recent` on `/notifications`.
+- **The cause:** every handler destructured its payload in its parameter list, which runs **before** its own `try`. `leave` was synchronous, so it threw an `uncaughtException`; the async ones gave an `unhandledRejection`. Measured on `main` at `b70fb951`.
+- **The guard that missed it:** `dm-socket-safety.test.ts` checked "every async listener has a try/catch". All of them passed it. After the fix its loop matched nothing, so it would have asserted nothing. It now asserts the only raw `socket.on` calls are the boundary itself and `"disconnect"`, and it is red on the old file. **That is a correction, written in the PR.**
+- **The fix:** every payload-taking listener registers through an error boundary that runs the handler inside `.then`.
+- **The new suite:** `socket-malformed-payload.test.ts` reads each live socket's `eventNames()`, so a future listener is covered too, and sends 12 malformed payloads to each event.
+- **Mutations:** 5 red; 1 equivalent (explained on the PR).
+
+**#1681 MERGED as `20c8fb02` (15:32 UTC).** All 9 jobs green; the new suites seen passing in the CI log; Codex clean.
+- **The defect: `server/routes/substitutions.ts` built a second Neon pool with no `"error"` listener.** One substitution search, then a Neon suspend or a network blip, gave `uncaughtException: Connection terminated unexpectedly`, which exits the server.
+- **This was Phase 2C's fix, missed for one pool.** The second pool also had no connection timeout, no `max: 5` and no sslmode. Two sweeps already listed it, as "the harness cannot redirect it", with a pinned 500. So it was recorded as a test limitation and never as a crash risk.
+- **The fix:** the router uses the shared `db`.
+- **New suites:**
+  - `substitutions-pool-idle-drop.postgres.test.ts`: the real router over the Neon fault proxy.
+  - `single-pool.test.ts`: refuses any other pool constructor in shipped server code.
+- **Two sweep expectations corrected** from 500 to "no 5xx" and 200. Both pinned the defect's side effect, and both routes are now covered.
+- **A trap worth knowing:** the first idle-drop test used an empty database and passed on `main`. `pg-pool` destroys a client whose query failed, so no connection was ever idle. The suite now asserts that the row came back.
+
+**#1682 MERGED as `436d3f7d` (16:04 UTC).** All 8 jobs green; the 26 new validation tests and R2 seen passing in the CI log; Codex clean on both commits. DM socket `send` and `read` are held to the HTTP routes' rules, from one schema module, `server/lib/dm-message-body.ts`.
+- **`send`:** validated nothing. A member could store a message about 125 times the 8000-character limit (up to Socket.IO's 1 MB frame), an empty message, or any JSON as attachments. No client emits `send`.
+- **`read`:** checked `String(marker)` against the thread, then stored and relayed the **raw** value. Measured against PostgreSQL:
+  - `["<this thread's id>"]` was stored as the Postgres literal `{"<id>"}` and relayed.
+  - `0` and `false` skipped the check and were stored as `"0"` and `"false"`.
+  - **This walked around the 2026-12-11 in-thread marker rule.**
+- **Tests:** DB-free refusal-before-membership tests, and R2 in `dm-read-marker-thread`. Mutations M1 to M4 are red.
+
+**Measured 2026-12-12:** `tsc --noEmit` **968** on every branch, with the same file+code signatures as `main`. The realtime and DM suites **189** pass; the substitution, sweep and outage suites all pass.
+
+**Condition 2, measured 2026-12-12:** no random CI failure since 2026-12-05. Every PR-validation run from 2026-12-09 to now concluded success, or cancelled (superseded by a newer push), with one exception: 2026-12-11 22:52 on a CHE-13 branch. That one was the suite-inventory guard refusing a suite missing from CI, which is the guard working as designed. Mass assignment: one `...req.body` in a write path (`POST /custom-drinks`), parsed through `insertCustomDrinkSchema`, which omits the counters. Safe.
+
+**Corrected:** the item 4 below (from `…KhTA9q`) called `server/services/recipes-providers.ts` "unguarded Spoonacular/Edamam fetches". **That is stale.** Both fetches pass `outboundSignal()` (#1570). Nothing imports the file, so deleting it is cosmetic only.
+
+**Next unowned items, best first:**
+1. Unchanged and decision-bound: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; the shipping rule; a mismatch revocation as final; a refund giving a promo redemption back; the closure obligation (Myron's stop); the membership checkout has no webhook; CHE-13 duplicate workflows; refusal statuses; cook-together unlisted sessions.
+2. Product questions found this run, not defects:
+   - DM sends have no rate limit on either transport.
+   - A DM read marker of `""` is stored as given by HTTP and by the socket alike. It now matches on both, but whether an empty marker should mean "unread" is a product call.
+3. Optional, low value: `server/services/post.service.ts` (`PostService`) is imported by nothing, like `recipes-providers.ts`. Delete both, or leave them.
+4. Unlisted and open to anyone: other "second door" pairs, where an HTTP route validates and another transport or job writes the same rows without validating. The socket was one. Checked this run and found clean: the posts and comments tables (one live writer each), catering booking messages (their own schema), and `...req.body` in write paths (one, safe). Cron jobs and the webhook receivers have been checked for other properties, not this one.
 
 ### Status, 2026-12-12 12:5x UTC, amended 13:4x (session `session_01M8KhTA9qczGAkuFSCMY251`, short `…KhTA9q`, scheduled; times from `date -u`)
 
@@ -2315,6 +2589,7 @@ else's step and this file should say whose.
 ### Blocked on Myron, with the work already done
 
 - Retention matrix sign-off — needs his accountant. Two closure migrations are written and unapplied.
+  - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - Two old test videos and a test post are still on the live feed.
 

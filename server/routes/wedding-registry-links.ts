@@ -1,4 +1,5 @@
 import { requireWeddingTier } from "../lib/wedding-entitlement";
+import { typedExternalHttpLink } from "../../shared/external-link";
 import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
@@ -166,7 +167,13 @@ router.get("/public-registry/:slug", async (req, res) => {
 
     // ✅ Conflict resolved: handle JSONB that may arrive as string or array
     const registryLinks = normalizeRegistryLinks(parseRegistryLinksPayload(row.registryLinks ?? []));
-    const publicLinks = registryLinks.filter((link) => !!link.url?.trim());
+    // The owner's text is kept as typed (their edit form shows it), but the PUBLIC page renders each url as a link on ChefSire's
+    // origin, to anyone. So only an http(s) link leaves here, as the parser normalised it; `zola.com/x` is read as https, and a
+    // `javascript:` or `data:` url, or anything else that is not a web link, is not published at all.
+    const publicLinks = registryLinks.flatMap((link) => {
+      const url = typedExternalHttpLink(link.url);
+      return url ? [{ ...link, url }] : [];
+    });
 
     return res.json({ ok: true, username: row.username ?? slug, registryLinks: publicLinks });
   } catch (error: any) {

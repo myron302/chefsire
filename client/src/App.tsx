@@ -238,6 +238,7 @@ export default function App() {
                 <Route path="/suggestions" component={SuggestionsPage} />
 
                 {/* ⚡ Phase 2: Social Explosion Features */}
+                <Route path="/cook-together/:sessionId" component={CookTogetherPage} />
                 <Route path="/cook-together" component={CookTogetherPage} />
                 <Route path="/duets" component={DuetsPage} />
                 <Route path="/events" component={EventsPage} />

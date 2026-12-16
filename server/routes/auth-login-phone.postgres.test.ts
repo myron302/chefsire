@@ -47,7 +47,8 @@ if (!PG_URL) {
   const { default: usersRouter } = await import("./users");
   const { AuthService } = await import("../services/auth.service");
   const { default: bcryptjs } = await import("bcryptjs");
-  (AuthService as any).sendVerificationEmail = async () => {};
+  const recipients: string[] = [];
+  (AuthService as any).sendVerificationEmail = async (email: string) => { recipients.push(email); };
 
   const app = express();
   app.set("trust proxy", true);
@@ -103,17 +104,18 @@ if (!PG_URL) {
       firstName: "F", lastName: "L", username, email, password: "signup-password", ...(phone === undefined ? {} : { phone }),
     });
     const ok = await signup("new_phone", "newphone@example.test", "(203) 555-0147");
-    assert.equal(ok.status, 201, await ok.clone().text());
-    assert.equal(await phoneOf((await ok.json()).userId), "+12035550147");
+    assert.equal(ok.status, 200, await ok.clone().text());
+    assert.equal((await local.query("SELECT phone FROM users WHERE username = 'new_phone'")).rows[0].phone, "+12035550147");
     const blank = await signup("no_phone", "nophone@example.test", "  ");
-    assert.equal(blank.status, 201);
-    assert.equal(await phoneOf((await blank.json()).userId), null);
+    assert.equal(blank.status, 200);
+    assert.equal((await local.query("SELECT phone FROM users WHERE username = 'no_phone'")).rows[0].phone, null);
     const junk = await signup("junk_phone", "junk@example.test", "call me");
     assert.equal(junk.status, 400);
     assert.match((await junk.json()).error, /valid phone/);
     const taken = await signup("taken_phone", "taken@example.test", "203.555.0147");
-    assert.equal(taken.status, 400);
-    assert.doesNotMatch((await taken.json()).error, /registered|exists|belongs/i);
+    assert.equal(taken.status, 200);
+    assert.deepEqual(await taken.json(), await ok.json());
+    assert.deepEqual(recipients, ["newphone@example.test", "nophone@example.test"]);
     assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE username = 'taken_phone'")).rows[0].n, 0);
     const dupName = await signup("new_phone", "other@example.test");
     assert.equal(dupName.status, 400);

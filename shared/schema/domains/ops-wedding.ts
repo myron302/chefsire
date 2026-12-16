@@ -309,7 +309,7 @@ export const emailVerificationTokens = pgTable(
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
 
     // references users.id (varchar UUID)
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
 
     // SHA-256 hex string (64 chars)
     tokenHash: varchar("token_hash", { length: 64 }).notNull(),
@@ -337,7 +337,7 @@ export const weddingRsvpInvitations = pgTable(
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
 
     // The user who created the wedding event (couple)
-    userId: varchar("user_id").references(() => users.id).notNull(),
+    userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
 
     // Guest information
     guestName: varchar("guest_name", { length: 255 }).notNull(),
@@ -387,7 +387,7 @@ export const weddingRsvpInvitations = pgTable(
 export const weddingEventDetails = pgTable(
   "wedding_event_details",
   {
-    userId: varchar("user_id").primaryKey().references(() => users.id).notNull(),
+    userId: varchar("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }).notNull(),
 
     partner1Name: varchar("partner1_name", { length: 255 }),
     partner2Name: varchar("partner2_name", { length: 255 }),

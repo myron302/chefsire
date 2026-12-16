@@ -62,6 +62,41 @@ export const quoteDelivery = {
   send: (params: Parameters<typeof sendVendorQuoteRequestEmail>[0]) => sendVendorQuoteRequestEmail(params),
 };
 
+/**
+ * One email to a vendor per member per day. Re-posting a quote request updates the saved request (that is how a couple edits
+ * it), and every post used to email the vendor again, so one member could mail a vendor's inbox from ChefSire's address without
+ * limit. The edit is still saved; only the email waits. In memory, per process, like the password-reset limit: the deploy is one
+ * process, and a restart only lets one more email through. Only a delivery the mailer accepted counts, so a failed send can be
+ * retried at once.
+ */
+export const VENDOR_QUOTE_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const lastVendorEmail = new Map<string, number>();
+
+/**
+ * Claim today's one email from this member to this vendor, or null if it is already spent. The check and the claim are one
+ * synchronous step, so two concurrent posts cannot both pass. The caller releases the claim if the mailer refuses the email.
+ */
+export function reserveVendorQuoteEmail(userId: string, vendorId: number, now = Date.now()): { release(): void } | null {
+  const key = `${userId}:${vendorId}`;
+  const previous = lastVendorEmail.get(key);
+  if (previous !== undefined && now - previous < VENDOR_QUOTE_EMAIL_WINDOW_MS) return null;
+  if (lastVendorEmail.size > 10_000) {
+    for (const [k, at] of lastVendorEmail) if (now - at >= VENDOR_QUOTE_EMAIL_WINDOW_MS) lastVendorEmail.delete(k);
+  }
+  lastVendorEmail.set(key, now);
+  return {
+    release() {
+      if (lastVendorEmail.get(key) !== now) return;
+      if (previous === undefined) lastVendorEmail.delete(key); else lastVendorEmail.set(key, previous);
+    },
+  };
+}
+
+/** Tests only: forget every recorded email. */
+export function resetVendorQuoteEmailLimit() {
+  lastVendorEmail.clear();
+}
+
 const isMissingRelation = (err: any) => err?.code === "42P01" || /relation .* does not exist/i.test(err?.message || "");
 
 /** The published listing a quote may target, or null (unpublished, nonexistent, or directory not created). */
@@ -225,8 +260,12 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
 
     // Deliver to the vendor's own listed address. Reported honestly: delivered is true only if the mailer accepted it.
     let delivered = false;
+    let emailHeld = false;
     const vendorEmail = typeof listing.email === "string" && listing.email.includes("@") ? listing.email : null;
-    if (vendorEmail) {
+    const reservation = vendorEmail ? reserveVendorQuoteEmail(String(userId), q.vendorId) : null;
+    if (vendorEmail && !reservation) {
+      emailHeld = true;
+    } else if (vendorEmail && reservation) {
       try {
         await quoteDelivery.send({
           vendorTo: vendorEmail,
@@ -241,6 +280,7 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
         });
         delivered = true;
       } catch (err) {
+        reservation.release();
         console.error("[Wedding Quotes] vendor delivery failed:", (err as any)?.message || err);
       }
     }
@@ -249,6 +289,8 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
       ok: true,
       created,
       delivered,
+      // True when this member already emailed this vendor in the last day: the request is saved, and no further email was sent.
+      ...(emailHeld ? { emailHeld: true } : {}),
       vendorName,
       quote: {
         id: row?.id ?? null,

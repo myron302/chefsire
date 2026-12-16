@@ -161,8 +161,7 @@ const mod: CaseModule = {
         const body = { ...version(t), title: "Renamed by whoever sent this" };
         return { url: `/api/catering/bookings/${f.booking}/tasks/${t.id}`, body, probe: byId("catering_booking_tasks", t.id), attempts: [
           { as: "other", status: 404, why: "a stranger to the booking" },
-          // 409, not 403: the workspace answers a role refusal with 409 (refuseWorkspaceGuard), unlike the execution routes.
-          { as: "customer", holds: party("the booking's customer, who reads its shared workspace", f.booking, "/workspace"), status: 409, why: "the customer sees shared tasks and edits none" },
+          { as: "customer", holds: party("the booking's customer, who reads its shared workspace", f.booking, "/workspace"), status: 403, why: "the customer sees shared tasks and edits none" },
         ] };
       } },
       "PUT /api/catering/bookings/:id/details": { seed: async () => {

@@ -7,6 +7,7 @@
 // Mounted under /api/wedding
 
 import { Router } from "express";
+import { externalHttpLink, typedExternalHttpLink } from "../../shared/external-link";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
@@ -99,7 +100,8 @@ const VendorListingSchema = z.object({
   contactName: z.string().min(2).max(120).optional(),
   email: z.string().email().optional(),
   phone: z.string().min(7).max(25).optional(),
-  website: z.string().url().optional(),
+  // `.url()` alone accepts `javascript:` and `data:`; the directory renders this as a link on ChefSire's origin.
+  website: z.string().url().refine((value) => externalHttpLink(value) !== null, "Website must be an http(s) link").optional(),
   instagramHandle: z.string().min(2).max(60).optional(),
 
   category: z.string().min(2).max(60),
@@ -225,7 +227,9 @@ router.get("/vendor-listings/public", async (_req, res) => {
       LIMIT 5000
     `);
     // Phone is only present for unclaimed listings; drop the key entirely for member listings.
-    const rows = (result?.rows ?? result ?? []).map((row: any) => {
+    const rows = (result?.rows ?? result ?? []).map((raw: any) => {
+      // A listing stored before submit refused non-web links (or imported) is still published only with a web link.
+      const row = { ...raw, website: typedExternalHttpLink(raw.website) };
       if (row.phone == null) {
         const { phone: _omit, ...rest } = row;
         return rest;
