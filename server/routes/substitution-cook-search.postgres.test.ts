@@ -566,6 +566,37 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(await storedFragments(),originalFragments);
   assert.deepEqual((await lookup("fresh parsley")).direct.map(x=>x.id),["parsley-herb-control"]);
 
+
+  {
+    // The unqualified fragments are not the measured/qualified chocolate options.
+    const fragments = [{"id":"1bc64321-ea1b-4c9a-8c20-ac27a4a76ab3","text":"stick (general)","signature":"semisweet chocolate => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f1533dc8","ingredient_processed_id":"f1208227","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"ingredientId":"44a9c988-020d-4d0c-8194-9b3b2c7e11e7"},{"id":"50a45006-1a09-4987-b157-543dced25638","text":"alcohol (general)","signature":"semisweet chocolate => alcohol | context:general","context":"general","components":[{"item":"alcohol"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f1533dc8","ingredient_processed_id":"f1208227","substitution_original_id":"7ac6c365","substitution_processed_id":"6b5cad7c"}],"ingredientId":"44a9c988-020d-4d0c-8194-9b3b2c7e11e7"},{"id":"b5962eba-3776-4f9b-90ec-2a021b005d03","text":"chip (general)","signature":"semisweet chocolate => chip | context:general","context":"general","components":[{"item":"chip"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f1533dc8","ingredient_processed_id":"f1208227","substitution_original_id":"f066e462","substitution_processed_id":"25122e83"}],"ingredientId":"44a9c988-020d-4d0c-8194-9b3b2c7e11e7"}];
+    const source = fragments[0].ingredientId;
+    const ids = fragments.map(f => f.id);
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'semisweet chocolate')",[source]);
+    for (const f of fragments) {
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,source,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+    }
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES ('semisweet-chip-control',$1,'semisweet chocolate chip','general'),('semisweet-bar-control',$1,'bittersweet chocolate','baking')",[source]);
+    const original = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[ids])).rows;
+    const before = await original();
+    assert.deepEqual((await lookup("semisweet chocolate")).direct.map(x=>x.id).sort(),["semisweet-bar-control","semisweet-chip-control"]);
+    for (const term of ["semisweet chocolate","chip","alcohol","stick"]) {
+      assert.ok(!(await lookup(term)).related.some(x=>ids.includes(x.id)));
+      const response=await fetch(legacyUrl+"?"+new URLSearchParams({q:term,limit:"50"}));
+      assert.equal(response.status,200);
+      const legacy=await response.json() as {items:Row[]};
+      assert.ok(!legacy.items.some(x=>ids.includes(x.id)));
+      if (term==="semisweet chocolate") assert.ok(legacy.items.some(x=>x.id==="semisweet-chip-control"));
+    }
+    for (const id of ids) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[id,JSON.stringify({action:"Edited guidance"})]);
+      assert.ok((await lookup("semisweet chocolate")).direct.some(x=>x.id===id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[id]);
+    }
+    assert.deepEqual(await original(),before);
+  }
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
