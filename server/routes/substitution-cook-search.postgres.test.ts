@@ -557,4 +557,27 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await lookup(typed)).direct.map(r => r.id), [key + "-exact-option"], typed);
     assert.deepEqual((await lookup(typed, "vegan")).direct, [], typed + " never falls through an explicit label");
   }
+
+  const blackEyeAliases = ["black-eyed pea", "black eyed peas", "black-eyed peas"];
+  await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('reviewed-black-eye', 'black eyed pea')");
+  await client.query(`INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
+    ('reviewed-black-eye-tagged', 'reviewed-black-eye', 'Existing legume swap', 'fixture only', '["vegan"]'),
+    ('reviewed-black-eye-ordinary', 'reviewed-black-eye', 'Other legume swap', NULL, '[]')`);
+  const blackEyeCanonical = await lookup("black eyed pea");
+  assert.equal(blackEyeCanonical.ingredient, "black eyed pea");
+  assert.equal(blackEyeCanonical.direct.length, 2);
+  for (const [i, alias] of blackEyeAliases.entries()) {
+    const result = await lookup(alias);
+    assert.equal(result.ingredient, "black eyed pea");
+    assert.deepEqual(result.direct, blackEyeCanonical.direct, alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, (await lookup("black eyed pea", "vegan")).direct, alias);
+    const key = "explicit-black-eye-" + i;
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [key, alias]);
+    await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Exact catalog fixture')", [key + "-row", key]);
+    assert.deepEqual((await lookup(alias)).direct.map(r => r.id), [key + "-row"], alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, [], alias + " must not fall back past an exact label");
+  }
+  for (const q of ["canned black-eyed peas", "black eyed pea dried", "cowpea", "yellow eye bean"]) {
+    assert(!(await lookup(q)).direct.some(r => r.id.startsWith("reviewed-black-eye-")), q);
+  }
 });
