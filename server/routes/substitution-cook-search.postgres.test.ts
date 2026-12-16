@@ -498,6 +498,42 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("anaheim pepper")).direct.map(r=>r.id),["fixture-exact-anaheim-swap"]);
   assert.deepEqual((await lookup("anaheim chile")).direct,anaheim.direct);
 
+  // In source panel p431, green modifies plantain ripeness. The imported
+  // bare color is not a food. Neither the green plantain source nor any
+  // edited same-ID row is excluded. No authoring or ratio change occurs.
+  const plantainFragment = {"id":"a250d6ec-134d-4c1e-8000-218b40152ff8","ingredientId":"f60ae7f3-af8e-4ab7-8504-cf566ec5e6ac","text":"green (general)","signature":"plantain => green | context:general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f56e42c2","ingredient_processed_id":"51b3c194","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]};
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'plantain'),('fixture-green-plantain-source','green plantain'),('fixture-edible-greens','greens')",[plantainFragment.ingredientId]);
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+    [plantainFragment.id,plantainFragment.ingredientId,plantainFragment.text,plantainFragment.signature,JSON.stringify(plantainFragment.components),JSON.stringify(plantainFragment.provenance)]);
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,context) VALUES('plantain-food-control',$1,'potato','cooking'),('green-plantain-qualified','fixture-green-plantain-source','yellow plantain','cooking'),('edible-greens-control','fixture-edible-greens','kale','cooking')",
+    [plantainFragment.ingredientId]);
+  const readPlantainFragment = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1",[plantainFragment.id])).rows;
+  const initialPlantainFragment = await readPlantainFragment();
+  assert.deepEqual((await lookup("plantain")).direct.map(r=>r.id),["plantain-food-control"]);
+  assert.deepEqual((await lookup("green plantain")).direct.map(r=>r.id),["green-plantain-qualified"]);
+  assert.deepEqual((await lookup("greens")).direct.map(r=>r.id),["edible-greens-control"]);
+  assert.ok(!(await lookup("green")).related.some(r=>r.id===plantainFragment.id));
+  for (const params of [{q:"plantain",limit:"50"},{ingredient:"plantain",limit:"50"},{q:"green",limit:"50"}]) {
+    const result=await fetch(legacyUrl+"?"+new URLSearchParams(params as Record<string,string>));
+    assert.equal(result.status,200);
+    const data=await result.json() as {items:Row[]};
+    assert.ok(!data.items.some(r=>r.id===plantainFragment.id));
+    if (params.q!=="green") assert.ok(data.items.some(r=>r.id==="plantain-food-control"));
+  }
+  assert.deepEqual(await readPlantainFragment(),initialPlantainFragment);
+  for (const statement of [
+    "UPDATE substitutions SET components='[{\"item\":\"green plantain\"}]' WHERE id=$1",
+    "UPDATE substitutions SET method='{\"action\":\"Reviewed preparation\"}' WHERE id=$1",
+  ]) {
+    await client.query(statement,[plantainFragment.id]);
+    assert.ok((await lookup("plantain")).direct.some(r=>r.id===plantainFragment.id));
+    await client.query("UPDATE substitutions SET components=$2::jsonb, method='{}'::jsonb WHERE id=$1",[plantainFragment.id,JSON.stringify(plantainFragment.components)]);
+  }
+  assert.deepEqual((await lookup("plantain")).direct.map(r=>r.id),["plantain-food-control"]);
+  assert.deepEqual(await readPlantainFragment(),initialPlantainFragment);
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
