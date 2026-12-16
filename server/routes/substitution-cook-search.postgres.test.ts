@@ -869,6 +869,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [6, "oat groats", "oat groat", "toasted oat groats"],
     [7, "rolled oats", "rolled oat", "quick rolled oats"],
     [8, "steel-cut oats", "steel cut oat", "cooked steel-cut oats"],
+    [9, "shrimp chips", "shrimp chip", "dried shrimp chips"],
+    [10, "shropshire blue", "shropshire blue cheese", "aged shropshire blue"],
+    [11, "silverwasser", "silberwasser", "alcohol-free silverwasser"],
+    [12, "sorghum molasses", "sorghum molass", "blackstrap molasses"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
@@ -895,6 +899,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     if (i === 5) {
       assert.deepEqual((await lookup("old fashioned rolled oats")).direct, normally.direct);
       assert.equal((await lookup("quick-cooking rolled oats")).direct.length, 0);
+    }
+    if (i === 12) {
+      assert.deepEqual((await lookup("sorghum syrup")).direct, normally.direct);
+      assert.deepEqual((await lookup("sorghum syrup", "vegan")).direct.map(row=>row.id), [taggedId]);
+      assert.equal((await lookup("sorghum flour")).direct.length, 0);
+      assert.equal((await lookup("blackstrap sorghum molasses")).direct.length, 0);
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('separate-labeled-sorghum-syrup', 'sorghum syrup')");
+      await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ('separate-sorghum-syrup-card','separate-labeled-sorghum-syrup','Separate exact sorghum syrup fixture')");
+      assert.deepEqual((await lookup("sorghum syrup")).direct.map(row=>row.id), ["separate-sorghum-syrup-card"]);
     }
     if (i === 4) {
       const whole = await lookup("flax seed");
