@@ -38,7 +38,10 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
     const url = new URL(route.request().url());
     requests.push(url);
     const q = url.searchParams.get("q");
-    const response = q === "butermilk"
+    const preservationLookup = q === "pickling salt" || q === "canning salt";
+    const response = preservationLookup
+      ? { ingredient: q, direct: [{ ...base, id: "preserving-control", ingredient: q, text: "Table salt", ratio: "", context: "", components: [], allergenFlags: [] }], related: [], suggestion: null }
+      : q === "butermilk"
       ? { ingredient: null, direct: [], related: [], suggestion: "buttermilk" }
       : url.searchParams.has("diet")
         ? { ingredient: "Miso", direct: [], related: [], suggestion: null }
@@ -73,4 +76,18 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   await page.getByText("Did you mean", { exact: false }).waitFor();
   await page.getByRole("button", { name: "buttermilk", exact: true }).last().click();
   assert.equal(await input.inputValue(), "buttermilk");
+
+  const preserving = page.getByRole("note", { name: "Preserving food?" });
+  assert.equal(await preserving.count(), 0);
+  for (const query of ["pickling salt", "canning salt"]) {
+    await input.fill(query);
+    await preserving.getByText(/use the type and amount of salt in a tested recipe/i).waitFor();
+    await page.getByRole("heading", { name: "Swaps for " + query, exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Table salt", exact: true }).waitFor();
+    assert.equal(await preserving.count(), 1);
+    const width = await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]);
+    assert.deepEqual(width, [390, 390]);
+  }
+  await input.fill("kosher salt");
+  await preserving.waitFor({ state: "hidden" });
 });
