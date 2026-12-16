@@ -34,7 +34,11 @@ const shownFields = Object.freeze({
   components: "components", method: "method", dietTags: "diet_tags", allergenFlags: "allergen_flags",
   provenance: "provenance",
 });
-const select = (row, fromDb) => Object.fromEntries(Object.entries(shownFields).map(([app, db]) => [app, row[fromDb ? db : app]]));
+const select = (row, source) => ({
+  ...Object.fromEntries(Object.entries(shownFields).map(([app, db]) => [app, row[source ? db : app]])),
+  ingredient: source ? source.ingredient : row.ingredient,
+  aliases: source ? source.aliases : row.aliases,
+});
 const hasExactKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
   Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj, k));
 const verifyEnvelope = (envelope, keys, key) => {
@@ -71,18 +75,30 @@ function prepareExactDisplay(pin, config) {
     assert(!table.has(item.id) && !held.has(item.id));
     table.set(item.id, item.ratio);
   }
-  const rows = new Map(), seenHeld = new Set();
+  const scopedSources = new Set(before.sourceIds);
+  assert(scopedSources.size === before.sourceIds.length);
+  const sources = new Map();
+  for (const source of before.ingredients) {
+    if (!scopedSources.has(source.id)) continue;
+    assert(!sources.has(source.id) && typeof source.ingredient === "string" && Array.isArray(source.aliases));
+    sources.set(source.id, source);
+  }
+  assert(sources.size === scopedSources.size);
+  const rows = new Map(), seenHeld = new Set(), seenTargets = new Set();
   const seen = new Set();
   const after = { ...before, substitutions: before.substitutions.map(row => {
     assert(typeof row.id === "string" && !seen.has(row.id));
     seen.add(row.id);
+    const source = sources.get(row.ingredient_id);
+    assert(source, "Reviewed rows must belong to complete pinned source buckets");
+    rows.set(row.id, hashDisplayJson(select(row, source)));
     if (held.has(row.id)) { assert(row.ratio === ""); seenHeld.add(row.id); }
     if (!table.has(row.id)) return row;
     assert(row.ratio === "");
-    rows.set(row.id, hashDisplayJson(select(row, true)));
+    seenTargets.add(row.id);
     return { ...row, ratio: table.get(row.id) };
   }) };
-  assert(rows.size === pin.count && seenHeld.size === pin.held && hashDisplayJson(after) === pin.after);
+  assert(seenTargets.size === pin.count && seenHeld.size === pin.held && hashDisplayJson(after) === pin.after);
   const frozen = Object.freeze({ purpose: PURPOSE, target, ...pin });
   const samePin = doc => envelopePinKeys.every(k => doc[k] === frozen[k]);
   const grantKeys = [...envelopePinKeys, "kind", "operation", "from", "expires"];
@@ -114,8 +130,10 @@ function prepareExactDisplay(pin, config) {
           if (!Number.isSafeInteger(stamp) || stamp < t || stamp >= expiry ||
               !Array.isArray(payload?.direct) || !Array.isArray(payload?.related)) return payload;
           const shown = [...payload.direct, ...payload.related];
-          if (shown.some(x => !x || (rows.has(x.id) && hashDisplayJson(select(x, false)) !== rows.get(x.id)))) return payload;
-          const fill = x => rows.has(x.id) ? { ...x, ratio: table.get(x.id) } : x;
+          if (shown.some(x => !x || (rows.has(x.id)
+            ? hashDisplayJson(select(x)) !== rows.get(x.id)
+            : scopedSources.has(x.ingredientId)))) return payload;
+          const fill = x => table.has(x.id) ? { ...x, ratio: table.get(x.id) } : x;
           const end = now();
           if (!Number.isSafeInteger(end) || end < stamp || end >= expiry) return payload;
           return { ...payload, direct: payload.direct.map(fill), related: payload.related.map(fill) };
