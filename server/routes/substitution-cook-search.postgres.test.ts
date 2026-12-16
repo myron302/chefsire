@@ -597,6 +597,33 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual(await original(),before);
   }
 
+
+  {
+    // An appliance is not unsweetened chocolate; a bare stick is not dark sesame oil.
+    const fragments = [{"id":"5d43c441-b00d-4285-80a7-753be11ac5a2","text":"broiler (general)","signature":"unsweetened chocolate => broiler | context:general","context":"general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f16694d6","ingredient_processed_id":"e8280191","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}],"ingredientId":"5e9826da-2174-4ba5-b2c8-51b02c5a8aa1","source":"Unsweetened chocolate","control":"bittersweet chocolate","controlId":"unsweetened-chocolate-control"},{"id":"a2fd7e0a-bc69-4f7d-b40b-d0c84a7953a9","text":"stick (general)","signature":"dark sesame oil => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"d88de27f","ingredient_processed_id":"662384d3","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"ingredientId":"4a7c53df-eed2-4830-9eb7-ecc7984c5ceb","source":"dark sesame oil","control":"peanut oil","controlId":"dark-sesame-control"}];
+    for (const f of fragments) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[f.ingredientId,f.source]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,$3,'cooking')",[f.controlId,f.ingredientId,f.control]);
+      const read=async()=>(await client.query("SELECT * FROM substitutions WHERE id=$1",[f.id])).rows;
+      const before=await read();
+      assert.deepEqual((await lookup(f.source)).direct.map(x=>x.id),[f.controlId]);
+      assert.ok(!(await lookup(f.components[0].item)).related.some(x=>x.id===f.id));
+      for (const params of [{ingredient:f.source,limit:"50"},{q:f.source,limit:"50"},{q:f.components[0].item,limit:"50"}]) {
+        const response=await fetch(legacyUrl+"?"+new URLSearchParams(params));
+        assert.equal(response.status,200);
+        const data=await response.json() as {items:Row[]};
+        assert.ok(!data.items.some(x=>x.id===f.id));
+        if(params.ingredient===f.source)assert.ok(data.items.some(x=>x.id===f.controlId));
+      }
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Reviewed editorial edit"})]);
+      assert.ok((await lookup(f.source)).direct.some(x=>x.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+      assert.deepEqual(await read(),before);
+    }
+  }
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
