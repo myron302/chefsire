@@ -458,6 +458,46 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
   assert.deepEqual(await observedOilRows(),originalOilScope);
 
+  // Non-ingredients imported into two separately pinned pepper recommendations.
+  const pepperEquipment = [
+    {"id":"03020252-a3e3-44a8-86f8-7924e39f8b14","source":"banana pepper","ingredientId":"f2a8a7e5-6ef8-410e-a5dc-bb084e4f255b","text":"jar (seasoning)","signature":"banana pepper => jar | context:seasoning","context":"seasoning","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a5cc07ce","ingredient_processed_id":"24915694","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
+    {"id":"e7fab6d9-012f-4ddd-99fa-e81195fde653","source":"habanero pepper","ingredientId":"037b2061-bbc1-40eb-abad-b9a36a191122","text":"cheesecloth (dairy)","signature":"habanero pepper => cheesecloth | context:dairy","context":"dairy","components":[{"item":"cheesecloth"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2e9d886c","ingredient_processed_id":"93a4c486","substitution_original_id":"7c4fbdcb","substitution_processed_id":"ec833447"}]},
+  ];
+  for (const [index, row] of pepperEquipment.entries()) {
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [row.ingredientId,row.source]);
+    const control = "fixture-pepper-food-" + index;
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES
+      ($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),
+      ($8,$2,'Another edible pepper','fixture only','cooking','', '[]','[]')
+    `, [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),control]);
+    const raw = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1",[row.id])).rows;
+    const before = await raw();
+    assert.deepEqual((await lookup(row.source)).direct.map(x=>x.id),[control]);
+    const tip = await lookup(row.components[0].item);
+    assert.ok(!tip.related.some(x=>x.id===row.id));
+    const query = new URLSearchParams({ingredient:row.source,limit:"100"});
+    const legacy = await (await fetch(legacyUrl+"?"+query)).json() as {total:number;items:Row[]};
+    assert.deepEqual(legacy.items.map(x=>x.id),[control]);
+    assert.equal(legacy.total,1);
+    assert.deepEqual(await raw(),before);
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Fixture editorial preparation change."})]);
+    assert.ok((await lookup(row.source)).direct.some(x=>x.id===row.id));
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[row.id]);
+    assert.deepEqual(await raw(),before);
+  }
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-anaheim','anaheim chili'),('fixture-dried-anaheim','dried anaheim pepper')");
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES('fixture-anaheim-swap','fixture-anaheim','Fresh pepper fixture'),('fixture-dried-anaheim-swap','fixture-dried-anaheim','Dried pepper fixture')");
+  const anaheim = await lookup("anaheim chili");
+  assert.deepEqual(anaheim.direct.map(r=>r.id),["fixture-anaheim-swap"]);
+  for(const alias of ["anaheim chile","anaheim pepper"]) assert.deepEqual((await lookup(alias)).direct,anaheim.direct);
+  assert.deepEqual((await lookup("fresh anaheim pepper")).direct,[]);
+  assert.deepEqual((await lookup("dried anaheim pepper")).direct.map(r=>r.id),["fixture-dried-anaheim-swap"]);
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES('fixture-exact-anaheim-pepper','anaheim pepper')");
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES('fixture-exact-anaheim-swap','fixture-exact-anaheim-pepper','Exact source fixture')");
+  assert.deepEqual((await lookup("anaheim pepper")).direct.map(r=>r.id),["fixture-exact-anaheim-swap"]);
+  assert.deepEqual((await lookup("anaheim chile")).direct,anaheim.direct);
+
   // In source panel p431, green modifies plantain ripeness. The imported
   // bare color is not a food. Neither the green plantain source nor any
   // edited same-ID row is excluded. No authoring or ratio change occurs.
