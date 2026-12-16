@@ -486,4 +486,35 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     INSERT INTO substitutions (id, ingredient_id, text) VALUES ('clam-exact-only', 'clams-exact', 'Exact label swap');
   `);
   assert.deepEqual((await lookup("clams")).direct.map((row) => row.id), ["clam-exact-only"]);
+
+  const reviewedQualifiedLabels = [
+    ["osetra caviar", "ossetra caviar"],
+    ["harusame noodle", "harusame"],
+    ["dried chile de árbol", "chile de árbol dried"],
+    ["dried pequin chile", "pequin pepper dried"],
+    ["fresh habanero pepper", "habanero fresh"],
+  ];
+  for (const [i, [typed, label]] of reviewedQualifiedLabels.entries()) {
+    const key = "printed-qualified-" + i;
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [key, label]);
+    await client.query(
+      `INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
+       ($1, $2, 'Tagged fixture option', 'fixture only', '["vegan"]'),
+       ($3, $2, 'Other fixture option', NULL, '[]')`,
+      [key + "-tagged", key, key + "-ordinary"],
+    );
+    const canonical = await lookup(label);
+    assert.equal(canonical.ingredient, label);
+    assert.ok(canonical.direct.some(r => r.id === key + "-tagged"));
+    assert.ok(canonical.direct.some(r => r.id === key + "-ordinary"));
+    const found = await lookup(typed);
+    assert.equal(found.ingredient, label);
+    assert.deepEqual(found.direct, canonical.direct, typed);
+    assert.deepEqual((await lookup(typed, "vegan")).direct, (await lookup(label, "vegan")).direct, typed);
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [key + "-exact", typed]);
+    await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Explicit catalog option')",
+      [key + "-exact-option", key + "-exact"]);
+    assert.deepEqual((await lookup(typed)).direct.map(r => r.id), [key + "-exact-option"], typed);
+    assert.deepEqual((await lookup(typed, "vegan")).direct, [], typed + " never falls through an explicit label");
+  }
 });

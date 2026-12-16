@@ -118,3 +118,26 @@ test("verified catalog spellings return a bounded fallback without stripping qua
     assert.equal(cookIngredientFallback(input), input, input);
   }
 });
+
+
+test("five printed-label Cook aliases keep fresh, dried, ground, and cured forms separate", () => {
+  const spellings = [
+    ["osetra caviar", "ossetra caviar"],
+    ["harusame noodle", "harusame"],
+    ["dried chile de árbol", "chile de árbol dried"],
+    ["dried pequin chile", "pequin pepper dried"],
+    ["fresh habanero pepper", "habanero fresh"],
+  ] as const;
+  for (const [query, label] of spellings) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), label, query);
+  }
+  const untouched = [
+    "wild osetra caviar", "smoked osetra caviar", "dried harusame noodle",
+    "fresh chile de árbol", "chile de árbol powder", "fresh pequin chile", "dried pequin powder",
+    "habanero pepper", "dried habanero pepper", "roasted habanero pepper",
+  ];
+  for (const raw of untouched) {
+    const query = normalizeCookIngredient(raw);
+    assert.equal(cookIngredientFallback(query), query, raw);
+  }
+});
