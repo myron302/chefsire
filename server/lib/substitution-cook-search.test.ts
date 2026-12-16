@@ -151,3 +151,11 @@ test("five printed-label Cook aliases keep fresh, dried, ground, and cured forms
     assert.equal(cookIngredientFallback(query), query, raw);
   }
 });
+
+
+test("black-eyed pea punctuation and plural variants preserve neighboring forms", () => {
+  for (const q of ["black-eyed pea", "black eyed peas", "black-eyed peas"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "black eyed pea", q);
+  for (const q of ["cowpea", "yellow eye bean", "canned black-eyed peas", "dried black-eyed pea", "black eyed pea dried"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});
