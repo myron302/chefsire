@@ -16,6 +16,15 @@ export function normalizeCookIngredient(value: string): string {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Exact aliases only: keep fresh/fried noodles and other qualified sources distinct.
+  ["refried beans", "refried bean"],
+  ["kumiss", "kumis"],
+  ["laksa noodles", "laksa noodle"],
+  ["wide rice noodles", "wide rice noodle"],
+  ["chow mein", "chow mein noodle"],
+  ["fried chow mein noodles", "crispy chow mein noodle"],
+  ["chinese egg noodles", "chinese egg noodle"],
+  ["chinese wheat noodles", "chinese wheat noodle"],
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],

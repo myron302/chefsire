@@ -57,6 +57,24 @@ test("one-edit suggestions are bounded and ambiguous matches are never selected 
   assert.equal(suggestCookIngredient("butermilk", [...Array(100).fill("buttercream"), "buttermilk"]), null);
 });
 
+test("cook search resolves reviewed noodle labels and keeps preparation qualifiers exact", () => {
+  for (const [entered, canonical] of [
+    ["refried beans", "refried bean"],
+    ["kumiss", "kumis"],
+    ["laksa noodles", "laksa noodle"],
+    ["wide rice noodles", "wide rice noodle"],
+    ["chow mein", "chow mein noodle"],
+    ["fried chow mein noodles", "crispy chow mein noodle"],
+    ["chinese egg noodles", "chinese egg noodle"],
+    ["chinese wheat noodles", "chinese wheat noodle"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(entered)), canonical, entered);
+  }
+  for (const query of ["canned refried beans", "refried black beans", "unfermented kumiss", "chow fun", "fried chow mein", "instant laksa noodles", "dried wide rice noodles", "cooked chinese egg noodles", "chinese wheat-free noodles"]) {
+    assert.equal(cookIngredientFallback(query), query);
+  }
+});
+
 test("visible duplicate identity does not collapse different amounts, preparation, context or safety tags", () => {
   const base = {
     id: "first", ingredient: "Miso", text: "Soy sauce", context: "General", ratio: null,
