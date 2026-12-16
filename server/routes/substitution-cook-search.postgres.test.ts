@@ -922,6 +922,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [18, "sunchoke", "jerusalem artichoke", "artichoke heart"],
     [19, "sun-dried tomatoes", "sun dried tomato", "oil-packed sun-dried tomatoes"],
     [20, "sweet-and-sour sauce", "sweet and sour sauce", "sweet chili sauce"],
+    [21, "tomme crayeuse", "tomme crayeuse cheese", "aged tomme crayeuse"],
+    [22, "tomme de savoie", "tomme de savoie cheese", "smoked tomme de savoie"],
+    [23, "corn tortillas", "corn tortilla", "blue corn tortillas"],
+    [24, "flour tortillas", "flour tortilla", "whole wheat flour tortillas"],
+    [25, "turnip greens", "turnip green", "baby turnip greens"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
