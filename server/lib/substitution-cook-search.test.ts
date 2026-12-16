@@ -2,6 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
 
+test("seven measured catalog spellings route to the intended exact food without widening qualifiers", () => {
+  for (const [input, expected] of [
+    ["ATSU‑AGE", "atsu age"],
+    ["Bleu d’Auvergne", "bleu d auvergne"],
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
+  }
+  for (const input of [
+    "abura-age", "bleu de bresse", "colored sugar sprinkles", "crushed corn flakes", "corn flakes cereal",
+    "ground fennel seeds", "fresh lima beans", "dried lima beans", "frozen lingonberries", "lingonberry preserve",
+  ]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
   assert.equal(escapeCookLike("10%_\\milk"), "10\\%\\_\\\\milk");

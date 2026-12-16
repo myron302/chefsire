@@ -290,6 +290,58 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+  const testedSpellings = [
+    ["atsu-age", "atsu age"],
+    ["Bleu d’Auvergne", "bleu d auvergne"],
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ] as const;
+  for (const [index, [, canonical]] of testedSpellings.entries()) {
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [`seven-${index}`, canonical]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text, ratio) VALUES ($1, $2, $3, $4)",
+      [`seven-direct-${index}`, `seven-${index}`, `Reviewed exact source ${index}`, "1:1"]);
+  }
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('seven-abura', 'abura age'), ('seven-fennel-ground', 'ground fennel seed'),
+      ('seven-lima-dried', 'dried lima bean'), ('seven-lingonberry-preserve', 'lingonberry preserve');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES
+      ('seven-abura-only', 'seven-abura', 'Distinct thin fried tofu'),
+      ('seven-ground-only', 'seven-fennel-ground', 'Another prepared spice'),
+      ('seven-lima-dried-only', 'seven-lima-dried', 'Dried-bean preparation'),
+      ('seven-preserve-only', 'seven-lingonberry-preserve', 'Preserve preparation');
+    INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
+      ('seven-tagged-fennel', 'seven-4', 'Tagged fennel alternative', '["vegan"]');
+  `);
+  for (const [index, [input, canonical]] of testedSpellings.entries()) {
+    const entered = await lookup(input);
+    const exact = await lookup(canonical);
+    assert.ok(exact.direct.some((row) => row.id === `seven-direct-${index}`), input);
+    assert.deepEqual(entered.direct, exact.direct, input);
+    assert.equal(entered.ingredient, canonical);
+  }
+  assert.deepEqual((await lookup("fennel seeds", "vegan")).direct.map((row) => row.id), ["seven-tagged-fennel"]);
+  assert.deepEqual((await lookup("lima beans", "vegan")).direct, []);
+  for (const [query, expected] of [
+    ["abura age", "seven-abura-only"], ["ground fennel seed", "seven-ground-only"],
+    ["dried lima bean", "seven-lima-dried-only"], ["lingonberry preserve", "seven-preserve-only"],
+  ]) assert.deepEqual((await lookup(query)).direct.map((row) => row.id), [expected], query);
+  for (const miss of ["fresh lima beans", "dried lima beans", "ground fennel seeds", "frozen lingonberries"]) {
+    assert.equal((await lookup(miss)).direct.length, 0, miss);
+  }
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('seven-exact-atsu', 'Atsu-age'), ('seven-exact-limas', 'Lima beans');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES
+      ('seven-exact-atsu-direct', 'seven-exact-atsu', 'Exact hyphenated source'),
+      ('seven-exact-limas-direct', 'seven-exact-limas', 'Exact plural source');
+  `);
+  assert.deepEqual((await lookup("atsu-age")).direct.map((row) => row.id), ["seven-exact-atsu-direct"]);
+  assert.deepEqual((await lookup("Lima beans")).direct.map((row) => row.id), ["seven-exact-limas-direct"]);
+
   await client.query(`
     INSERT INTO substitutions (id, ingredient_id, text, ratio, signature, context, components, method) VALUES
       ('bael-mangosteen', 'bael', 'ripe mangosteen segments', '1 cup per 1 cup', 'ripe mangosteen segments', '', '[]', '{}'),
