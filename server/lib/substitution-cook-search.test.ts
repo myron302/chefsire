@@ -48,6 +48,16 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
   assert.equal(cookIngredientFallback(normalizeCookIngredient("Pont‑l’Évêque")), "pont l evêque");
 });
 
+test("the two bare mushroom labels do not include dried or different mushroom forms", () => {
+  for (const [query, label] of [["porcini mushroom", "porcini"], ["morel mushroom", "morel"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), label, query);
+  }
+  for (const query of ["dried porcini", "dried porcini mushroom", "dried morel", "dried morel mushroom", "king oyster mushroom", "lion’s mane mushroom", "lion's mane mushroom", "fresh porcini", "fresh morel"]) {
+    const normalized = normalizeCookIngredient(query);
+    assert.equal(cookIngredientFallback(normalized), normalized, query);
+  }
+});
+
 test("one-edit suggestions are bounded and ambiguous matches are never selected automatically", () => {
   assert.equal(suggestCookIngredient("butermilk", ["buttermilk", "butter"]), "buttermilk");
   assert.equal(suggestCookIngredient("miirn", ["mirin"]), "mirin");
