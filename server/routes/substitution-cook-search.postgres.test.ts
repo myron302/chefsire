@@ -253,6 +253,46 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal(narrowLegacy.total, 1, "ingredient filter groups with both search alternatives");
   assert.deepEqual(narrowLegacy.items.map((row) => row.id), ["arame-existing"]);
   await client.query("DELETE FROM substitutions WHERE id='arame-reverse-control'");
+
+  const observed = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fbd7","ingredient_id":"2a591a55-954e-471f-b1ad-9dde76672bbe","text":"ground turkey (general)","signature":"dried porcini mushroom => ground turkey | context:general","provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c2374ab2","ingredient_processed_id":"d270ee92","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]};
+  await client.query(
+    "INSERT INTO substitution_ingredients (id,ingredient) VALUES ($1,'dried porcini mushroom'),('cook-porcini','porcini'),('cook-turkey','ground turkey')",
+    [observed.ingredient_id]);
+  await client.query(`INSERT INTO substitutions (id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES
+    ($1,$2,$3,$4,'general','','[{"item":"ground turkey"}]',$5::jsonb),
+    ('cook-porcini-reviewed','cook-porcini','Ordinary mushroom fixture','','','', '[]','[]'),
+    ('cook-turkey-reviewed','cook-turkey','Ground chicken fixture','','','', '[]','[]'),
+    ('cook-dried-reviewed',$2,'Reviewed dried formulation fixture','','','', '[]','[]')`,
+    [observed.id, observed.ingredient_id, observed.text, observed.signature, JSON.stringify(observed.provenance)]);
+  const readObserved = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1", [observed.id])).rows;
+  const frozenDriedPair = await readObserved();
+  const driedQuery = await lookup("dried porcini mushroom");
+  assert.equal(driedQuery.ingredient, "dried porcini mushroom");
+  assert.deepEqual(driedQuery.direct.map(x => x.id), ["cook-dried-reviewed"]);
+  assert.deepEqual((await lookup("porcini")).direct.map(x => x.id),["cook-porcini-reviewed"]);
+  const turkeyLookup = await lookup("ground turkey");
+  assert.deepEqual(turkeyLookup.direct.map(x => x.id),["cook-turkey-reviewed"]);
+  assert.ok(!turkeyLookup.related.some(x => x.id === observed.id));
+  for (const [q,ingredient] of [["dried porcini mushroom",""],["dried porcini mushroom","dried porcini mushroom"],["ground turkey",""]]) {
+    const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({q, ...(ingredient ? {ingredient} : {})}));
+    assert.equal(legacy.status,200);
+    const result = await legacy.json() as {total:number; items:Row[]};
+    assert.ok(result.items.length && !result.items.some(x=>x.id===observed.id));
+    assert.equal(result.total,result.items.length);
+  }
+  assert.deepEqual(await readObserved(),frozenDriedPair);
+  for (const [mutate, alteredValue, originalValue] of [
+    ["UPDATE substitutions SET method=$2::jsonb WHERE id=$1", JSON.stringify({action:"fixture editorial change"}), "{}"],
+    ["UPDATE substitutions SET ratio=$2 WHERE id=$1", null, ""],
+    ["UPDATE substitutions SET provenance=$2::jsonb WHERE id=$1", "[]", JSON.stringify(observed.provenance)],
+  ] as const) {
+    await client.query(mutate,[observed.id,alteredValue]);
+    assert.ok((await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
+    await client.query(mutate,[observed.id,originalValue]);
+  }
+  assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
+  assert.deepEqual(await readObserved(),frozenDriedPair);
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));

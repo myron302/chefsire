@@ -53,7 +53,31 @@ const HIDDEN_RECOMMENDATION_IDS = [
   "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
 ];
-const visibleRecommendation = () => notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS);
+// The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
+// basis. Withhold only the observed unqualified formulation; leave the source,
+// unrelated turkey rows, and any subsequently edited formulation intact.
+const UNQUALIFIED_DRIED_PORCINI_PAIR = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fbd7","ingredient_id":"2a591a55-954e-471f-b1ad-9dde76672bbe","text":"ground turkey (general)","signature":"dried porcini mushroom => ground turkey | context:general","provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c2374ab2","ingredient_processed_id":"d270ee92","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]} as const;
+
+function visibleRecommendation() {
+  const row = UNQUALIFIED_DRIED_PORCINI_PAIR;
+  return and(
+    notInArray(substitutions.id, HIDDEN_RECOMMENDATION_IDS),
+    sql`(
+      ${substitutions.id} = ${row.id}
+      AND ${substitutions.ingredientId} = ${row.ingredient_id}
+      AND ${substitutions.text} = ${row.text}
+      AND ${substitutions.signature} = ${row.signature}
+      AND ${substitutions.context} = 'general'
+      AND ${substitutions.ratio} = ''
+      AND ${substitutions.components} = '[{"item":"ground turkey"}]'::jsonb
+      AND ${substitutions.method} = '{}'::jsonb
+      AND ${substitutions.dietTags} = '[]'::jsonb
+      AND ${substitutions.allergenFlags} = '[]'::jsonb
+      AND ${substitutions.variants} = '[]'::jsonb
+      AND ${substitutions.provenance} = ${JSON.stringify(row.provenance)}::jsonb
+    ) IS NOT TRUE`,
+  );
+}
 
 /**
  * These five reviewed imported rows are spelling copies of existing direct
