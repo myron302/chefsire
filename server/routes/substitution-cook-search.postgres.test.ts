@@ -717,6 +717,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [3, "flaxseed", "flax seed", "toasted flaxseed"],
     [4, "ground flaxseed", "ground flax seed", "golden ground flaxseed"],
     [5, "old-fashioned rolled oats", "old fashioned oat", "instant rolled oats"],
+    [6, "oat groats", "oat groat", "toasted oat groats"],
+    [7, "rolled oats", "rolled oat", "quick rolled oats"],
+    [8, "steel-cut oats", "steel cut oat", "cooked steel-cut oats"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
