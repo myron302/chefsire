@@ -624,6 +624,33 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
 
+  {
+    // A bare jar is not a swap for these ingredients. Exact row pins do not hide other uses.
+    const fragments = [{"id":"85cea361-3957-49a1-8a9a-0cada17d5f37","text":"jar (general)","signature":"scallion => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"65f5c446","ingredient_processed_id":"9c72e8ae","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"3e7183bc-ad8e-4e44-b718-945d82def80b","source":"scallion","control":"green onion","controlId":"scallion-food-control"},{"id":"0bc77c73-c667-404a-b885-6523675843ad","text":"jar (general)","signature":"summer savory => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4c26702a","ingredient_processed_id":"c3b91428","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"fd114417-e0e3-425c-bbf6-67ffabd2839d","source":"summer savory","control":"thyme","controlId":"summer-savory-food-control"}];
+    for (const f of fragments) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[f.ingredientId,f.source]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,$3,'cooking')",[f.controlId,f.ingredientId,f.control]);
+      const read=async()=>(await client.query("SELECT * FROM substitutions WHERE id=$1",[f.id])).rows;
+      const before=await read();
+      const valid = f.source === "scallion" ? ["scallion-direct", f.controlId] : [f.controlId];
+      assert.deepEqual((await lookup(f.source)).direct.map(x=>x.id).sort(),valid.sort());
+      assert.ok(!(await lookup(f.components[0].item)).related.some(x=>x.id===f.id));
+      for (const params of [{ingredient:f.source,limit:"50"},{q:f.source,limit:"50"},{q:f.components[0].item,limit:"50"}]) {
+        const response=await fetch(legacyUrl+"?"+new URLSearchParams(params));
+        assert.equal(response.status,200);
+        const data=await response.json() as {items:Row[]};
+        assert.ok(!data.items.some(x=>x.id===f.id));
+        if(params.ingredient===f.source)assert.ok(data.items.some(x=>valid.includes(x.id)), JSON.stringify({source:f.source, matched:data.items.map(x=>x.id)}));
+      }
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Reviewed editorial edit"})]);
+      assert.ok((await lookup(f.source)).direct.some(x=>x.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+      assert.deepEqual(await read(),before);
+    }
+  }
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
