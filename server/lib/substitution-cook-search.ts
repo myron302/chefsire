@@ -24,6 +24,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["tomatoes", "tomato"],
   ["scallions", "scallion"],
   ["scallops", "scallop"],
+  ["anaheim chile", "anaheim chili"],
+  ["anaheim pepper", "anaheim chili"],
   ["porcini mushroom", "porcini"],
   ["morel mushroom", "morel"],
   ["bleu d'auvergne", "bleu d auvergne"],
