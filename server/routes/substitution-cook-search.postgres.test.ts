@@ -326,6 +326,52 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
+  // The two live olive-oil cards were plain catalog-import artifacts. Keep
+  // other candidates and any subsequent authored change on the same ID.
+  const oilObserved = [
+    {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}]},
+    {"id":"7640c510-8d42-4821-b41a-37f273f6d710","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"aluminum foil (general)","signature":"olive oil => aluminum foil | context:general","components":[{"item":"aluminum foil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"82df40e0","substitution_processed_id":"5ae8fb03"}]},
+  ];
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'olive oil'),('fixture-different-cookware','baking dish'),('fixture-aluminum-lookup','aluminum foil')", [oilObserved[0].ingredientId]);
+  for (const u of oilObserved) {
+    await client.query(
+      "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+      [u.id,u.ingredientId,u.text,u.signature,JSON.stringify(u.components),JSON.stringify(u.provenance)]);
+  }
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,context,components,method) VALUES('oil-reviewed-food',$1,'Canola oil','cooking','[{\"item\":\"canola oil\"}]','{\"action\":\"Use as a cooking oil.\"}'),('oil-different-source','fixture-different-cookware','aluminum foil (general)','lining','[{\"item\":\"aluminum foil\"}]','{\"action\":\"Use as a liner.\"}')",
+    [oilObserved[0].ingredientId]);
+  async function observedOilRows() {
+    return (await client.query("SELECT * FROM substitutions WHERE ingredient_id=$1 ORDER BY id", [oilObserved[0].ingredientId])).rows;
+  }
+  const originalOilScope = await observedOilRows();
+  const forbiddenOilIds = new Set(oilObserved.map(r=>r.id));
+  assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
+  assert.ok(!(await lookup("aluminum foil")).related.some(r=>forbiddenOilIds.has(r.id)));
+  assert.ok((await lookup("baking dish")).direct.some(r=>r.id==="oil-different-source"));
+  for (const params of [{q:"olive oil",limit:"50"},{ingredient:"olive oil",limit:"50"},{q:"aluminum foil",limit:"50"}]) {
+    const qs = new URLSearchParams(params as Record<string,string>);
+    const result = await fetch(legacyUrl+"?"+qs);
+    assert.equal(result.status,200);
+    const json = await result.json() as {total:number;items:Row[]};
+    assert.equal(json.total,json.items.length);
+    assert.ok(!json.items.some(r=>forbiddenOilIds.has(r.id)));
+    if (params.q==="aluminum foil") assert.ok(json.items.some(r=>r.id==="oil-different-source"));
+    else assert.ok(json.items.some(r=>r.id==="oil-reviewed-food"));
+  }
+  assert.deepEqual(await observedOilRows(),originalOilScope);
+  for (const u of oilObserved) {
+    // A null/changed ratio or editor-authored preparation is not the pinned
+    // recommendation, so neither row is globally banned by ID or keyword.
+    await client.query("UPDATE substitutions SET ratio=NULL WHERE id=$1",[u.id]);
+    assert.ok((await lookup("olive oil")).direct.some(r=>r.id===u.id));
+    await client.query("UPDATE substitutions SET ratio='',method=$2::jsonb WHERE id=$1",[u.id,JSON.stringify({action:"fixture editorial follow-up"})]);
+    assert.ok((await lookup("olive oil")).direct.some(r=>r.id===u.id));
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[u.id]);
+  }
+  assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
+  assert.deepEqual(await observedOilRows(),originalOilScope);
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
