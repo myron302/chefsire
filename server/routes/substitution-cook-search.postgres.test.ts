@@ -724,6 +724,48 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual(await read(),before);
   }
 
+
+  {
+    const pinned = [{"id":"7ba164e9-729c-4b21-8473-087534f35fdb","ingredientId":"1551196b-2e98-4c1a-ab72-a4d78a447b8d","text":"jar (general)","signature":"dried navy bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"84720025","ingredient_processed_id":"d9ee7339","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"0996fe82-1a92-4f32-baa2-62f8828a5290","ingredientId":"127da04d-8965-4adf-b217-d2c2120f7500","text":"garlic powder (general)","signature":"trout => garlic powder | context:general","context":"general","components":[{"item":"garlic powder"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3fe21b06","ingredient_processed_id":"d1cbab17","substitution_original_id":"c4973ff6","substitution_processed_id":"9c32c00e"}]},{"id":"f135999e-5591-4e4c-a9a8-a86e21bf5361","ingredientId":"3af54328-768e-4910-9406-f17da98f0783","text":"garlic powder (general)","signature":"trout => garlic powder | context:general","context":"general","components":[{"item":"garlic powder"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3fe21b06","ingredient_processed_id":"d1cbab17","substitution_original_id":"c4973ff6","substitution_processed_id":"9c32c00e"}]},{"id":"780eda8b-8d31-4f91-9308-0a17edafbc55","ingredientId":"0ff53b66-b0fc-4d8f-975d-4722a3509179","text":"paraffin wax (baking)","signature":"vegetable shortening => paraffin wax | context:baking","context":"baking","components":[{"item":"paraffin wax"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"8b299dd2","substitution_processed_id":"852199b8"}]},{"id":"b42aedfb-b131-4b75-a292-8cd16b6d2eb5","ingredientId":"0ff53b66-b0fc-4d8f-975d-4722a3509179","text":"cookie (baking)","signature":"vegetable shortening => cookie | context:baking","context":"baking","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},{"id":"24c4f8e7-1deb-4c53-9ba0-ae8bb46fb9c9","ingredientId":"3a235cab-fdb8-4db9-88c3-57f804eeaee4","text":"paraffin wax (baking)","signature":"vegetable shortening => paraffin wax | context:baking","context":"baking","components":[{"item":"paraffin wax"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"8b299dd2","substitution_processed_id":"852199b8"}]},{"id":"54dc4782-1e30-4e01-971c-486317bd9f44","ingredientId":"3a235cab-fdb8-4db9-88c3-57f804eeaee4","text":"cookie (baking)","signature":"vegetable shortening => cookie | context:baking","context":"baking","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},{"id":"919ae892-a2e3-4b74-b018-51b8adde97f9","ingredientId":"b07bdd0a-d554-41d7-a143-437a6fe7ad39","text":"jar (general)","signature":"white kidney bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fe1fda16","ingredient_processed_id":"1d8676a4","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"b9c4b9b9-a7cb-4548-9cd1-3838b64dd527","ingredientId":"f01912c2-3017-49bb-90d5-5392eb30710c","text":"jar (general)","signature":"white kidney bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fe1fda16","ingredient_processed_id":"1d8676a4","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]}];
+    const sourceNames: Record<string,string> = {"1551196b-2e98-4c1a-ab72-a4d78a447b8d":"dried navy bean","127da04d-8965-4adf-b217-d2c2120f7500":"trout","3af54328-768e-4910-9406-f17da98f0783":"trout","0ff53b66-b0fc-4d8f-975d-4722a3509179":"vegetable shortening","3a235cab-fdb8-4db9-88c3-57f804eeaee4":"vegetable shortening","b07bdd0a-d554-41d7-a143-437a6fe7ad39":"white kidney bean","f01912c2-3017-49bb-90d5-5392eb30710c":"white kidney bean"};
+    const other: Record<string,string> = {"vegetable shortening":"Lard","dried navy bean":"Cannellini beans","white kidney bean":"Great Northern beans","trout":"Salmon"};
+    const valid: Record<string,string[]> = {};
+    for (const [i,[sourceId,source]] of Object.entries(sourceNames).entries()) {
+      const id = "pinned-other-kind-" + i;
+      (valid[source] ??= []).push(id);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[sourceId,source]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,$3,'cooking')",[id,sourceId,other[source]]);
+    }
+    for (const f of pinned) {
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+    }
+    const ids=pinned.map(f=>f.id);
+    const exactRows=async()=>(await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[ids])).rows;
+    const before=await exactRows();
+    assert.equal(before.length,9);
+    for (const [source,controls] of Object.entries(valid)){
+      const page=await lookup(source);
+      assert.equal(page.ingredient,source);
+      assert.equal(page.direct.length,1);
+      assert.ok(controls.includes(page.direct[0].id));
+      for (const params of [{ingredient:source,limit:"50"},{q:source,limit:"50"}]){
+        const old=await fetch(legacyUrl+"?"+new URLSearchParams(params));
+        assert.equal(old.status,200);
+        const actual=await old.json() as {items:Row[]};
+        assert.ok(!actual.items.some(x=>ids.includes(x.id)));
+        assert.ok(actual.items.some(x=>controls.includes(x.id)));
+      }
+    }
+    for(const t of new Set(pinned.map(x=>x.components[0].item))) assert.ok(!(await lookup(t)).related.some(x=>ids.includes(x.id)));
+    for(const f of pinned){
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Independent author content control"})]);
+      assert.ok((await lookup(f.components[0].item)).related.some(x=>x.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+    }
+    assert.deepEqual(await exactRows(),before);
+  }
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
