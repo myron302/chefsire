@@ -683,6 +683,47 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual(await read(),original);
   }
 
+
+  {
+    const tacoFragments = [{"id":"3c8212ba-4645-43b0-9cbc-bdd97cc3bc39","ingredientId":"4050bbac-3eae-442c-8c4a-97ec5c4c8366","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"bece881a-2307-4e9c-938a-f7399bf1cd26","ingredientId":"c90d9e03-e26e-42de-b4b8-26f860dbfcb4","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"b435668d-4840-478e-9067-ba0bcbb97e83","ingredientId":"30f6d699-7415-4280-ad15-0b055ad3d0a0","text":"ground turkey (seasoning)","signature":"taco seasoning mix => ground turkey | context:seasoning","context":"seasoning","components":[{"item":"ground turkey"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]},{"id":"5f22c159-851c-4d2a-8b78-1d85d4b25db6","ingredientId":"e1f1a495-802d-495b-9146-262c06d559bf","text":"ground turkey (seasoning)","signature":"taco seasoning mix => ground turkey | context:seasoning","context":"seasoning","components":[{"item":"ground turkey"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]},{"id":"947365cb-94dd-4f61-bd2a-a9379e3ce92c","ingredientId":"30f6d699-7415-4280-ad15-0b055ad3d0a0","text":"meat (seasoning)","signature":"taco seasoning mix => meat | context:seasoning","context":"seasoning","components":[{"item":"meat"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"2aefd547","substitution_processed_id":"f08c8573"}]},{"id":"cc216d65-9274-4740-9d23-a9fa2fb72cfa","ingredientId":"e1f1a495-802d-495b-9146-262c06d559bf","text":"meat (seasoning)","signature":"taco seasoning mix => meat | context:seasoning","context":"seasoning","components":[{"item":"meat"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"2aefd547","substitution_processed_id":"f08c8573"}]}];
+    const sourceByID = [...new Set(tacoFragments.map(x=>x.ingredientId))].map((id,i)=>[
+      id, tacoFragments.find(x=>x.ingredientId===id)!.text==="jar (general)"?"taco sauce":"taco seasoning mix", "other-taco-option-"+i
+    ]);
+    for (const [sourceId,source,valid] of sourceByID) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[sourceId,source]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,$3,'cooking')",[valid,sourceId,source==="taco sauce"?"Enchilada sauce":"Chili powder"]);
+    }
+    for (const f of tacoFragments) {
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+    }
+    const ids = tacoFragments.map(f=>f.id);
+    const read=async()=>(await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[ids])).rows;
+    const before=await read();
+    assert.equal(before.length,6);
+    for (const source of ["taco sauce","taco seasoning mix"]) {
+      const results=await lookup(source), valid=sourceByID.filter(x=>x[1]===source).map(x=>x[2]);
+      assert.equal(results.direct.length,1);
+      assert.ok(valid.includes(results.direct[0].id));
+      for (const params of [{ingredient:source,limit:"50"},{q:source,limit:"50"}]) {
+        const response=await fetch(legacyUrl+"?"+new URLSearchParams(params));
+        assert.equal(response.status,200);
+        const data=await response.json() as {items:Row[]};
+        assert.ok(!data.items.some(x=>ids.includes(x.id)));
+      }
+    }
+    for(const term of ["jar","meat","ground turkey"]) assert.ok(!(await lookup(term)).related.some(x=>ids.includes(x.id)));
+    const taco=(await lookup("taco seasoning mix")).ingredient;
+    assert.equal(taco,"taco seasoning mix");
+    for(const f of tacoFragments) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Independently reviewed preparation"})]);
+      const related=(await lookup(f.components[0].item)).related;
+      assert.ok(related.some(x=>x.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+    }
+    assert.deepEqual(await read(),before);
+  }
+
   const shark = await lookup("shark");
   assert.deepEqual(shark.direct.map((row) => row.id), ["shark-existing"]);
   assert.ok(!shark.related.some((row) => row.id === "61263859-0bc4-4d15-aa27-368a62a31e85"));
