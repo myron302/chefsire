@@ -53,6 +53,14 @@ const HIDDEN_RECOMMENDATION_IDS = [
   // https://extension.usu.edu/preserve-the-harvest/research/preserving-the-harvest-how-to-preserve-chokecherries
   "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
+  // Withhold reviewed direct recommendations for bitter seed/kernel material.
+  // This does not hide unrelated rows or commercially formulated extracts.
+  // https://www.fda.gov/food/chemical-contaminants-pesticides/natural-toxins-food
+  "1eb841a6-0fc0-4ccb-947f-991cc6f1939f", // almond extract to bitter almond
+  "76f8344b-b761-403d-8d51-7769c1b00e00", // bitter almond to Chinese almond
+  "d1829df3-b4e7-478b-9dab-d61a147a67bd", // apricot kernel preparation card
+  "865a09b0-3311-4671-8a45-d5b4e5262d78", // apricot kernel to bitter almond
+  "17b01595-7921-4b47-b2e6-2878a0e85c16", // mahlab to ground Chinese almond
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,
