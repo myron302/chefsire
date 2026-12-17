@@ -922,6 +922,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [18, "sunchoke", "jerusalem artichoke", "artichoke heart"],
     [19, "sun-dried tomatoes", "sun dried tomato", "oil-packed sun-dried tomatoes"],
     [20, "sweet-and-sour sauce", "sweet and sour sauce", "sweet chili sauce"],
+    [30, "frisée", "frisee", "red frisée"],
+    [31, "dandelion greens", "dandelion", "dried dandelion greens"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
