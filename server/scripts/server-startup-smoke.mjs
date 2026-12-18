@@ -103,9 +103,10 @@ async function checkSite(port, mode) {
   // the shell here (200 text/html), which is why the type and the bytes are both checked, not the status alone.
   for (const asset of assets) {
     const res = await get(port, asset);
-    const expected = asset.endsWith(".css") ? "text/css" : "javascript";
+    const expected = asset.endsWith(".css") ? "text/css" : /\.m?js$/.test(asset) ? "javascript" : null;
     if (res.status !== 200) throw new Error(`${asset} returned HTTP ${res.status}`);
-    if (!res.type.includes(expected)) throw new Error(`${asset} returned ${res.type}, expected ${expected}`);
+    if (expected !== null && !res.type.includes(expected)) throw new Error(`${asset} returned ${res.type}, expected ${expected}`);
+    if (res.type.startsWith("text/html")) throw new Error(`${asset} returned text/html: the shell, not the asset`);
     if (!res.body.equals(readFileSync(join(clientDir, asset)))) throw new Error(`${asset} did not return the built file`);
   }
 
