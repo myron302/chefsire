@@ -53,6 +53,9 @@ const HIDDEN_RECOMMENDATION_IDS = [
   // https://extension.usu.edu/preserve-the-harvest/research/preserving-the-harvest-how-to-preserve-chokecherries
   "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
+  // An unidentified essential oil is not a food flavoring recommendation.
+  // https://www.poison.org/articles/essential-oils
+  "a7748863-ac2f-423e-8e0b-424c69c1b722", // orange extract to generic essential oil
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,

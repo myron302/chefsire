@@ -780,6 +780,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   const preparationCases = [
     ["hazelnut", "7f2bf818-059d-446f-b4d2-fad148660c11", "beechnut", "almond"],
     ["sour cherry", "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", "chokecherry", "tart cherry juice"],
+    ["orange extract", "a7748863-ac2f-423e-8e0b-424c69c1b722", "essential oil", "orange zest"],
   ];
   for (const [source, heldId, target, ordinary] of preparationCases) {
     const sourceKey = "prep-source-" + target;
