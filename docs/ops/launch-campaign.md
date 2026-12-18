@@ -82,10 +82,20 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 18:5x UTC by Claude (session `…KhTDw9`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 19:3x UTC by Claude (session `…KhTDw9`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-18 18:5x UTC from `date -u` (`…KhTDw9`), still working.**
+**Run end, written 2026-12-18 19:3x UTC from `date -u` (`…KhTDw9`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
+- Merged **#1779** (`03b5f015`): a second paid membership tab stacks its period. See the progress line below.
+- Merged **#1781** (`e7d1f7fc`, 19:32 UTC): **catering booking messages now spend the same per-member message budget as direct messages.**
+  - That is 30 a minute and 300 an hour, across all three doors that write `dm_messages`: the DM route, the socket, and the booking route.
+  - Before this, the booking route had no limit. **No new number was needed:** these are the same rows, so they get the same budget. **Live on deploy.**
+  - An independent review searched for every writer of `dm_messages`. There are exactly three, and all three are now limited.
+  - It also found that the tests did not cover the give-back paths, which is now fixed (R5).
+- Merged **#1780** (`9d691a52`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 18:56 and 19:34 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 18:5x UTC from `date -u` (`…KhTDw9`), superseded by the run end above.**
 - Merged **#1779** (`03b5f015`, 18:54 UTC): **a membership paid for while the member is already active now extends the period**, instead of being lost.
   - Before this, a member who paid in two tabs was charged twice and given one period.
   - This was `…KhTDCt`'s decision 2, **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
@@ -274,6 +284,23 @@ Claimed on #1536 at 17:5x UTC. No claim was open (`…KhTE8i` ended at 17:1x). E
 
 **No deploy verified** (proxy refused `chefsire.com` at 18:56 UTC).
 
+**#1781 MERGED as `e7d1f7fc` (19:32 UTC). Booking messages and the DM limit.** All 8 jobs were green at the head. The new suite `catering-booking-message-rate-limit` is in `pr-validation.yml` and was seen in CI at **5 pass, 0 skipped**. Claimed on #1536 at 18:5x.
+- **The cause:** #1776 limited `POST /api/dm/threads/:id/messages` and the socket `send`, and left `POST /api/catering/bookings/:id/messages` open. That route writes the same rows: a booking conversation is a `dm_threads` row, its messages are `dm_messages`, and each message notifies the counterpart. So it was a third, unlimited door.
+- **The change:** the route takes from `dmMessageLimiter`, the same object the DM routes use.
+  - It takes **after** the booking lookup and the early closed check, so a non-party still gets 404, and before the write.
+  - Past the budget it answers 429 with `Retry-After` and `message`, which is the field `BookingCommunication.tsx` shows.
+  - The unit is given back for every send that writes nothing: read-only, membership, duplicate, or a thrown error.
+  - Out of budget, a retry of an accepted send still gets its message back.
+- **Tests R1 to R5; mutations N1 to N7, all red.**
+  - R5 came from the independent review. R2's closed booking is refused before the take, so dropping the give-back passed R1 to R4.
+  - R5 gives a member one unit and meets each refusal after the take: a booking closed under a held lock, a third participant, a trigger-refused write.
+- **The review found no blocking issue.** It confirmed exactly three writers of `dm_messages`, and that client mutations use `retry: false`.
+- **Left, as nits on the PR:**
+  - the client ignores `Retry-After`;
+  - an out-of-budget duplicate is answered without the lock re-check (it only ever returns the sender's own message);
+  - an unknown token costs one lookup.
+- `ci-suite-inventory` was checked to fail with the new suite tracked and the CI step removed. **Note for the next run:** it does not see an *untracked* file, so `git add` the file before trusting it.
+
 **Next unowned items, best first:**
 1. Unchanged from `…KhTE8i`'s list:
    - a missing `/images/*` returns the shell;
@@ -283,7 +310,7 @@ Claimed on #1536 at 17:5x UTC. No claim was open (`…KhTE8i` ended at 17:1x). E
    - a refund giving a promo redemption back;
    - the CHE-13 duplicate workflows.
    - **Decision 2 is done (#1779).**
-2. A rate limit for booking messages, and weighting group DMs by recipients (from #1776's review). Each needs its number decided.
+2. Weighting group DMs by recipients (from #1776's review). It needs its number decided. **The booking-message limit is done (#1781).**
 3. New and optional (from #1779): record each membership sale's own period, if GPT wants "B's days survive A's refund", or the refund to use the interval at purchase. That is a schema change.
 4. Hygiene: the 16 `any` statements.
 
