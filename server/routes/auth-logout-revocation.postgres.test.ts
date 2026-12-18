@@ -15,9 +15,13 @@
  *  L6  a `jti` that is present but malformed is refused, not skipped (it must not opt a token out of the check).
  *  L7  before any sign-out has created the table, sessions still work (a missing table is "nothing revoked", never a 503), and the first
  *      sign-out creates it and is enforced.
- *  L8  a sign-out the database cannot record answers 503 (retryable) and still clears the cookie; it never claims a 200.
+ *  L8  a sign-out the database cannot record answers 503 (retryable) and KEEPS the cookie, so the browser's retry, from the same jar,
+ *      ends the token; it never claims a 200.
  *  L9  a socket opened with the signed-out token is closed, and a new one is refused; a socket of the member's other session stays open.
  *  L10 rows for tokens that have expired anyway are purged by the next sign-out.
+ *  L11 a socket handshake whose lookup answered just before the sign-out committed is refused, not admitted after the sweep.
+ *  L12 a table dropped after this process created it is made again by the next sign-out (not a 503 until restart).
+ *  L13 a row's expires_at is the token's own exp.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). The sign-in limiter allows
  * 10 per 15 minutes per address: this suite signs in 3 times (other sessions are minted by `issueAuthToken`, as sign-in mints them), and asserts no 429.
@@ -60,7 +64,8 @@ if (!PG_URL) {
   const { makeInsert } = await import("../test-support/fixture-insert");
   const { signAuthToken, getJwtSecret } = await import("../lib/jwt-config");
   const { resetAuthTokenRevocationsEnsuredForTests } = await import("../lib/auth-token-revocation");
-  const { issueAuthToken } = await import("../lib/auth-session");
+  const { issueAuthToken, setSessionLookupForTests } = await import("../lib/auth-session");
+  const { readSessionUserBounded } = await import("../lib/session-user-read");
   const { authenticateSocket, socketUserId } = await import("../realtime/socket-auth");
   const insert = makeInsert(local);
 
@@ -280,24 +285,27 @@ if (!PG_URL) {
     assert.equal(await meWith(signAuthToken({ id: userId, av: v, jti: randomUUID() })), 200, "control: a well-formed unrevoked jti is accepted");
   });
 
-  test("L8: a sign-out the database cannot record is a retryable 503 that still clears the cookie", async () => {
+  test("L8: a sign-out the database cannot record is a retryable 503 that keeps the cookie, so the browser's retry ends the token", async () => {
     const here = browser();
     await here.adopt();
     const copy = here.jar.auth;
     await local.query(`CREATE OR REPLACE FUNCTION logout_test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by test'; END $$`);
     await local.query(`CREATE TRIGGER logout_test_refuse BEFORE INSERT ON auth_token_revocations FOR EACH ROW EXECUTE FUNCTION logout_test_refuse()`);
     try {
-      const out = await logoutWith({ cookie: `auth_token=${copy}` });
+      const out = await here.signOut();
       assert.equal(out.status, 503, `never a 200 that claims the copy was ended: ${out.text}`);
-      assert.ok(out.clears, "this browser is signed out regardless");
+      assert.equal(here.jar.cleared, false, "the cookie is kept, so the retry can carry the token");
+      assert.equal(here.jar.auth, copy);
       assert.equal(await meWith(copy), 200, "the copy was not ended, which is exactly what the 503 says");
     } finally {
       await local.query(`DROP TRIGGER logout_test_refuse ON auth_token_revocations`);
       await local.query(`DROP FUNCTION logout_test_refuse()`);
     }
-    const retry = await logoutWith({ cookie: `auth_token=${copy}` });
+    // The client keeps its sign-out intent on a 5xx and retries from the same cookie jar (session-controller.ts serverLogout).
+    const retry = await here.signOut();
     assert.equal(retry.status, 200, retry.text);
-    assert.equal(await meWith(copy), 401, "the retry ends it");
+    assert.equal(here.jar.auth, "", "now the cookie is cleared");
+    assert.equal(await meWith(copy), 401, "and the retry ended the copy");
   });
 
   test("L9: a socket opened with the signed-out token is closed and cannot reopen; the other session's socket stays", async () => {
@@ -339,5 +347,62 @@ if (!PG_URL) {
     const left = await local.query(`SELECT 1 FROM auth_token_revocations WHERE jti = $1`, [dead]);
     assert.equal(left.rowCount, 0, "the expired row is gone");
     assert.ok((await revocations()).length > 0, "the live rows are kept");
+  });
+
+  test("L11: a socket handshake whose session lookup answered just before the sign-out committed is refused, not admitted", async () => {
+    const here = browser();
+    await here.adopt();
+    const copy = here.jar.auth;
+    // The real lookup, with only the DELIVERY of its answer held back: it reads the database before the sign-out, answers "valid",
+    // and that answer reaches the handshake after the sign-out has committed and swept the live sockets.
+    let looked!: () => void;
+    const lookedUp = new Promise<void>((r) => { looked = r; });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    setSessionLookupForTests(async (id: string, tokenId?: string) => {
+      const answer = await readSessionUserBounded(id, 5_000, tokenId);
+      if (tokenId === jtiOf(copy)) { looked(); await held; }
+      return answer;
+    });
+    try {
+      const result = new Promise<string>((resolve) => {
+        const socket = connect(`${base()}/logout-test`, { path: "/socket.io", transports: ["websocket"], reconnection: false, forceNew: true, auth: { token: copy } });
+        socket.on("whoami", () => setTimeout(() => { resolve(socket.connected ? "admitted and connected" : "admitted then closed"); socket.close(); }, 500));
+        socket.on("connect_error", () => { socket.close(); resolve("refused"); });
+        setTimeout(() => { socket.close(); resolve("timeout"); }, 8000).unref?.();
+      });
+      await lookedUp;
+      setSessionLookupForTests(null); // the sign-out's own checks, and everything after, use the live lookup
+      assert.equal((await logoutWith({ cookie: `auth_token=${copy}` })).status, 200);
+      assert.equal(await meWith(copy), 401, "control: HTTP already refuses the copy");
+      release();
+      const outcome = await result;
+      assert.notEqual(outcome, "admitted and connected", "the racing handshake must not keep a signed-out token connected");
+      assert.notEqual(outcome, "timeout");
+    } finally {
+      setSessionLookupForTests(null);
+      release();
+    }
+  });
+
+  test("L12: a revocation table dropped after this process created it is made again by the next sign-out, which is enforced", async () => {
+    const here = browser();
+    await here.adopt();
+    await local.query(`DROP TABLE auth_token_revocations`);
+    assert.equal(await meWith(here.jar.auth), 200, "while it is missing, sessions still work (no 503)");
+    const copy = here.jar.auth;
+    const out = await here.signOut();
+    assert.equal(out.status, 200, `the sign-out heals the table instead of answering 503 until a restart: ${out.text}`);
+    assert.equal(await tableExists(), true);
+    assert.equal(await meWith(copy), 401);
+  });
+
+  test("L13: a revocation is kept exactly until the token would have expired", async () => {
+    const here = browser();
+    await here.adopt();
+    const { jti, exp } = jwt.decode(here.jar.auth) as { jti: string; exp: number };
+    assert.equal((await here.signOut()).status, 200);
+    const row = (await local.query(`SELECT extract(epoch FROM expires_at)::bigint AS e FROM auth_token_revocations WHERE jti = $1`, [jti])).rows[0];
+    assert.equal(Number(row.e), exp, "expires_at is the token's own exp");
   });
 }

@@ -259,6 +259,12 @@ export function authenticateSocket(socket: Socket, next: (err?: Error) => void):
   // The connection is not admitted to anything until that check has answered.
   void resolveSessionUser(claims).then((user) => {
     if (!user) return next(unauthorized());
+    // The lookup may have answered before a sign-out of this token committed, and that sign-out's sweep may already have run while this
+    // socket was not live yet. From here to `liveSockets.add` below is synchronous, so either the sweep ran before this line (and left the
+    // token in recentlyRevokedTokens, refused here) or it runs after the add (and finds the socket). Same process only, as every
+    // disconnect in this module is.
+    const revokedUntil = typeof claims.jti === "string" ? recentlyRevokedTokens.get(claims.jti) : undefined;
+    if (revokedUntil !== undefined && revokedUntil > Date.now()) return next(unauthorized());
 
     const data = socket.data as AuthenticatedSocketData;
     data.userId = userId;
@@ -291,11 +297,19 @@ export function disconnectUserSockets(userId: string): void {
   }
 }
 
+/** Tokens signed out in this process, with when each would have expired anyway. Read as a handshake is admitted. */
+const recentlyRevokedTokens = new Map<string, number>();
+
 /**
  * End every live socket opened with the token `tokenId`. Called when that token is signed out, so a socket opened with it -- by this
  * browser or by anyone holding a copy -- does not outlive the sign-out. The account's other sessions are untouched.
  */
-export function disconnectTokenSockets(tokenId: string): void {
+export function disconnectTokenSockets(tokenId: string, tokenExpiresAtMs: number): void {
+  // Remembered until the token would have expired anyway, for a handshake whose session lookup answered before this sign-out committed
+  // and is admitted after this sweep: `authenticateSocket` checks this set as it admits, so that socket is closed too (see there).
+  const now = Date.now();
+  for (const [id, until] of recentlyRevokedTokens) if (until <= now) recentlyRevokedTokens.delete(id);
+  if (tokenExpiresAtMs > now) recentlyRevokedTokens.set(tokenId, tokenExpiresAtMs);
   for (const socket of Array.from(liveSockets)) {
     if ((socket.data as Partial<AuthenticatedSocketData> | undefined)?.authTokenId === tokenId) {
       terminateExpiredSocket(socket);

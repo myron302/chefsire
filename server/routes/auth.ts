@@ -410,16 +410,12 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
  *    bumped, compare-and-swap), as a password change does. The account's OTHER sessions survive a normal sign-out.
  *  - A token that does not verify (expired, forged, malformed) is already worthless, so there is nothing to end. Signing out needs no live
  *    session and stays idempotent: a second sign-out with the same token is a 200 that changes nothing.
- *  - The cookie is always cleared. If the database could not record the sign-out, the answer is a retryable 503 (the browser is still
- *    signed out locally; the client keeps its sign-out intent and asks again), never a 200 that claims a copy was ended when it was not.
+ *  - The cookie is cleared once the sign-out is recorded. If the database could not record it, the answer is a retryable 503 that
+ *    KEEPS the cookie: the client keeps its sign-out intent (it shows nobody and restores nothing from the cookie) and asks again, and
+ *    that retry must still carry the token, or it could only ever be answered "nothing to end" while a copy kept working. Never a 200
+ *    that claims a copy was ended when it was not.
  */
 router.post("/auth/logout", async (req, res) => {
-  res.clearCookie("auth_token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-  });
-
   const presented = new Set<string>();
   if (typeof req.cookies?.auth_token === "string" && req.cookies.auth_token) presented.add(req.cookies.auth_token);
   const header = req.headers.authorization;
@@ -436,19 +432,24 @@ router.post("/auth/logout", async (req, res) => {
       const userId = typeof claims?.id === "string" ? claims.id.trim() : "";
       if (!userId) continue;
       const jti = (claims as { jti?: unknown }).jti;
-      if (typeof jti === "string" && jti) {
-        const expMs = typeof claims.exp === "number" && Number.isFinite(claims.exp) ? claims.exp * 1000 : Date.now() + 7 * 24 * 60 * 60 * 1000;
-        await revokeAuthToken(jti, userId, expMs);
-        disconnectTokenSockets(jti);
+      // Every token this server mints has an `exp`. One without would outlive its purged row, so it is ended the legacy way instead.
+      if (typeof jti === "string" && jti && typeof claims.exp === "number" && Number.isFinite(claims.exp)) {
+        await revokeAuthToken(jti, userId, claims.exp * 1000);
+        disconnectTokenSockets(jti, claims.exp * 1000);
       } else if (typeof claims.av === "number" && Number.isInteger(claims.av)) {
         if (await endSessionsAtVersion(userId, claims.av)) disconnectUserSockets(userId);
       }
     }
   } catch (error) {
-    console.error("[auth] sign-out could not be recorded; the cookie is cleared but a copy of the token may still work:", (error as Error)?.message);
+    console.error("[auth] sign-out could not be recorded; the cookie is kept so the client's retry can end it:", (error as Error)?.message);
     return sendServiceUnavailable(res);
   }
 
+  res.clearCookie("auth_token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  });
   res.json({ success: true, message: "Logged out successfully" });
 });
 

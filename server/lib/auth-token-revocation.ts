@@ -21,30 +21,37 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 
-/** Postgres "undefined_table": the revocation table has not been created yet, so nothing has ever been revoked. */
-export const UNDEFINED_TABLE = "42P01";
-
 let ensured: Promise<void> | null = null;
 
 /** Create the table (once per process) before the first revocation is written. Idempotent, additive, no existing row changes. */
 export function ensureAuthTokenRevocationsTable(): Promise<void> {
   if (!ensured) {
     ensured = (async () => {
-      await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS auth_token_revocations (
-          jti varchar(64) PRIMARY KEY,
-          user_id varchar NOT NULL,
-          expires_at timestamp with time zone NOT NULL,
-          revoked_at timestamp with time zone NOT NULL DEFAULT now()
-        )
-      `);
-      await db.execute(sql`CREATE INDEX IF NOT EXISTS auth_token_revocations_expires_at_idx ON auth_token_revocations (expires_at)`);
+      try {
+        await createTable();
+      } catch (error) {
+        // Two processes' first sign-outs creating it at once can collide on the catalog (23505); the loser finds it made. Once.
+        if ((error as { code?: unknown })?.code !== "23505") throw error;
+        await createTable();
+      }
     })().catch((error) => {
       ensured = null; // a failed attempt is retried by the next sign-out, not remembered as done
       throw error;
     });
   }
   return ensured;
+}
+
+async function createTable(): Promise<void> {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS auth_token_revocations (
+      jti varchar(64) PRIMARY KEY,
+      user_id varchar NOT NULL,
+      expires_at timestamp with time zone NOT NULL,
+      revoked_at timestamp with time zone NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS auth_token_revocations_expires_at_idx ON auth_token_revocations (expires_at)`);
 }
 
 /** TEST ONLY: forget that the table was ensured, so a suite that drops it can watch it be created again. */
@@ -57,12 +64,22 @@ export function resetAuthTokenRevocationsEnsuredForTests(): void {
  * Also purges rows whose token has expired, since an expired token is refused by its signature check and needs no row.
  */
 export async function revokeAuthToken(jti: string, userId: string, expiresAtMs: number): Promise<void> {
-  await ensureAuthTokenRevocationsTable();
-  await db.execute(sql`
+  const insert = () => db.execute(sql`
     INSERT INTO auth_token_revocations (jti, user_id, expires_at)
     VALUES (${jti}, ${userId}, to_timestamp(${expiresAtMs / 1000}))
     ON CONFLICT (jti) DO NOTHING
   `);
+  await ensureAuthTokenRevocationsTable();
+  try {
+    await insert();
+  } catch (error) {
+    // The table went away after this process created it (a stray push, a manual drop). Make it again rather than 503 every sign-out
+    // until a restart. (While it is missing, nothing is revoked -- which is why the purge, not a drop, is how rows leave.)
+    if ((error as { code?: unknown })?.code !== "42P01") throw error;
+    ensured = null;
+    await ensureAuthTokenRevocationsTable();
+    await insert();
+  }
   try {
     await db.execute(sql`DELETE FROM auth_token_revocations WHERE expires_at < now() - interval '1 hour'`);
   } catch (error) {
