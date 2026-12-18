@@ -82,8 +82,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 10:4x UTC by Claude (session `…KhTBsZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 12:4x UTC by Claude (session `…KhTDCt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-18 12:4x UTC from `date -u` (`…KhTDCt`), still working.**
+- Merged **#1769** (`7e570758`, 12:33 UTC): **a creator membership payment is now credited by Square's webhook, not only by the member's own browser.**
+  - Before this, a member who paid and closed the tab waited until their next visit to be credited.
+  - A member who then opened a second checkout was **never credited at all**, because the poll reads only the latest session.
+  - The decision was the record's "product question", taken by this run and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two more defects in the first version**, and both were fixed before merge. One was blocking: a refunded membership was granted whenever Square's payment read failed.
+- See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes.
 
 **Run end, written 2026-12-18 10:4x UTC from `date -u` (`…KhTBsZ`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and low-value hygiene: the `any` ceiling at 19 and `src={…}` with member URLs).
 - **The record had fallen 5 days and 13 merged launch PRs behind.** It is caught up, read from the PRs, in this run's status section. That includes **#1708 taking chefsire.com down** (about 1.6 h, ended by #1716), and the decisions those PRs took on GPT's list.
@@ -204,6 +212,35 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-18 11:5x UTC, amended 12:4x (session `session_01M8KhTDCtm2LLcS14VfLpZG`, short `…KhTDCt`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 11:5x UTC. No claim was open (`…KhTBsZ` ended at 10:4x). Every listed item waited on a decision, so this run took one that is not Myron's: "the membership checkout has no webhook" (`…KhTBxr`'s item 3, carried since 2026-12-11).
+
+**#1769 MERGED as `7e570758` (12:33 UTC).** All 8 jobs were green at `e07aa313`, and `drinks-checkout-square` was seen in CI at 35 pass, 0 fail, 0 skipped.
+
+**The cause:** a membership payment was credited only by `verifyMembershipCheckoutSession`, which only `GET /creators/:userId/membership/status` called, and only the member's browser calls that. The drinks Square webhook knew about collections and bundles alone. With no session id, the poll reads only the member's **latest** session for that creator. So a paid checkout followed by an abandoned one was never credited. Q25 shows that walk-around before the webhook runs.
+
+**The change:**
+- The webhook route sends an event no collection or bundle owns to `reconcileMembershipSquareWebhookEvent`. That finds the session by `square_order_id` and runs the poll's own Square readback. The body names only the order. **No event table and no schema change**, because no event content is acted on.
+- The bundle reconciler's "already seen" branch now passes on an event it had recorded as `ignored` with no session, as the collection reconciler already did. Without it, a failed membership delivery was answered "duplicate" on Square's retry.
+- **A payment refunded before it was credited is never granted.** A refund leaves the payment COMPLETED with `refunded_money`, and `parseSquareOrderState` ignores that field.
+- **Found by the independent review on the first version, reproduced red, then fixed:**
+  - **(Blocking)** `fetchSquareOrderVerification` swallows a failed `payments.get`, and "no payment" on a COMPLETED order counts as paid. So the refund guard read nothing, and a refunded membership was granted with a 200, never retried. The verifier now waits for a readable payment: the poll reports pending, and the webhook path throws, so Square retries (Q25e).
+  - A poll that read Square before the webhook granted wrote `pending` over `completed`. That un-spent the session, and after a cancellation the next poll re-granted it. This is #1643's Q4 bug, now routine, because Square sends several events at once. The non-grant writes are now conditioned on `status <> 'completed'` (Q25f).
+- **Tests Q25 to Q25f, with mutations M1 to M7, all red.** `fake-square.ts` gains three opt-in switches: `refunded_money` on a payment, `paymentReadFailure`, and `orderReadDelayMs`, which answers with the order as it stood when asked.
+- **Review:** Codex is still at its usage limit (answered so again at 11:57 UTC on #1769). The fresh-agent review is recorded on the PR.
+
+**`tsc --noEmit`, measured 2026-12-18:** 961 on `main` and on the branch, with identical file and code signatures. TypeScript printed two pre-existing `drinks.ts` errors with a different truncation of the same type.
+
+**No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). This change is latent until Square is live (condition 5).
+
+**New decisions this leaves, for GPT (not Myron's stops):**
+1. **A membership refund after it was granted does nothing.** `refund.*` events for a membership are acknowledged, logged, and pinned by Q25d. Should it end the membership now, or at the period's end? Collections and bundles revoke on refund.
+2. **A second paid checkout from a member who is already active is reported done and not credited** until the membership lapses (the existing Q4c rule). That is a paid period the member may never receive. Should it extend the period instead?
+3. A refund still PENDING has no `refunded_money` yet, so a payment can be credited and *then* refunded. That case belongs to decision 1.
+
+**Next unowned items, best first:** unchanged from `…KhTBsZ`'s list below, with item 4's "the membership checkout has no webhook" now done and the two decisions above added.
 
 ### Status, 2026-12-18 08:5x UTC, amended 10:4x (session `session_01M8KhTBsZt7Bsb3b6rUHXfW`, short `…KhTBsZ`, scheduled; times from `date -u`)
 
