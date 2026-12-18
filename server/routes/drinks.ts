@@ -17838,6 +17838,13 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
 
   const verification = await fetchSquareOrderVerification(session as any);
   const parsed = parseSquareOrderState(verification?.order ?? null, verification?.payment ?? null, session.amountCents);
+  // fetchSquareOrderVerification swallows a failed payments.get and returns no payment, and parseSquareOrderState then calls a COMPLETED
+  // order paid. Without the payment there is nothing to check for a refund, so a refunded membership was granted whenever that one read
+  // failed (independent review on #1769; drinks-checkout-square Q25e). Wait for a readable payment: the poll reports pending, and the
+  // webhook path throws so Square retries. Nothing is written.
+  if (parsed.status === "completed" && !verification?.payment) {
+    return { status: "pending" as CreatorMembershipCheckoutStatus, membership: null, failureReason: null, paymentUnreadable: true };
+  }
   // A refunded payment keeps status COMPLETED (it gains refunded_money), so parseSquareOrderState calls it completed. Never grant one:
   // a membership refunded before it was first credited would otherwise be granted by the next poll, and, now that the webhook runs this
   // too, by the payment.updated Square sends alongside the refund itself (drinks-checkout-square Q25c). A membership already granted is
@@ -17854,7 +17861,7 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
         lastVerifiedAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+      .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
     return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason };
   }
   if (parsed.status === "completed") {
@@ -17873,7 +17880,10 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
       lastVerifiedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+    // Square was read before this write. A webhook (or another poll) may have granted the session meanwhile; written back to pending, it
+    // would no longer be spent, and a later poll would grant its COMPLETED order again and revive a cancelled membership (Q4's bug; the
+    // independent review on #1769; drinks-checkout-square Q25f). A completed session is only ever written by the grant.
+    .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
 
   return { status: parsed.status as CreatorMembershipCheckoutStatus, membership: null, failureReason: parsed.failureReason ?? null };
 }
@@ -17924,6 +17934,10 @@ async function reconcileMembershipSquareWebhookEvent(payload: SquareWebhookEvent
   }
 
   const verified = await verifyMembershipCheckoutSession(session);
+  if ("paymentUnreadable" in verified && verified.paymentUnreadable) {
+    // Not a 2xx: Square stops retrying on one, and this payment has not been checked yet (Q25e).
+    throw new Error("Square payment for a membership checkout could not be read; Square will retry");
+  }
   return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: verified.status } as const;
 }
 
