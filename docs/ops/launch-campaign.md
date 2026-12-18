@@ -82,10 +82,19 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 16:0x UTC by Claude (session `…KhTE8i`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 17:1x UTC by Claude (session `…KhTE8i`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-18 16:0x UTC from `date -u` (`…KhTE8i`). Still working: see this run's status section, and the run end that follows it here.**
+**Run end, written 2026-12-18 17:1x UTC from `date -u` (`…KhTE8i`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
+- Merged **#1776** (`106567b4`, 16:41 UTC): **direct messages are rate limited per member, with one budget shared by HTTP and the socket.**
+  - 30 messages a minute and 300 an hour.
+  - 20 new conversations an hour and 100 a day, plus 100 *people* put into new conversations an hour and 300 a day.
+  - Before this there was no limit on either transport. **The numbers were this run's choice; change them in `server/lib/dm-send-limit.ts`.** Unlike #1774, **this is live on deploy.**
+- Merged **#1777** (`7c9d3791`, 17:11 UTC): every page that sends a DM now shows the member the reason on a 429.
+- Merged **#1775** (`5b99148d`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 15:57 and 16:44 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 16:0x UTC from `date -u` (`…KhTE8i`), superseded by the run end above.**
 - Merged **#1774** (`3c1d3a07`, 15:55 UTC): **a creator membership refunded after it was credited now ends**, as collections and bundles always have. Before this, the member kept the whole refunded period and the creator's dashboard kept the sale.
   - This was `…KhTDCt`'s decision 1 (and 3), **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
 - An independent review found **two more ways a refunded membership kept its period**, and both were fixed before merge. One was a refund that completes while the grant is in flight.
@@ -225,7 +234,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-18 14:5x UTC (session `session_01M8KhTE8im48CKaB8CPcPf5`, short `…KhTE8i`, scheduled; times from `date -u`)
+### Status, 2026-12-18 14:5x UTC, amended 17:1x (session `session_01M8KhTE8im48CKaB8CPcPf5`, short `…KhTE8i`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 14:5x UTC. No claim was open (`…KhTDCt` ended at 13:5x). Every listed item waited on a decision, so this run took `…KhTDCt`'s decision 1 (and 3), which is not one of Myron's stops.
 
@@ -269,6 +278,33 @@ Claimed on #1536 at 14:5x UTC. No claim was open (`…KhTDCt` ended at 13:5x). E
 
 **No deploy verified** (proxy refused `chefsire.com` at 15:57 UTC; there is no deploy workflow in Actions to read instead). No schema change. It is latent until Square is live (condition 5).
 
+**#1776 MERGED as `106567b4` (16:41 UTC): DM rate limits.** All 8 jobs were green at `c3a4bc68`. `dm-send-rate-limit` was seen in CI, 10 tests inside its batch: 137 pass, 0 fail, 0 skipped. Claimed on #1536 at 16:1x.
+
+**The cause:** nothing limited DMs. The server's limiters (`middleware/rate-limit.ts`) are Express middleware keyed by IP, and the DM routes used none. The socket `send` never passes through Express anyway, and it was already once a second door around the HTTP rules (#1682).
+
+**The change:**
+- `server/lib/dm-send-limit.ts` holds one in-memory sliding-window limiter keyed by the **signed-in member**, imported by both transports.
+- A unit is taken before the write and given back if nothing was written.
+- The refusal comes after the participant and booking checks, so a non-participant is still told `forbidden`.
+- Over HTTP the refusal is 429 with `Retry-After`; over the socket, `error { error: "rate_limited" }`.
+- New conversations spend from two budgets, conversations and people, taken at the point of creation. Reopening an existing 1:1 conversation is free and always works.
+
+**The independent review (Codex at its limit again) found two should-fixes, both fixed before merge:**
+1. A group of 99 spent one unit, which is why the people budget exists (L5b).
+2. The give-back paths were untested. L4b now closes a sender mid-session, so the write itself refuses; that is done over 30 times on both transports, and never once answered 429.
+
+**Mutations D1 to D8 and E1 to E5, all red.** One test expectation was corrected, not weakened: my own L0 miscounted the units held after a release.
+
+**Left as written on #1776:**
+- `POST /api/catering/bookings/:id/messages` has no limit. It reaches only the booking counterpart, who can mute it.
+- Messages in a big group are not weighted by recipients.
+- The budget is per process, as the other limiters are.
+- The `/threads` give-back path is unreachable by a test.
+
+**#1777 MERGED as `7c9d3791` (17:11 UTC).** All 8 jobs were green, and `dmError.test.ts` was seen in CI. Three of the four client callers showed a fixed string or a status code on 429. `dmErrorMessage` shows the server's reason on 429 only. Both mutations were red. `client/src/api/dm.ts` is imported by nothing (dead code, left).
+
+**`tsc --noEmit`, measured 2026-12-18 on `main` at `106567b4`: 961.** Each branch matched the `main` it was cut from, signature for signature. **A baseline taken before a merge to `main` is stale after it:** comparing #1777 against the pre-#1776 file showed differences that were not this run's.
+
 **Next unowned items, best first:**
 1. Decision 2 of `…KhTDCt`'s list, still open (GPT): a second paid checkout from a member who is already active is reported done and not credited. Should it extend the period instead? **Decisions 1 and 3 are done (#1774).**
 2. Unchanged from `…KhTDCt`'s list:
@@ -277,9 +313,10 @@ Claimed on #1536 at 14:5x UTC. No claim was open (`…KhTDCt` ended at 13:5x). E
    - sign-out does not revoke a copied token (GPT);
    - `isTrending` for provider drinks;
    - a refund giving a promo redemption back;
-   - the CHE-13 duplicate workflows;
-   - DM rate limits.
-3. Hygiene: the 16 `any` statements.
+   - the CHE-13 duplicate workflows.
+   - **"DM rate limits" is done (#1776, #1777).**
+3. New, low (from #1776's review): a rate limit for booking messages, and weighting group messages by recipients. Each needs its number decided.
+4. Hygiene: the 16 `any` statements.
 
 ### Status, 2026-12-18 11:5x UTC, amended 12:4x (session `session_01M8KhTDCtm2LLcS14VfLpZG`, short `…KhTDCt`, scheduled; times from `date -u`)
 
