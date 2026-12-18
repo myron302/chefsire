@@ -55,7 +55,11 @@ async function sendMessage(threadId: string, text: string) {
     credentials: "include",
     body: JSON.stringify({ text }),
   });
-  if (!r.ok) throw new Error(`Failed to send message (${r.status})`);
+  if (!r.ok) {
+    // A rate-limited send (429) carries a plain-language reason; show that rather than a status code. The typed text is kept.
+    const reason = r.status === 429 ? await r.json().then((d: { error?: unknown }) => (typeof d?.error === "string" ? d.error : ""), () => "") : "";
+    throw new Error(reason || `Failed to send message (${r.status})`);
+  }
   return r.json();
 }
 

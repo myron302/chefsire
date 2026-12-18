@@ -19,6 +19,13 @@ import {
 } from "../../shared/schema.dm.ts";
 import { CATERING_BOOKING_THREAD_CODE, CATERING_BOOKING_THREAD_MESSAGE } from "../../shared/catering-booking-communication";
 import { bookingLinkedThread, bookingLinkedThreadIds } from "../services/catering-booking-conversation";
+import {
+  DM_RATE_LIMITED,
+  DM_RATE_LIMITED_MESSAGE,
+  DM_THREAD_RATE_LIMITED_MESSAGE,
+  dmMessageLimiter,
+  dmNewThreadLimiter,
+} from "../lib/dm-send-limit";
 
 const r = Router();
 
@@ -287,6 +294,14 @@ r.post("/threads", requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: "Pick someone to message." });
   }
 
+  // A NEW conversation spends the member's budget; a reused 1:1 thread gives it back (dm-send-limit.ts). A member out of
+  // budget can still open a conversation they already have: the refusal below happens only where a thread would be created.
+  const allowance = dmNewThreadLimiter.take(userId);
+  const refuseNewThread = (retryAfterSeconds: number) => {
+    res.setHeader("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json({ ok: false, code: DM_RATE_LIMITED, error: DM_THREAD_RATE_LIMITED_MESSAGE, retryAfterSeconds });
+  };
+
   try {
     const result = await db.transaction(async (tx: any) => {
       // Lock every participant, in id order, for the whole reuse-or-create decision: a status
@@ -317,6 +332,8 @@ r.post("/threads", requireAuth, async (req, res) => {
         if (shared) return { threadId: shared, reused: true };
       }
 
+      if (!allowance.ok) return { limited: allowance.retryAfterSeconds } as const;
+
       // Create new thread + participants
       const [thread] = await tx
         .insert(dmThreads)
@@ -334,8 +351,11 @@ r.post("/threads", requireAuth, async (req, res) => {
 
       return { threadId: thread.id, reused: false };
     });
+    if ("limited" in result && result.limited !== undefined) return refuseNewThread(result.limited);
+    if (result.reused && allowance.ok) allowance.release();
     res.json({ ok: true, ...result });
   } catch (error) {
+    if (allowance.ok) allowance.release();
     if (error instanceof MemberContentWriteBlockedError) {
       return res.status(409).json({ ok: false, code: error.code, error: error.message });
     }
@@ -363,6 +383,14 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
   if (member.length === 0) return res.status(403).json({ ok: false, error: "forbidden" });
 
   if (await refuseBookingLinkedThread(id, res)) return;
+
+  // After the participant and booking refusals, so a non-participant is told "forbidden" and learns nothing about the
+  // limit; before the write, and shared with the socket's `send` (dm-send-limit.ts).
+  const allowance = dmMessageLimiter.take(userId);
+  if (!allowance.ok) {
+    res.setHeader("Retry-After", String(allowance.retryAfterSeconds));
+    return res.status(429).json({ ok: false, code: DM_RATE_LIMITED, error: DM_RATE_LIMITED_MESSAGE, retryAfterSeconds: allowance.retryAfterSeconds });
+  }
 
   // The membership and status checks above happened before this handler took any lock, so they can
   // go stale mid-request. Re-take them under the sender's users row, in the same transaction as the
@@ -406,6 +434,7 @@ r.post("/threads/:id/messages", requireAuth, async (req, res) => {
       return created;
     });
   } catch (error) {
+    allowance.release();
     if (error instanceof MemberContentWriteBlockedError) {
       return res.status(409).json({ ok: false, code: error.code, error: error.message });
     }
