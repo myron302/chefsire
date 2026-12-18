@@ -30,7 +30,8 @@ import { issueAuthToken, checkSession } from "../lib/auth-session";
 import { replacePasswordEndingSessions } from "../lib/password-change";
 import { looksLikeResetToken, redeemResetToken, resolveResetToken, startPasswordResetRequest } from "../lib/password-reset";
 import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
-import { disconnectUserSockets } from "../realtime/socket-auth";
+import { disconnectTokenSockets, disconnectUserSockets } from "../realtime/socket-auth";
+import { endSessionsAtVersion, revokeAuthToken } from "../lib/auth-token-revocation";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
@@ -401,21 +402,54 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
 
 /**
  * POST /auth/logout
+ *
+ * Ends the session that signs out, not just this browser's copy of it (auth-token-revocation.ts). Before this, signing out only cleared
+ * the cookie, and a copy of the token kept working for up to seven days.
+ *  - Every token the request carries (the cookie, and a Bearer header) whose signature verifies is ended: one minted with a `jti` is
+ *    recorded as revoked, and its sockets are closed; one minted before `jti` existed ends every session of the account (its version is
+ *    bumped, compare-and-swap), as a password change does. The account's OTHER sessions survive a normal sign-out.
+ *  - A token that does not verify (expired, forged, malformed) is already worthless, so there is nothing to end. Signing out needs no live
+ *    session and stays idempotent: a second sign-out with the same token is a 200 that changes nothing.
+ *  - The cookie is always cleared. If the database could not record the sign-out, the answer is a retryable 503 (the browser is still
+ *    signed out locally; the client keeps its sign-out intent and asks again), never a 200 that claims a copy was ended when it was not.
  */
 router.post("/auth/logout", async (req, res) => {
-  try {
-    // Clear the auth cookie
-    res.clearCookie("auth_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
+  res.clearCookie("auth_token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  });
 
-    res.json({ success: true, message: "Logged out successfully" });
+  const presented = new Set<string>();
+  if (typeof req.cookies?.auth_token === "string" && req.cookies.auth_token) presented.add(req.cookies.auth_token);
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.startsWith("Bearer ") && header.length > 7) presented.add(header.slice(7));
+
+  try {
+    for (const token of presented) {
+      let claims: ReturnType<typeof verifyAuthToken>;
+      try {
+        claims = verifyAuthToken(token);
+      } catch {
+        continue; // expired, forged or malformed: no session to end
+      }
+      const userId = typeof claims?.id === "string" ? claims.id.trim() : "";
+      if (!userId) continue;
+      const jti = (claims as { jti?: unknown }).jti;
+      if (typeof jti === "string" && jti) {
+        const expMs = typeof claims.exp === "number" && Number.isFinite(claims.exp) ? claims.exp * 1000 : Date.now() + 7 * 24 * 60 * 60 * 1000;
+        await revokeAuthToken(jti, userId, expMs);
+        disconnectTokenSockets(jti);
+      } else if (typeof claims.av === "number" && Number.isInteger(claims.av)) {
+        if (await endSessionsAtVersion(userId, claims.av)) disconnectUserSockets(userId);
+      }
+    }
   } catch (error) {
-    console.error("Error during logout:", error);
-    res.status(500).json({ error: "Logout failed" });
+    console.error("[auth] sign-out could not be recorded; the cookie is cleared but a copy of the token may still work:", (error as Error)?.message);
+    return sendServiceUnavailable(res);
   }
+
+  res.json({ success: true, message: "Logged out successfully" });
 });
 
 /**

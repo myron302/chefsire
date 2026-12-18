@@ -48,6 +48,8 @@ export interface AuthenticatedSocketData {
    * layer needs the boundary, not the credential.
    */
   authExpiresAt: number;
+  /** The verified `jti` of that token, if it has one, so signing that token out can end this socket too. */
+  authTokenId?: string;
 }
 
 /** Emitted once, immediately before an expiry disconnect, so a client can tell why it was closed. */
@@ -233,7 +235,7 @@ export function authenticateSocket(socket: Socket, next: (err?: Error) => void):
   const token = tokenFromHandshake(socket);
   if (!token) return next(unauthorized());
 
-  let claims: { id?: unknown; exp?: unknown; av?: unknown };
+  let claims: { id?: unknown; exp?: unknown; av?: unknown; jti?: unknown };
   try {
     claims = verifyAuthToken(token);
   } catch {
@@ -261,6 +263,8 @@ export function authenticateSocket(socket: Socket, next: (err?: Error) => void):
     const data = socket.data as AuthenticatedSocketData;
     data.userId = userId;
     data.authExpiresAt = authExpiresAt;
+    // `resolveSessionUser` has refused any jti that is present and not a string, so this is the token's own id or nothing.
+    if (typeof claims.jti === "string") data.authTokenId = claims.jti;
 
     // The socket's authorization now has a hard end. If it disconnects on its own first, the timer
     // goes with it rather than being left to hold the closure.
@@ -282,6 +286,18 @@ export function authenticateSocket(socket: Socket, next: (err?: Error) => void):
 export function disconnectUserSockets(userId: string): void {
   for (const socket of Array.from(liveSockets)) {
     if ((socket.data as Partial<AuthenticatedSocketData> | undefined)?.userId === userId) {
+      terminateExpiredSocket(socket);
+    }
+  }
+}
+
+/**
+ * End every live socket opened with the token `tokenId`. Called when that token is signed out, so a socket opened with it -- by this
+ * browser or by anyone holding a copy -- does not outlive the sign-out. The account's other sessions are untouched.
+ */
+export function disconnectTokenSockets(tokenId: string): void {
+  for (const socket of Array.from(liveSockets)) {
+    if ((socket.data as Partial<AuthenticatedSocketData> | undefined)?.authTokenId === tokenId) {
       terminateExpiredSocket(socket);
     }
   }
