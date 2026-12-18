@@ -20,28 +20,45 @@ export type LimitDecision =
   | { ok: true; release: () => void }
   | { ok: false; retryAfterSeconds: number };
 
+/** A clock that never steps backwards (a wall-clock step would otherwise unsort the stamps below). */
+const monotonicNow = () => performance.timeOrigin + performance.now();
+
 export function createSlidingWindowLimiter(windows: readonly LimitWindow[]) {
   const longest = Math.max(...windows.map((w) => w.ms));
   const taken = new Map<string, number[]>();
+  let takesSinceSweep = 0;
+
+  /** Forgets members with nothing left in any window, so the map holds only recent senders. */
+  const sweep = (now: number) => {
+    for (const [key, stamps] of Array.from(taken.entries())) {
+      if (!stamps.length || stamps[stamps.length - 1] <= now - longest) taken.delete(key);
+    }
+  };
 
   return {
     /**
-     * Takes one unit of `key`'s budget, or refuses. A caller whose action then does not happen (refused, failed,
-     * or did not count) calls `release()`, so only actions that happened spend the budget. Taking before acting,
-     * rather than counting after, means concurrent requests cannot all pass one check together.
+     * Takes `cost` units of `key`'s budget at once, or refuses. A caller whose action then does not happen (refused,
+     * failed, or did not count) calls `release()`, so only actions that happened spend the budget. Taking before acting,
+     * rather than counting after, means concurrent requests cannot all pass one check together (this is synchronous).
      */
-    take(key: string, now = Date.now()): LimitDecision {
+    take(key: string, now = monotonicNow(), cost = 1): LimitDecision {
+      takesSinceSweep += 1;
+      if (takesSinceSweep >= 1000) { takesSinceSweep = 0; sweep(now); }
+      const units = Math.max(1, Math.floor(cost));
       const stamps = (taken.get(key) ?? []).filter((t) => t > now - longest);
       let waitMs = 0;
       for (const w of windows) {
+        if (units > w.limit) { waitMs = Math.max(waitMs, w.ms); continue; }
         const inWindow = stamps.filter((t) => t > now - w.ms);
-        if (inWindow.length >= w.limit) waitMs = Math.max(waitMs, inWindow[inWindow.length - w.limit] + w.ms - now);
+        const excess = inWindow.length + units - w.limit;
+        // `excess` of the oldest stamps in this window must leave it first; the last of them sets the wait.
+        if (excess > 0) waitMs = Math.max(waitMs, inWindow[excess - 1] + w.ms - now);
       }
       if (waitMs > 0) {
         if (stamps.length) taken.set(key, stamps); else taken.delete(key);
         return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)) };
       }
-      stamps.push(now);
+      for (let i = 0; i < units; i += 1) stamps.push(now);
       taken.set(key, stamps);
       let released = false;
       return {
@@ -51,8 +68,10 @@ export function createSlidingWindowLimiter(windows: readonly LimitWindow[]) {
           released = true;
           const current = taken.get(key);
           if (!current) return;
-          const index = current.lastIndexOf(now);
-          if (index >= 0) current.splice(index, 1);
+          for (let i = 0; i < units; i += 1) {
+            const index = current.lastIndexOf(now);
+            if (index >= 0) current.splice(index, 1);
+          }
           if (!current.length) taken.delete(key);
         },
       };
@@ -72,8 +91,19 @@ export const DM_NEW_THREAD_LIMITS: readonly LimitWindow[] = [
   { ms: 24 * 60 * 60_000, limit: 100 },
 ];
 
+/**
+ * PEOPLE put into new conversations with this member: 100 an hour and 300 a day. A group of up to 99 is one conversation,
+ * so the conversation budget alone let one member reach 99 times as many strangers through groups (independent review
+ * on #1776). A new conversation spends one unit here per other participant.
+ */
+export const DM_NEW_RECIPIENT_LIMITS: readonly LimitWindow[] = [
+  { ms: 60 * 60_000, limit: 100 },
+  { ms: 24 * 60 * 60_000, limit: 300 },
+];
+
 export const dmMessageLimiter = createSlidingWindowLimiter(DM_MESSAGE_LIMITS);
 export const dmNewThreadLimiter = createSlidingWindowLimiter(DM_NEW_THREAD_LIMITS);
+export const dmNewRecipientLimiter = createSlidingWindowLimiter(DM_NEW_RECIPIENT_LIMITS);
 
 export const DM_RATE_LIMITED = "rate_limited";
 export const DM_RATE_LIMITED_MESSAGE = "You're sending messages too quickly. Please wait a moment and try again.";

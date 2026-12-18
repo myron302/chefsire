@@ -24,6 +24,7 @@ import {
   DM_RATE_LIMITED_MESSAGE,
   DM_THREAD_RATE_LIMITED_MESSAGE,
   dmMessageLimiter,
+  dmNewRecipientLimiter,
   dmNewThreadLimiter,
 } from "../lib/dm-send-limit";
 
@@ -294,9 +295,10 @@ r.post("/threads", requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: "Pick someone to message." });
   }
 
-  // A NEW conversation spends the member's budget; a reused 1:1 thread gives it back (dm-send-limit.ts). A member out of
-  // budget can still open a conversation they already have: the refusal below happens only where a thread would be created.
-  const allowance = dmNewThreadLimiter.take(userId);
+  // Only a NEW conversation spends the member's budgets (dm-send-limit.ts): one conversation, and one unit per other person
+  // put into it. They are taken at the point of creation, after the reuse lookup, so a member out of budget can still open a
+  // conversation they already have, and a reopen in flight never holds a unit.
+  let spent: { release: () => void } | null = null;
   const refuseNewThread = (retryAfterSeconds: number) => {
     res.setHeader("Retry-After", String(retryAfterSeconds));
     return res.status(429).json({ ok: false, code: DM_RATE_LIMITED, error: DM_THREAD_RATE_LIMITED_MESSAGE, retryAfterSeconds });
@@ -332,7 +334,15 @@ r.post("/threads", requireAuth, async (req, res) => {
         if (shared) return { threadId: shared, reused: true };
       }
 
-      if (!allowance.ok) return { limited: allowance.retryAfterSeconds } as const;
+      const uniqueIds = Array.from(new Set([userId, ...body.participantIds]));
+      const conversation = dmNewThreadLimiter.take(userId);
+      if (!conversation.ok) return { limited: conversation.retryAfterSeconds } as const;
+      const people = dmNewRecipientLimiter.take(userId, undefined, uniqueIds.length - 1);
+      if (!people.ok) {
+        conversation.release();
+        return { limited: people.retryAfterSeconds } as const;
+      }
+      spent = { release: () => { conversation.release(); people.release(); } };
 
       // Create new thread + participants
       const [thread] = await tx
@@ -340,7 +350,6 @@ r.post("/threads", requireAuth, async (req, res) => {
         .values({ isGroup: body.isGroup, title: body.title })
         .returning();
 
-      const uniqueIds = Array.from(new Set([userId, ...body.participantIds]));
       await tx.insert(dmParticipants).values(
         uniqueIds.map((uid, i) => ({
           threadId: thread.id,
@@ -352,10 +361,10 @@ r.post("/threads", requireAuth, async (req, res) => {
       return { threadId: thread.id, reused: false };
     });
     if ("limited" in result && result.limited !== undefined) return refuseNewThread(result.limited);
-    if (result.reused && allowance.ok) allowance.release();
     res.json({ ok: true, ...result });
   } catch (error) {
-    if (allowance.ok) allowance.release();
+    (spent as { release: () => void } | null)?.release(); // nothing was created, so nothing is spent
+
     if (error instanceof MemberContentWriteBlockedError) {
       return res.status(409).json({ ok: false, code: error.code, error: error.message });
     }

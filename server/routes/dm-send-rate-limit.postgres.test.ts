@@ -18,10 +18,11 @@ import type { AddressInfo } from "node:net";
 import jwt from "jsonwebtoken";
 import { io as connect, type Socket as ClientSocket } from "socket.io-client";
 import { PG_URL, connectLocalPg, ddl } from "../test-support/authz-pg-harness";
-import { createSlidingWindowLimiter, DM_MESSAGE_LIMITS, DM_NEW_THREAD_LIMITS } from "../lib/dm-send-limit";
+import { createSlidingWindowLimiter, DM_MESSAGE_LIMITS, DM_NEW_RECIPIENT_LIMITS, DM_NEW_THREAD_LIMITS } from "../lib/dm-send-limit";
 
 const PER_MINUTE = DM_MESSAGE_LIMITS[0].limit;
 const NEW_THREADS_PER_HOUR = DM_NEW_THREAD_LIMITS[0].limit;
+const NEW_PEOPLE_PER_HOUR = DM_NEW_RECIPIENT_LIMITS[0].limit;
 
 test("L0 the sliding window counts what was taken, refuses at the limit with a real wait, and gives back what was released", () => {
   const limiter = createSlidingWindowLimiter([{ ms: 60_000, limit: 3 }, { ms: 3_600_000, limit: 5 }]);
@@ -43,6 +44,20 @@ test("L0 the sliding window counts what was taken, refuses at the limit with a r
   const hourly = limiter.take("m", t0 + 61_002);
   assert.equal(hourly.ok, false, "the hourly window was not enforced");
   assert.ok(!hourly.ok && hourly.retryAfterSeconds > 60 * 50, "the hourly wait is about an hour, not a minute");
+});
+
+test("L0b a take can cost several units at once, is refused whole when they do not all fit, and gives them all back", () => {
+  const limiter = createSlidingWindowLimiter([{ ms: 60_000, limit: 5 }]);
+  const t0 = 2_000_000;
+  const three = limiter.take("g", t0, 3);
+  assert.ok(three.ok);
+  const tooMany = limiter.take("g", t0 + 1, 3);
+  assert.equal(tooMany.ok, false, "3 + 3 units fitted a budget of 5");
+  assert.ok(limiter.take("g", t0 + 2, 2).ok, "the remaining 2 units were not available after a refused take");
+  assert.equal(limiter.take("g", t0 + 3, 1).ok, false);
+  if (three.ok) three.release();
+  assert.ok(limiter.take("g", t0 + 4, 3).ok, "a released 3-unit take gave back fewer than 3");
+  assert.equal(limiter.take("h", t0, 6).ok, false, "a take larger than the whole budget was allowed");
 });
 
 const SCHEMA = (usersDdl: string, notificationsDdl: string) => `
@@ -242,6 +257,53 @@ if (!PG_URL) {
     assert.equal(reopened.data.threadId, opened[0]);
     // Messages are a separate budget: the member can still write in a conversation they have.
     assert.equal((await post(`/api/dm/threads/${opened[0]}/messages`, starter, { text: "still here" })).status, 200);
+  });
+
+  test("L4b a message refused INSIDE the write (a sender closed after signing in) gives its unit back, on both transports", async () => {
+    // The refusal L4 exercises comes before the budget is touched. This one comes after: the participant and booking checks
+    // pass, the unit is taken, and the write transaction then refuses the closed sender. Without the give-back, a closed
+    // sender's attempts would be answered 429 after the budget, not 409.
+    const [sender, recipient] = await members(2);
+    const t = await thread(sender, recipient);
+    const socket = await socketFor(sender); // connected while still active, as a socket opened before a closure stays
+    await local.query("INSERT INTO account_status(user_id,status,reason) VALUES($1,'closed','Closed for L4b')", [sender]);
+    try {
+      for (let i = 0; i < PER_MINUTE + 5; i += 1) {
+        const refused = await post(`/api/dm/threads/${t}/messages`, sender, { text: `c${i}` });
+        assert.equal(refused.status, 409, `attempt ${i}: a write refused inside the transaction spent the budget: ${JSON.stringify(refused.data)}`);
+      }
+      for (let i = 0; i < PER_MINUTE + 5; i += 1) {
+        const answer = await socketSend(socket, t, `s${i}`);
+        assert.equal(answer.kind, "error");
+        assert.notEqual(answer.payload?.error, "rate_limited", `socket attempt ${i}: a refused write spent the budget`);
+      }
+      assert.equal(await messagesFrom(sender), 0);
+    } finally {
+      await local.query("DELETE FROM account_status WHERE user_id = $1", [sender]);
+    }
+    // Reopened, the member has their whole budget: none of the refused attempts was counted.
+    for (let i = 0; i < PER_MINUTE; i += 1) {
+      assert.equal((await post(`/api/dm/threads/${t}/messages`, sender, { text: `after${i}` })).status, 200, `message ${i} after reopening`);
+    }
+  });
+
+  test("L5b a group counts every person put into it: groups cannot reach more people than one-to-one conversations can", async () => {
+    const people = await members(NEW_PEOPLE_PER_HOUR + 12);
+    const [starter, ...others] = people;
+    const big = Math.floor(NEW_PEOPLE_PER_HOUR * 0.6);
+    const first = await post("/api/dm/threads", starter, { participantIds: others.slice(0, big), isGroup: true });
+    assert.equal(first.status, 200, JSON.stringify(first.data));
+    const threadsBefore = Number((await local.query("SELECT count(*)::int AS n FROM dm_threads")).rows[0].n);
+    const second = await post("/api/dm/threads", starter, { participantIds: others.slice(big, big * 2), isGroup: true });
+    assert.equal(second.status, 429, `a second group took the member past ${NEW_PEOPLE_PER_HOUR} new people an hour: ${JSON.stringify(second.data)}`);
+    assert.equal(second.data.code, "rate_limited");
+    assert.equal(Number((await local.query("SELECT count(*)::int AS n FROM dm_threads")).rows[0].n), threadsBefore, "a refused group was created");
+    // What remains of the people budget is still usable, one person at a time (up to the conversation budget, which the
+    // first group spent one unit of).
+    for (let i = 0; i < Math.min(NEW_PEOPLE_PER_HOUR - big, NEW_THREADS_PER_HOUR - 1); i += 1) {
+      const one = await post("/api/dm/threads", starter, { participantIds: [others[big + i]] });
+      assert.equal(one.status, 200, `person ${i} within the remaining budget: ${JSON.stringify(one.data)}`);
+    }
   });
 
   test("L6 reopening an existing conversation spends nothing from the new-conversation budget", async () => {
