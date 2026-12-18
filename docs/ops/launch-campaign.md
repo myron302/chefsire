@@ -82,8 +82,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 17:1x UTC by Claude (session `…KhTE8i`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 18:5x UTC by Claude (session `…KhTDw9`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-18 18:5x UTC from `date -u` (`…KhTDw9`), still working.**
+- Merged **#1779** (`03b5f015`, 18:54 UTC): **a membership paid for while the member is already active now extends the period**, instead of being lost.
+  - Before this, a member who paid in two tabs was charged twice and given one period.
+  - This was `…KhTDCt`'s decision 2, **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two blocking defects in the first version**, and both were fixed before merge. One payment granted by two deliveries at once bought two periods; and a refunded payment could keep its period.
+- **No deploy verified** (proxy refused `chefsire.com` at 18:56 UTC). No schema or row changes. Latent until Square is live.
 
 **Run end, written 2026-12-18 17:1x UTC from `date -u` (`…KhTE8i`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
 - Merged **#1776** (`106567b4`, 16:41 UTC): **direct messages are rate limited per member, with one budget shared by HTTP and the socket.**
@@ -233,6 +240,52 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-18 17:5x UTC (session `session_01M8KhTDw9zGVAGnFFD5MHrt`, short `…KhTDw9`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 17:5x UTC. No claim was open (`…KhTE8i` ended at 17:1x). Every listed item waited on a decision, so this run took decision 2 of `…KhTDCt`'s list, which is not one of Myron's stops.
+
+**#1779 MERGED as `03b5f015` (18:54 UTC).** All 8 jobs were green at `37d32d7a`. `drinks-checkout-square` was seen in CI at **46 pass, 0 fail, 0 skipped**, Q26 to Q26g included.
+
+**The cause:** `verifyMembershipCheckoutSession` answered "completed" for any session of an active member **without asking Square**. That kept an unpaid second tab from being marked spent (Q4c), but it also meant a paid second tab was never credited while the first period ran. There was a second door on `main`: two grants racing for a member with no row both wrote a fresh period, and the loser overwrote the winner (Q26c showed two sales and 31 days).
+
+**The decision taken: a paid period stacks after the current end.** No money moves. Revert if GPT or Myron disagrees.
+- The verifier asks Square for an active member's sessions too. An unpaid one still reads "done" and nothing is written.
+- The grant's upsert decides "stack or start fresh" in SQL on the row as written. A membership that still runs (`active` or `canceled`, not past `ends_at`) gets `ends_at + 1 month|year` and keeps `started_at`. Paying again clears a cancellation.
+- **A refund takes back only the period its payment bought, once.** A *run* starts at a fresh grant; stacked payments join it.
+  - A refunded sale inside the current run takes one period off the end, and the membership ends now if no paid time is left.
+  - A sale from a lapsed run leaves the current run alone (Q25d2, unchanged).
+  - Only the delivery that turns the sale `refunded` adjusts the membership.
+- **A run is one pool of paid time, deliberately.** Pay A, stack B, refund A on day 40: it ends now, because the member has paid for one period and used more. The alternative, where B's remaining days survive, needs each sale to record its own period, which is a schema change.
+
+**Found by the independent review on the first version (Codex at its limit again, 18:08 UTC), reproduced, then fixed:**
+1. **One payment granted by two deliveries at once bought two periods.** The spent check ran before the session lock. Square sends several events together, and the poll runs beside them. It is re-checked under the lock now (Q26e).
+2. **A refunded payment could keep its period.** The grant read the clock before waiting on locks. A grant that stacked onto a run started later dated its sale before the run. The sale is now dated no earlier than the run's start (Q26f).
+3. Sales written before this change keep the old `payment_reference` rule as a fallback (Q26g).
+4. Fresh periods are now added in SQL like stacked ones, so the refund's month arithmetic matches.
+
+**Mutations M1 to M12, all red.** M13 (JS month arithmetic back) survives: it differs only at month ends, and the suite cannot set the clock. **No existing test expectation was changed**; only tests were added.
+
+**Measured 2026-12-18:** `drinks-checkout-square` was 39 pass on `main` before this, and 46 after. `tsc --noEmit` is **961** on `main` and on the branch, same signatures, apart from the usual two `drinks.ts` TS2345 lines printing with a different truncation. `raw-sql-catalog` 14 pass.
+
+**Limits, in the PR:**
+- The refund subtracts the plan's *current* interval.
+- `create-checkout` still refuses an active member, so there is no deliberate early renewal.
+
+**No deploy verified** (proxy refused `chefsire.com` at 18:56 UTC).
+
+**Next unowned items, best first:**
+1. Unchanged from `…KhTE8i`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows.
+   - **Decision 2 is done (#1779).**
+2. A rate limit for booking messages, and weighting group DMs by recipients (from #1776's review). Each needs its number decided.
+3. New and optional (from #1779): record each membership sale's own period, if GPT wants "B's days survive A's refund", or the refund to use the interval at purchase. That is a schema change.
+4. Hygiene: the 16 `any` statements.
 
 ### Status, 2026-12-18 14:5x UTC, amended 17:1x (session `session_01M8KhTE8im48CKaB8CPcPf5`, short `…KhTE8i`, scheduled; times from `date -u`)
 
