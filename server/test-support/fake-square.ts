@@ -72,7 +72,7 @@ export type FakeSquareState = {
 /** Phase 2Q: the fake's checkout/order/payment world. Every field is plain JSON in Square's own snake_case shape. */
 export type FakeOrder = { id: string; location_id: string; reference_id?: string; state: string; total_money: { amount: number; currency: string }; tenders: { id: string; payment_id: string; amount_money?: { amount: number; currency: string } }[]; line_items?: unknown[] };
 export type FakeRefund = { id: string; payment_id: string; status: string; amount_money: { amount: number; currency: string }; reason?: string; created_at?: string };
-export type FakePayment = { id: string; order_id?: string; location_id?: string; reference_id?: string; status: string; amount_money: { amount: number; currency: string }; total_money: { amount: number; currency: string }; tip_money?: { amount: number; currency: string }; created_at?: string; updated_at?: string; refund_ids?: string[] };
+export type FakePayment = { id: string; order_id?: string; location_id?: string; reference_id?: string; status: string; amount_money: { amount: number; currency: string }; total_money: { amount: number; currency: string }; tip_money?: { amount: number; currency: string }; created_at?: string; updated_at?: string; refund_ids?: string[]; refunded_money?: { amount: number; currency: string } };
 
 export type RecordedRequest = { method: string; path: string; authorization: string | undefined; body: string };
 
