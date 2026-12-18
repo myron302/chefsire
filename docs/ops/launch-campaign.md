@@ -82,8 +82,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 19:3x UTC by Claude (session `…KhTDw9`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 22:0x UTC by Claude (session `…KhT9Ty`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-18 22:0x UTC from `date -u` (`…KhT9Ty`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene that finds nothing. `isTrending` was re-read: a provider drink is never trending (`relevanceScore` is undefined), and making that explicit changes nothing a member sees. The promo-on-refund question was left as written: today a refunded sale still uses up its redemption, and that is the conservative choice for a creator's limited code.
+- Merged **#1783** (`3c7ff250`, 21:50 UTC): **signing out now ends that session for every copy of its token**, over HTTP and on the socket. The member's other sessions stay signed in.
+  - Before this, sign-out only cleared the cookie, so a copied token kept working for up to 7 days.
+  - This was GPT's open decision ("sign-out does not revoke a copied token"), **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two real gaps in the first version**, and both were fixed before merge: a socket handshake racing the sign-out survived it, and a failed sign-out's retry could not end the token.
+- **Deploy adds one new, empty table** (`auth_token_revocations`) at the first sign-out. No existing row changes. **No deploy verified** (proxy refused `chefsire.com` at 21:52 UTC).
 
 **Run end, written 2026-12-18 19:3x UTC from `date -u` (`…KhTDw9`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
 - Merged **#1779** (`03b5f015`): a second paid membership tab stacks its period. See the progress line below.
@@ -250,6 +257,58 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-18 20:5x UTC (session `session_01M8KhT9TyFmUAHhoPf2o67s`, short `…KhT9Ty`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:5x UTC. No claim was open (`…KhTDw9` ended at 19:3x). Every listed item waited on a decision, so this run took GPT's item "sign-out does not revoke a copied token", which is not one of Myron's stops.
+
+**#1783 MERGED as `3c7ff250` (21:50 UTC).** All 8 jobs were green at `0531547f`. The new suite `auth-logout-revocation` is in `pr-validation.yml` and was seen in CI at **13 pass, 0 skipped**.
+
+**The cause:** `POST /api/auth/logout` only cleared the cookie. `checkSession` compares only `av` with `users.auth_version`, and sign-out changed neither. So a copy of a signed-out token kept working until its 7-day `exp`. `auth_version` ends *every* session, which is right for a password change but wrong for signing out of one browser.
+
+**The decision taken: sign-out ends that one session, every copy of it, and nothing else.** Revert if GPT or Myron disagrees.
+- Every token now carries a random `jti` (`issueAuthToken`).
+- Sign-out records the `jti` of each token it is sent (cookie and Bearer) whose signature verifies, in `auth_token_revocations`, and closes that token's sockets.
+- `checkSession` refuses a recorded `jti` in the same bounded read as the account row. A present-but-malformed `jti` is refused.
+- **A token minted before the deploy has no `jti`.** Signing out with one bumps `auth_version` (compare-and-swap), so every session ends. This is reachable for 7 days only.
+- **A failed sign-out answers a retryable 503 and keeps the cookie**, so the client's retry, which it already makes on a 5xx, can still end the token.
+- Rows are purged once their token's `exp` passes.
+
+**The table, and why deploy cannot 503 the site:**
+- `auth_token_revocations` is new and empty, with no foreign key.
+- Production gets it from runtime DDL at the first sign-out. It is also declared in Drizzle and mirrored by `server/migrations/20261218_auth_token_revocations.sql`.
+- Until it exists, the session lookup asks `to_regclass` and treats "absent" as "nothing revoked". That is exactly true, because the only writer creates it first (L7).
+- A later drop is healed by the next sign-out (L12).
+
+**Found by the independent review on the first version (Codex at its limit again, 21:08 UTC), reproduced, then fixed:**
+1. **A socket handshake whose lookup answered just before the sign-out committed was admitted after the sweep**, and stayed connected until `exp`. The sweep now remembers the token until its `exp`, and the handshake checks that as it admits (L11).
+2. **A 503 sign-out had already cleared the cookie**, so the retry carried no token and was answered "nothing to end". The cookie is now cleared only once the sign-out is recorded (L8).
+3. Smaller ones: a Postgres error on every lookup before the table existed; a dropped table 503'ing every sign-out until restart; two processes' first `CREATE` racing; a token without `exp`.
+
+**Mutations M1 to M18, all red.**
+
+**Two test expectations were corrected, not weakened.** `session-cookie-races.postgres.test.ts` tests 2 and 4 asserted that the server still honoured Alice's cookie *after it had processed a logout that carried it*. Those lines pinned this defect. They now assert the session ended. Everything else those tests check is still asserted.
+
+**Measured 2026-12-18:** `tsc --noEmit` is **961** on `main` and on the branch, with the same file and code signatures. Adding a table reorders the members TypeScript prints in some union messages, so compare by file and code, not by full text. Also green locally: `password-change-sessions` 6, `member-journey` 12, `auth-db-outage` 15, `auth-lookup-exhaustion` 9, `password-reset` 13, `write-path-sweep` 6, `raw-sql-catalog` 14, `socket-auth` 18.
+
+**Limit, pre-existing and now written down:** socket disconnects are per process, as `disconnectUserSockets` already was for password changes. If production runs several Node processes, a socket on another process lives until its token's `exp`. HTTP is refused everywhere at once.
+
+**Setup note for the next run:** `npx tsc --noEmit` ran out of memory once here. Use `NODE_OPTIONS=--max-old-space-size=6144`. Some Postgres suites need `TEST_DATABASE_URL` and `DATABASE_URL` set on the command itself, or they skip.
+
+**No deploy verified** (proxy refused `chefsire.com` at 21:52 UTC).
+
+**Next unowned items, best first:**
+1. From `…KhTDw9`'s list, unchanged:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows;
+   - weighting group DMs by recipients (needs its number).
+   - **"Sign-out does not revoke a copied token" is done (#1783).**
+2. New, low (from #1783): cross-process socket revocation, if production runs more than one process. Someone should find out how many processes Passenger runs.
+3. Optional (from #1779): record each membership sale's own period (a schema change).
+4. Hygiene: the 16 `any` statements.
 
 ### Status, 2026-12-18 17:5x UTC (session `session_01M8KhTDw9zGVAGnFFD5MHrt`, short `…KhTDw9`, scheduled; times from `date -u`)
 
