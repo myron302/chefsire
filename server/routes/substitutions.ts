@@ -251,6 +251,7 @@ async function resolveIngredientLookup(
 const COOK_SECTION_LIMIT = 24;
 const COOK_SOURCE_WINDOW = 100;
 const COOK_PAGED_SOURCE_CAP = 1024;
+const COOK_RELATED_SOURCE_CAP = 240;
 const COOK_CURSOR = /^([1-9][0-9]{0,3})\.([a-f0-9]{64})$/;
 
 function cookPageDigest(query: string, diet: string[], displayed: unknown[]) {
@@ -309,6 +310,18 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
     offset = Number(cursor[1]);
     previousDigest = cursor[2];
+  }
+  const relatedPaged = req.query.relatedPages === "1";
+  let relatedOffset = 0;
+  let relatedPreviousDigest: string | undefined;
+  if (req.query.relatedCursor !== undefined) {
+    const value = req.query.relatedCursor;
+    const cursor = relatedPaged && typeof value === "string" && value.startsWith("r.") && COOK_CURSOR.exec(value.slice(2));
+    if (previousDigest || !cursor || Number(cursor[1]) >= COOK_RELATED_SOURCE_CAP || Number(cursor[1]) % COOK_SECTION_LIMIT !== 0) {
+      return res.status(400).json({ error: "Invalid related swap page." });
+    }
+    relatedOffset = Number(cursor[1]);
+    relatedPreviousDigest = cursor[2];
   }
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
@@ -405,18 +418,45 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
   }
 
+  const relatedFilter = and(sql`NOT (${sameSource})`, directOrRelated, tagged);
+  async function loadRelatedPage() {
+    const digest = (rows: unknown[]) => cookPageDigest("related:" + query, diet, rows);
+    let limit = relatedPaged
+      ? Math.min(COOK_RELATED_SOURCE_CAP + 1, Math.max(COOK_SOURCE_WINDOW, relatedOffset + COOK_SECTION_LIMIT + 1))
+      : COOK_SOURCE_WINDOW;
+    while (true) {
+      const rows = await loadRows(relatedFilter, limit);
+      const capped = rows.length > COOK_RELATED_SOURCE_CAP;
+      const distinct = dedupeCookRows(capped ? rows.slice(0, COOK_RELATED_SOURCE_CAP) : rows);
+      const end = relatedOffset + COOK_SECTION_LIMIT;
+      if (!relatedPaged || rows.length < limit || distinct.length > end || limit > COOK_RELATED_SOURCE_CAP) {
+        if (relatedPreviousDigest && (distinct.length < relatedOffset || relatedPreviousDigest !== digest(distinct.slice(0, relatedOffset)))) return null;
+        const nextCursor = relatedPaged && distinct.length > end ? `r.${end}.${digest(distinct.slice(0, end))}` : null;
+        return {
+          related: distinct.slice(relatedOffset, end),
+          relatedPage: { nextCursor, limited: capped && !nextCursor },
+        };
+      }
+      limit = Math.min(COOK_RELATED_SOURCE_CAP + 1, limit * 2);
+    }
+  }
+  if (relatedPreviousDigest) {
+    const page = await loadRelatedPage();
+    if (!page) return res.status(409).json({ error: "Related matches changed. Restart the search." });
+    return res.json(page);
+  }
   if (previousDigest) {
     const page = await loadDirectPage();
     if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
     return res.json(page);
   }
 
-  const [page, relatedRows, supportedDietTags] = await Promise.all([
+  const [page, relatedPage, supportedDietTags] = await Promise.all([
     loadDirectPage(),
-    loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
+    loadRelatedPage(),
     getCookDietOptions(dbClient),
   ]);
-  if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
+  if (!page || !relatedPage) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
 
   let suggestion: string | null = null;
   if (!group && /^[a-z][a-z ]{4,39}$/.test(query)) {
@@ -435,7 +475,8 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
     direct: page.direct,
     ...(paged ? { directPage: page.directPage } : {}),
-    related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
+    related: relatedPage.related,
+    ...(relatedPaged ? { relatedPage: relatedPage.relatedPage } : {}),
     suggestion,
     supportedDietTags,
   });
