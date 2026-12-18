@@ -19,6 +19,11 @@ test("a failed dynamic import is recognised in Chromium, Firefox and Safari word
   }
 });
 
+test("Vite's own CSS preload failure is recognised (latent: the 2026-12-18 build has one stylesheet, loaded by the shell)", () => {
+  // From the preload helper in the built main-*.js: new Error(`Unable to preload CSS for ${href}`).
+  assert.equal(isChunkLoadError(new Error("Unable to preload CSS for /assets/RecipesPage-OLDHASH.css")), true);
+});
+
 test("webpack-style chunk errors are still recognised", () => {
   assert.equal(isChunkLoadError(new Error("Loading chunk 42 failed.")), true);
   assert.equal(isChunkLoadError(Object.assign(new Error("x"), { message: "ChunkLoadError: x" })), true);

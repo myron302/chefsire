@@ -2,6 +2,7 @@ const CHUNK_LOAD_ERROR_PATTERNS = [
   "Failed to fetch dynamically imported module", // Chromium
   "error loading dynamically imported module", // Firefox
   "Importing a module script failed", // Safari
+  "Unable to preload CSS for", // Vite's preload helper, any browser: a lazy route's stylesheet is gone
   "Loading chunk",
   "ChunkLoadError",
 ];
