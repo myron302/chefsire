@@ -200,7 +200,7 @@ jobs:
       - name: Route both hosts through Apache with the production .htaccess
         run: node server/scripts/run-ci-batch.mjs server/lib/htaccess-routing.apache.test.ts
       - name: Verify auth entry and unavailable social sign-in
-        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts client/src/lib/chunkLoadError.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts client/src/lib/chunkLoadError.test.ts client/src/lib/dmError.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
