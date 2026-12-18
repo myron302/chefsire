@@ -30,6 +30,7 @@
 // and run from there. Neither dotenv file exists in that directory.
 
 import { spawn } from "node:child_process";
+import { request } from "node:http";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -39,6 +40,7 @@ import { dirname, join, resolve } from "node:path";
 const bundle = resolve(process.argv[2] ?? "server/dist/index.js");
 const TIMEOUT_MS = Number(process.env.STARTUP_SMOKE_TIMEOUT_MS || 45_000);
 const POLL_MS = 500;
+const SETTLE_MS = 3_000;
 const repoRoot = resolve(dirname(bundle), "..", "..");
 const clientDir = join(repoRoot, "dist", "public");
 
@@ -52,6 +54,13 @@ if (!existsSync(join(clientDir, "index.html"))) {
 }
 
 const indexHtml = readFileSync(join(clientDir, "index.html"));
+const opsHtml = existsSync(join(clientDir, "ops.html")) ? readFileSync(join(clientDir, "ops.html")) : null;
+if (opsHtml === null) {
+  console.error(`[startup-smoke] ${clientDir}/ops.html does not exist: the staff portal entry was not built.`);
+  process.exit(1);
+}
+/** The staff portal host production uses when OPS_HOST is unset (server/lib/ops-host.ts). */
+const OPS_HOST = "ops.chefsire.com";
 
 /** Every same-origin build asset the shell loads: module scripts, modulepreloads and stylesheets under /assets/. */
 function shellAssets(html) {
@@ -67,6 +76,11 @@ if (!assets.some((a) => a.endsWith(".js")) || !assets.some((a) => a.endsWith(".c
   console.error(`[startup-smoke] could not find a script and a stylesheet under /assets/ in index.html: ${assets.join(", ")}`);
   process.exit(1);
 }
+const opsAssets = shellAssets(opsHtml.toString("utf8"));
+if (!opsAssets.some((a) => a.endsWith(".js"))) {
+  console.error(`[startup-smoke] could not find a script under /assets/ in ops.html: ${opsAssets.join(", ")}`);
+  process.exit(1);
+}
 
 function freePort() {
   return new Promise((resolvePort, reject) => {
@@ -80,9 +94,31 @@ function freePort() {
   });
 }
 
-async function get(port, path) {
-  const res = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(5_000), redirect: "manual" });
-  return { status: res.status, type: res.headers.get("content-type") ?? "", body: Buffer.from(await res.arrayBuffer()) };
+/** One GET over node:http (fetch will not send a chosen Host header, which the staff portal host needs). */
+function get(port, path, host = `127.0.0.1:${port}`) {
+  return new Promise((resolveGet, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, method: "GET", headers: { host }, timeout: 5_000 }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolveGet({ status: res.statusCode, type: String(res.headers["content-type"] ?? ""), body: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`GET ${path} timed out`)));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Each asset a shell loads, with its type, never the shell, and the built bytes. */
+async function checkAssets(port, list, host) {
+  for (const asset of list) {
+    const res = await get(port, asset, host);
+    const expected = asset.endsWith(".css") ? "text/css" : /\.m?js$/.test(asset) ? "javascript" : null;
+    if (res.status !== 200) throw new Error(`${asset} returned HTTP ${res.status}`);
+    if (expected !== null && !res.type.includes(expected)) throw new Error(`${asset} returned ${res.type}, expected ${expected}`);
+    if (res.type.startsWith("text/html")) throw new Error(`${asset} returned text/html: the shell, not the asset`);
+    if (!res.body.equals(readFileSync(join(clientDir, asset)))) throw new Error(`${asset} did not return the built file`);
+  }
 }
 
 /** What the running server must serve. Each entry throws with a reason when it does not hold. */
@@ -101,14 +137,9 @@ async function checkSite(port, mode) {
 
   // Every asset the shell loads, with the right type and the built bytes. A missing static mount would hand back
   // the shell here (200 text/html), which is why the type and the bytes are both checked, not the status alone.
-  for (const asset of assets) {
-    const res = await get(port, asset);
-    const expected = asset.endsWith(".css") ? "text/css" : /\.m?js$/.test(asset) ? "javascript" : null;
-    if (res.status !== 200) throw new Error(`${asset} returned HTTP ${res.status}`);
-    if (expected !== null && !res.type.includes(expected)) throw new Error(`${asset} returned ${res.type}, expected ${expected}`);
-    if (res.type.startsWith("text/html")) throw new Error(`${asset} returned text/html: the shell, not the asset`);
-    if (!res.body.equals(readFileSync(join(clientDir, asset)))) throw new Error(`${asset} did not return the built file`);
-  }
+  // Every asset the shell loads. A missing static mount would hand back the shell here (200 text/html), which is
+  // why the type and the bytes are both checked, not the status alone.
+  await checkAssets(port, assets);
 
   // A build asset that does not exist is a 404, never the shell (server/app.ts's terminal /assets handler).
   const missingAsset = await get(port, "/assets/startup-smoke-missing-chunk.js");
@@ -120,6 +151,16 @@ async function checkSite(port, mode) {
     throw new Error(`an unknown /api/ path returned HTTP ${missingApi.status} ${missingApi.type}, expected a JSON 404`);
   }
 
+  if (mode === "production") {
+    // The staff portal host, which production serves by default: its own page and assets, never the customer app.
+    const portal = await get(port, "/", OPS_HOST);
+    if (portal.status !== 200 || !portal.type.startsWith("text/html")) throw new Error(`${OPS_HOST} / returned HTTP ${portal.status} ${portal.type}`);
+    if (!portal.body.equals(opsHtml)) throw new Error(`${OPS_HOST} / did not return the built dist/public/ops.html`);
+    await checkAssets(port, opsAssets, OPS_HOST);
+    const refused = await get(port, "/api/startup-smoke-missing", OPS_HOST);
+    if (refused.status !== 404) throw new Error(`${OPS_HOST} answered a customer /api/ path with HTTP ${refused.status}`);
+    return `${assets.length} shell assets, and the staff portal host's page and ${opsAssets.length} assets`;
+  }
   return `${assets.length} shell assets`;
 }
 
@@ -133,7 +174,7 @@ async function runMode(mode) {
   cpSync(join(repoRoot, "package.json"), join(sandbox, "package.json"));
   symlinkSync(join(repoRoot, "node_modules"), join(sandbox, "node_modules"), "dir");
   symlinkSync(clientDir, join(sandbox, "dist", "public"), "dir");
-  const cleanup = () => rmSync(sandbox, { recursive: true, force: true });
+
 
   // Only what the boot path needs. Secrets and service URLs from the runner's environment are deliberately
   // not passed through, so the check cannot reach a real database or third-party service. Production mode
@@ -144,10 +185,28 @@ async function runMode(mode) {
     NODE_ENV: mode,
     HOST: "127.0.0.1",
     PORT: String(port),
-    ...(mode === "production" ? { JWT_SECRET: randomBytes(32).toString("hex") } : {}),
+    // Production also gets an UNREACHABLE database and placeholder OAuth credentials, so the boot branches keyed on
+    // their presence (the pool and its warm-up query, strategy registration) run. Nothing listens on port 9.
+    ...(mode === "production"
+      ? {
+          JWT_SECRET: randomBytes(32).toString("hex"),
+          DATABASE_URL: "postgres://startup_smoke:unused@127.0.0.1:9/startup_smoke",
+          GOOGLE_CLIENT_ID: "startup-smoke.apps.googleusercontent.com",
+          GOOGLE_CLIENT_SECRET: "startup-smoke-placeholder",
+        }
+      : {}),
+  };
+  // Production runs from an empty directory, so the client is found through the bundle-relative candidate in
+  // server/lib/public-static-dirs.ts; test mode runs from the sandbox root, the cwd-relative one. Both are covered.
+  // The empty directory is outside the sandbox, so neither cwd-relative candidate (./dist/public, ../dist/public) exists.
+  const emptyCwd = mode === "production" ? mkdtempSync(join(tmpdir(), "chefsire-startup-smoke-cwd-")) : null;
+  const cwd = emptyCwd ?? sandbox;
+  const cleanup = () => {
+    rmSync(sandbox, { recursive: true, force: true });
+    if (emptyCwd) rmSync(emptyCwd, { recursive: true, force: true });
   };
 
-  const child = spawn(process.execPath, [sandboxBundle], { cwd: sandbox, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [sandboxBundle], { cwd, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
 
   let output = "";
   const keep = (chunk) => {
@@ -203,6 +262,10 @@ async function runMode(mode) {
       } catch (error) {
         await fail(error instanceof Error ? error.message : String(error));
       }
+      // Still up a moment later: index.ts exits on an unhandled rejection, and the warm-up query, the upload sweep and
+      // the first timers settle after listen, so a failure there would otherwise land after the check had passed.
+      await new Promise((r) => setTimeout(r, SETTLE_MS));
+      if (exited !== null) await fail(`server exited ${SETTLE_MS} ms after serving (code ${exited.code}, signal ${exited.signal})`);
       console.log(`[startup-smoke] OK (NODE_ENV=${mode}): /healthz 200, the shell at / and a deep route, ${summary}, and 404s for a missing asset and API path, from ${bundle}`);
       await stop();
       cleanup();
