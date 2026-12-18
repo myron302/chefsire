@@ -567,6 +567,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/password-change-sessions.postgres.test.ts
+      - name: Signing out ends that session for every copy of its token -- over HTTP and on the socket -- and leaves the member's other sessions signed in
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/auth-logout-revocation.postgres.test.ts
       - name: Sign-in, signup and resend-verification answer a field of the wrong type with a 400, never a 500, and create or send nothing
         env:
           # Builds its own production-shaped database, like the sweeps above.
