@@ -1538,16 +1538,6 @@ function normalizeMembershipBillingInterval(value: unknown): CreatorMembershipBi
   return value === "yearly" ? "yearly" : "monthly";
 }
 
-function membershipEndsAt(startedAt: Date, billingInterval: CreatorMembershipBillingInterval) {
-  const next = new Date(startedAt);
-  if (billingInterval === "yearly") {
-    next.setUTCFullYear(next.getUTCFullYear() + 1);
-  } else {
-    next.setUTCMonth(next.getUTCMonth() + 1);
-  }
-  return next;
-}
-
 async function ensureUniqueBundleSlug(baseValue: string, excludeBundleId?: string | null) {
   if (!db) throw new Error("Database unavailable");
 
@@ -17751,9 +17741,12 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
   const plan = planRows[0];
   if (!plan) throw new Error("Membership plan not found");
   const billingInterval = normalizeMembershipBillingInterval(plan.billingInterval);
-  const endsAt = membershipEndsAt(now, billingInterval);
-  // Timestamps here are UTC wall-clock without a zone, as Drizzle writes them; `now` is bound the same way.
+  // Timestamps here are UTC wall-clock without a zone, as Drizzle writes them; `now` is bound the same way. Every period is added in SQL,
+  // fresh or stacked, so the refund's subtraction is the same arithmetic: JS's setUTCMonth overflows (Jan 31 + 1 month = Mar 3) where
+  // Postgres clamps (Feb 28), and a sole payment refunded on Jan 31 then kept three days (independent review on #1779).
   const nowSql = sql`${now.toISOString()}::timestamp`;
+  const period = membershipPeriodInterval(billingInterval);
+  const freshEnd = sql`${nowSql} + ${period}::interval`;
   const stillRuns = sql`(${creatorMemberships.status} IN ('active', 'canceled') AND (${creatorMemberships.endsAt} IS NULL OR ${creatorMemberships.endsAt} > ${nowSql}))`;
 
   return db.transaction(async (tx) => {
@@ -17765,8 +17758,20 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
       .where(eq(creatorMembershipCheckoutSessions.id, session.id))
       .for("update");
     if (locked?.status === "failed" && locked.failureReason === MEMBERSHIP_PAYMENT_REFUNDED_REASON) return false;
+    // Spent while this grant waited for the lock: another delivery of the same payment (Square sends payment.created, payment.updated and
+    // order.updated almost together, and the member's poll runs beside them) granted it first, or it was granted and then refunded. The
+    // caller's spent check ran before the lock. Granting again would stack a second period for one payment, or revive a refunded sale
+    // (independent review on #1779; Q26e). Before stacking existed a second grant only rewrote the same period, so this was harmless.
+    if (locked?.status === "completed") {
+      const [sale] = await tx
+        .select({ id: creatorMembershipSalesLedger.id })
+        .from(creatorMembershipSalesLedger)
+        .where(eq(creatorMembershipSalesLedger.checkoutSessionId, session.id))
+        .limit(1);
+      if (sale) return true;
+    }
 
-    await tx
+    const [run] = await tx
       .insert(creatorMemberships)
       .values({
         userId: session.userId,
@@ -17774,7 +17779,7 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         planId: session.planId,
         status: "active",
         startedAt: now,
-        endsAt,
+        endsAt: freshEnd,
         canceledAt: null,
         squareSubscriptionId: null,
         paymentReference: squarePaymentId ?? squareOrderId ?? session.providerReferenceId,
@@ -17786,12 +17791,17 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
           planId: session.planId,
           status: "active",
           startedAt: sql`CASE WHEN ${stillRuns} THEN ${creatorMemberships.startedAt} ELSE ${nowSql} END`,
-          endsAt: sql`CASE WHEN ${stillRuns} THEN COALESCE(${creatorMemberships.endsAt}, ${nowSql}) + ${membershipPeriodInterval(billingInterval)}::interval ELSE ${endsAt.toISOString()}::timestamp END`,
+          endsAt: sql`CASE WHEN ${stillRuns} THEN COALESCE(${creatorMemberships.endsAt}, ${nowSql}) + ${membershipPeriodInterval(billingInterval)}::interval ELSE ${freshEnd} END`,
           canceledAt: null,
           paymentReference: squarePaymentId ?? squareOrderId ?? session.providerReferenceId,
           updatedAt: now,
         },
-      });
+      })
+      .returning({ startedAt: creatorMemberships.startedAt });
+    // The sale is dated no earlier than the run it joined. `now` was read before this grant waited on any lock, so a grant that read the
+    // clock first and then stacked onto a run another grant started later would otherwise date its sale before that run, and its refund
+    // would take nothing back (independent review on #1779; Q26f).
+    const saleAt = run?.startedAt && run.startedAt > now ? run.startedAt : now;
 
     const membershipRows = await tx
       .select({ id: creatorMemberships.id })
@@ -17811,8 +17821,9 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         currencyCode: session.currencyCode,
         status: "completed",
         statusReason: null,
-        // The same instant a fresh run's startedAt gets, so a sale that started a run is counted as inside it (reconcileMembershipRefund).
-        createdAt: now,
+        // The app's clock, never the database default, and never before the run's start: reconcileMembershipRefund counts a sale as inside
+        // the current run by `started_at <= created_at` (Q26d, Q26f).
+        createdAt: saleAt,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -17966,6 +17977,8 @@ async function reconcileMembershipRefund(session: CreatorMembershipCheckoutSessi
   const nowSql = sql`${now.toISOString()}::timestamp`;
   const planRows = await db.select({ billingInterval: creatorMembershipPlans.billingInterval }).from(creatorMembershipPlans).where(eq(creatorMembershipPlans.id, session.planId)).limit(1);
   const period = membershipPeriodInterval(normalizeMembershipBillingInterval(planRows[0]?.billingInterval));
+  const references = [payment.id, session.squarePaymentId, session.squareOrderId, session.providerReferenceId]
+    .filter((value): value is string => typeof value === "string" && value.length > 0);
   await db.transaction(async (tx) => {
     // The sale turns refunded once. Only the delivery that turns it takes the period back, so a repeated refund event (Square delivers at
     // least once) cannot take a second period off a membership that has two stacked (Q26b).
@@ -17992,7 +18005,12 @@ async function reconcileMembershipRefund(session: CreatorMembershipCheckoutSessi
         eq(creatorMemberships.creatorUserId, session.creatorUserId),
         inArray(creatorMemberships.status, ["active", "canceled"]),
         sql`${creatorMemberships.endsAt} IS NOT NULL`,
-        sql`${creatorMemberships.startedAt} <= (SELECT ${creatorMembershipSalesLedger.createdAt} FROM ${creatorMembershipSalesLedger} WHERE ${creatorMembershipSalesLedger.id} = ${sale.id})`,
+        // Or the membership still names this payment: the rule before 2026-12-18, kept for sales written before it, which were dated
+        // by the database clock (independent review on #1779). A membership naming the payment is always in that payment's run.
+        or(
+          sql`${creatorMemberships.startedAt} <= (SELECT ${creatorMembershipSalesLedger.createdAt} FROM ${creatorMembershipSalesLedger} WHERE ${creatorMembershipSalesLedger.id} = ${sale.id})`,
+          inArray(creatorMemberships.paymentReference, references),
+        ),
       ));
   });
   return "refunded";

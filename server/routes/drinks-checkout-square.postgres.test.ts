@@ -34,6 +34,8 @@
  *  Q26 a membership payment made while the member is already active (two tabs) stacks its period after the current end, on the webhook
  *      and on the poll; a refund of one of two stacked periods takes back only that period, once (Q26b); two grants racing for a member
  *      with no row yet both count (Q26c); and a sale is dated by the app's clock, so a database clock behind it cannot hide a refund (Q26d).
+ *      Two deliveries granting ONE payment at once give one period (Q26e); a grant that read the clock before another started the run
+ *      still has its period taken back on refund (Q26f).
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -1867,5 +1869,75 @@ if (!PG_URL) {
     } finally {
       await local.query(`ALTER TABLE creator_membership_sales_ledger ALTER COLUMN created_at SET DEFAULT NOW()`);
     }
+  });
+
+  test("Q26e the same payment granted by two deliveries at once is one period, not two", async () => {
+    // Independent review on #1779: the spent check runs before the grant's session lock. Square sends payment.created, payment.updated and
+    // order.updated almost together, and the member's poll runs beside them. Two grants of ONE session both passed the check, and once
+    // stacking existed the second one stacked a second period on one payment. The session lock is held here so both reach it together.
+    const creator = await membershipCreator("dup-grant");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const sessionId = start.json.checkoutSessionId as string;
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id);
+    const holder = await local.connect();
+    let both: Promise<unknown>[];
+    try {
+      await holder.query("BEGIN");
+      await holder.query(`SELECT 1 FROM creator_membership_checkout_sessions WHERE id = $1 FOR UPDATE`, [sessionId]);
+      both = [webhook(paymentUpdated(pay)), call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${sessionId}`, "buyer")];
+      assert.ok((await lockWaiters(2)) >= 2, "the two grants never met at the session lock");
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    await Promise.all(both!);
+    assert.equal(await membershipSales(creator), 1);
+    within(await daysLeft(creator), ONE_PERIOD, "one payment granted twice at once bought two periods");
+  });
+
+  test("Q26f a payment that read the clock before another started the run still has its period taken back when it is refunded", async () => {
+    // Independent review on #1779: the grant reads the clock before it waits on any lock. Grant B reads it (T1) and waits; grant A starts a
+    // fresh run at T2 > T1; B then stacks onto A's run with its sale dated T1, before the run began, so B's refund took nothing back. A
+    // third payment after the race leaves the membership naming another payment, so the old payment-reference rule cannot stand in.
+    const creator = await membershipCreator("clock-race");
+    const sessions: string[] = [];
+    for (let i = 0; i < 3; i += 1) sessions.push((await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {})).json.checkoutSessionId);
+    const payOf = async (sessionId: string) => fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id);
+    const [a, b, c] = [await payOf(sessions[0]), await payOf(sessions[1]), await payOf(sessions[2])];
+    const holder = await local.connect();
+    let late: Promise<{ status: number; text: string }>;
+    try {
+      await holder.query("BEGIN");
+      await holder.query(`SELECT 1 FROM creator_membership_checkout_sessions WHERE id = $1 FOR UPDATE`, [sessions[1]]);
+      late = webhook(paymentUpdated(b));
+      assert.ok((await lockWaiters(1)) >= 1, "B's grant never reached the session lock");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal((await webhook(paymentUpdated(a))).status, 200);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    assert.equal((await late!).status, 200);
+    assert.equal((await webhook(paymentUpdated(c))).status, 200);
+    assert.equal(await membershipSales(creator), 3);
+    const before = await daysLeft(creator);
+    assert.ok(before > 85 && before < 95, `three payments did not stack to three periods (${before.toFixed(2)} days left)`);
+    const r = await webhook(refundEvent("refund.updated", squareRefund(b, "COMPLETED"), b.order_id!));
+    assert.equal(r.status, 200, r.text);
+    within(await daysLeft(creator), TWO_PERIODS, `the refund of the payment that read the clock first took nothing back: ${r.text}`);
+  });
+
+  test("Q26g a sale written before run dating (its created_at from the database clock, before the run's start) still ends on refund", async () => {
+    // Sales recorded before 2026-12-18 were dated by the database default, so a database clock behind the app's dates them before their
+    // own run. The membership still names their payment, and that old rule is kept beside the run rule (independent review on #1779).
+    const creator = await membershipCreator("legacy-dated");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+    await local.query(`UPDATE creator_membership_sales_ledger l SET created_at = m.started_at - INTERVAL '1 minute'
+                         FROM creator_memberships m WHERE l.checkout_session_id = $1 AND m.id = l.membership_id`, [start.json.checkoutSessionId]);
+    const r = await webhook(refundEvent("refund.updated", squareRefund(pay, "COMPLETED"), pay.order_id!));
+    assert.equal(r.status, 200, r.text);
+    assert.ok(!(await accessActive(creator)), `a refund of a sale dated before its run (as old rows are) ended nothing: ${r.text}`);
   });
 }
