@@ -5,6 +5,7 @@ import { verificationCheckoutReturn } from "../../shared/verification-checkout-r
 import { withNutritionEntitlement } from "../lib/nutrition-entitlement";
 import { signInBlock } from "../lib/account-status";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 import passport from "passport";
 import multer from "multer";
@@ -263,6 +264,20 @@ async function findLoginAccount(identifier: string) {
 /**
  * POST /auth/login
  */
+/**
+ * A hash no password matches, made once with the same function (and so the same cost) as every stored password. Sign-in
+ * compares against it when the identifier names no account, or an account with no local password, so those answers
+ * take as long as a wrong password for a real one.
+ */
+let loginDecoy: Promise<string> | undefined;
+function loginDecoyHash(): Promise<string> {
+  loginDecoy ??= hashPassword(randomBytes(32).toString("hex")).catch((error) => {
+    loginDecoy = undefined;
+    throw error;
+  });
+  return loginDecoy;
+}
+
 router.post("/auth/login", loginLimiter, async (req, res) => {
   try {
     // The "email" field holds an email address, a username or a phone number (older clients only ever send an email).
@@ -275,24 +290,21 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
     }
 
     const user = await findLoginAccount(identifier);
-    if (!user) {
+
+    // Signup and resend never say whether an email is registered (#1714); a wrong password here must not either. So
+    // every path runs exactly one bcrypt comparison -- against a decoy hash of the production cost when there is no
+    // account or no local password (OAuth-only, credential-cleared) -- and "verify your email" is said only to the
+    // caller who has just proved the password. Before this, an unverified account answered 403 to ANY password, and
+    // an unknown identifier answered 401 without hashing, measurably faster than a real account.
+    const storedHash = user?.password || await loginDecoyHash();
+    const isValid = await bcrypt.compare(password, storedHash);
+    if (!user || !user.password || !isValid) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
     // Check if email verified
     if (!user.emailVerifiedAt) {
       return res.status(403).json({ error: "Please verify your email to log in." });
-    }
-
-    // OAuth-only (or credential-cleared) accounts have no local password: never a valid login.
-    if (!user.password) {
-      return res.status(401).json({ error: "Invalid email or password" });
-    }
-
-    // Verify password
-    const isValid = await bcrypt.compare(password, user.password);
-    if (!isValid) {
-      return res.status(401).json({ error: "Invalid email or password" });
     }
 
     // Suspended accounts can't sign in by any method.
