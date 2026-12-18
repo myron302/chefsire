@@ -7,7 +7,7 @@ const fixture = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head><body><main id="fixture"></main><script type="module" src="/src/pages/substitutions/SubstitutionsPage.browser.fixture.tsx"></script></body></html>`;
 
-test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_000 }, async (t) => {
+test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_000 }, async (t) => {
   const preview = await createServer({
     server: { host: "127.0.0.1", port: 4513, strictPort: true },
     plugins: [{
@@ -39,10 +39,36 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
     ...base, id: `chili-${idx + 1}`, ingredient: "Chili powder", text: `Direct swap ${idx + 1}`,
   }));
   let release: () => void = () => {};
+  let relatedOutcome: "ok" | "error" | "changed" | "hold" = "error";
+  let releaseRelated: () => void = () => {};
+  const initialRelated = Array.from({ length: 24 }, (_, idx) => ({
+    ...base, id: `related-${idx + 1}`, ingredient: "A different ingredient", text: `Related swap ${idx + 1}`,
+  }));
   await page.route("**/api/substitutions?*", async (route) => {
     const url = new URL(route.request().url());
     requests.push(url);
     const q = url.searchParams.get("q");
+    if (q === "Related test") {
+      assert.equal(url.searchParams.get("relatedPages"), "1");
+      if (!url.searchParams.has("relatedCursor")) {
+        const filtered = url.searchParams.has("diet");
+        return route.fulfill({ json: {
+          ingredient: q, direct: filtered ? [] : [{ ...base, ingredient: q, text: "One direct swap" }],
+          related: filtered ? [] : initialRelated, supportedDietTags: ["dairy-free"], suggestion: null,
+          directPage: { nextCursor: null, limited: false },
+          relatedPage: { nextCursor: filtered ? null : "related-cursor-one", limited: false },
+        } });
+      }
+      assert.equal(url.searchParams.get("relatedCursor"), "related-cursor-one");
+      assert.equal(url.searchParams.has("directCursor"), false);
+      if (relatedOutcome === "error") return route.fulfill({ status: 503 });
+      if (relatedOutcome === "changed") return route.fulfill({ status: 409 });
+      if (relatedOutcome === "hold") await new Promise<void>((resolve) => { releaseRelated = resolve; });
+      return route.fulfill({ json: {
+        related: [{ ...initialRelated[0], id: "related-25", text: "Recovered related match" }],
+        relatedPage: { nextCursor: null, limited: true },
+      } }).catch(() => {/* A search or filter change can abort a held response. */});
+    }
     if (q === "Scan limit") return route.fulfill({ json: {
       ingredient: q, direct: [{ ...base, ingredient: q }], related: [],
       supportedDietTags: ["dairy-free"], suggestion: null,
@@ -170,4 +196,51 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 45_00
   }
   await input.fill("kosher salt");
   await preserving.waitFor({ state: "hidden" });
+
+  await input.fill("Related test");
+  const relatedSummary = page.getByText("Related and reverse matches (24)", { exact: true });
+  const relatedDirect = page.getByRole("region", { name: "Swaps for Related test", exact: true });
+  const moreRelated = page.getByRole("button", { name: "Load more related matches", exact: true });
+  const firstRelated = page.getByRole("heading", { name: "Related swap 1", exact: true });
+  const recoveredRelated = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Recovered related match", exact: true }),
+  });
+  await relatedSummary.waitFor();
+  assert.equal(await firstRelated.isVisible(), false);
+  await relatedSummary.tap();
+  assert.equal(requests.at(-1)?.searchParams.has("relatedCursor"), false, "opening related list does not fetch");
+  await page.getByText("These replace a different ingredient.", { exact: false }).waitFor();
+  const relatedButton = await moreRelated.boundingBox();
+  assert.ok(relatedButton && relatedButton.height >= 44 && relatedButton.x >= 0 && relatedButton.x + relatedButton.width <= 390);
+  await moreRelated.tap();
+  await page.getByRole("alert").getByText("Couldn’t load more related matches.", { exact: false }).waitFor();
+  assert.ok(await firstRelated.isVisible());
+  relatedOutcome = "changed";
+  await page.getByRole("button", { name: "Try loading related matches again", exact: true }).tap();
+  await page.getByRole("button", { name: "Refresh related matches", exact: true }).tap();
+  await relatedSummary.tap();
+  relatedOutcome = "ok";
+  await moreRelated.tap();
+  await recoveredRelated.waitFor();
+  assert.ok(await firstRelated.isVisible());
+  assert.equal(await relatedDirect.getByRole("article").count(), 1);
+  assert.equal(await relatedDirect.getByText("Recovered related match", { exact: true }).count(), 0);
+  assert.equal(await recoveredRelated.evaluate((el) => el === document.activeElement), true);
+  await page.getByText("More related matches exist.", { exact: false }).waitFor();
+  assert.equal(await moreRelated.count(), 0);
+  assert.deepEqual(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]), [390, 390]);
+
+  await input.fill("Miso");
+  await direct.waitFor();
+  await input.fill("Related test");
+  await relatedSummary.tap();
+  relatedOutcome = "hold";
+  const relatedIncoming = page.waitForRequest((req) => new URL(req.url()).searchParams.has("relatedCursor"));
+  await moreRelated.tap();
+  await relatedIncoming;
+  await page.getByRole("checkbox", { name: "Dairy-free" }).check();
+  await page.getByText("No results carry all the selected tags.", { exact: false }).waitFor();
+  releaseRelated();
+  assert.equal(await recoveredRelated.count(), 0);
+  assert.equal(await moreRelated.count(), 0);
 });
