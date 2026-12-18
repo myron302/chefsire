@@ -31,6 +31,9 @@
  *      a failed delivery is credited on retry (Q25b); a payment refunded before it was credited is never granted (Q25c); a membership
  *      refunded after it was credited ends now, on Square's word, and only the refunded period (Q25d to Q25d4), including while the grant is in flight (Q25d5); an unreadable payment grants nothing and is retried (Q25e); a poll
  *      that read Square before the webhook granted does not un-spend the session (Q25f).
+ *  Q26 a membership payment made while the member is already active (two tabs) stacks its period after the current end, on the webhook
+ *      and on the poll; a refund of one of two stacked periods takes back only that period, once (Q26b); two grants racing for a member
+ *      with no row yet both count (Q26c); and a sale is dated by the app's clock, so a database clock behind it cannot hide a refund (Q26d).
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -1720,5 +1723,149 @@ if (!PG_URL) {
     assert.equal(after.status, 200, after.text);
     assert.equal((await membershipOf(creator))?.status, "canceled", `a cancelled membership was revived by the next poll: ${after.text}`);
     assert.equal(await membershipSales(creator), 1);
+  });
+
+  /** Days of access left, judged in SQL (ends_at is UTC wall-clock; this raw pool would read it as local time). */
+  const daysLeft = async (creator: string) => Number((await one(
+    `SELECT EXTRACT(EPOCH FROM (ends_at - (NOW() AT TIME ZONE 'UTC'))) / 86400 AS d FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`,
+    U.buyer, creator))?.d);
+  /** Two checkouts opened before either is paid (two tabs): create-checkout refuses a member who is already active. */
+  const twoCheckouts = async (creator: string) => {
+    const sessions = [];
+    for (let i = 0; i < 2; i += 1) {
+      const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+      assert.equal(start.status, 201, start.text);
+      sessions.push(start.json.checkoutSessionId as string);
+    }
+    const payOf = async (sessionId: string) =>
+      fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id);
+    return { first: sessions[0], second: sessions[1], payOf };
+  };
+  const ONE_PERIOD = [27, 32] as const;
+  const TWO_PERIODS = [55, 63] as const;
+  const within = (days: number, [lo, hi]: readonly [number, number], message: string) => assert.ok(days > lo && days < hi, `${message} (${days.toFixed(2)} days left)`);
+
+  test("Q26 a second checkout paid while the member is already active extends the period by what it bought, on the webhook and on the poll", async () => {
+    // Decision 2 of the record (2026-12-18). Before: the "already a member" branch answered every further session 'completed' without
+    // asking Square, so a member who paid in two tabs was charged twice and given one period. The second payment was credited only if
+    // something happened to verify that session again after the first period ran out, and then only from that day.
+    const creator = await membershipCreator("stack-hook");
+    const { first, second, payOf } = await twoCheckouts(creator);
+    assert.equal((await webhook(paymentUpdated(await payOf(first)))).status, 200);
+    within(await daysLeft(creator), ONE_PERIOD, "the first payment did not buy one period");
+    const secondPay = await payOf(second);
+    const hook = await webhook(paymentUpdated(secondPay));
+    assert.equal(hook.status, 200, hook.text);
+    within(await daysLeft(creator), TWO_PERIODS, `a second payment made while the member was active was not credited: ${hook.text}`);
+    assert.equal(await membershipSales(creator), 2);
+    assert.equal((await membershipSale(second)).status, "completed");
+    const extended = await membershipOf(creator);
+    // Delivered again, and polled: the second session is spent too, so nothing extends it twice.
+    assert.equal((await webhook(paymentUpdated(secondPay))).status, 200);
+    const poll = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${second}`, "buyer");
+    assert.equal(poll.json.membership?.status, "active", poll.text);
+    assert.equal(new Date((await membershipOf(creator)).ends_at).getTime(), new Date(extended.ends_at).getTime(), "a spent session extended the period again");
+    assert.equal(await membershipSales(creator), 2);
+
+    // The poll path, on a membership the member had cancelled (it still runs to its end): paying the second tab buys the next period and
+    // undoes the cancellation, as paying after it lapsed would.
+    const other = await membershipCreator("stack-poll");
+    const two = await twoCheckouts(other);
+    await two.payOf(two.first);
+    assert.equal((await call("GET", `/api/drinks/creators/${other}/membership/status?checkoutSessionId=${two.first}`, "buyer")).json.membership?.status, "active");
+    await local.query(`UPDATE creator_memberships SET status = 'canceled', canceled_at = NOW() WHERE user_id = $1 AND creator_user_id = $2`, [U.buyer, other]);
+    const unpaidPoll = await call("GET", `/api/drinks/creators/${other}/membership/status?checkoutSessionId=${two.second}`, "buyer");
+    assert.equal(unpaidPoll.json.checkout?.status, "completed", "an active member's unpaid checkout still reads as done");
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, two.second)).status, "pending");
+    within(await daysLeft(other), ONE_PERIOD, "an unpaid second checkout extended the period");
+    await two.payOf(two.second);
+    const paidPoll = await call("GET", `/api/drinks/creators/${other}/membership/status?checkoutSessionId=${two.second}`, "buyer");
+    assert.equal(paidPoll.json.membership?.status, "active", paidPoll.text);
+    within(await daysLeft(other), TWO_PERIODS, `a second payment was not credited by the poll: ${paidPoll.text}`);
+    assert.equal((await membershipOf(other)).canceled_at, null);
+    assert.equal(await membershipSales(other), 2);
+  });
+
+  test("Q26b a refund of one of two stacked periods takes back only the period it bought, once, whichever payment it is", async () => {
+    const stacked = async (label: string) => {
+      const creator = await membershipCreator(label);
+      const { first, second, payOf } = await twoCheckouts(creator);
+      const pays = { first: await payOf(first), second: await payOf(second) };
+      for (const pay of [pays.first, pays.second]) assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+      within(await daysLeft(creator), TWO_PERIODS, "two payments did not stack");
+      return { creator, first, second, pays };
+    };
+
+    // The later payment refunded: the member keeps the period the earlier one bought, and a repeated delivery takes nothing more.
+    {
+      const { creator, first, second, pays } = await stacked("stack-refund-later");
+      const refund = squareRefund(pays.second, "COMPLETED");
+      for (let i = 0; i < 2; i += 1) {
+        const r = await webhook(refundEvent("refund.updated", refund, pays.second.order_id!));
+        assert.equal(r.status, 200, r.text);
+        assert.ok(await accessActive(creator), `refunding the second period ended the first: ${r.text}`);
+        within(await daysLeft(creator), ONE_PERIOD, `the refund ${i ? "delivered again " : ""}did not take back exactly the period it bought`);
+      }
+      assert.equal((await membershipSale(second)).status, "refunded");
+      assert.equal((await membershipSale(first)).status, "completed");
+      // Then the earlier one: nothing paid is left, so it ends now.
+      const r = await webhook(refundEvent("refund.updated", squareRefund(pays.first, "COMPLETED"), pays.first.order_id!));
+      assert.equal(r.status, 200, r.text);
+      assert.ok(!(await accessActive(creator)), `both periods refunded and the membership still grants access: ${r.text}`);
+      assert.equal((await membershipOf(creator)).status, "expired");
+    }
+    // The earlier payment refunded: the later one's period is still owed, so one period is left, not none.
+    {
+      const { creator, first, second, pays } = await stacked("stack-refund-earlier");
+      const r = await webhook(refundEvent("refund.updated", squareRefund(pays.first, "COMPLETED"), null));
+      assert.equal(r.status, 200, r.text);
+      assert.ok(await accessActive(creator), `refunding the earlier of two stacked periods ended the later one too: ${r.text}`);
+      within(await daysLeft(creator), ONE_PERIOD, "the refund of the earlier period did not take back exactly one period");
+      assert.equal((await membershipSale(first)).status, "refunded");
+      assert.equal((await membershipSale(second)).status, "completed");
+    }
+  });
+
+  test("Q26c two payments credited at the same moment, with no membership yet, are both credited", async () => {
+    // The grant's upsert decides "extend or start" from the row as it stands when it writes, so the loser of the insert race extends the
+    // winner's period rather than overwriting it. A held, uncommitted row makes both grants wait at the insert, then race.
+    const creator = await membershipCreator("stack-race");
+    const { first, second, payOf } = await twoCheckouts(creator);
+    const pays = [await payOf(first), await payOf(second)];
+    const holder = await local.connect();
+    let deliveries: Promise<{ status: number; text: string }>[];
+    try {
+      await holder.query("BEGIN");
+      const plan = await one(`SELECT id FROM creator_membership_plans WHERE creator_user_id = $1`, creator);
+      await holder.query(`INSERT INTO creator_memberships (user_id, creator_user_id, plan_id, status) VALUES ($1, $2, $3, 'expired')`, [U.buyer, creator, plan.id]);
+      deliveries = pays.map((pay) => webhook(paymentUpdated(pay)));
+      assert.ok((await lockWaiters(2)) >= 2, "the two grants never met at the membership row");
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    for (const d of await Promise.all(deliveries!)) assert.equal(d.status, 200, d.text);
+    assert.equal(await membershipSales(creator), 2);
+    within(await daysLeft(creator), TWO_PERIODS, "one of two payments credited at once was lost");
+  });
+
+  test("Q26d a refund still finds its sale inside the run when the database clock is behind the app's", async () => {
+    // The refund decides "is this sale's period still owed" by comparing the sale's created_at with the run's started_at. started_at is the
+    // app's clock; if created_at were left to the database default, a database clock a few seconds behind (Neon and the app host are two
+    // machines) would date every first sale before its own run, and its refund would end nothing. The grant writes both from one instant.
+    // Simulated here by setting the column default behind; restored after.
+    await local.query(`ALTER TABLE creator_membership_sales_ledger ALTER COLUMN created_at SET DEFAULT (NOW() - INTERVAL '30 seconds')`);
+    try {
+      const creator = await membershipCreator("skew");
+      const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+      const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+      assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+      assert.ok(await accessActive(creator));
+      const r = await webhook(refundEvent("refund.updated", squareRefund(pay, "COMPLETED"), pay.order_id!));
+      assert.equal(r.status, 200, r.text);
+      assert.ok(!(await accessActive(creator)), `a refunded payment kept its period because the sale was dated before its own run: ${r.text}`);
+    } finally {
+      await local.query(`ALTER TABLE creator_membership_sales_ledger ALTER COLUMN created_at SET DEFAULT NOW()`);
+    }
   });
 }
