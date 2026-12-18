@@ -28,8 +28,8 @@
  *  Q23 Q16's holder-token rule on every other branch of both webhook reconcilers.
  *  Q24 a verified mismatch permanently revokes that checkout across webhooks and polling.
  *  Q25 a creator membership is credited by Square's webhook, not only by the member's own poll, on Square's word and never the body's;
- *      a failed delivery is credited on retry (Q25b); a payment refunded before it was credited is never granted (Q25c); membership
- *      refund events are acknowledged and change nothing (Q25d); an unreadable payment grants nothing and is retried (Q25e); a poll
+ *      a failed delivery is credited on retry (Q25b); a payment refunded before it was credited is never granted (Q25c); a membership
+ *      refunded after it was credited ends now, on Square's word, and only the refunded period (Q25d to Q25d4), including while the grant is in flight (Q25d5); an unreadable payment grants nothing and is retried (Q25e); a poll
  *      that read Square before the webhook granted does not un-spend the session (Q25f).
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
@@ -1420,20 +1420,241 @@ if (!PG_URL) {
     assert.equal(await membershipSales(creator), 0);
   });
 
-  test("Q25d a refund event for a membership is acknowledged and changes nothing (membership refunds are not reconciled)", async () => {
-    // Pins today's rule so a change to it is deliberate: the period a member paid for is kept when Square reports a refund.
+  /** A refund Square holds against `pay`, listed on the payment as Square lists it. */
+  const squareRefund = (pay: { id: string }, status: string) => {
+    const id = `REFUND_M_${t()}`;
+    fake.refunds.set(id, { id, payment_id: pay.id, status, amount_money: { amount: 900, currency: "USD" } });
+    const payment = fake.payments.get(pay.id)!;
+    payment.refund_ids = [...(payment.refund_ids ?? []), id];
+    return fake.refunds.get(id)!;
+  };
+  /** refund.created / refund.updated exactly as Square sends one. `orderId` null leaves order_id out of the body. */
+  const refundEvent = (type: "refund.created" | "refund.updated", refund: { id: string; payment_id: string; status: string }, orderId: string | null) => ({
+    merchant_id: "MERCHANT_1", type, event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+    data: { type: "refund", id: refund.id, object: { refund: {
+      id: refund.id, status: refund.status, payment_id: refund.payment_id, ...(orderId ? { order_id: orderId } : {}),
+      amount_money: { amount: 900, currency: "USD" },
+    } } },
+  });
+  const membershipSale = (sessionId: string) => one(`SELECT status FROM creator_membership_sales_ledger WHERE checkout_session_id = $1`, sessionId);
+  /** Whether the member's membership grants access now, judged in SQL: `ends_at` is UTC wall-clock (as Drizzle writes it), and this raw pool
+   *  would parse it as the machine's local time. */
+  const accessActive = async (creator: string) => Boolean((await one(
+    `SELECT (status IN ('active', 'canceled') AND (ends_at IS NULL OR ends_at > (NOW() AT TIME ZONE 'UTC'))) AS on_now
+       FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator))?.on_now);
+
+  test("Q25d a membership refunded after it was credited ends now, on Square's word that the refund completed, and is never credited again", async () => {
+    // Before 2026-12-18 a refund event for a membership was acknowledged and nothing changed: the member kept the whole period they had
+    // been refunded for, and the creator's dashboard kept the sale. Collections and bundles revoke on a completed refund; so does this now.
     const creator = await membershipCreator("refund-event");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const sessionId = start.json.checkoutSessionId as string;
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+    assert.equal((await membershipOf(creator))?.status, "active");
+
+    // The body is not evidence: a refund Square does not hold, claimed COMPLETED, ends nothing.
+    const forged = await webhook(refundEvent("refund.updated", { id: `REFUND_FORGED_${t()}`, payment_id: pay.id, status: "COMPLETED" }, pay.order_id!));
+    assert.equal(forged.status, 200, forged.text);
+    assert.ok(await accessActive(creator), `a refund Square does not hold ended the membership: ${forged.text}`);
+
+    // A refund still PENDING at Square ends nothing yet (decision 3 of the record: it may still fail).
+    const refund = squareRefund(pay, "PENDING");
+    const pending = await webhook(refundEvent("refund.created", { ...refund, status: "COMPLETED" }, pay.order_id!));
+    assert.equal(pending.status, 200, pending.text);
+    assert.ok(await accessActive(creator), `a pending refund ended the membership: ${pending.text}`);
+    assert.equal((await membershipSale(sessionId)).status, "completed");
+
+    // Square completes it. This delivery names a return order, not the sale's own, so the session must be found by the refunded payment.
+    refund.status = "COMPLETED";
+    fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+    const done = await webhook(refundEvent("refund.updated", refund, `RETURN_ORDER_${t()}`));
+    assert.equal(done.status, 200, done.text);
+    const ended = await membershipOf(creator);
+    assert.equal(ended?.status, "expired", `a completed refund did not end the membership: ${done.text}`);
+    assert.ok(!(await accessActive(creator)), "the refunded membership still grants access");
+    assert.equal((await one(`SELECT ends_at <= (NOW() AT TIME ZONE 'UTC') AS ended FROM creator_memberships WHERE id = $1`, ended.id)).ended, true,
+      "the refunded period was not ended now");
+    assert.equal((await membershipSale(sessionId)).status, "refunded", "the refunded sale still counts as revenue");
+    assert.equal(await membershipSales(creator), 1);
+    const dashboard = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${sessionId}`, "buyer");
+    assert.equal(dashboard.status, 200, dashboard.text);
+    assert.notEqual(dashboard.json.membership?.status, "active", `the member's own poll re-granted a refunded membership: ${dashboard.text}`);
+
+    // Square delivers at least once, and the payment's own payment.updated comes too: none of it credits the refunded period again.
+    for (const again of [refundEvent("refund.updated", refund, pay.order_id!), paymentUpdated({ ...pay, refunded_money: { amount: 900, currency: "USD" } }), paymentUpdated(pay)]) {
+      assert.equal((await webhook(again)).status, 200);
+      assert.ok(!await accessActive(creator), "a repeated delivery revived a refunded membership");
+      assert.equal(await membershipSales(creator), 1);
+    }
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).status, "completed",
+      "the refunded session must stay spent, or a later poll would grant its COMPLETED order again");
+
+    // The member can still buy a new period.
+    const fresh = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(fresh.status, 201, fresh.text);
+    const freshPay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, fresh.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(freshPay))).status, 200);
+    assert.ok(await accessActive(creator), "a new payment after a refund was not credited");
+    assert.equal((await membershipSale(fresh.json.checkoutSessionId)).status, "completed");
+  });
+
+  test("Q25d2 a refund of an earlier period, after the member has paid for a new one, ends only the refunded sale and not the period they have now", async () => {
+    const creator = await membershipCreator("refund-old");
+    const first = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const firstPay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, first.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(firstPay))).status, 200);
+    // The first period runs out, and the member pays again.
+    await local.query(`UPDATE creator_memberships SET ends_at = NOW() - INTERVAL '1 day' WHERE user_id = $1 AND creator_user_id = $2`, [U.buyer, creator]);
+    const second = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const secondPay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, second.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(secondPay))).status, 200);
+    const current = await membershipOf(creator);
+    assert.ok(await accessActive(creator), "the second period was not credited");
+
+    const refund = squareRefund(firstPay, "COMPLETED");
+    // This delivery carries no order_id at all: found by the payment.
+    const r = await webhook(refundEvent("refund.updated", refund, null));
+    assert.equal(r.status, 200, r.text);
+    const after = await membershipOf(creator);
+    assert.ok(await accessActive(creator), `refunding the earlier period ended the one the member has now: ${r.text}`);
+    assert.equal(new Date(after.ends_at).getTime(), new Date(current.ends_at).getTime());
+    assert.equal((await membershipSale(first.json.checkoutSessionId)).status, "refunded");
+    assert.equal((await membershipSale(second.json.checkoutSessionId)).status, "completed");
+  });
+
+  test("Q25d3 a membership refund whose payment or refund Square cannot read right now is retried, not acknowledged, and ends the membership when it is read", async () => {
+    const creator = await membershipCreator("refund-blip");
     const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
     const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
     assert.equal((await webhook(paymentUpdated(pay))).status, 200);
-    assert.equal((await membershipOf(creator))?.status, "active");
-    const r = await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
-      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id,
-        amount_money: { amount: 900, currency: "USD" } } } } });
+    const refund = squareRefund(pay, "COMPLETED");
+    const event = refundEvent("refund.updated", refund, pay.order_id!);
+    fake.state.paymentReadFailure = 503;
+    let blip: { status: number; text: string };
+    try {
+      blip = await webhook(event);
+    } finally {
+      fake.state.paymentReadFailure = undefined;
+    }
+    assert.equal(blip.status, 500, `a refund whose payment could not be read was acknowledged, so Square would never retry it: ${blip.text}`);
+    assert.ok(await accessActive(creator));
+    fake.state.refundReadFailure = 503;
+    let refundBlip: { status: number; text: string };
+    try {
+      refundBlip = await webhook(event);
+    } finally {
+      fake.state.refundReadFailure = undefined;
+    }
+    assert.equal(refundBlip.status, 500, `a refund Square could not be read for was acknowledged: ${refundBlip.text}`);
+    assert.ok(await accessActive(creator));
+    const retry = await webhook(event);
+    assert.equal(retry.status, 200, retry.text);
+    assert.ok(!await accessActive(creator), `Square's retry of a completed refund did not end the membership: ${retry.text}`);
+  });
+
+  test("Q25d4 a refund whose own event was missed (handled while the grant was in flight, or lost) still ends the membership on the payment.updated that follows it", async () => {
+    // The refund event can arrive while the grant is between reading Square and committing: it finds the session not credited and is
+    // acknowledged, and the grant then commits a refunded period. Square's payment.updated, which carries refunded_money, comes after.
+    const creator = await membershipCreator("refund-missed");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+    assert.ok(await accessActive(creator));
+    squareRefund(pay, "COMPLETED");
+    fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+    const r = await webhook(paymentUpdated({ ...pay, refunded_money: { amount: 900, currency: "USD" } }));
     assert.equal(r.status, 200, r.text);
-    assert.match(r.text, /unsupported_event/, r.text);
-    assert.equal((await membershipOf(creator))?.status, "active");
-    assert.equal(await membershipSales(creator), 1);
+    assert.ok(!(await accessActive(creator)), `a refunded membership survived its payment.updated: ${r.text}`);
+    assert.equal((await membershipSale(start.json.checkoutSessionId)).status, "refunded");
+
+    // A payment.updated that merely CLAIMS refunded_money, for a payment Square holds no refund on, ends nothing.
+    const other = await membershipCreator("refund-claimed");
+    const second = await call("POST", `/api/drinks/creators/${other}/membership/create-checkout`, "buyer", {});
+    const otherPay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, second.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(otherPay))).status, 200);
+    const claim = await webhook(paymentUpdated({ ...otherPay, refunded_money: { amount: 900, currency: "USD" } }));
+    assert.equal(claim.status, 200, claim.text);
+    assert.ok(await accessActive(other), `a body's refunded_money was taken as a refund: ${claim.text}`);
+  });
+
+  /** Waits (bounded) until `n` backends in this scratch database are waiting on a lock. Not an assertion: the outcome is. */
+  const lockWaiters = async (n: number) => {
+    for (let i = 0; i < 300; i += 1) {
+      const waiting = await count(`SELECT count(*) n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`);
+      if (waiting >= n) return waiting;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return count(`SELECT count(*) n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`);
+  };
+
+  test("Q25d5 a refund that completes while the grant is in flight ends the membership, whichever of the two commits first", async () => {
+    // Independent review on #1774: the refund's event found the session not yet credited and was acknowledged, the refund's payment.updated
+    // marked it 'failed', and then the grant, which had read Square before the refund, committed over 'failed'. A refunded period stayed
+    // granted and nothing would ever retry it.
+    const sessionFor = async (label: string) => {
+      const creator = await membershipCreator(label);
+      const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+      const sessionId = start.json.checkoutSessionId as string;
+      const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id);
+      return { creator, sessionId, pay };
+    };
+
+    // 1. The grant commits first. Hold the session row so the grant (already past its Square read) waits, then let the refund land and be
+    //    delivered; it queues behind the grant, and must end the membership once the grant has committed.
+    {
+      const { creator, sessionId, pay } = await sessionFor("race-grant-first");
+      const holder = await local.connect();
+      let grant: Promise<{ status: number; text: string }>;
+      let refundDelivery: Promise<{ status: number; text: string }>;
+      try {
+        await holder.query("BEGIN");
+        await holder.query(`SELECT 1 FROM creator_membership_checkout_sessions WHERE id = $1 FOR UPDATE`, [sessionId]);
+        grant = webhook(paymentUpdated(pay));
+        assert.ok((await lockWaiters(1)) >= 1, "the grant never reached the session lock");
+        const refund = squareRefund(pay, "COMPLETED");
+        fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+        refundDelivery = webhook(refundEvent("refund.updated", refund, pay.order_id!));
+        await lockWaiters(2);
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+      const [g, r] = await Promise.all([grant!, refundDelivery!]);
+      assert.equal(g.status, 200, g.text);
+      assert.equal(r.status, 200, r.text);
+      assert.ok(!(await accessActive(creator)), `a refund that completed while the grant was in flight left the period granted: ${r.text}`);
+      assert.equal((await membershipSale(sessionId)).status, "refunded");
+    }
+
+    // 2. The refund is seen first. The grant read the payment before the refund; the refund's delivery then marks the session refunded,
+    //    and the grant, committing late on its stale read, must refuse.
+    {
+      const { creator, sessionId, pay } = await sessionFor("race-refund-first");
+      fake.state.paymentReadDelayMs = 2000;
+      let grant: Promise<{ status: number; text: string }>;
+      try {
+        grant = webhook(paymentUpdated(pay));
+        // The collection reconciler reads this payment first; the grant's own read is the one after the membership verifier's ORDER read.
+        const verifierPaymentRead = () => {
+          const orderRead = fake.requests.findIndex((q) => q.method === "GET" && q.path === `/v2/orders/${pay.order_id}`);
+          return orderRead >= 0 && fake.requests.slice(orderRead).some((q) => q.method === "GET" && q.path === `/v2/payments/${pay.id}`);
+        };
+        for (let i = 0; i < 500 && !verifierPaymentRead(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.ok(verifierPaymentRead(), "the grant never read the payment");
+      } finally {
+        fake.state.paymentReadDelayMs = undefined;
+      }
+      const refund = squareRefund(pay, "COMPLETED");
+      fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+      const r = await webhook(refundEvent("refund.updated", refund, pay.order_id!));
+      assert.equal(r.status, 200, r.text);
+      const g = await grant!;
+      assert.equal(g.status, 200, g.text);
+      assert.ok(!(await accessActive(creator)), `a grant that read Square before the refund committed a refunded period: ${g.text}`);
+      assert.equal(await membershipSales(creator), 0, "a refunded payment was recorded as a sale");
+      assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).status, "failed");
+    }
   });
 
   test("Q25e a completed order whose payment Square cannot read right now is not granted: the webhook is retried, and a refund it would have hidden is still seen", async () => {
