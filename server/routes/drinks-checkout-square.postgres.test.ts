@@ -27,6 +27,10 @@
  *  Q22 a promo code is counted once per sale, on its first grant, whatever re-runs that grant or however the grants interleave.
  *  Q23 Q16's holder-token rule on every other branch of both webhook reconcilers.
  *  Q24 a verified mismatch permanently revokes that checkout across webhooks and polling.
+ *  Q25 a creator membership is credited by Square's webhook, not only by the member's own poll, on Square's word and never the body's;
+ *      a failed delivery is credited on retry (Q25b); a payment refunded before it was credited is never granted (Q25c); membership
+ *      refund events are acknowledged and change nothing (Q25d); an unreadable payment grants nothing and is retried (Q25e); a poll
+ *      that read Square before the webhook granted does not un-spend the session (Q25f).
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -1314,5 +1318,186 @@ if (!PG_URL) {
       assert.equal(valid.json.owned, true);
       assert.equal((await poll()).json.status, "revoked");
     }
+  });
+
+  /** A creator with an active monthly plan, for Q25. */
+  const membershipCreator = async (label: string) => {
+    const creator = `xq-creator-${label}-${t()}`;
+    await insert("users", { id: creator, username: creator, email: `${creator}@test.invalid`, display_name: `Creator ${label}` });
+    await insert("creator_membership_plans", { creator_user_id: creator, slug: `plan-${t()}`, name: "Bar Club", price_cents: 900, billing_interval: "monthly", is_active: true });
+    return creator;
+  };
+  /** payment.updated exactly as Square sends one: snake_case, the payment under data.object.payment. */
+  const paymentUpdated = (pay: { id: string; order_id?: string; status?: string; refunded_money?: unknown }, eventId = `evt-${t()}`) => ({
+    merchant_id: "MERCHANT_1", type: "payment.updated", event_id: eventId, created_at: new Date().toISOString(),
+    data: { type: "payment", id: pay.id, object: { payment: {
+      id: pay.id, order_id: pay.order_id, status: pay.status ?? "COMPLETED", location_id: "LOC_1",
+      amount_money: { amount: 900, currency: "USD" }, total_money: { amount: 900, currency: "USD" },
+      ...(pay.refunded_money ? { refunded_money: pay.refunded_money } : {}),
+    } } },
+  });
+  const membershipOf = (creator: string) => one(`SELECT * FROM creator_memberships WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator);
+  const membershipSales = (creator: string) => count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE user_id = $1 AND creator_user_id = $2`, U.buyer, creator);
+
+  test("Q25 a membership paid in a tab the member closed is credited by Square's webhook, without the member's browser, and only for what Square says was paid", async () => {
+    // Before: only the member's own poll of the status route credited a membership, and that poll reads only the LATEST session. A member
+    // who paid, closed the tab, and later opened (and abandoned) a second checkout was never credited at all.
+    const creator = await membershipCreator("hook");
+    const paid = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(paid.status, 201, paid.text);
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, paid.json.checkoutSessionId)).square_order_id);
+    const later = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    assert.equal(later.status, 201, later.text);
+    // The walk-around this closes, shown first: the poll the creator's page makes (no session id) never sees the paid session.
+    const poll = await call("GET", `/api/drinks/creators/${creator}/membership/status`, "buyer");
+    assert.notEqual(poll.json.membership?.status, "active", `expected the latest-session poll to miss the paid session: ${poll.text}`);
+    assert.equal(await membershipSales(creator), 0);
+
+    const eventId = `evt-${t()}`;
+    const delivered = await webhook(paymentUpdated(pay, eventId));
+    assert.equal(delivered.status, 200, delivered.text);
+    const granted = await membershipOf(creator);
+    assert.equal(granted?.status, "active", `the webhook did not credit a paid membership: ${delivered.text}`);
+    assert.equal(await membershipSales(creator), 1);
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, paid.json.checkoutSessionId)).status, "completed");
+
+    // Square delivers at least once: the same event again, and a different event for the same payment, change nothing.
+    for (const again of [paymentUpdated(pay, eventId), paymentUpdated(pay)]) {
+      assert.equal((await webhook(again)).status, 200);
+      assert.equal(await membershipSales(creator), 1, "a repeated delivery recorded a second sale");
+      assert.equal(new Date((await membershipOf(creator)).ends_at).getTime(), new Date(granted.ends_at).getTime(), "a repeated delivery extended the period");
+    }
+
+    // The body is not evidence: a payment.updated claiming COMPLETED for an order Square has not been paid grants nothing.
+    const other = await membershipCreator("hook-lie");
+    const unpaid = await call("POST", `/api/drinks/creators/${other}/membership/create-checkout`, "buyer", {});
+    const orderId = (await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, unpaid.json.checkoutSessionId)).square_order_id;
+    const lie = await webhook(paymentUpdated({ id: `PAYMENT_FORGED_${t()}`, order_id: orderId }));
+    assert.equal(lie.status, 200, lie.text);
+    assert.equal(await membershipOf(other), null, `a webhook body was taken as payment: ${lie.text}`);
+    assert.equal(await count(`SELECT count(*) n FROM creator_membership_sales_ledger WHERE creator_user_id = $1`, other), 0);
+  });
+
+  test("Q25b a membership delivery that fails part-way is credited when Square retries it", async () => {
+    // The collection and bundle reconcilers record every event they see. On the retry the bundle reconciler found its own 'ignored' row
+    // and answered "duplicate", so the event never reached the membership reconciler again: one Square blip lost the credit for good.
+    const creator = await membershipCreator("retry");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    const event = paymentUpdated(pay);
+    fake.state.evidenceFailure = 503;
+    let first: { status: number; text: string };
+    try {
+      first = await webhook(event);
+    } finally {
+      fake.state.evidenceFailure = undefined;
+    }
+    assert.equal(first.status, 500, `a delivery whose Square readback failed must not be acknowledged: ${first.text}`);
+    assert.equal(await membershipOf(creator), null);
+
+    const retry = await webhook(event);
+    assert.equal(retry.status, 200, retry.text);
+    assert.equal((await membershipOf(creator))?.status, "active", `Square's retry was not credited: ${retry.text}`);
+    assert.equal(await membershipSales(creator), 1);
+  });
+
+  test("Q25c a membership payment refunded before it was ever credited is never granted: not by the refund's payment.updated, not by a poll", async () => {
+    // A refund leaves the payment COMPLETED and adds refunded_money, and the order stays COMPLETED. The verifier read only those, so the
+    // payment.updated that Square sends alongside a refund would have granted the refunded membership (and the member's next poll did).
+    const creator = await membershipCreator("refunded");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+
+    const hook = await webhook(paymentUpdated({ ...pay, refunded_money: { amount: 900, currency: "USD" } }));
+    assert.equal(hook.status, 200, hook.text);
+    assert.equal(await membershipOf(creator), null, `a refunded membership payment was granted by the webhook: ${hook.text}`);
+    const polled = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    assert.equal(polled.status, 200, polled.text);
+    assert.notEqual(polled.json.membership?.status, "active", `a refunded membership payment was granted by the poll: ${polled.text}`);
+    assert.equal(polled.json.checkout?.status, "failed", polled.text);
+    assert.equal(await membershipOf(creator), null);
+    assert.equal(await membershipSales(creator), 0);
+  });
+
+  test("Q25d a refund event for a membership is acknowledged and changes nothing (membership refunds are not reconciled)", async () => {
+    // Pins today's rule so a change to it is deliberate: the period a member paid for is kept when Square reports a refund.
+    const creator = await membershipCreator("refund-event");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    assert.equal((await webhook(paymentUpdated(pay))).status, 200);
+    assert.equal((await membershipOf(creator))?.status, "active");
+    const r = await webhook({ merchant_id: "MERCHANT_1", type: "refund.updated", event_id: `evt-${t()}`, created_at: new Date().toISOString(),
+      data: { type: "refund", id: `REFUND_${t()}`, object: { refund: { id: `REFUND_${t()}`, status: "COMPLETED", payment_id: pay.id, order_id: pay.order_id,
+        amount_money: { amount: 900, currency: "USD" } } } } });
+    assert.equal(r.status, 200, r.text);
+    assert.match(r.text, /unsupported_event/, r.text);
+    assert.equal((await membershipOf(creator))?.status, "active");
+    assert.equal(await membershipSales(creator), 1);
+  });
+
+  test("Q25e a completed order whose payment Square cannot read right now is not granted: the webhook is retried, and a refund it would have hidden is still seen", async () => {
+    // Independent review on #1769: fetchSquareOrderVerification swallows a failed payments.get and carries on with no payment, and
+    // parseSquareOrderState treats "no payment" as paid when the order is COMPLETED. So the refund guard read nothing, and a refunded
+    // membership was granted whenever the payment read failed -- on the refund's own payment.updated, answered 200 and never retried.
+    const creator = await membershipCreator("unreadable");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const pay = fake.payOrder((await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).square_order_id);
+    fake.payments.get(pay.id)!.refunded_money = { amount: 900, currency: "USD" };
+    const event = paymentUpdated({ ...pay, refunded_money: { amount: 900, currency: "USD" } });
+    fake.state.paymentReadFailure = 503;
+    let blip: { status: number; text: string };
+    let polled: Awaited<ReturnType<typeof call>>;
+    try {
+      blip = await webhook(event);
+      polled = await call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${start.json.checkoutSessionId}`, "buyer");
+    } finally {
+      fake.state.paymentReadFailure = undefined;
+    }
+    assert.equal(blip.status, 500, `a delivery whose payment could not be read was acknowledged: ${blip.text}`);
+    assert.equal(polled.status, 200, polled.text);
+    assert.equal(polled.json.checkout?.status, "pending", `the poll should wait for a readable payment: ${polled.text}`);
+    assert.equal(await membershipOf(creator), null, "a membership was granted on an order whose payment could not be read");
+
+    const retry = await webhook(event);
+    assert.equal(retry.status, 200, retry.text);
+    assert.equal(await membershipOf(creator), null, `the retry granted a refunded payment: ${retry.text}`);
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, start.json.checkoutSessionId)).status, "failed");
+  });
+
+  test("Q25f a poll that read the order before the webhook granted it does not write the session back to pending, so it stays spent and a cancellation stands", async () => {
+    // Independent review on #1769: the verifier reads Square, then writes, keyed only by id. A poll that read the order while it was
+    // still OPEN, finishing after the webhook had granted, wrote status 'pending' over 'completed'. The session then failed the spent test
+    // (status completed AND a sale), so after the member cancelled, the next poll re-read the COMPLETED order and revived it: Q4's bug.
+    const creator = await membershipCreator("race");
+    const start = await call("POST", `/api/drinks/creators/${creator}/membership/create-checkout`, "buyer", {});
+    const sessionId = start.json.checkoutSessionId as string;
+    const orderId = (await one(`SELECT square_order_id FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).square_order_id;
+    fake.state.orderReadDelayMs = 1500;
+    const slowPoll = call("GET", `/api/drinks/creators/${creator}/membership/status?checkoutSessionId=${sessionId}`, "buyer");
+    try {
+      // Wait until the poll's order read has reached the fake (it answers with the order as it stood then: OPEN).
+      for (let i = 0; i < 200 && !fake.requests.some((r) => r.method === "GET" && r.path === `/v2/orders/${orderId}`); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(fake.requests.some((r) => r.method === "GET" && r.path === `/v2/orders/${orderId}`), "the poll never asked Square for the order");
+      fake.state.orderReadDelayMs = undefined;
+      const pay = fake.payOrder(orderId);
+      const hook = await webhook(paymentUpdated(pay));
+      assert.equal(hook.status, 200, hook.text);
+      assert.equal((await membershipOf(creator))?.status, "active", "the webhook did not grant");
+    } finally {
+      fake.state.orderReadDelayMs = undefined;
+    }
+    const stale = await slowPoll;
+    assert.equal(stale.status, 200, stale.text);
+    assert.equal((await one(`SELECT status FROM creator_membership_checkout_sessions WHERE id = $1`, sessionId)).status, "completed",
+      "a poll that read the order before payment wrote the granted session back to pending");
+
+    await local.query(`UPDATE creator_memberships SET status = 'canceled', canceled_at = NOW() WHERE user_id = $1 AND creator_user_id = $2`, [U.buyer, creator]);
+    const after = await call("GET", `/api/drinks/creators/${creator}/membership/status`, "buyer");
+    assert.equal(after.status, 200, after.text);
+    assert.equal((await membershipOf(creator))?.status, "canceled", `a cancelled membership was revived by the next poll: ${after.text}`);
+    assert.equal(await membershipSales(creator), 1);
   });
 }

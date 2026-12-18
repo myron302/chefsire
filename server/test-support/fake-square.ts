@@ -54,6 +54,10 @@ export type FakeSquareState = {
   checkoutCreateDelayMs?: number;
   /** Phase 2Q: when set, `GET /v2/orders/:id` and `GET /v2/payments/:id` answer with this status. */
   evidenceFailure?: number;
+  /** When set, `GET /v2/payments/:id` alone answers with this status (the order read still works), as a Square blip on one call would. */
+  paymentReadFailure?: number;
+  /** Holds the `GET /v2/orders/:id` answer this long, and answers with the order AS IT STOOD WHEN ASKED, so a payment that lands meanwhile is not in it. */
+  orderReadDelayMs?: number;
   /** Phase 2Q: when set, `DELETE /v2/online-checkout/payment-links/:id` answers with this status instead of deleting. */
   linkDeleteFailure?: number;
   /** Phase 2Q: pad generated order / payment-link ids to this many characters (Square's documented maximum is 192), to exercise long identifiers. */
@@ -72,7 +76,7 @@ export type FakeSquareState = {
 /** Phase 2Q: the fake's checkout/order/payment world. Every field is plain JSON in Square's own snake_case shape. */
 export type FakeOrder = { id: string; location_id: string; reference_id?: string; state: string; total_money: { amount: number; currency: string }; tenders: { id: string; payment_id: string; amount_money?: { amount: number; currency: string } }[]; line_items?: unknown[] };
 export type FakeRefund = { id: string; payment_id: string; status: string; amount_money: { amount: number; currency: string }; reason?: string; created_at?: string };
-export type FakePayment = { id: string; order_id?: string; location_id?: string; reference_id?: string; status: string; amount_money: { amount: number; currency: string }; total_money: { amount: number; currency: string }; tip_money?: { amount: number; currency: string }; created_at?: string; updated_at?: string; refund_ids?: string[] };
+export type FakePayment = { id: string; order_id?: string; location_id?: string; reference_id?: string; status: string; amount_money: { amount: number; currency: string }; total_money: { amount: number; currency: string }; tip_money?: { amount: number; currency: string }; created_at?: string; updated_at?: string; refund_ids?: string[]; refunded_money?: { amount: number; currency: string } };
 
 export type RecordedRequest = { method: string; path: string; authorization: string | undefined; body: string };
 
@@ -215,7 +219,9 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
         if (state.evidenceFailure) { res.statusCode = state.evidenceFailure; res.end(state.evidenceFailure >= 500 ? JSON.stringify({ errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] }) : failureBody); return; }
         const order = orders.get(path.split("/").pop()!);
         if (!order) { res.statusCode = 404; res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] })); return; }
-        res.end(JSON.stringify({ order }));
+        const snapshot = JSON.stringify({ order });
+        if (state.orderReadDelayMs) await new Promise((resolve) => setTimeout(resolve, state.orderReadDelayMs));
+        res.end(snapshot);
       } else if (req.method === "POST" && path === "/v2/payments") {
         // Marketplace capture (CreatePayment), with Square's idempotency: the same key returns the SAME payment.
         const request = JSON.parse(body || "{}") as { idempotency_key?: string; source_id?: string; amount_money?: { amount: number; currency: string }; location_id?: string; reference_id?: string; note?: string };
@@ -279,6 +285,7 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
         if (!refund) { res.statusCode = 404; res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] })); return; }
         res.end(JSON.stringify({ refund }));
       } else if (req.method === "GET" && path.startsWith("/v2/payments/")) {
+        if (state.paymentReadFailure) { res.statusCode = state.paymentReadFailure; res.end(JSON.stringify({ errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] })); return; }
         if (state.evidenceFailure) { res.statusCode = state.evidenceFailure; res.end(state.evidenceFailure >= 500 ? JSON.stringify({ errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] }) : failureBody); return; }
         const payment = payments.get(path.split("/").pop()!);
         if (!payment) { res.statusCode = 404; res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] })); return; }

@@ -17546,6 +17546,12 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
   });
 
   if (!held.claimed) {
+    // As the collection reconciler: an event already found to be no bundle's may be a membership's, and the route sends a
+    // "session_not_found" on to the membership reconciler. Answered "duplicate", a membership delivery that failed (500, so Square
+    // retried) never reached it again (drinks-checkout-square Q25b).
+    if (held.seen?.status === "ignored" && !held.seen.checkoutSessionId) {
+      return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+    }
     if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
@@ -17832,6 +17838,32 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
 
   const verification = await fetchSquareOrderVerification(session as any);
   const parsed = parseSquareOrderState(verification?.order ?? null, verification?.payment ?? null, session.amountCents);
+  // fetchSquareOrderVerification swallows a failed payments.get and returns no payment, and parseSquareOrderState then calls a COMPLETED
+  // order paid. Without the payment there is nothing to check for a refund, so a refunded membership was granted whenever that one read
+  // failed (independent review on #1769; drinks-checkout-square Q25e). Wait for a readable payment: the poll reports pending, and the
+  // webhook path throws so Square retries. Nothing is written.
+  if (parsed.status === "completed" && !verification?.payment) {
+    return { status: "pending" as CreatorMembershipCheckoutStatus, membership: null, failureReason: null, paymentUnreadable: true };
+  }
+  // A refunded payment keeps status COMPLETED (it gains refunded_money), so parseSquareOrderState calls it completed. Never grant one:
+  // a membership refunded before it was first credited would otherwise be granted by the next poll, and, now that the webhook runs this
+  // too, by the payment.updated Square sends alongside the refund itself (drinks-checkout-square Q25c). A membership already granted is
+  // not touched here: membership refunds are not reconciled (see the record), and the spent check above returns before this.
+  if (parsed.status === "completed" && bigintAmountToNumber(verification?.payment?.refundedMoney?.amount) > 0) {
+    const failureReason = "Square reports this payment as refunded.";
+    await db
+      .update(creatorMembershipCheckoutSessions)
+      .set({
+        status: "failed",
+        squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
+        squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
+        failureReason,
+        lastVerifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
+    return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason };
+  }
   if (parsed.status === "completed") {
     await grantCreatorMembership(session, parsed.squarePaymentId ?? null, parsed.squareOrderId ?? null);
     const refreshed = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
@@ -17848,9 +17880,65 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
       lastVerifiedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+    // Square was read before this write. A webhook (or another poll) may have granted the session meanwhile; written back to pending, it
+    // would no longer be spent, and a later poll would grant its COMPLETED order again and revive a cancelled membership (Q4's bug; the
+    // independent review on #1769; drinks-checkout-square Q25f). A completed session is only ever written by the grant.
+    .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
 
   return { status: parsed.status as CreatorMembershipCheckoutStatus, membership: null, failureReason: parsed.failureReason ?? null };
+}
+
+/**
+ * A Square webhook for a creator membership's checkout. Reached only when neither the collection nor the bundle reconciler owns the event.
+ *
+ * It trusts nothing in the body except which order to look at: it finds the member's checkout session by that Square order and runs the
+ * same verification the status poll runs, which reads the order and payment back from Square and grants on what Square says. So a body
+ * that claims a payment Square has not taken grants nothing (Q25), and a delivery is idempotent for the same reason the poll is: a
+ * session whose sale is recorded is spent. There is no event table of its own, because no event's content is acted on. A failure throws,
+ * the route answers 500, and Square retries; the bundle reconciler passes the retry back here (Q25b).
+ *
+ * Refunds of a membership are NOT reconciled: refund.* events are acknowledged and logged, and a granted membership keeps its period.
+ * What a membership refund should do (end it now, or at the period's end) is a product decision the record carries.
+ */
+async function reconcileMembershipSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  if (!db) throw new Error("Database unavailable");
+  const eventId = String(payload.event_id || "").trim();
+  const eventType = String(payload.type || "").trim().toLowerCase();
+  if (!eventId || !eventType) return { ok: false, ignored: true, reason: "invalid_event" } as const;
+
+  const { objectType, resource } = extractSquareWebhookObject(payload);
+  // payment.* and refund.* carry order_id; order.updated carries order_updated.order_id; an order object is its own id.
+  const squareOrderId = typeof resource?.orderId === "string"
+    ? resource.orderId
+    : objectType === "order" && typeof resource?.id === "string"
+      ? resource.id
+      : null;
+  if (!squareOrderId) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+
+  const [session] = await db
+    .select()
+    .from(creatorMembershipCheckoutSessions)
+    .where(eq(creatorMembershipCheckoutSessions.squareOrderId, squareOrderId))
+    .limit(1);
+  if (!session) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+
+  if (!eventType.startsWith("payment.") && !eventType.startsWith("order.")) {
+    if (eventType.startsWith("refund.")) {
+      console.warn("[drinks/memberships] Square reported a refund for a membership checkout; membership refunds are not reconciled", {
+        eventId,
+        eventType,
+        checkoutSessionId: session.id,
+      });
+    }
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "unsupported_event" } as const;
+  }
+
+  const verified = await verifyMembershipCheckoutSession(session);
+  if ("paymentUnreadable" in verified && verified.paymentUnreadable) {
+    // Not a 2xx: Square stops retrying on one, and this payment has not been checked yet (Q25e).
+    throw new Error("Square payment for a membership checkout could not be read; Square will retry");
+  }
+  return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: verified.status } as const;
 }
 
 async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutSessionRecord): Promise<SquareCheckoutVerificationResult> {
@@ -28782,7 +28870,11 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
 
     const payload = (req.body ?? {}) as SquareWebhookEventBody;
     const collectionResult = await reconcileSquareWebhookEvent(payload);
-    const result = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    const bundleResult = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    // Neither a collection nor a bundle: it may be a creator membership's payment. Before this, a membership was credited only when the
+    // member's own browser polled the status route, so a member who paid and closed the tab waited for their next visit, and one who then
+    // opened a second checkout was never credited at all (the poll reads only the latest session). drinks-checkout-square Q25.
+    const result = bundleResult.reason === "session_not_found" ? await reconcileMembershipSquareWebhookEvent(payload) : bundleResult;
     if (result.reason === "in_flight") {
       // Another delivery of this event holds it and has not finished. Not a 2xx: Square stops retrying on one, and if that holder dies
       // the event would be lost. A later retry finds it finished (a duplicate) or abandoned (reclaimed). drinks-checkout-square Q13.
