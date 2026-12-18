@@ -1,5 +1,6 @@
 // client/src/pages/dm/InboxPage.tsx
 import * as React from "react";
+import { dmErrorMessage } from "@/lib/dmError";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -60,7 +61,7 @@ async function startThread(toUsername: string): Promise<{ threadId: string }> {
     credentials: "include",
     body: JSON.stringify({ participantIds: [user.id] }),
   });
-  if (!r.ok) throw new Error(`Failed to create thread (${r.status})`);
+  if (!r.ok) throw new Error(await dmErrorMessage(r, `Failed to create thread (${r.status})`));
   return r.json();
 }
 
