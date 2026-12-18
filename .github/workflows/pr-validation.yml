@@ -547,6 +547,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/drinks-checkout-square.postgres.test.ts
+      - name: A catering booking message spends the same per-member message budget as a direct message -- refused 429 past it, nothing written, and a send that writes nothing spends nothing
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/catering-booking-message-rate-limit.postgres.test.ts
       - name: Marketplace payment and refund past the Square gate, against a local fake Square -- one capture per order, a declined card leaves the order payable, a lost response is recovered without a second charge, and a refund reverses the sale once
         env:
           # Builds its own production-shaped database, like the sweeps above.
