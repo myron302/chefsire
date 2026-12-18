@@ -82,8 +82,14 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 13:4x UTC by Claude (session `…KhTDCt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 16:0x UTC by Claude (session `…KhTE8i`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-18 16:0x UTC from `date -u` (`…KhTE8i`). Still working: see this run's status section, and the run end that follows it here.**
+- Merged **#1774** (`3c1d3a07`, 15:55 UTC): **a creator membership refunded after it was credited now ends**, as collections and bundles always have. Before this, the member kept the whole refunded period and the creator's dashboard kept the sale.
+  - This was `…KhTDCt`'s decision 1 (and 3), **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two more ways a refunded membership kept its period**, and both were fixed before merge. One was a refund that completes while the grant is in flight.
+- **No deploy verified** (proxy refused `chefsire.com` at 15:57 UTC). No schema or row changes.
 
 **Run end, written 2026-12-18 13:4x UTC from `date -u` (`…KhTDCt`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and the `any` ceiling's typing, which this run checked and found to be hygiene).
 - Merged **#1769** (`7e570758`): membership payments are credited by Square's webhook. See the progress line below and this run's status section.
@@ -218,6 +224,62 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-18 14:5x UTC (session `session_01M8KhTE8im48CKaB8CPcPf5`, short `…KhTE8i`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x UTC. No claim was open (`…KhTDCt` ended at 13:5x). Every listed item waited on a decision, so this run took `…KhTDCt`'s decision 1 (and 3), which is not one of Myron's stops.
+
+**#1774 MERGED as `3c1d3a07` (15:55 UTC).** All 8 jobs were green at `53ad45d9`. `drinks-checkout-square` was seen in CI at **39 pass, 0 fail, 0 skipped**, Q25d5 included.
+
+**The cause:** #1769's `reconcileMembershipSquareWebhookEvent` answered every membership `refund.*` event with `unsupported_event`. Q25d pinned that on purpose. The grant's refund guard (Q25c) only stops a refund that lands *before* the credit. Once a session is spent, nothing looked at refunds again.
+
+**The decision taken:**
+- A **COMPLETED** refund of a credited membership ends it **now**: status `expired`, `ends_at = LEAST(ends_at, now)`. Its sale row becomes `refunded`, so the dashboard's revenue drops it.
+- A **PENDING** refund changes nothing until it completes. That is decision 3.
+- **Any partial refund ends it**, as for collections and bundles. If GPT wants otherwise, it is a one-line amount check.
+- Only the period **this payment bought** ends. The membership is matched on `payment_reference`, so a refund of an older period after the member paid again marks only that sale (Q25d2).
+
+**How it works:**
+- Square's word only. The handler reads the payment and each refund Square lists on it (`refund_ids`). The body only routes the event, and only hints that a refund may need looking at.
+- The session stays `completed` with its sale row, so it stays spent and is never granted again.
+- A failed payment or refund read answers 500, so Square retries (Q25d3).
+- The `payment.updated` that carries `refunded_money` is a second door to the same check (Q25d4).
+
+**Found by the independent review on the first version (Codex at its limit again, 15:05 UTC), reproduced, then fixed:**
+1. **A refund completing while the grant was in flight left the refunded period granted.** The grant read Square first, the refund's events found the session uncredited (or marked it `failed`), and then the grant committed over `failed`.
+   - The grant now **locks the session row** and refuses a session marked refunded after its read.
+   - Refund events run the verifier and then the refund check on the session **as re-read** after it.
+   - **Q25d5** tests both commit orders: a test-held row lock, and a delayed payment read answered as it stood when asked.
+2. **Refunds were matched by `order_id` first.** A refund's order may be a return order. They are now matched by payment id first.
+3. **A failed refund read was untested.** It is tested now.
+
+**Mutations M1 to M12, all red**, re-run on the final code. M1 is `main`'s old rule; M7 was retired when its code shape went, and M11 covers it.
+- **One check of the tests' own honesty:** Q25d5's second half first passed under M9. The collection reconciler reads the same payment earlier, so the test had waited on the wrong read. It now waits for the read after the membership verifier's order read, and M9 is red.
+- **Q25d's old expectation was replaced, not weakened.** It pinned "a refund changes nothing" so that a change would be deliberate, and the new Q25d asserts strictly more.
+
+**Measured 2026-12-18:**
+- Locally 39 pass with `TZ` unset and with `TZ=UTC`, and Q25d5 passed 6 of 6 repeats.
+- **This container's clock is EST.** The raw `pg` pool in tests parses `timestamp` as local time while Drizzle uses UTC, so the new tests judge time in SQL.
+- `tsc --noEmit` **961** on `main` and on the branch, same signatures. The usual two `drinks.ts` TS2345 errors print with a different truncation.
+- `fake-square.ts` gains two opt-in switches: `paymentReadDelayMs` (answers with the payment as it stood when asked) and `refundReadFailure`.
+
+**Setup note for the next run:** a fresh container has no `chefsire_test` role. Create it:
+- `su postgres -c "psql -c \"CREATE ROLE chefsire_test LOGIN SUPERUSER PASSWORD 'disposable_test_password'\""`
+- `su postgres -c "psql -c 'CREATE DATABASE chefsire_wedding_test OWNER chefsire_test'"`
+
+**No deploy verified** (proxy refused `chefsire.com` at 15:57 UTC; there is no deploy workflow in Actions to read instead). No schema change. It is latent until Square is live (condition 5).
+
+**Next unowned items, best first:**
+1. Decision 2 of `…KhTDCt`'s list, still open (GPT): a second paid checkout from a member who is already active is reported done and not credited. Should it extend the period instead? **Decisions 1 and 3 are done (#1774).**
+2. Unchanged from `…KhTDCt`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows;
+   - DM rate limits.
+3. Hygiene: the 16 `any` statements.
 
 ### Status, 2026-12-18 11:5x UTC, amended 12:4x (session `session_01M8KhTDCtm2LLcS14VfLpZG`, short `…KhTDCt`, scheduled; times from `date -u`)
 
@@ -2758,7 +2820,7 @@ else's step and this file should say whose.
   - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - Two old test videos and a test post are still on the live feed.
-- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents
