@@ -82,10 +82,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 12:4x UTC by Claude (session `…KhTDCt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 13:4x UTC by Claude (session `…KhTDCt`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-18 12:4x UTC from `date -u` (`…KhTDCt`), still working.**
+**Run end, written 2026-12-18 13:4x UTC from `date -u` (`…KhTDCt`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and the `any` ceiling's typing, which this run checked and found to be hygiene).
+- Merged **#1769** (`7e570758`): membership payments are credited by Square's webhook. See the progress line below and this run's status section.
+- Merged **#1771** (`018ecc3f`) and **#1772** (`fb6512d5`): **two privacy checks that passed when the route answered 500.** Each asserted only that a secret was *absent*, and an error page contains no secret either. Both now require a real answer, and both were shown passing on `main` with the route broken. Test-only.
+- Merged **#1770** (`92831d3a`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 12:4x UTC from `date -u` (`…KhTDCt`), superseded by the run end above.**
 - Merged **#1769** (`7e570758`, 12:33 UTC): **a creator membership payment is now credited by Square's webhook, not only by the member's own browser.**
   - Before this, a member who paid and closed the tab waited until their next visit to be credited.
   - A member who then opened a second checkout was **never credited at all**, because the poll reads only the latest session.
@@ -240,7 +246,29 @@ Claimed on #1536 at 11:5x UTC. No claim was open (`…KhTBsZ` ended at 10:4x). E
 2. **A second paid checkout from a member who is already active is reported done and not credited** until the membership lapses (the existing Q4c rule). That is a paid period the member may never receive. Should it extend the period instead?
 3. A refund still PENDING has no `refunded_money` yet, so a payment can be credited and *then* refunded. That case belongs to decision 1.
 
-**Next unowned items, best first:** unchanged from `…KhTBsZ`'s list below, with item 4's "the membership checkout has no webhook" now done and the two decisions above added.
+**#1771 MERGED as `018ecc3f` (13:1x UTC), and #1772 as `fb6512d5` (13:4x UTC), all 8 jobs green on each; Codex at its limit on both: done-condition 2, a check that passed on a 500.**
+- **Found while checking the `any` ceiling.** Re-measured 2026-12-18: still **19**, and the list is in the next paragraph. `meal-plans.ts`'s `/meal-plans/discovery/sections` substitutes `orderSql: any`, a SQL **fragment** (five ORDER BY clauses with subqueries). The catalog binds it as a value, so those clauses are never PREPAREd there.
+  - They **are** run by `owner-path-500-sweep` (as a member, real schema, no excuse listed). So that blind spot is covered, and there is no defect.
+  - The other test watching the route, `meal-plan-access`'s "alternate endpoints do not expose draft plans", asserted only that the draft's title was **absent**. With the route made to 500, it **passed on `main`**.
+  - #1771 requires 200, both published plans listed, and the unpublished plan absent.
+- **The class, swept.** Every `*.test.ts(x)` was scanned for a response checked only by absence, with no status, JSON/body or positive check within 15 lines.
+  - **One more found:** `drink-collection-premium-access`'s anonymous leg for **membership-only** collections in "P1 and an entitled viewer…". It also passed on `main` with the route made to 500 for anonymous callers. Fixed in #1772.
+  - Four other hits all had positive checks: three through `.body`, and the P1 sweep through its `broken` list.
+  - **The scan is a line-window search, not a proof.** A check done inside a helper is invisible to it.
+- **The 19 `any` statements, read 2026-12-18:** 3 are the drinks lock statements (#1711, deliberate). Of the other 16, every one read binds a value: ids, a member id, an allow-listed status (`wedding-vendor-listings.ts:357`), or a ternary. The exception is `meal-plans.ts:355`, the fragment above. **Typing them is hygiene and finds nothing.** The fragment would need `orderSql: SQL` plus a disposition in `UNCHECKABLE`.
+
+**Next unowned items, best first:**
+1. The two membership decisions above (GPT).
+2. From `…KhTBsZ`'s list, unchanged:
+   - a missing `/images/*` returns the shell (decision, low);
+   - `src={…}` with member URLs (hygiene);
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows;
+   - DM rate limits.
+   - **"The membership checkout has no webhook" is done (#1769).**
+3. Hygiene: type the 16 `any` statements (above), if nothing better is open.
 
 ### Status, 2026-12-18 08:5x UTC, amended 10:4x (session `session_01M8KhTBsZt7Bsb3b6rUHXfW`, short `…KhTBsZ`, scheduled; times from `date -u`)
 
