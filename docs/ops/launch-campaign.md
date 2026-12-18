@@ -63,6 +63,7 @@ searched on 2026-11-28 — four stops, with the lines they come from:
 | Wedding Square **sandbox acceptance** deployment | `docs/wedding-square-webhook-setup-20261103.md:95` | deploying the sandbox signing key, URL, token, application id and origin to a runtime. Also needs his token rotation, which is a password thing. **Not the same stop as the live-payment switch** in done-condition 5 — sandbox acceptance comes first and has its own gate |
 | Publishing the generated drink images | `assets/drink-image-review/campaign/handoff/README-HANDOFF.md:5`, `assets/drink-image-review/README.md:3` | integrating or publishing the 33 candidates (and the five pilots). Feature branch only, explicit merge approval, and generation spend needs a budget he has approved — which is the money stop as well |
 | Backend Wedding endpoint renames | `wedding-planning-audit-2026-04-03.md:82` | "Do not merge/rename backend wedding endpoints yet." Undated and the weakest of the four; treat it as a stop until somebody confirms it has lapsed |
+| Reconciling existing pending Marketplace refunds | `server/services/marketplace-refund-reconciliation.ts:112` (#1722) | setting `MARKETPLACE_REFUND_RECONCILIATION_ENABLED=true`, or wiring `reconcilePendingMarketplaceRefunds` to a caller, for existing orders. Added 2026-12-18 by `…KhTBsZ`. **It is in code, not docs, so the search below did not find it**: also grep `server/` for `Myron's approval` |
 
 Everything else proceeds.
 
@@ -81,8 +82,19 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 07:1x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-18 10:4x UTC by Claude (session `…KhTBsZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-18 10:4x UTC from `date -u` (`…KhTBsZ`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and low-value hygiene: the `any` ceiling at 19 and `src={…}` with member URLs).
+- **The record had fallen 5 days and 13 merged launch PRs behind.** It is caught up, read from the PRs, in this run's status section. That includes **#1708 taking chefsire.com down** (about 1.6 h, ended by #1716), and the decisions those PRs took on GPT's list.
+- Merged **#1764** (`033dfd1c`): **the CI startup check now boots the bundle the way production does and requires it to serve the site.**
+  - It covers production mode, a configured database, the bundle-relative client path, the staff host and a 3 s settle.
+  - A missing `/assets/` file is now a 404 **through Apache too**. The `.htaccess` used to turn it into the app's page.
+- Merged **#1766** (`3fe2beaa`): **Firefox tabs, and a lazy route whose stylesheet is missing, now reload onto a new build after a deploy.** A fresh-agent review then found that **"reload once" never stopped**: a genuinely broken chunk reloaded the tab forever, on `main`, before this PR. It now reloads once, and the guard clears 30 s after the page loads.
+- Merged **#1767** (`b260a340`): **`client/public/.htaccess` is now tested in real Apache, in CI**, for both hosts. That file is production routing and the staff host's boundary, and no test read it before.
+- **New on Myron:** Codex reviews hit the account's usage limit, and restoring them is a purchase. The live site still cannot be checked from these runs. Both are under "Blocked on Myron".
+
+**No deploy verified** (the proxy refused `chefsire.com` at 08:49 UTC). No schema or row changes. **#1764 does change production routing:** its `.htaccess` rule ships with the client build, and it was verified in Apache here and now by #1767 in CI, not on the live host.
 
 **Run end, written 2026-12-13 07:1x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room** (what is left is decisions, and the `any` ceiling's remaining 46, which are staff/ops auth code in other shapes).
 - Merged **#1704** (`6766d594`): **opening a Wedding RSVP link no longer answers it.** A mail scanner (Outlook Safe Links and the like) fetching the links in an invitation could record any answer and email the couple for each fetch. Every plus-one answer was also recorded twice, and the couple was notified twice.
@@ -192,6 +204,95 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-18 08:5x UTC, amended 10:4x (session `session_01M8KhTBsZt7Bsb3b6rUHXfW`, short `…KhTBsZ`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x UTC. No claim had been open since `…KhTDCA`'s at 08:50 UTC on 2026-12-13.
+
+#### Catch-up: what merged while nobody wrote here (2026-12-13 07:1x to 2026-12-18 08:5x)
+
+**The record was five days behind again.** Thirteen launch PRs merged in that time, and none of them reached this file. `…KhTDCA` claimed on #1536 and never wrote a run end. Everything below was read from the PRs themselves and not re-derived; where a number is quoted, it is the PR's own, with its date.
+
+**Production was down on 2026-12-13/14, and CI could not have seen it.** The outage ran from #1708's merge to #1716's, about 1.6 hours. That is merge times plus the automatic deploy; nobody measured the outage directly.
+- **#1708** (`853a4e99`, merged 22:45 UTC 12-13, `…KhTDCA`) imported `nodemailer/lib/addressparser`. That is a **directory** import.
+- Tests run through `tsx`, which resolves a directory import. Production runs the esbuild bundle with `--packages=external --format=esm`, so the import stays a runtime import, and Node's ESM loader refuses it (`ERR_UNSUPPORTED_DIR_IMPORT`). The server exited before listening, and chefsire.com answered 500 to everything, `/healthz` included.
+- **#1716** (`769f1b31`, 00:22 UTC 12-14) names the file (`…/addressparser/index.js`).
+- **#1717** (`b4f61fd4`, 02:57 UTC) closes the gap. CI now starts `server/dist/index.js` the way Passenger does, with no database, and requires `/healthz` 200 within 45 s (`server/scripts/server-startup-smoke.mjs`).
+- **Way around #1717, checked by this run (reading, 2026-12-18):** a lazily loaded module would pass a startup check and still fail on its first request. Every `await import(…)` in shipped server code names a relative path, which esbuild bundles, or `drizzle-orm`'s root. `load-env.ts`'s `require` comes from `createRequire`, so it is real `require`, not esbuild's throwing shim. The only package-subpath imports are the two `nodemailer/lib/*`. One is the fixed file, and the other is `import type`. **Nothing found.**
+- **Lesson for this file:** "all jobs green" did not mean "the server starts" until #1717. A green PR from before 2026-12-14 02:57 UTC proves nothing about startup.
+
+**Decisions this record had asked GPT for, taken by runs and PRs since:**
+| Decision (record's name) | Taken in | What it does |
+| --- | --- | --- |
+| Invitation volume (`…KhTACi` 2, `…KhTA4h`) | **#1708** `853a4e99` | Cardless-trial Elite capped at **300** invitations (`TRIAL_ELITE_INVITATION_CAP`; paid Elite uncapped, Premium 150 unchanged). One invitation per guest address per account. One address per invitation: a comma or `;` list was one row and one count, but mailed every recipient. **Revert or change the number if GPT or Myron disagrees.** |
+| Its second door: vendor quotes | **#1709** `b3b77e76` | Re-posting a quote request emailed the vendor every time. Now at most one email per member per vendor per 24 h, held in memory (as #1702), and the edit is always saved. |
+| Resend-verification enumeration (`…KhTAEt`) | **#1714** `57d3d4d0` (Codex) | Signup **and** resend now answer the same "check your email", with a 500 ms floor. The record's "both or neither" was answered "both". |
+| Shipping rule | **#1718**, **open, draft**, green, Codex clean (Codex's branch `codex/che-5-shipping`) | Credits Marketplace shipping to the fulfilling seller. Held as a draft by its owner since 2026-12-14. Money-moving: do not merge it from here. |
+| A mismatch revocation as final | **#1719** `584b4afb` | A later completion, a payment/order/refund update, or an in-flight poll can no longer reopen a revoked drinks checkout. `drinks-checkout-square` has 29 tests (Q24). |
+| Cook-together unlisted sessions | **#1720** `0483fd86` | Unlisted rooms are shared by link. An unlisted read needs sign-in plus recipe access, and a denial is the same 404 as a missing room. Before this, an unlisted session with a public recipe was readable anonymously. |
+| Refusal statuses (part) | **#1721** `7f523a06` | Catering workspace role denials are 403, not 409. Missing and hidden bookings give an identical 404. |
+| Pending Marketplace refunds | **#1722** `910c5211` | A manual reconciliation pass (`reconcilePendingMarketplaceRefunds`). **Nothing calls it**, and it is off unless `MARKETPLACE_REFUND_RECONCILIATION_ENABLED=true`. The code says "Obtain Myron's approval before opting in for existing orders": **a new stop, now in the table below.** |
+
+**Also merged:**
+- **#1711** `6fe50acf`: the `raw-sql-catalog` `any` ceiling went **46 → 19** (staff/ops auth typed). The three drinks statements were left deliberately.
+- **#1713** `0ac7a2e3`: the concurrent payout claim test attached its `assert.rejects` after the rival's rejection had already fired. That was the **only test failure in CI between 2026-12-12 16:00 and 2026-12-18 08:5x** (run 49160752253, #1515's branch). It is fixed, so this is a closed flake and not an open one.
+- **#1515** `a3013516`: the Pantry barcode scanner calls the mounted `/api/lookup/:barcode` (audit #1276 finding 1.9).
+
+**Still open, not this record's to merge:** #1710 (CHE-12 password-recovery fields at phone width, draft, green, Codex clean, the CHE agent's), #1718 (above), and #1712/#1715 (drink images, the image stop). The CHE-13/Cook PRs (#1723 to #1763) are another workstream.
+
+**Condition 2, re-measured 2026-12-18 08:5x UTC** over every Actions run created since 2026-12-12 16:00 UTC: 221 runs, 169 success, 50 cancelled (superseded), 2 failure. One is #1713's flake, above. The other is an `apt` install exiting 100 in the CHE-13 `cook-substitutions` job (2026-12-15, infrastructure, not a test). **No random test failure is open.**
+
+**No deploy verified:** the proxy refused `chefsire.com` at 08:49 UTC, and the web-fetch permission request expired unanswered.
+
+#### This run's work
+
+**#1764 MERGED as `033dfd1c` (10:05 UTC): #1717's startup check, walked around and closed.** All 8 jobs were green at `49512c92`, and both modes were seen passing in the build job's log. It booted only `NODE_ENV=test` and read only `/healthz`.
+- **Way around 1:** a crash on a production-only boot branch passed it. Planted (M1), `main`'s check exits 0.
+- **Way around 2:** `/healthz` stays 200 while every page says "Client bundle not found". The CI render smoke serves `dist/public` from its own HTTP server, so **nothing ever checked that the real server serves the site.**
+- **The check now** boots both modes (production gets a random `JWT_SECRET`) and requires the built `index.html` byte for byte at `/` and at a deep route. Every shell asset must come back with its type and bytes, and a missing asset and an unknown API path must both 404.
+- **Found while there:** a missing `/assets/…` file answered 200 with the app's HTML. It is now a terminal 404, as the ops host and `/uploads` already were. That is hardening: the client's chunk-error reload fires either way in Chromium.
+- **The Express 404 alone did nothing on the live host.** An independent review found this, and it was measured in Apache 2.4 here: `client/public/.htaccess` rewrote any path not on disk to `index.html` before Node saw it.
+  - A missing `/assets/` file is now handed to Node, as `/api` and the ops host's assets already were.
+  - Before the rule: 200 `text/html`. After: handed on. Real assets, client routes and the ops host are unchanged.
+  - **No CI runs Apache, so this rule is verified by hand only.**
+- **Also from that review:**
+  - Production mode gets an unreachable `DATABASE_URL` and placeholder Google credentials.
+  - It runs from an empty cwd outside the sandbox, so the bundle-relative client path is what gets used.
+  - It checks `ops.chefsire.com`'s page and its 10 assets.
+  - It must still be running 3 s after serving.
+- **Mutations M1 to M8, all red on the final script.** They include a late unhandled rejection, a crash only when a database is configured, and the ops host serving the wrong page.
+- **One test expectation corrected, not weakened:** `owner-path-500-sweep` O0 requires every app layer to be classified, and it refused the new `/assets` layer in CI. The layer is now listed beside its `/uploads` twin.
+- **Left as is:** a missing `/images/*` still returns the shell. These are not hashed build output, so changing them is a separate decision.
+- **Measured 2026-12-18:** `tsc --noEmit` **961** on `main` (`afe565b1`) and on the branch, with identical signatures. It was 964 on 2026-12-13 after #1711. The 3 that went came from the PRs between; this run did not diff which.
+
+**#1766 MERGED as `3fe2beaa` (10:4x UTC):** all 8 jobs were green at `1b6da444`.
+- **Firefox:** `isChunkLoadError` did not know Firefox's wording ("error loading dynamically imported module"). That wording comes from Vite's documented list, **not measured**: Playwright's Firefox download is blocked here.
+- **Vite's CSS preload failure** ("Unable to preload CSS for …", found in our own built `main-*.js`) matched nothing in any browser. It is latent today, because the build has one stylesheet and the shell loads it.
+- **The real defect, found by the independent review and on `main` since before this run: the reload loop.**
+  - `reloadForChunkError` set its guard and reloaded anyway.
+  - `main.tsx` cleared the guard on every `load`.
+  - So a genuinely broken chunk (a bad deploy, offline, an extension blocking `/assets/`) reloaded the tab forever.
+  - Now it reloads only when the guard is unset and storage works. The guard clears 30 s after `load`, and the error screen shows otherwise.
+- **Tests:** `chunkLoadError.test.ts`, 7 tests, in CI. Mutations: both patterns, plus four of the guard, all red. Mutation (A), "ignore the guard", is `main`'s old behaviour.
+- **Not covered:** the one-line `main.tsx` wiring (that `load` schedules the clear).
+
+**#1767 MERGED as `b260a340` (10:4x UTC):** all 8 jobs were green at `7ba22e15`. The suite was seen passing on GitHub's runner (4 pass, 0 skipped), so **Apache 2.4 is preinstalled there.**
+- `server/lib/htaccess-routing.apache.test.ts` runs real Apache against the real file. Apache's own 404 page stands in for Passenger by naming the path Node would get (`ErrorDocument 404 "APP %{REQUEST_URI}"`).
+- **Six mutations of the `.htaccess`:** five red.
+- **One survivor, kept and explained:** the ops-host `THE_REQUEST` rule for `/`. In stock Apache 2.4.58, the per-directory rewrite sees `/` before `DirectoryIndex` does, so the case that rule exists for never arises here. Plesk's configuration may differ, and the suite cannot reproduce it.
+- **Hand-probed on the staff host** (dot segments, encoded `..`, `//`, `HEAD`): every path except existing assets reaches the app under `/__ops-portal`, with one exception. `/assets/app.js/` arrives unprefixed. That is still safe: `opsHostBoundary` decides by Host and applies the same rules with or without the prefix.
+- **Review:** Codex was at its limit on #1764, #1766 and #1767. Fresh-agent reviews covered #1764 and #1766. #1767 changes no production file; it rests on its mutations and the probe.
+
+**Next unowned items, best first:**
+1. ~~**An Apache test of `client/public/.htaccess` in CI.**~~ **Done in #1767.** The original note: That file decides production routing for both hosts. It includes the staff portal's host boundary (`ops.chefsire.com` → `/__ops-portal`), and **no test reads it.** This run measured it by hand in Apache 2.4 (`apt install apache2`, docroot = the built `dist/public`, `AllowOverride All`). GitHub's Ubuntu runners are believed to ship Apache; check before relying on it. The rules worth pinning:
+   - client routes get the shell;
+   - `/api`, `/healthz` and `/uploads` are passed on;
+   - a missing `/assets/` file is passed on;
+   - `ops.html` is never served on the customer host;
+   - on the ops host, everything except existing assets goes to `/__ops-portal`.
+2. Decision, low: a missing `/images/*` (and any other non-`/assets` miss) still returns the app's page with 200.
+3. Hygiene, low: the `any` ceiling in `raw-sql-catalog` (19; the three drinks billing statements were left deliberately by #1711), and `src={…}` with member URLs.
+4. Still decision-bound, unchanged: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; a refund giving a promo redemption back; the membership checkout has no webhook; the CHE-13 duplicate workflows; DM rate limits. Plus Myron's stops (above).
 
 ### Status, 2026-12-13 06:4x UTC, amended 07:1x (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
 
@@ -2592,6 +2693,8 @@ else's step and this file should say whose.
   - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - Two old test videos and a test post are still on the live feed.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
+- **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents
 
