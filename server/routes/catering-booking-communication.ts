@@ -202,8 +202,10 @@ r.post("/bookings/:id/messages", requireAuth, async (req, res, next) => { try {
   // every send that writes nothing.
   const allowance = dmMessageLimiter.take(userId);
   if (!allowance.ok) {
-    // A retry of a send that was already accepted is answered with that message, as it would be within budget: the client
-    // retries on a timeout, and a 429 there would show the member a failure for a message that was in fact delivered.
+    // A retry of a send that was already accepted is answered with that message, as it would be within budget. The member's
+    // "Try again" after a lost response reuses the send's token, and a 429 there would show a failure for a message that was
+    // in fact delivered. (It is answered without re-checking the booking under the lock, as the in-budget retry does; it can
+    // only ever return the sender's own message on a booking they are a party to.)
     const existing = input.clientRequestId ? await duplicateMessage(id, userId, input.clientRequestId) : undefined;
     if (existing) return res.status(200).json(await duplicateResponse(existing, booking, userId));
     res.setHeader("Retry-After", String(allowance.retryAfterSeconds));

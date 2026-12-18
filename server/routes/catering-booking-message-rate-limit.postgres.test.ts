@@ -7,9 +7,11 @@
  *
  *  R1 a member who has spent the budget on direct messages is refused a booking message (429, Retry-After, the client's own
  *     `message` field, nothing written), and the reverse: booking messages spend what a direct message then lacks.
- *  R2 a send refused for another reason, or answered as a duplicate of an accepted one, spends nothing.
+ *  R2 a send to a closed booking (refused before the take), or answered as a duplicate of an accepted one, spends nothing.
  *  R3 out of budget, someone who is not a party to the booking is still told 404: the limit comes after the booking check.
  *  R4 out of budget, a retry of an already-accepted send still gets its message back, not a 429.
+ *  R5 with one unit left, a send refused after the unit was taken (closed under the lock, a broken conversation, a failed write)
+ *     gives it back.
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Each test uses its own
  * members, because the budget lives in this process for its whole life.
@@ -159,5 +161,76 @@ if (!PG_URL) {
     const unknown = await bookingMessage(id, provider, "never sent", randomUUID());
     assert.equal(unknown.status, 429, "a token that names no accepted send is not a way around the budget");
     assert.equal(await written(provider), PER_MINUTE);
+  });
+
+  test("R5 with exactly one unit left, a send refused AFTER the unit was taken gives it back: closed under the lock, a broken conversation, a failed write", async () => {
+    // R2's closed booking is refused by the early check, before any unit is taken, so it cannot prove the give-back (independent review
+    // on #1781: dropping the give-back for these three results passed R1 to R4). Each case here is refused only after the take, by a
+    // customer with exactly one unit left, who must still be able to send once afterwards, and only once.
+    const oneUnitLeft = async () => {
+      const [provider, customer, intruder] = await members(3);
+      const id = await booking(provider, customer);
+      for (let i = 0; i < PER_MINUTE - 1; i += 1) assert.equal((await bookingMessage(id, customer, `m ${i}`)).status, 201, `message ${i}`);
+      return { id, customer, intruder };
+    };
+    const lastUnitStillThere = async (id: string, customer: string, why: string) => {
+      const ok = await bookingMessage(id, customer, `after ${why}`);
+      assert.equal(ok.status, 201, `${why} kept the unit it took: ${ok.text}`);
+      assert.equal((await bookingMessage(id, customer, "over")).status, 429, "it was not the last unit");
+    };
+
+    // 1. The booking closes between the early check and the send's lock: the send takes its unit, then is refused read-only.
+    {
+      const { id, customer } = await oneUnitLeft();
+      const holder = await local.connect();
+      let send: ReturnType<typeof bookingMessage>;
+      try {
+        await holder.query("BEGIN");
+        await holder.query(`SELECT 1 FROM catering_bookings WHERE id = $1 FOR UPDATE`, [id]);
+        send = bookingMessage(id, customer, "into a closing booking");
+        let waiting = 0;
+        for (let i = 0; i < 400 && waiting < 1; i += 1) {
+          waiting = Number((await local.query(`SELECT count(*)::int n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0].n);
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        assert.ok(waiting >= 1, "the send never reached the booking lock");
+        await holder.query(`UPDATE catering_bookings SET status = 'cancelled' WHERE id = $1`, [id]);
+        await holder.query("COMMIT");
+      } finally {
+        holder.release();
+      }
+      const closed = await send!;
+      assert.equal(closed.status, 409, closed.text);
+      await local.query(`UPDATE catering_bookings SET status = 'confirmed' WHERE id = $1`, [id]);
+      await lastUnitStillThere(id, customer, "a booking that closed under the lock");
+    }
+
+    // 2. The conversation no longer matches the booking (a third participant): refused with `membership` after the take.
+    {
+      const { id, customer, intruder } = await oneUnitLeft();
+      const thread = (await local.query(`SELECT thread_id FROM catering_booking_conversations WHERE booking_id = $1`, [id])).rows[0].thread_id;
+      await insert("dm_participants", { thread_id: thread, user_id: intruder });
+      const broken = await bookingMessage(id, customer, "into a broken conversation");
+      assert.equal(broken.status, 409, broken.text);
+      assert.equal(broken.json?.code, "catering_conversation_membership");
+      await local.query(`DELETE FROM dm_participants WHERE thread_id = $1 AND user_id = $2`, [thread, intruder]);
+      await lastUnitStillThere(id, customer, "a broken conversation");
+    }
+
+    // 3. The write itself fails (a transient database refusal of this one message).
+    {
+      const { id, customer } = await oneUnitLeft();
+      const fn = `rl_refuse_${randomUUID().slice(0, 8)}`;
+      await local.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.body = 'refused by the database' THEN RAISE EXCEPTION 'transient failure (test)'; END IF; RETURN NEW; END $$`);
+      await local.query(`CREATE TRIGGER ${fn} BEFORE INSERT ON dm_messages FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+      try {
+        const failed = await bookingMessage(id, customer, "refused by the database");
+        assert.ok(failed.status >= 500, `the failing write was not a server error: ${failed.status} ${failed.text}`);
+      } finally {
+        await local.query(`DROP TRIGGER ${fn} ON dm_messages`);
+        await local.query(`DROP FUNCTION ${fn}()`);
+      }
+      await lastUnitStillThere(id, customer, "a failed write");
+    }
   });
 }
