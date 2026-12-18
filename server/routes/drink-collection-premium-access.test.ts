@@ -1023,6 +1023,8 @@ if (!PG_URL) {
       try {
         // Non-entitled first, so this test also fails if the gate stops working for the collection type it covers.
         const anon = await get(`/challenges/${CHALLENGE_SLUG}/submissions`);
+        // The anonymous answer must be a real answer: an error page names no slug either, so absence alone passed on a 500.
+        assert.equal(anon.status, 200, `${colKey}: anonymous caller: ${anon.text}`);
         assert.ok(!anon.text.includes(withheld), `${colKey}: withheld from an anonymous caller`);
         for (const as of entitled) {
           const r = await get(`/challenges/${CHALLENGE_SLUG}/submissions`, as);
