@@ -17725,7 +17725,14 @@ async function loadLatestMembershipCheckoutSessionForUserCreator(userId: string,
   return rows[0] ?? null;
 }
 
-async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionRecord, squarePaymentId?: string | null, squareOrderId?: string | null) {
+/** The failure reason the verifier writes on a session whose payment Square reports refunded before it was credited (Q25c). */
+const MEMBERSHIP_PAYMENT_REFUNDED_REASON = "Square reports this payment as refunded.";
+
+/**
+ * Grants the period a session's payment bought. Returns false, writing nothing, when the session was marked refunded after the caller read
+ * Square: the caller's read is then stale, and committing it would credit a refunded payment for good (independent review on #1774; Q25d5).
+ */
+async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionRecord, squarePaymentId?: string | null, squareOrderId?: string | null): Promise<boolean> {
   if (!db) throw new Error("Database unavailable");
   const now = new Date();
   const planRows = await db.select().from(creatorMembershipPlans).where(eq(creatorMembershipPlans.id, session.planId)).limit(1);
@@ -17733,7 +17740,16 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
   if (!plan) throw new Error("Membership plan not found");
   const endsAt = membershipEndsAt(now, normalizeMembershipBillingInterval(plan.billingInterval));
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    // Lock the session first. A refund seen by another handler either committed its 'failed' before this lock (refused here), or waits
+    // for this grant to commit and then finds the session credited, and ends it (reconcileMembershipSquareWebhookEvent).
+    const [locked] = await tx
+      .select({ status: creatorMembershipCheckoutSessions.status, failureReason: creatorMembershipCheckoutSessions.failureReason })
+      .from(creatorMembershipCheckoutSessions)
+      .where(eq(creatorMembershipCheckoutSessions.id, session.id))
+      .for("update");
+    if (locked?.status === "failed" && locked.failureReason === MEMBERSHIP_PAYMENT_REFUNDED_REASON) return false;
+
     await tx
       .insert(creatorMemberships)
       .values({
@@ -17805,6 +17821,7 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         updatedAt: now,
       })
       .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+    return true;
   });
 }
 
@@ -17850,7 +17867,7 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
   // too, by the payment.updated Square sends alongside the refund itself (drinks-checkout-square Q25c). A membership already granted is
   // not touched here (the spent check above returns before this); its refund is reconcileMembershipRefund's (Q25d).
   if (parsed.status === "completed" && bigintAmountToNumber(verification?.payment?.refundedMoney?.amount) > 0) {
-    const failureReason = "Square reports this payment as refunded.";
+    const failureReason = MEMBERSHIP_PAYMENT_REFUNDED_REASON;
     await db
       .update(creatorMembershipCheckoutSessions)
       .set({
@@ -17865,7 +17882,9 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
     return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason };
   }
   if (parsed.status === "completed") {
-    await grantCreatorMembership(session, parsed.squarePaymentId ?? null, parsed.squareOrderId ?? null);
+    if (!(await grantCreatorMembership(session, parsed.squarePaymentId ?? null, parsed.squareOrderId ?? null))) {
+      return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason: MEMBERSHIP_PAYMENT_REFUNDED_REASON };
+    }
     const refreshed = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: refreshed };
   }
@@ -17951,9 +17970,11 @@ async function reconcileMembershipRefund(session: CreatorMembershipCheckoutSessi
  * session whose sale is recorded is spent. There is no event table of its own, because no event's content is acted on. A failure throws,
  * the route answers 500, and Square retries; the bundle reconciler passes the retry back here (Q25b).
  *
- * A refund of a membership that was credited ends it now, as a refund of a collection or bundle revokes it: refund.* events go to
- * reconcileMembershipRefund, which reads the payment and its refunds back from Square and acts only on a refund Square reports COMPLETED.
- * A refund of a payment that was never credited is the grant's own guard's business (Q25c), so it is acknowledged here.
+ * A refund of a membership that was credited ends it now, as a refund of a collection or bundle revokes it. A refund.* event, and the
+ * payment.updated that carries refunded_money, run the verification first and then reconcileMembershipRefund on the session as it stands
+ * AFTER it, read again. Square's word decides both steps; the body only routes, and only hints that a refund may need looking at.
+ * Reading the session again is what closes the race with a grant in flight (independent review on #1774, Q25d5): the grant locks the
+ * session row, so this handler's write either lands first and the grant refuses, or waits, finds the session credited, and ends it.
  */
 async function reconcileMembershipSquareWebhookEvent(payload: SquareWebhookEventBody) {
   if (!db) throw new Error("Database unavailable");
@@ -17962,46 +17983,44 @@ async function reconcileMembershipSquareWebhookEvent(payload: SquareWebhookEvent
   if (!eventId || !eventType) return { ok: false, ignored: true, reason: "invalid_event" } as const;
 
   const { objectType, resource } = extractSquareWebhookObject(payload);
+  const isRefund = eventType.startsWith("refund.");
   // payment.* and refund.* carry order_id; order.updated carries order_updated.order_id; an order object is its own id.
   const squareOrderId = typeof resource?.orderId === "string"
     ? resource.orderId
     : objectType === "order" && typeof resource?.id === "string"
       ? resource.id
       : null;
-  // A refund names its payment as well; a session that was credited has that payment recorded, so a refund without an order id is still found.
-  const refundPaymentId = eventType.startsWith("refund.") && typeof resource?.paymentId === "string" ? resource.paymentId : null;
+  // A refund is found by its payment first. Its order_id is not guaranteed to be the sale's own order (a refund of an itemized order
+  // may name a return order), and a credited session always has its payment recorded (independent review on #1774, Q25d).
+  const refundPaymentId = isRefund && typeof resource?.paymentId === "string" ? resource.paymentId : null;
   if (!squareOrderId && !refundPaymentId) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
 
-  const [session] = await db
-    .select()
-    .from(creatorMembershipCheckoutSessions)
-    .where(squareOrderId
-      ? eq(creatorMembershipCheckoutSessions.squareOrderId, squareOrderId)
-      : eq(creatorMembershipCheckoutSessions.squarePaymentId, refundPaymentId!))
-    .limit(1);
+  const findSession = async (by: "payment" | "order", value: string | null) => {
+    if (!value) return null;
+    const column = by === "payment" ? creatorMembershipCheckoutSessions.squarePaymentId : creatorMembershipCheckoutSessions.squareOrderId;
+    const rows = await db!.select().from(creatorMembershipCheckoutSessions).where(eq(column, value)).limit(1);
+    return rows[0] ?? null;
+  };
+  const session = (await findSession("payment", refundPaymentId)) ?? (await findSession("order", squareOrderId));
   if (!session) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
 
-  if (eventType.startsWith("refund.")) {
-    const status = await reconcileMembershipRefund(session);
-    return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
-  }
-
-  if (!eventType.startsWith("payment.") && !eventType.startsWith("order.")) {
+  if (!isRefund && !eventType.startsWith("payment.") && !eventType.startsWith("order.")) {
     return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "unsupported_event" } as const;
-  }
-
-  // The payment.updated Square sends when a refund lands is a second door to the same refund. It matters when the refund's own event
-  // was handled while the grant was still in flight (found "not credited" and acknowledged), or was lost. Its refunded_money only decides
-  // whether to ask Square; reconcileMembershipRefund then reads the payment and its refunds back and acts on nothing else (Q25d4).
-  if (eventType.startsWith("payment.") && session.status === "completed" && bigintAmountToNumber(resource?.refundedMoney?.amount) > 0) {
-    const status = await reconcileMembershipRefund(session);
-    if (status !== "not_credited") return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
 
   const verified = await verifyMembershipCheckoutSession(session);
   if ("paymentUnreadable" in verified && verified.paymentUnreadable) {
     // Not a 2xx: Square stops retrying on one, and this payment has not been checked yet (Q25e).
     throw new Error("Square payment for a membership checkout could not be read; Square will retry");
+  }
+
+  // The payment.updated Square sends when a refund lands is a second door to the same refund, for a refund event that was lost or was
+  // handled before the credit (Q25d4). Its refunded_money only decides whether to ask Square.
+  const refundHint = isRefund || (eventType.startsWith("payment.") && bigintAmountToNumber(resource?.refundedMoney?.amount) > 0);
+  if (refundHint) {
+    const [current] = await db.select().from(creatorMembershipCheckoutSessions).where(eq(creatorMembershipCheckoutSessions.id, session.id)).limit(1);
+    const status = current ? await reconcileMembershipRefund(current) : "not_credited";
+    if (status !== "not_credited") return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
   }
   return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: verified.status } as const;
 }

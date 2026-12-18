@@ -56,6 +56,10 @@ export type FakeSquareState = {
   evidenceFailure?: number;
   /** When set, `GET /v2/payments/:id` alone answers with this status (the order read still works), as a Square blip on one call would. */
   paymentReadFailure?: number;
+  /** Holds the `GET /v2/payments/:id` answer this long, and answers with the payment AS IT STOOD WHEN ASKED, so a refund that lands meanwhile is not in it. */
+  paymentReadDelayMs?: number;
+  /** When set, `GET /v2/refunds/:id` answers with this status, as a Square blip on that one call would. */
+  refundReadFailure?: number;
   /** Holds the `GET /v2/orders/:id` answer this long, and answers with the order AS IT STOOD WHEN ASKED, so a payment that lands meanwhile is not in it. */
   orderReadDelayMs?: number;
   /** Phase 2Q: when set, `DELETE /v2/online-checkout/payment-links/:id` answers with this status instead of deleting. */
@@ -281,6 +285,7 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
         }
         res.end(JSON.stringify({ refund }));
       } else if (req.method === "GET" && path.startsWith("/v2/refunds/")) {
+        if (state.refundReadFailure) { res.statusCode = state.refundReadFailure; res.end(JSON.stringify({ errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] })); return; }
         const refund = refunds.get(path.split("/").pop()!);
         if (!refund) { res.statusCode = 404; res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] })); return; }
         res.end(JSON.stringify({ refund }));
@@ -289,7 +294,9 @@ export async function startFakeSquare(initial: Partial<FakeSquareState> = {}) {
         if (state.evidenceFailure) { res.statusCode = state.evidenceFailure; res.end(state.evidenceFailure >= 500 ? JSON.stringify({ errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] }) : failureBody); return; }
         const payment = payments.get(path.split("/").pop()!);
         if (!payment) { res.statusCode = 404; res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] })); return; }
-        res.end(JSON.stringify({ payment }));
+        const snapshot = JSON.stringify({ payment });
+        if (state.paymentReadDelayMs) await new Promise((resolve) => setTimeout(resolve, state.paymentReadDelayMs));
+        res.end(snapshot);
       } else {
         res.statusCode = 404;
         res.end(JSON.stringify({ errors: [{ category: "INVALID_REQUEST_ERROR", code: "NOT_FOUND" }] }));
