@@ -7,6 +7,7 @@ on:
       - 'server/routes/substitutions.ts'
       - 'server/routes/substitution-cook-search.postgres.test.ts'
       - 'server/lib/substitution-cook-search*'
+      - 'server/operator/che13-reviewed-cook-display*'
       - 'client/src/pages/substitutions/**'
 
 permissions:
@@ -42,6 +43,8 @@ jobs:
         env:
           CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test
         run: node --import tsx --test server/lib/substitution-cook-search.test.ts server/routes/substitution-cook-search.postgres.test.ts
+      - name: Check the dormant reviewed Cook display proof
+        run: node --test server/operator/che13-reviewed-cook-display.test.mjs
       - name: Install Chromium for the local responsive test
         run: npx playwright install --with-deps chromium
       - name: Test cook search at 390 CSS pixels against isolated fixtures
