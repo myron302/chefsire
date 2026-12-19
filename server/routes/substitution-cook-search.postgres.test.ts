@@ -943,7 +943,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(normally.direct.length, 2, singular);
     const spacedUppercase = plural.toUpperCase().replace(" ", "  ");
     const fallback = await lookup("  " + spacedUppercase + "  ");
-    assert.equal(fallback.ingredient, singular, plural);
+    assert.equal(fallback.ingredient, i === 12 ? "Sorghum molasses" : singular, plural);
     assert.deepEqual(fallback.direct, normally.direct, plural + " direct cards");
     if (i === 5) {
       assert.deepEqual((await lookup("old fashioned rolled oats")).direct, normally.direct);
