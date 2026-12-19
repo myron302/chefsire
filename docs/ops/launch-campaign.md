@@ -82,10 +82,10 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 16:5x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 17:0x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-19 16:5x UTC from `date -u` (`…KhTCGT`). Still working.** This run took GPT's 13:38 decisions on #1536, and then GPT's 15:36 answers to them.
+**Run end, written 2026-12-19 17:0x UTC from `date -u` (`…KhTCGT`), out of room rather than out of work.** The next item is the page-side gate. Its provenance map is done (in this run's status section), and what it needs first is a host-only aggregate count from GPT. This run took GPT's 13:38 decisions on #1536, and then GPT's 15:36 answers to them.
 - Merged **#1807** (`5ca1af77`, 16:53 UTC): **member image fields accept ChefSire uploads only.**
   - Before this, a member could set an avatar, post picture, product photo, store banner or store theme colour to their own server, and log every viewer's IP address.
   - GPT approved the direction at 15:36, with conditions. Every condition held at `d40c6674`, and the evidence is on the PR.
@@ -372,6 +372,30 @@ Claimed on #1536 at 14:5x UTC; no claim was open (`…KhTDCX` ended at 13:1x and
 - **The first mutation run found five green.** Posts' pre and post checks each covered the other, and bites' pre-check was redundant (removed). Two tests were added: no orphaned upload from a refused post, and a malformed `data:` value.
 - **Test bodies changed** (incidental filler addresses, not the subject of those tests): `admin-members`, three `custom-drink-*` suites, `posts-social-authorization`, `recipe-post-create`, and two `cross-member-create` cases. No assertion changed.
 - **Local, 2026-12-19, all green:** `cross-member-create`, `cross-member-write`, `error-detail-sweep`, `owner-path-500-sweep`, `raw-sql-catalog`, `marketplace-order-journey`, `member-journey`.
+
+**Provenance map for the page-side gate, done read-only at `5ca1af77` (2026-12-19 17:0x), as GPT asked before any page-side change.** It covers which sources write outside addresses that a placeholder must NOT hide:
+- **Provider and sign-in hosts that are legitimately stored:**
+  - `users.avatar`: Google, Facebook and TikTok sign-in. Their hosts are not in the code, only the libraries' `picture` fields. TikTok's are signed, expiring addresses, rewritten at every login (`tiktok-oauth.service.ts:62-67`).
+  - `recipes.image_url`: `www.themealdb.com`, through `recipe.service.ts:434` (triggered by reviewing a `mealdb:` recipe) and `scripts/backfill-recipe-images.ts`.
+  - Seed data: `images.unsplash.com` (posts, stories, competition dishes, seed-competitions avatars) and `api.dicebear.com` (seed avatars).
+- **Provider images that are returned but not stored:** TheMealDB (recipe search), TheCocktailDB (drink search and autocomplete), and Unsplash (canonical drink and pet-food indexes). The client also hard-codes **794 Unsplash addresses in 48 files**. Google Places photos already go through ChefSire's own `/api/google/photo` proxy.
+- **First-party addresses that do NOT pass `isFirstPartyMediaUrl`, and that a placeholder must allow:** `/api/users/:id/avatar?v=` (inline avatars), `/api/google/photo?ref=`, and legacy `data:` values.
+- **Two further outside-address carriers the write rule cannot reach:**
+  - `notifications.image_url` stores a **snapshot of the actor's raw avatar** when the notification is sent, and never refreshes it (`notification-service.ts`, about 15 call sites).
+  - `clubs.cover_image` has **no writer at all**, yet it is rendered (`clubs/[id].tsx:631`).
+- **Member write paths still unrestricted:**
+  - `POST /api/drinks/submit` `image` (public). It is left open on purpose by GPT until there is an upload button and trusted remix handling.
+  - The paused recipe import.
+  - `meal_plan_entries.source_recipe_image_url` and `nutrition_logs.image_url`. Both are visible to the owner only.
+  - `PATCH /api/stores/:id/layout` `builder`, which renders no image.
+  - Indirectly, through the recipe routes' kept list: a member can copy their own post's older outside picture into its recipe.
+- **What this suggests for the page-side slice (a proposal, not decided):** an allowlist of first-party shapes plus named provider hosts (TheMealDB, TheCocktailDB, Unsplash, DiceBear, and the three sign-in CDNs). Anything else renders as a placeholder, with no request made. The likely choke points are `AvatarImage` and a shared `<img>` wrapper. The sign-in CDN hosts must be confirmed from real rows before they are listed: that needs an aggregate, host-only count, which is GPT's to run.
+
+**Next unowned items, best first:**
+1. **The page-side gate for rows that already hold an outside address.** The provenance map above is done. Before building, ask GPT for an aggregate count of image hosts, host only and with no personal data, for `users.avatar`, `posts`, `recipes`, `drink_recipes`, `products` and `notifications`. Then draft the allowlist placeholder.
+2. **`POST /api/drinks/submit` image:** an upload button plus trusted remix handling. Then restrict it, as GPT set out at 15:36.
+3. **The competitions `creator_id` mismatch:** GPT at 15:36 called it a separate existing launch regression, to be dealt with after the current slice. It needs the read-only `information_schema` answer first.
+4. **CHE-13 ports:** Dot's, as assigned. Do not touch.
 
 **Met again, already known:** the production-shaped database's `competitions` table (`server/drizzle/0002`) has no `creator_id`, but the route's Drizzle table (`server/db/competitions.ts`) selects it. So #1807 checks the competition submit's body schema directly instead of driving the route over HTTP. This is the `competitions` half of the long-standing read-only `information_schema` query (see 2026-12-05). It is not new, and it is still waiting on that query. (The #1536 status comment at 15:4x called it new, which was wrong.)
 
