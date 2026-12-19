@@ -135,13 +135,15 @@ if (!PG_URL) {
     t.mock.method(bcryptjs, "compare", (plain: string, hash: string) => { compares.push(hash); return real(plain, hash); });
 
     const answers: Array<{ who: string; status: number; body: unknown }> = [];
-    for (const who of ["nobody@example.test", "enum-verified@example.test", "enum-pending@example.test", "enum-google@example.test"]) {
+    // Emails, then usernames and a phone number nobody has (phone and username identifiers take a different lookup).
+    for (const who of ["nobody@example.test", "enum-verified@example.test", "enum-pending@example.test", "enum-google@example.test",
+      "enum_nobody", "enum_verified", "enum_pending", "enum_google", "+1 415 555 0199"]) {
       compares.length = 0;
       const response = await login(who, "not-the-password");
       answers.push({ who, status: response.status, body: await response.json() });
       assert.equal(compares.length, 1, `${who}: exactly one bcrypt comparison`);
       // An unknown or password-less account is compared against a hash of the production cost, not a cheap one.
-      if (who === "nobody@example.test" || who === "enum-google@example.test") {
+      if (["nobody@example.test", "enum-google@example.test", "enum_nobody", "enum_google", "+1 415 555 0199"].includes(who)) {
         assert.equal(compares[0].split("$")[2], productionCost, `${who}: decoy hash has the production cost`);
       }
     }

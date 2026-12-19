@@ -277,6 +277,8 @@ function loginDecoyHash(): Promise<string> {
   });
   return loginDecoy;
 }
+// Made at load, so the first unknown identifier after a restart does not also pay for making it (twice a wrong password).
+void loginDecoyHash().catch(() => {});
 
 router.post("/auth/login", loginLimiter, async (req, res) => {
   try {
