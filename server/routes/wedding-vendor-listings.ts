@@ -14,6 +14,7 @@ import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { hasCurrentAdminAuthority } from "../lib/admin-authority";
 import { scheduleOpenVendorImport } from "../lib/wedding-vendor-import";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -187,7 +188,7 @@ router.post("/vendor-listings", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] submit error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -286,7 +287,7 @@ router.get("/vendor-listings", requireAuth, requireAdmin, async (req, res) => {
     return res.json({ ok: true, listings: rows });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] list error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -334,7 +335,7 @@ router.get("/vendor-listings/:id", requireAuth, requireAdmin, async (req, res) =
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] get error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -367,7 +368,7 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] status update error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

@@ -922,6 +922,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [18, "sunchoke", "jerusalem artichoke", "artichoke heart"],
     [19, "sun-dried tomatoes", "sun dried tomato", "oil-packed sun-dried tomatoes"],
     [20, "sweet-and-sour sauce", "sweet and sour sauce", "sweet chili sauce"],
+    [21, "frisée", "frisee", "fresh frisée"],
+    [22, "macaroons", "macaroon", "coconut macaroons"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
@@ -983,6 +985,18 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.ok(!legacy.items.some(row => [taggedId, untaggedId].includes(row.id)), "Cook aliases do not change legacy lookup");
 
     await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [exactSource, plural]);
+    if (i === 21 || i === 22) {
+      const separateLabel = i === 21 ? "friselle" : "macaron";
+      const separateSource = source + "-separate";
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)",
+        [separateSource, separateLabel]);
+      await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Unrelated source swap')",
+        [separateSource + "-swap", separateSource]);
+      assert.deepEqual((await lookup(separateLabel)).direct.map(row => row.id), [separateSource + "-swap"]);
+      assert.deepEqual((await lookup(i === 21 ? "fnsee" : "macaron shells")).direct, []);
+      assert.deepEqual((await lookup(plural)).direct, [], "an empty exact-label group still takes priority");
+    }
+
     await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Exact catalog fixture')",
       [exactId, exactSource]);
     const exact = await lookup(plural);

@@ -2184,7 +2184,7 @@ function logCollectionDbUnavailable(route: string, req: any) {
 function collectionServerError(message: string, fallback: string) {
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? fallback : `${fallback}: ${message}`,
+    error: process.env.NODE_ENV === "development" ? `${fallback}: ${message}` : fallback,
   };
 }
 
@@ -2233,7 +2233,7 @@ function collectionDbErrorResponse(error: unknown, fallback: string) {
   const details = classifyCollectionError(error, fallback);
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? details.fallback : `${details.fallback}: ${details.debug}`,
+    error: process.env.NODE_ENV === "development" ? `${details.fallback}: ${details.debug}` : details.fallback,
     code: details.code,
   };
 }
@@ -6851,8 +6851,11 @@ async function instantiateCampaignFromTemplate(input: {
           linkedPromotionId: drop.linkedPromotionId,
         });
       } catch (cause) {
+        // Only a refusal is the template's fault and is told to the member. Anything else is the server failing to check, and goes to the
+        // route's own 500 with its text logged, not answered.
+        if (!(cause instanceof CreatorDropLinkRefusal)) throw cause;
         const error = new Error(
-          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+          `A drop in this template no longer validates (${cause.message}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
         );
         (error as any).status = 409;
         (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
@@ -7066,6 +7069,13 @@ async function validateCreatorPostLinkedEntities(input: {
   }
 }
 
+/**
+ * A drop's link that does not hold (the member's mistake, written for them). Distinct from a failure while checking it -- a database
+ * error -- whose text is for the log only: the template path below wrapped ANY failure's message into a 409 the member read, so a driver
+ * error reached them (Codex on #1790).
+ */
+class CreatorDropLinkRefusal extends Error {}
+
 async function validateCreatorDropLinkedEntities(input: {
   creatorUserId: string;
   visibility?: CreatorDropVisibility | null;
@@ -7089,10 +7099,10 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const linkedCollection = collectionRows[0];
     if (!linkedCollection) {
-      throw new Error("Linked collection must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked collection must belong to the creator.");
     }
     if ((linkedCollection.accessType === "membership_only" || !linkedCollection.isPublic) && input.visibility !== "members") {
-      throw new Error("Member-only collections can only be linked from member-visible drops.");
+      throw new CreatorDropLinkRefusal("Member-only collections can only be linked from member-visible drops.");
     }
   }
 
@@ -7104,7 +7114,7 @@ async function validateCreatorDropLinkedEntities(input: {
       .limit(1);
 
     if (!challengeRows[0]) {
-      throw new Error("Linked challenge was not found.");
+      throw new CreatorDropLinkRefusal("Linked challenge was not found.");
     }
   }
 
@@ -7121,15 +7131,15 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const promotion = promotionRows[0];
     if (!promotion || promotion.creatorUserId !== input.creatorUserId) {
-      throw new Error("Linked promotion must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked promotion must belong to the creator.");
     }
     if (input.linkedCollectionId && promotion.collectionId !== input.linkedCollectionId) {
-      throw new Error("Linked promotion must match the linked collection.");
+      throw new CreatorDropLinkRefusal("Linked promotion must match the linked collection.");
     }
   }
 
   if (input.dropType === "promo_launch" && !input.linkedPromotionId) {
-    throw new Error("Promo launch drops should link to a promotion.");
+    throw new CreatorDropLinkRefusal("Promo launch drops should link to a promotion.");
   }
 
   if (input.dropType === "member_drop" && input.visibility !== "members") {
@@ -21022,7 +21032,7 @@ r.post("/submit", requireAuth, async (req, res) => {
     const errorMessage = error instanceof Error ? error.message : String(error);
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to submit drink recipe" : `Failed to submit drink recipe: ${errorMessage}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to submit drink recipe: ${errorMessage}` : "Failed to submit drink recipe",
     });
   }
 });
@@ -21140,7 +21150,7 @@ r.get("/remixes", optionalAuth, async (req, res) => {
     });
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to fetch remix discovery feed" : `Failed to fetch remix discovery feed: ${message}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to fetch remix discovery feed: ${message}` : "Failed to fetch remix discovery feed",
     });
   }
 });
@@ -22536,6 +22546,8 @@ r.post("/drops", requireAuth, async (req, res) => {
       }),
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to create".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to create creator drop"));
   }
@@ -22635,6 +22647,8 @@ r.patch("/drops/:id", requireAuth, async (req, res) => {
       }) : null,
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to update".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops/:id", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to update creator drop"));
   }
@@ -23629,7 +23643,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/following-feed] Error loading following drinks feed:", { viewerId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch following drinks feed" : `Failed to fetch following drinks feed: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch following drinks feed: ${message}` : "Failed to fetch following drinks feed" });
   }
 });
 
@@ -24105,7 +24119,7 @@ r.get("/creator/:userId", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/creator/:userId] Error fetching creator drink metrics:", { requestedUserId: req.params?.userId, authUserId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch creator drink metrics" : `Failed to fetch creator drink metrics: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch creator drink metrics: ${message}` : "Failed to fetch creator drink metrics" });
   }
 });
 
@@ -25935,7 +25949,10 @@ r.post("/gifts/:token/claim", requireAuth, async (req, res) => {
       ? Number((error as { status?: unknown }).status || 500)
       : 500;
     const message = logCollectionRouteError("/gifts/:token/claim", req, error);
-    return res.status(status).json({ ok: false, error: error instanceof Error ? error.message : message });
+    // claimGiftForUser's own refusals (410 revoked, 409 claimed) carry a status and a message written for the member. Anything else is
+    // the server's failure, and its message (a driver error, say) is for the log only (routes/error-detail-sweep.test.ts).
+    if (status >= 400 && status < 500 && error instanceof Error) return res.status(status).json({ ok: false, error: error.message });
+    return res.status(500).json(collectionServerError(message, "Failed to claim gift"));
   }
 });
 

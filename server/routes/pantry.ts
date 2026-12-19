@@ -30,6 +30,7 @@ import {
   sendHouseholdInviteNotification,
   sendHouseholdInviteAcceptedNotification,
 } from "../services/notification-service";
+import { hideServerError } from "../lib/server-error";
 
 const r = Router();
 
@@ -290,7 +291,7 @@ r.get("/household", requireAuth, async (req, res) => {
     res.json(serializeHouseholdPayload(householdInfo));
   } catch (e: any) {
     console.error("pantry/household get error", e);
-    res.status(500).json({ message: "Failed to load household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to load household") });
   }
 });
 
@@ -348,7 +349,7 @@ r.post("/household", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household create error", e);
-    res.status(500).json({ message: "Failed to create household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to create household") });
   }
 });
 
@@ -403,7 +404,7 @@ r.post("/household/join", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household join error", e);
-    res.status(500).json({ message: "Failed to join household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to join household") });
   }
 });
 
@@ -471,7 +472,7 @@ r.post("/household/leave", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household leave error", e);
-    res.status(500).json({ message: "Failed to leave household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to leave household") });
   }
 });
 
@@ -575,7 +576,7 @@ r.post("/household/invite", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household invite error", e);
-    res.status(500).json({ message: "Failed to invite user", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to invite user") });
   }
 });
 
@@ -612,7 +613,7 @@ r.get("/household/invites", requireAuth, async (req, res) => {
     });
   } catch (e: any) {
     console.error("pantry/household/invites get error", e);
-    res.status(500).json({ message: "Failed to fetch invites", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to fetch invites") });
   }
 });
 
@@ -697,7 +698,7 @@ r.post("/household/invites/:inviteId/accept", requireAuth, async (req, res) => {
     res.json({ ok: true, message: "Invite accepted" });
   } catch (e: any) {
     console.error("pantry/household/invites/accept error", e);
-    res.status(500).json({ message: "Failed to accept invite", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to accept invite") });
   }
 });
 
@@ -741,7 +742,7 @@ r.post("/household/invites/:inviteId/decline", requireAuth, async (req, res) => 
     res.json({ ok: true, message: "Invite declined" });
   } catch (e: any) {
     console.error("pantry/household/invites/decline error", e);
-    res.status(500).json({ message: "Failed to decline invite", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to decline invite") });
   }
 });
 
@@ -789,7 +790,7 @@ r.delete("/household/members/:userId", requireAuth, async (req, res) => {
     res.json({ ok: true, message: "Member removed from household" });
   } catch (e: any) {
     console.error("pantry/household/members/remove error", e);
-    res.status(500).json({ message: "Failed to remove member", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to remove member") });
   }
 });
 
@@ -853,7 +854,7 @@ r.post("/household/sync", requireAuth, async (req, res) => {
     });
   } catch (e: any) {
     console.error("pantry/household/sync error", e);
-    res.status(500).json({ message: "Failed to sync pantry", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to sync pantry") });
   }
 });
 
@@ -964,7 +965,7 @@ r.post("/household/resolve-duplicates", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household/resolve-duplicates error", e);
-    res.status(500).json({ message: "Failed to resolve duplicates", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to resolve duplicates") });
   }
 });
 

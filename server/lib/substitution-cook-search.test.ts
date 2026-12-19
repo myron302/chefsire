@@ -169,3 +169,11 @@ test("black-eyed pea punctuation and plural variants preserve neighboring forms"
     assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
   }
 });
+
+test("Cook recognizes frisée and macaroons without folding other forms", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" FRISÉE ")), "frisee");
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" MACAROONS ")), "macaroon");
+  for (const q of ["friselle", "fnsee", "curly endive", "fresh frisée", "macaron", "coconut macaroons", "macaron shells"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});

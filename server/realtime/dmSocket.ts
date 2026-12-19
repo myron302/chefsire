@@ -140,7 +140,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
         socket.join(threadId);
         socket.emit("joined", { threadId });
       } catch (e: any) {
-        socket.emit("error", { error: e?.message || "join failed" });
+        console.error("[dm socket] join failed:", e);
+        socket.emit("error", { error: "join failed" });
       }
     });
 
@@ -297,7 +298,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           if (e instanceof MemberContentWriteBlockedError) {
             socket.emit("error", { error: e.code });
           } else {
-            socket.emit("error", { error: e?.message || "send failed" });
+            console.error("[dm socket] send failed:", e);
+            socket.emit("error", { error: "send failed" });
           }
         }
       }
@@ -347,7 +349,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // Notify others of read receipt
           socket.to(threadId).emit("read", { threadId, userId, lastReadMessageId: lastReadMessageId ?? null });
         } catch (e: any) {
-          socket.emit("error", { error: e?.message || "read failed" });
+          console.error("[dm socket] read failed:", e);
+          socket.emit("error", { error: "read failed" });
         }
       }
     );

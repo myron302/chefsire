@@ -113,6 +113,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["pilchards", "pilchard"],
   ["raisins", "raisin"],
   ["sardines", "sardine"],
+  ["frisée", "frisee"],
+  ["macaroons", "macaroon"],
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {
