@@ -462,7 +462,8 @@ export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
   }
 
   async function checkoutItemName(attempt: CateringBookingPaymentAttempt): Promise<string> {
-    const rows = await db.execute(sql`SELECT invoice_number FROM catering_booking_invoices WHERE id = ${attempt.invoiceId}`);
+    const invoiceId: string = attempt.invoiceId;
+    const rows = await db.execute(sql`SELECT invoice_number FROM catering_booking_invoices WHERE id = ${invoiceId}`);
     const number = Number((rows as unknown as { rows: { invoice_number: number }[] }).rows?.[0]?.invoice_number ?? 0);
     return number > 0 ? `Catering invoice ${cateringInvoiceReference(attempt.bookingId, number)}` : "Catering invoice";
   }

@@ -16808,12 +16808,16 @@ async function updateBundleAccessState(
     // locked first, so a grant of that other sale that is writing it commits before the check reads.
     let backedByAnotherSale = false;
     if (purchaseUserId && input.purchaseStatus !== "completed") {
-      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${purchaseUserId} AND bundle_id = ${session.bundleId} FOR UPDATE`);
+      // Typed locals, so raw-sql-catalog can see these are values, not SQL fragments.
+      const buyerId: string = purchaseUserId;
+      const bundleId: string = session.bundleId;
+      const sessionId: string = session.id;
+      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${buyerId} AND bundle_id = ${bundleId} FOR UPDATE`);
       const other = (await tx.execute(sql`
         SELECT 1 FROM drink_bundle_checkout_sessions s
         LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
-        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
-          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
+        WHERE s.bundle_id = ${bundleId} AND s.id <> ${sessionId} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
+          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${buyerId}
         LIMIT 1`)) as unknown;
       backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
     }
@@ -18288,7 +18292,8 @@ async function claimGiftForUser(gift: DrinkGiftRecord, userId: string) {
 
     // The checks above read the gift before this transaction, so two accounts claiming at once both passed them and both got the
     // collection: one paid gift, two owners (drinks-checkout-square Q6). Lock the row and decide again on what it holds now.
-    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${gift.id} FOR UPDATE`)) as unknown;
+    const giftId: string = gift.id; // typed, so raw-sql-catalog sees a value
+    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${giftId} FOR UPDATE`)) as unknown;
     const locked = (Array.isArray(lockedRows) ? lockedRows : (lockedRows as { rows?: unknown[] }).rows ?? [])[0] as { status: string; recipientUserId: string | null } | undefined;
     if (!locked || locked.status === "revoked") {
       const error = new Error("This gift is no longer available to claim.");

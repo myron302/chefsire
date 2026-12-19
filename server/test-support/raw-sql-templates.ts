@@ -200,6 +200,10 @@ function makeRenderer(program: ts.Program) {
     return { template: result, bindings: bound };
   };
 
+  const isSqlBranch = (e: ts.Expression): boolean => {
+    const u = unwrap(e);
+    return isSqlTag(u) || (ts.isConditionalExpression(u) && (isSqlBranch(u.whenTrue) || isSqlBranch(u.whenFalse)));
+  };
   type Partial = { text: string; n: number };
   const rendered = new Set<ts.Node>();
   type State = { unresolved: boolean; anyTyped: number };
@@ -225,6 +229,13 @@ function makeRenderer(program: ts.Program) {
             const a = (x as ts.CallExpression).arguments[0];
             if (call === "raw" && a && (ts.isStringLiteral(a) || ts.isNoSubstitutionTemplateLiteral(a))) pieces.push({ text: a.text, n: p.n });
             else { state.unresolved = true; pieces.push(value()); }
+            return;
+          }
+          // A conditional choosing between SQL literals, at any depth (`a ? sql`x` : b ? sql`y` : sql`z``): every branch is a variant.
+          // The top-level case is handled below; without this, a nested one was bound as `$n` and its SQL never checked (#1800).
+          if (ts.isConditionalExpression(x) && (isSqlBranch(x.whenTrue) || isSqlBranch(x.whenFalse))) {
+            sub(x.whenTrue, scope);
+            sub(x.whenFalse, scope);
             return;
           }
           const kind = kindOf(x);

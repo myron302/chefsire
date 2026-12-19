@@ -148,21 +148,21 @@ router.post("/event-details", requireAuth, requireWeddingTier("premium"), async 
 
     const d = req.body?.details ?? {};
 
-    const partner1Name = typeof d.partner1Name === "string" ? d.partner1Name.trim() : "";
-    const partner2Name = typeof d.partner2Name === "string" ? d.partner2Name.trim() : "";
+    const partner1Name: string = typeof d.partner1Name === "string" ? d.partner1Name.trim() : "";
+    const partner2Name: string = typeof d.partner2Name === "string" ? d.partner2Name.trim() : "";
 
     const ceremonyDate = toIsoDateOnly(d.ceremonyDate);
-    const ceremonyTime = typeof d.ceremonyTime === "string" ? d.ceremonyTime.trim() : "";
-    const ceremonyLocation = typeof d.ceremonyLocation === "string" ? d.ceremonyLocation.trim() : "";
+    const ceremonyTime: string = typeof d.ceremonyTime === "string" ? d.ceremonyTime.trim() : "";
+    const ceremonyLocation: string = typeof d.ceremonyLocation === "string" ? d.ceremonyLocation.trim() : "";
 
-    const useSameLocation = !!d.useSameLocation;
+    const useSameLocation: boolean = !!d.useSameLocation;
 
     const receptionDate = toIsoDateOnly(d.receptionDate);
-    const receptionTime = typeof d.receptionTime === "string" ? d.receptionTime.trim() : "";
-    const receptionLocation = typeof d.receptionLocation === "string" ? d.receptionLocation.trim() : "";
+    const receptionTime: string = typeof d.receptionTime === "string" ? d.receptionTime.trim() : "";
+    const receptionLocation: string = typeof d.receptionLocation === "string" ? d.receptionLocation.trim() : "";
 
-    const customMessage = typeof d.customMessage === "string" ? d.customMessage.trim() : "";
-    const selectedTemplate = typeof d.selectedTemplate === "string" ? d.selectedTemplate.trim() : "elegant";
+    const customMessage: string = typeof d.customMessage === "string" ? d.customMessage.trim() : "";
+    const selectedTemplate: string = typeof d.selectedTemplate === "string" ? d.selectedTemplate.trim() : "elegant";
 
     const result: any = await db.execute(sql`
       INSERT INTO wedding_event_details (

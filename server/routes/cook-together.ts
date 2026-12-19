@@ -227,11 +227,12 @@ router.post("/create", requireAuth, async (req, res) => {
     `);
 
     const session = result.rows[0];
+    const sessionId = String(session.id); // a database row's value, never SQL (raw-sql-catalog)
 
     // Auto-join host as participant
     await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
-      VALUES (${session.id}, ${userId})
+      VALUES (${sessionId}, ${userId})
     `);
 
     res.json({ session });
