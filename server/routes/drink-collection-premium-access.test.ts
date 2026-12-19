@@ -2609,4 +2609,45 @@ if (!PG_URL) {
       await local.query(`DELETE FROM drink_collections WHERE id IN ($1, $2)`, [foreign, own]);
     }
   });
+
+  test("T creating a collection refuses an access setting the edit route refuses, instead of publishing it free", async () => {
+    // POST /collections turned any accessType it did not recognise into "public", even beside isPremium: true and a
+    // price, so a creator's malformed paid collection was created free and public in their name. PATCH has always
+    // refused the same body with a 400 (updateDrinkCollectionBodySchema); create now applies that rule.
+    const rows = async (name: string) =>
+      (await local.query(`SELECT access_type, is_premium, price_cents, is_public FROM drink_collections WHERE user_id = $1 AND name = $2`, [ids.creator, name])).rows;
+    try {
+      const refused: Array<[string, Record<string, unknown>]> = [
+        ["t-unknown", { accessType: "premium", isPremium: true, priceCents: 500, isPublic: true }],
+        ["t-case", { accessType: "Premium_Purchase", priceCents: 500, isPublic: true }],
+        ["t-null", { accessType: null, isPremium: true, priceCents: 500, isPublic: true }],
+        ["t-flag-string", { isPremium: "true", priceCents: 500, isPublic: true }],
+        ["t-price-string", { accessType: "premium_purchase", priceCents: "500", isPublic: true }],
+        ["t-price-fraction", { accessType: "premium_purchase", priceCents: 499.5, isPublic: true }],
+        ["t-public-string", { isPublic: "false" }],
+      ];
+      for (const [name, body] of refused) {
+        const res = await post("/collections", "creator", { name, ...body });
+        assert.equal(res.status, 400, `${name}: ${res.text}`);
+        assert.match(JSON.parse(res.text).error, /^Invalid collection payload$/, name);
+        assert.deepEqual(await rows(name), [], `${name}: nothing may be written`);
+      }
+
+      // The bodies the two client pages send, and the legacy isPremium form, are unchanged.
+      const accepted: Array<[string, Record<string, unknown>, { access_type: string; is_premium: boolean; price_cents: number; is_public: boolean }]> = [
+        ["t-page-paid", { description: null, isPublic: false, accessType: "premium_purchase", priceCents: 500 }, { access_type: "premium_purchase", is_premium: true, price_cents: 500, is_public: false }],
+        ["t-page-members", { description: null, isPublic: false, accessType: "membership_only", priceCents: 0 }, { access_type: "membership_only", is_premium: true, price_cents: 0, is_public: false }],
+        ["t-dialog", { description: null, isPublic: true }, { access_type: "public", is_premium: false, price_cents: 0, is_public: true }],
+        ["t-no-visibility", {}, { access_type: "public", is_premium: false, price_cents: 0, is_public: false }],
+        ["t-legacy-flag", { isPremium: true, priceCents: 300, isPublic: true }, { access_type: "premium_purchase", is_premium: true, price_cents: 300, is_public: true }],
+      ];
+      for (const [name, body, expected] of accepted) {
+        const res = await post("/collections", "creator", { name, ...body });
+        assert.equal(res.status, 201, `${name}: ${res.text}`);
+        assert.deepEqual(await rows(name), [expected], name);
+      }
+    } finally {
+      await local.query(`DELETE FROM drink_collections WHERE user_id = $1 AND name LIKE 't-%'`, [ids.creator]);
+    }
+  });
 }
