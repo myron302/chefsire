@@ -164,4 +164,17 @@ if (!PG_URL) {
       else assert.equal(edit.status, 400, `round ${round}: ${edit.text}`);
     }
   });
+
+  test("U6 signup refuses a username that is blank once trimmed, as the profile edit does", async (t) => {
+    t.mock.method(AuthService, "createAndSendVerification", async () => ({ success: true }));
+    for (const [i, blank] of ["   ", "\t"].entries()) {
+      const res = await fetch(`${base()}/api/auth/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": `10.7.0.${i + 1}` },
+        body: JSON.stringify({ firstName: "N", lastName: "M", username: blank, email: `blank${i}@example.test`, password: PASSWORD }),
+      });
+      assert.equal(res.status, 400, `${JSON.stringify(blank)}: ${await res.text()}`);
+    }
+    assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE btrim(username, E' \\t') = ''")).rows[0].n, 0);
+  });
 }
