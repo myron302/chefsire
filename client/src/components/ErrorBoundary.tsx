@@ -22,8 +22,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   componentDidCatch(error: any, info: any) {
     console.error("ErrorBoundary caught:", error, info);
 
-    if (isChunkLoadError(error)) {
-      reloadForChunkError();
+    if (isChunkLoadError(error) && reloadForChunkError()) {
       return;
     }
 
@@ -116,8 +115,7 @@ export class SectionErrorBoundary extends React.Component<
   componentDidCatch(error: any, info: any) {
     console.error(`SectionErrorBoundary (${this.props.sectionName || 'Unknown'}) caught:`, error, info);
 
-    if (isChunkLoadError(error)) {
-      reloadForChunkError();
+    if (isChunkLoadError(error) && reloadForChunkError()) {
       return;
     }
 

@@ -13,17 +13,14 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-// These four import labels were verified against their separate catalog identities.
-// Treat no other suffix, qualifier or compound as a synonym.
-const LEGACY_MOLASSES_LABELS = new Map([
+const reviewedMolassesDisplay = new Map([
   ["molass", "Molasses"],
   ["blackstrap molass", "Blackstrap molasses"],
   ["pomegranate molass", "Pomegranate molasses"],
   ["sorghum molass", "Sorghum molasses"],
 ]);
-
-export function reviewedCookDisplayLabel(normalizedCatalogName: string | undefined): string | null {
-  return normalizedCatalogName ? LEGACY_MOLASSES_LABELS.get(normalizedCatalogName) ?? null : null;
+export function reviewedCookDisplayLabel(name?: string): string | null {
+  return name ? reviewedMolassesDisplay.get(name) ?? null : null;
 }
 
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
@@ -36,11 +33,86 @@ const COOK_INPUT_ALIASES = new Map([
   ["chicken breasts", "chicken breast"],
   ["tomatoes", "tomato"],
   ["scallions", "scallion"],
+  ["scallops", "scallop"],
+  ["anaheim chile", "anaheim chili"],
+  ["anaheim pepper", "anaheim chili"],
+  ["porcini mushroom", "porcini"],
+  ["morel mushroom", "morel"],
+  ["bleu d'auvergne", "bleu d auvergne"],
+  ["carré de l'est", "carré de l est"],
+  ["atsu-age", "atsu age"],
   ["green onions", "green onion"],
   ["bicarbonate of soda", "baking soda"],
   ["confectioner's sugar", "confectioners sugar"],
   ["confectioners' sugar", "confectioners sugar"],
-  ...Array.from(LEGACY_MOLASSES_LABELS, ([legacy, label]) => [label.toLowerCase(), legacy] as const),
+  ["mustard seeds", "mustard seed"],
+  ["coriander seeds", "coriander seed"],
+  ["red lentils", "red lentil"],
+  ["flaxseed", "flax seed"],
+  ["ground flaxseed", "ground flax seed"],
+  ["old-fashioned rolled oats", "old fashioned oat"],
+  ["old fashioned rolled oats", "old fashioned oat"],
+  ["oat groats", "oat groat"],
+  ["rolled oats", "rolled oat"],
+  ["steel-cut oats", "steel cut oat"],
+  ["osetra caviar", "ossetra caviar"],
+  ["harusame noodle", "harusame"],
+  ["dried chile de árbol", "chile de árbol dried"],
+  ["dried pequin chile", "pequin pepper dried"],
+  ["fresh habanero pepper", "habanero fresh"],
+  ["black-eyed pea", "black eyed pea"],
+  ["black eyed peas", "black eyed pea"],
+  ["black-eyed peas", "black eyed pea"],
+  ["blueberries", "blueberry"],
+  ["blackberries", "blackberry"],
+  ["boysenberries", "boysenberry"],
+  ["cape gooseberries", "cape gooseberry"],
+  ["chives", "chive"],
+  ["dried cherries", "dried cherry"],
+  ["cloudberries", "cloudberry"],
+  ["octopus", "octopu"],
+  ["punt e mes", "punt è me"],
+  ["maggi seasoning", "maggi s seasoning sauce"],
+  ["paneer", "panir"],
+  ["pont-l'évêque", "pont l evêque"],
+  ["fourme d'ambert", "fourme d ambert"],
+  ["clams", "clam"],
+  ["cockles", "cockle"],
+  ["corn chips", "corn chip"],
+  ["shrimp chips", "shrimp chip"],
+  ["shropshire blue", "shropshire blue cheese"],
+  ["silverwasser", "silberwasser"],
+  ["molasses", "molass"],
+  ["blackstrap molasses", "blackstrap molass"],
+  ["pomegranate molasses", "pomegranate molass"],
+  ["sorghum molasses", "sorghum molass"],
+  ["sorghum syrup", "sorghum molass"],
+  ["strawberries", "strawberry"],
+  ["strawberry preserves", "strawberry preserve"],
+  ["stilton", "stilton cheese"],
+  ["sunflower seeds", "sunflower seed"],
+  ["sunflower sprouts", "sunflower sprout"],
+  ["sunchoke", "jerusalem artichoke"],
+  ["sunchokes", "jerusalem artichoke"],
+  ["sun-dried tomatoes", "sun dried tomato"],
+  ["sundried tomatoes", "sun dried tomato"],
+  ["sweet-and-sour sauce", "sweet and sour sauce"],
+  ["crackers", "cracker"],
+  ["cranberries", "cranberry"],
+  ["dragees", "dragee"],
+  ["dried cranberries", "dried cranberry"],
+  ["dublin bay prawns", "dublin bay prawn"],
+  ["frankfurters", "frankfurter"],
+  ["mahi-mahi", "mahi mahi"],
+  ["maroilles", "maroille"],
+  ["mussels", "mussel"],
+  ["nonpareils", "nonpareil"],
+  ["oysters", "oyster"],
+  ["peaches", "peach"],
+  ["periwinkles", "periwinkle"],
+  ["pilchards", "pilchard"],
+  ["raisins", "raisin"],
+  ["sardines", "sardine"],
 ]);
 
 export function cookIngredientFallback(normalizedQuery: string): string {

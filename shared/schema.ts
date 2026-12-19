@@ -52,7 +52,7 @@ import {
   subscriptionHistory,
 } from "./schema/domains/commerce-billing";
 
-export { users } from "./schema/domains/users-auth";
+export { users, authTokenRevocations } from "./schema/domains/users-auth";
 export { cateringAttemptSquarePayments, cateringBookingPaymentAttempts, cateringSquareWebhookEvents } from "./schema/domains/catering-square-payments";
 export {
   weddingSquareEnrollmentAttempts,
