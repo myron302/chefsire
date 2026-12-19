@@ -17,6 +17,7 @@ import { serializePublicUser } from "../serializers/public-user";
 import { isSampleProduct } from "../../shared/marketplace-sample";
 import { isAccountHidden } from "../lib/account-status";
 import { hideServerError } from "../lib/server-error";
+import { memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
 
 const r = Router();
 
@@ -72,6 +73,9 @@ r.post("/products", requireAuth, async (req, res) => {
     }
 
     const body = createProductSchema.parse(req.body);
+    // Product pictures must be ChefSire uploads (lib/member-media-url). The schema used to require an absolute URL,
+    // which accepted any outside address and refused the relative `/uploads/...` the upload route returns without R2.
+    if (!memberMediaUrlsAllowed(body.images ?? [])) return res.status(400).json(memberMediaUrlRefusal("images"));
 
     const deliveryData = parseDeliveryMethods(body.deliveryMethods);
 
@@ -158,6 +162,10 @@ r.put("/products/:id", requireAuth, async (req, res) => {
     }
 
     const body = updateProductSchema.parse(req.body);
+    // Pictures the product already has are kept as they are (seed or older outside addresses); new ones must be uploads.
+    if (body.images !== undefined && !memberMediaUrlsAllowed(body.images, Array.isArray(existingProduct.images) ? existingProduct.images : [])) {
+      return res.status(400).json(memberMediaUrlRefusal("images"));
+    }
 
     const deliveryData = parseDeliveryMethods(body.deliveryMethods);
 

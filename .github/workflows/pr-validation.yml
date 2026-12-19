@@ -550,6 +550,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/cross-member-create.postgres.test.ts
+      - name: Every member image field refuses an address that is not a ChefSire upload, in every spelling, and still stores the two upload shapes
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/member-media-url.postgres.test.ts server/lib/member-media-url.test.ts client/src/pages/member-media-upload-only.test.ts
       - name: Drinks checkout past the Square gate, against a local fake Square -- who may start a checkout, what price Square is asked for, what a payment grants, and one membership payment buying one period
         env:
           # Builds its own production-shaped database, like the sweeps above.

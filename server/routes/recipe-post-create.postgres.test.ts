@@ -48,7 +48,7 @@ if (!PG_URL) {
         "INSERT INTO users (username, email, display_name, password, auth_version) VALUES ('cook', 'cook@example.test', 'cook', 'fixture', 1) RETURNING id",
       )).rows[0].id;
       const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, () => id);
-      const base = { caption: "Dinner", imageUrl: "https://images.example.test/pasta.jpg", additionalImages: [], tags: [], isRecipe: true };
+      const base = { caption: "Dinner", imageUrl: "/uploads/fixture-pasta.jpg", additionalImages: [], tags: [], isRecipe: true };
 
       const old = await call("POST", "/api/posts", "cook", base);
       assert.equal(old.status, 400, "the old request shape is what failed in production");

@@ -9,6 +9,23 @@ import { competitions, competitionParticipants } from "../db/competitions.js";
 import type { StoreSocialProof } from "../../shared/store/storeSocialProof.js";
 import { verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
 import { hideServerError } from "../lib/server-error";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+
+/** Theme colour fields that reach inline CSS (shared/store/storeLayout: `tokens`, and the legacy `colors` it backfills from). */
+const STORE_TOKEN_COLOUR_KEYS = ["primary", "secondary", "accent", "surface", "text"] as const;
+const STORE_LEGACY_COLOUR_KEYS = ["primary", "secondary", "accent"] as const;
+
+/**
+ * A CSS colour and nothing else: `#rgb` to `#rrggbbaa`, `rgb()/rgba()/hsl()/hsla()` with numeric arguments only, or a bare
+ * colour keyword. No quote, semicolon, nested parenthesis or second function can appear, so the value cannot close the
+ * declaration it is interpolated into or add a `url()`.
+ */
+export function isCssColour(value: unknown): boolean {
+  if (typeof value !== "string" || value.length > 64) return false;
+  return /^#[0-9a-fA-F]{3,8}$/.test(value)
+    || /^(?:rgba?|hsla?)\([0-9.%\s,/+\-deg]*\)$/.test(value)
+    || /^[a-zA-Z]{1,30}$/.test(value);
+}
 
 const router = Router();
 
@@ -246,6 +263,36 @@ router.patch("/:id", requireAuth, async (req, res) => {
       } as StoreInsert["layout"];
     } else if (layout !== undefined) {
       updateData.layout = normalizeStoreLayout(layout) as StoreInsert["layout"];
+    }
+
+    // The logo and banner a storefront shows must be ChefSire uploads (lib/member-media-url). Checked on the layout
+    // about to be stored, so `customization` and a whole `layout` are held to the same rule; the store's current logo
+    // and banner are kept as they are.
+    if (updateData.layout !== undefined) {
+      const before = normalizeStoreLayout(existing.layout).customization;
+      const after = normalizeStoreLayout(updateData.layout).customization;
+      const kept = [before.logo, before.bannerImage];
+      for (const field of ["logo", "bannerImage"] as const) {
+        if (!memberMediaUrlAllowed(after[field], kept)) {
+          return res.status(400).json({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(`customization.${field}`) });
+        }
+      }
+      // The theme colours are interpolated into inline CSS (StoreHeader's `background` gradient, among others), so a
+      // "colour" of `transparent), url(https://tracker.example/p.png), linear-gradient(transparent` loaded an outside
+      // image on every visit without touching the logo or banner (Codex, #1807). New colours must be a colour; the
+      // store's current values, at the same key, are kept as they are.
+      const colourKeys = [
+        ...STORE_TOKEN_COLOUR_KEYS.map((key) => ["tokens", key] as const),
+        ...STORE_LEGACY_COLOUR_KEYS.map((key) => ["colors", key] as const),
+      ];
+      for (const [group, key] of colourKeys) {
+        const value = (after[group] as Record<string, unknown> | undefined)?.[key];
+        const stored = (before[group] as Record<string, unknown> | undefined)?.[key];
+        if (value === undefined || value === null || value === "" || value === stored) continue;
+        if (!isCssColour(value)) {
+          return res.status(400).json({ ok: false, error: "Store colours must be a colour, such as #FF6B35.", code: "STORE_COLOUR_INVALID", field: `customization.${group}.${key}` });
+        }
+      }
     }
 
     const [updated] = await db

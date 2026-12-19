@@ -13,7 +13,8 @@ import { db } from "../db";
 import { startNutritionTrialResponse } from "../lib/nutrition-entitlement";
 import { serviceLocationCoordinates } from "./google";
 import { serializePublicUser } from "../serializers/public-user";
-import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri } from "../lib/inline-avatar";
+import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri, publicAvatarValue } from "../lib/inline-avatar";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 import { effectiveMarketplaceTier, effectiveSubscriptionPresentation } from "../lib/subscription-security";
 
 const r = Router();
@@ -165,6 +166,19 @@ r.put("/:id", requireAuth, async (req, res) => {
         body[field] = trimmed;
       }
     }
+    // Avatar: a new one must be a ChefSire upload (lib/member-media-url). The settings page always sends the current
+    // avatar back, either as stored (an OAuth or legacy outside address) or in its public form (`/api/users/:id/avatar?v=`
+    // for an inline image), so either spelling of the stored value is kept unchanged rather than refused or rewritten.
+    if (profile.avatar !== undefined && profile.avatar !== "") {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      const stored = current.avatar;
+      if (stored && (profile.avatar === stored || profile.avatar === publicAvatarValue(current.id, stored))) {
+        delete body.avatar;
+      } else if (!memberMediaUrlAllowed(profile.avatar)) {
+        return res.status(400).json(memberMediaUrlRefusal("avatar"));
+      }
+    }
     // Passed as typed: updateUserProfile keeps the member's current name as is, and prepares and checks any other name
     // (lib/username-rules: trimmed, NFC, no invisible characters, unique ignoring letter case) under a lock.
     if (username !== undefined) body.username = username;
@@ -178,6 +192,13 @@ r.put("/:id", requireAuth, async (req, res) => {
       }
     }
 
+    // Nothing left to write (for example only the unchanged avatar was sent): answer the profile as it stands rather than
+    // asking storage for an empty update, which throws (Codex, #1807).
+    if (Object.keys(body).length === 0) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      return res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(current) });
+    }
     // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
     const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });

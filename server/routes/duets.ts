@@ -10,6 +10,7 @@ import { canViewRecipe, recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { sendDuetNotification } from "../services/notification-service";
 import { initGuard } from "../lib/retryable-init";
 import { duetLikesSchemaInit } from "./duets/schema";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -163,8 +164,10 @@ router.post("/create", requireAuth, async (req, res) => {
     const schema = z.object({
       originalRecipeId: z.string(),
       originalUserId: z.string(),
-      duetVideoUrl: z.string().url().optional(),
-      duetImageUrl: z.string().url().optional(),
+      // A duet's picture and video must be ChefSire uploads (lib/member-media-url). `.url()` accepted any outside address
+      // and refused the relative `/uploads/...` the upload route returns without R2.
+      duetVideoUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      duetImageUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
       caption: z.string().max(500).optional(),
       isPublic: z.boolean().default(true),
     });
