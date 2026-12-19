@@ -131,6 +131,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["sesame seeds", "sesame seed"],
     ["longans", "longan"],
     ["rambutans", "rambutan"],
+    ["kiwi berries", "baby kiwifruit"],
     ["blueberries", "blueberry"],
     ["blackberries", "blackberry"],
     ["boysenberries", "boysenberry"],
@@ -157,6 +158,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(normalized.direct.length, 2, canonical);
     assert.deepEqual((await lookup(alias)).direct, normalized.direct, alias);
     assert.deepEqual((await lookup(alias, "vegan")).direct.map((r) => r.id), [key + "-tagged"], alias);
+    if (alias === "kiwi berries") {
+      for (const spelling of ["kiwiberries", "kiwiberry", "kiwi berry"]) {
+        assert.deepEqual((await lookup(spelling)).direct, normalized.direct, spelling);
+        assert.deepEqual((await lookup(spelling, "vegan")).direct.map((r) => r.id), [key + "-tagged"], spelling);
+      }
+      for (const separate of ["kiwi", "gold kiwi", "fuzzy kiwifruit", "dried kiwi berries", "arctic kiwiberry"]) {
+        assert.equal((await lookup(separate)).ingredient, null, separate);
+      }
+    }
     await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES($1, $2)", [key + "-exact", alias]);
     await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES($1, $2, $3)",
       [key + "-exact-result", key + "-exact", "Exact ingredient swap"]);
