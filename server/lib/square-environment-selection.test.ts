@@ -328,8 +328,26 @@ function withoutComments(fileName: string, text: string): string {
 /** Every way `fileName`'s source obtains something at runtime from the `square` package, other than what is allowed. */
 function squareRuntimeReachOutsideFactory(fileName: string, text: string): string[] {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKindOf(fileName));
-  const isSquare = (node: ts.Node | undefined) =>
-    !!node && ts.isStringLiteralLike(node) && (node.text === "square" || node.text.startsWith("square/"));
+  // Parentheses and type assertions are transparent: `require(("square"))` and `require("square" as const)` load it too.
+  const unwrap = (node: ts.Node | undefined): ts.Node | undefined => {
+    while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+      || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node))) node = node.expression;
+    return node;
+  };
+  const isSquare = (raw: ts.Node | undefined) => {
+    const node = unwrap(raw);
+    return !!node && ts.isStringLiteralLike(node) && (node.text === "square" || node.text.startsWith("square/"));
+  };
+  /** The argument that names the module: the first, or for `loader.call(this, "square")` / `.apply(this, ["square"])` the second. */
+  const loadedName = (call: ts.CallExpression): ts.Node | undefined => {
+    const callee = unwrap(call.expression);
+    if (callee && ts.isPropertyAccessExpression(callee) && (callee.name.text === "call" || callee.name.text === "apply")) {
+      const second = unwrap(call.arguments[1]);
+      if (callee.name.text === "apply" && second && ts.isArrayLiteralExpression(second)) return second.elements[0];
+      return second;
+    }
+    return call.arguments[0];
+  };
   const found: string[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && isSquare(node.moduleSpecifier)) {
@@ -355,7 +373,7 @@ function squareRuntimeReachOutsideFactory(fileName: string, text: string): strin
       const named = node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements : undefined;
       if (!named) found.push("re-exports square wholesale");
       else for (const element of named) if (!element.isTypeOnly) found.push(`re-exports ${(element.propertyName ?? element.name).text}`);
-    } else if (ts.isCallExpression(node) && isSquare(node.arguments[0])) {
+    } else if (ts.isCallExpression(node) && (isSquare(node.arguments[0]) || isSquare(loadedName(node)))) {
       // ANY call given the package name loads it, whatever the callee is called: require, module.require, a
       // createRequire(import.meta.url) loader under any name, import(). Codex on #1803 showed `module.require` and a
       // renamed createRequire walking past a check that knew only `require`. No server call passes "square" for any
@@ -401,6 +419,21 @@ test("the detector flags every shape of reaching Square around the factory, and 
   assert.equal(flagged('const { SquareClient: C } = module.require("square"); new C({ token });', "x.cjs"), true, "module.require");
   assert.equal(flagged('import { createRequire } from "node:module"; const load = createRequire(import.meta.url); const { SquareClient } = load("square");', "x.mjs"), true, "createRequire under another name");
   assert.equal(flagged('const sq = globalThis.require?.call(null, "x") ?? process.mainModule.require("square/legacy");', "x.cjs"), true, "member require of a subpath");
+  // Codex on #1803, round 3: a wrapped literal, and the name passed through .call / .apply.
+  assert.equal(flagged('const { SquareClient: C } = require(("square")); new C({ token });', "x.cjs"), true, "parenthesised literal");
+  assert.equal(flagged('const m = require("square" as string);'), true, "type assertion around the literal");
+  assert.equal(flagged('const { SquareClient } = require.call(null, "square");', "x.cjs"), true, "require.call");
+  assert.equal(flagged('const { SquareClient } = require.apply(null, [("square")]);', "x.cjs"), true, "require.apply");
+  // Data uses of the provider name stay legal (measured 2026-12-19: 12 in 5 files, e.g. marketplace-payment.ts).
+  assert.equal(flagged('const rows = where(eq(table.paymentProvider, "square")); const p = { provider: "square" as const };'), false, "the provider name as data");
+
+  /*
+   * What this guard claims, written down so review rounds have an end (the assert-coverage audit took 19): it catches every
+   * way a person writing ORDINARY code loads the package or names the live host -- static import and export, require,
+   * module.require, a createRequire loader under any name, import(), .call/.apply, wrapped literals, and the host as text.
+   * It does NOT claim to defeat deliberate obfuscation: eval, a module name or host built from pieces or held in a
+   * variable, or a path into node_modules. Nothing static can, and code written that way would not pass review.
+   */
   for (const allowed of [
     'import { WebhooksHelper } from "square";',
     'import type { SquareClient, Square } from "square";',
