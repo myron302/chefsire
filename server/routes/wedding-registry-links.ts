@@ -4,6 +4,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -84,7 +85,7 @@ router.get("/registry-links", requireAuth, async (req, res) => {
     return res.json({ ok: true, registryLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] GET error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to load registry links" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to load registry links") });
   }
 });
 
@@ -108,7 +109,7 @@ router.post("/registry-links", requireAuth, requireWeddingTier("premium"), async
     return res.json({ ok: true, registryLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] POST error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to save registry links" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to save registry links") });
   }
 });
 
@@ -178,7 +179,7 @@ router.get("/public-registry/:slug", async (req, res) => {
     return res.json({ ok: true, username: row.username ?? slug, registryLinks: publicLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] public GET error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to load public registry" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to load public registry") });
   }
 });
 

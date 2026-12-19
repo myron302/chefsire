@@ -2184,7 +2184,7 @@ function logCollectionDbUnavailable(route: string, req: any) {
 function collectionServerError(message: string, fallback: string) {
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? fallback : `${fallback}: ${message}`,
+    error: process.env.NODE_ENV === "development" ? `${fallback}: ${message}` : fallback,
   };
 }
 
@@ -2233,7 +2233,7 @@ function collectionDbErrorResponse(error: unknown, fallback: string) {
   const details = classifyCollectionError(error, fallback);
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? details.fallback : `${details.fallback}: ${details.debug}`,
+    error: process.env.NODE_ENV === "development" ? `${details.fallback}: ${details.debug}` : details.fallback,
     code: details.code,
   };
 }
@@ -21022,7 +21022,7 @@ r.post("/submit", requireAuth, async (req, res) => {
     const errorMessage = error instanceof Error ? error.message : String(error);
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to submit drink recipe" : `Failed to submit drink recipe: ${errorMessage}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to submit drink recipe: ${errorMessage}` : "Failed to submit drink recipe",
     });
   }
 });
@@ -21140,7 +21140,7 @@ r.get("/remixes", optionalAuth, async (req, res) => {
     });
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to fetch remix discovery feed" : `Failed to fetch remix discovery feed: ${message}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to fetch remix discovery feed: ${message}` : "Failed to fetch remix discovery feed",
     });
   }
 });
@@ -23629,7 +23629,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/following-feed] Error loading following drinks feed:", { viewerId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch following drinks feed" : `Failed to fetch following drinks feed: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch following drinks feed: ${message}` : "Failed to fetch following drinks feed" });
   }
 });
 
@@ -24105,7 +24105,7 @@ r.get("/creator/:userId", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/creator/:userId] Error fetching creator drink metrics:", { requestedUserId: req.params?.userId, authUserId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch creator drink metrics" : `Failed to fetch creator drink metrics: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch creator drink metrics: ${message}` : "Failed to fetch creator drink metrics" });
   }
 });
 
@@ -25935,7 +25935,10 @@ r.post("/gifts/:token/claim", requireAuth, async (req, res) => {
       ? Number((error as { status?: unknown }).status || 500)
       : 500;
     const message = logCollectionRouteError("/gifts/:token/claim", req, error);
-    return res.status(status).json({ ok: false, error: error instanceof Error ? error.message : message });
+    // claimGiftForUser's own refusals (410 revoked, 409 claimed) carry a status and a message written for the member. Anything else is
+    // the server's failure, and its message (a driver error, say) is for the log only (routes/error-detail-sweep.test.ts).
+    if (status >= 400 && status < 500 && error instanceof Error) return res.status(status).json({ ok: false, error: error.message });
+    return res.status(500).json(collectionServerError(message, "Failed to claim gift"));
   }
 });
 

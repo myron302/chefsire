@@ -8,6 +8,7 @@ import { normalizeStoreLayout } from "../../shared/store/storeLayout.js";
 import { competitions, competitionParticipants } from "../db/competitions.js";
 import type { StoreSocialProof } from "../../shared/store/storeSocialProof.js";
 import { verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -201,7 +202,7 @@ router.post("/", requireAuth, async (req, res) => {
     if (error.code === "42P01") {
       return res.status(500).json({ ok: false, error: "Stores table does not exist in database. Run: npm run db:push", code: error.code });
     }
-    res.status(500).json({ ok: false, error: error.message || "Failed to create store", code: error.code });
+    res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to create store"), code: error.code });
   }
 });
 

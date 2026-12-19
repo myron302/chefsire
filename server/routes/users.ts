@@ -176,10 +176,7 @@ r.put("/:id", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "That username is taken. Try another" });
     }
     console.error("PUT /users/:id error", error);
-    res.status(500).json({
-      message: "Failed to update user",
-      error: error?.message || "Unknown error"
-    });
+    res.status(500).json({ message: "Failed to update user" }); // the error itself is logged above, never answered
   }
 });
 
