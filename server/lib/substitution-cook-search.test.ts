@@ -88,6 +88,11 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   assert.equal(cookIngredientFallback("all‑purpose flour"), "all purpose flour");
   assert.equal(cookIngredientFallback("confectioner’s sugar"), "confectioners sugar");
   assert.equal(cookIngredientFallback("bicarbonate of soda"), "baking soda");
+  assert.equal(cookIngredientFallback("tomatillos"), "tomatillo");
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("  JUTE   LEAVES ")), "jute leaf");
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("  Amaranth   Leaves ")), "amaranth leaf");
+  assert.equal(cookIngredientFallback("dried apples"), "dried apple");
+  assert.equal(cookIngredientFallback("tortilla chips"), "tortilla chip");
   assert.equal(cookIngredientFallback(normalizeCookIngredient(" RIPE  BAEL FRUIT ")), "bael fruit");
   for (const [display, legacy] of [
     ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
@@ -102,6 +107,7 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
     "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
+    "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples",
     "corn starch", "cornstarch", "chicken breast cooked", "tomatoes sun dried", "egg whites", "constructor", "__proto__",
   ]) {
     assert.equal(cookIngredientFallback(input), input);
