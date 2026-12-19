@@ -1359,8 +1359,8 @@ const displaySmartTips = useMemo(() => {
           const errorMessages = data.errors.map((err: any) => `${err.email}: ${err.error}`).join("\n");
 
           toast({
-            title: data.sent > 0 ? "Partial Success" : "Failed to Send Invitations",
-            description: `${data.sent} of ${data.total} invitations sent successfully.\n\nErrors:\n${errorMessages}`,
+            title: data.sent > 0 ? "Partial Success" : "Invitation Delivery Issues",
+            description: `${data.sent} of ${data.total} invitations confirmed sent.\n\nDetails:\n${errorMessages}`,
             variant: data.sent > 0 ? "default" : "destructive",
           });
         } else {

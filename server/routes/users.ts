@@ -2,7 +2,7 @@ import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/users.ts
 import { Router } from "express";
 import { z } from "zod";
-import { storage } from "../storage";
+import { storage, UsernameInvalidError } from "../storage";
 import { requireAuth, optionalAuth } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
@@ -17,6 +17,9 @@ import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri } from "..
 import { effectiveMarketplaceTier, effectiveSubscriptionPresentation } from "../lib/subscription-security";
 
 const r = Router();
+
+/** Longest display name or specialty a member may set; the catering profile's limit for the same columns. */
+const PROFILE_TEXT_MAX = 100;
 
 /**
  * NOTE: This router is mounted at:
@@ -143,8 +146,28 @@ r.put("/:id", requireAuth, async (req, res) => {
       // Blank or null removes the phone; anything else must be a valid number.
       phone: z.string().max(32).nullable().optional(),
     });
-    const { phone, ...profile } = schema.parse(req.body);
+    const { phone, username, ...profile } = schema.parse(req.body);
     const body: Record<string, unknown> = { ...profile };
+    // Display name and specialty: catering's limit for the same two columns (routes/catering.ts), trimmed. They had none here, so one
+    // member's display name could be ~2 MB (the JSON body limit) and ride along on every feed card, comment and DM that shows them. A
+    // value equal to the one stored is kept exactly as it is, as the username is, so a member whose existing value is longer can still
+    // save their other fields: the settings page always sends the display name back.
+    if (profile.displayName !== undefined || profile.specialty !== undefined) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      for (const [field, label] of [["displayName", "Display name"], ["specialty", "Specialty"]] as const) {
+        const typed = profile[field];
+        if (typed === undefined || typed === current[field]) continue;
+        const trimmed = typed.trim();
+        if (trimmed.length > PROFILE_TEXT_MAX) {
+          return res.status(400).json({ message: `${label} can be at most ${PROFILE_TEXT_MAX} characters` });
+        }
+        body[field] = trimmed;
+      }
+    }
+    // Passed as typed: updateUserProfile keeps the member's current name as is, and prepares and checks any other name
+    // (lib/username-rules: trimmed, NFC, no invisible characters, unique ignoring letter case) under a lock.
+    if (username !== undefined) body.username = username;
     if (phone !== undefined) {
       if (phone === null || !phone.trim()) {
         body.phone = null;
@@ -156,7 +179,7 @@ r.put("/:id", requireAuth, async (req, res) => {
     }
 
     // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
-    const updated = await storage.updateUser(req.params.id, body);
+    const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
@@ -168,11 +191,12 @@ r.put("/:id", requireAuth, async (req, res) => {
     if (error?.code === "23505" && /phone/i.test(error?.constraint ?? "")) {
       return res.status(400).json({ message: "That phone number is already on another account" });
     }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ message: error.message });
+    if (error?.code === "23505" && /username/i.test(error?.constraint ?? "")) {
+      return res.status(400).json({ message: "That username is taken. Try another" });
+    }
     console.error("PUT /users/:id error", error);
-    res.status(500).json({
-      message: "Failed to update user",
-      error: error?.message || "Unknown error"
-    });
+    res.status(500).json({ message: "Failed to update user" }); // the error itself is logged above, never answered
   }
 });
 

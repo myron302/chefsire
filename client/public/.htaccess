@@ -38,6 +38,12 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
+  # A build asset or image that is not on disk (an old chunk name asked for by a tab opened before a deploy, a renamed
+  # image) goes to the Node app, which answers 404 (server/app.ts), never the SPA shell below. Same rule as the ops
+  # host's missing assets and images.
+  RewriteCond %{REQUEST_URI} ^/(?:assets|images)/ [NC]
+  RewriteRule ^ - [L]
+
   # Fallback all client-side routes (for example /nutrition/creators) to the SPA.
   RewriteRule ^ index.html [L]
 </IfModule>

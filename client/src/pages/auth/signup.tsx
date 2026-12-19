@@ -296,10 +296,9 @@ export default function SignupPage() {
     // Submit to backend (no auto-login; email verification required)
     setLoading(true);
     try {
-      const result = await apiSignup();
+      await apiSignup();
 
       const verifyUrl = new URL(authEntryLink("/verify-email", search), window.location.origin);
-      if (result.emailError) verifyUrl.searchParams.set("delivery", "unavailable");
       try {
         sessionStorage.setItem("pendingVerificationEmail", email.trim());
         sessionStorage.setItem("pendingVerificationSearch", verifyUrl.search);

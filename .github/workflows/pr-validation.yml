@@ -90,7 +90,7 @@ jobs:
       - name: Every test suite in the repository runs in this workflow, through the batch wrapper
         run: node server/scripts/run-ci-batch.mjs server/scripts/ci-suite-inventory.test.ts
       - name: CHE-13 substitution previews and the cook-search helper, offline
-        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts server/operator/che13-reviewed-226-preflight.test.mjs
       - name: Test Square sandbox webhook signal drain
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
@@ -195,10 +195,19 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-renewal-scan.test.ts
       - name: Test signed Wedding Square sandbox webhook intake and replay safety
         run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-webhook.test.ts
+      # Real Apache 2.4 (preinstalled on GitHub's Ubuntu runners) against client/public/.htaccess: production routing
+      # for chefsire.com and the staff host. No other check reads that file.
+      - name: Route both hosts through Apache with the production .htaccess
+        run: node server/scripts/run-ci-batch.mjs server/lib/htaccess-routing.apache.test.ts
       - name: Verify auth entry and unavailable social sign-in
-        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts client/src/lib/chunkLoadError.test.ts client/src/lib/dmError.test.ts
       - name: Build client and server
         run: npm run build
+      # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
+      # tsx, which forgives things Node's ESM loader does not (a directory import took production down on
+      # Dec 13 2026 with every suite green), so only running the real bundle catches a startup crash.
+      - name: Start the built server and wait for /healthz
+        run: node server/scripts/server-startup-smoke.mjs
       # Runs here, on the dist/public the step above just produced, so the page is checked before it can be
       # deployed rather than after. It needs a real browser: the self-referential CSS custom property that once
       # rendered the whole site in Times New Roman is invisible to tsc, to vite build (which exits 0 on it) and
@@ -432,7 +441,7 @@ jobs:
       - name: Verify Google email ownership and legacy tester reclamation on isolated PostgreSQL
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/auth-account-prehijack.test.ts server/routes/auth-login-username.postgres.test.ts server/routes/auth-login-phone.postgres.test.ts server/routes/recipe-post-create.postgres.test.ts server/routes/nutrition-trial.postgres.test.ts server/routes/admin-staff.postgres.test.ts server/routes/admin-members.postgres.test.ts server/routes/ops-portal.postgres.test.ts server/routes/account-deactivation.postgres.test.ts server/routes/account-closure-safety.postgres.test.ts server/lib/commerce-account-lock.postgres.test.ts server/lib/closure-obligations.postgres.test.ts server/lib/closure-message-inventory.postgres.test.ts server/lib/closure-tombstone.postgres.test.ts server/lib/closure-media-candidates.postgres.test.ts server/lib/closure-dm-redaction.postgres.test.ts server/lib/closure-fk-inventory.postgres.test.ts server/lib/closure-private-content-inventory.postgres.test.ts server/lib/closure-private-planner-erasure.postgres.test.ts server/lib/closure-store-unpublish.postgres.test.ts server/lib/closure-store-inventory.postgres.test.ts server/lib/closure-write-primitives.postgres.test.ts server/lib/closure-media-outbox.postgres.test.ts server/lib/closure-audit.postgres.test.ts server/lib/closure-cascade-risks.postgres.test.ts server/lib/closure-private-content-erasure.postgres.test.ts server/lib/closure-isolated-prototype.postgres.test.ts server/lib/closure-social-erasure.postgres.test.ts server/lib/closure-preview.postgres.test.ts server/lib/member-content-write-lock.postgres.test.ts server/lib/member-social-write-lock.postgres.test.ts server/routes/dm-closure-safety.postgres.test.ts server/realtime/dm-socket-closure-safety.postgres.test.ts server/realtime/dm-read-marker-thread.postgres.test.ts server/lib/closure-provider-evidence.postgres.test.ts server/routes/paid-upgrade-availability.postgres.test.ts server/lib/sample-post-counts.postgres.test.ts server/routes/meal-planner-recipe-access.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/auth-account-prehijack.test.ts server/routes/auth-login-username.postgres.test.ts server/routes/auth-login-phone.postgres.test.ts server/routes/username-identity.postgres.test.ts server/routes/recipe-post-create.postgres.test.ts server/routes/nutrition-trial.postgres.test.ts server/routes/admin-staff.postgres.test.ts server/routes/admin-members.postgres.test.ts server/routes/ops-portal.postgres.test.ts server/routes/account-deactivation.postgres.test.ts server/routes/account-closure-safety.postgres.test.ts server/lib/commerce-account-lock.postgres.test.ts server/lib/closure-obligations.postgres.test.ts server/lib/closure-message-inventory.postgres.test.ts server/lib/closure-tombstone.postgres.test.ts server/lib/closure-media-candidates.postgres.test.ts server/lib/closure-dm-redaction.postgres.test.ts server/lib/closure-fk-inventory.postgres.test.ts server/lib/closure-private-content-inventory.postgres.test.ts server/lib/closure-private-planner-erasure.postgres.test.ts server/lib/closure-store-unpublish.postgres.test.ts server/lib/closure-store-inventory.postgres.test.ts server/lib/closure-write-primitives.postgres.test.ts server/lib/closure-media-outbox.postgres.test.ts server/lib/closure-audit.postgres.test.ts server/lib/closure-cascade-risks.postgres.test.ts server/lib/closure-private-content-erasure.postgres.test.ts server/lib/closure-isolated-prototype.postgres.test.ts server/lib/closure-social-erasure.postgres.test.ts server/lib/closure-preview.postgres.test.ts server/lib/member-content-write-lock.postgres.test.ts server/lib/member-social-write-lock.postgres.test.ts server/routes/dm-closure-safety.postgres.test.ts server/realtime/dm-socket-closure-safety.postgres.test.ts server/realtime/dm-read-marker-thread.postgres.test.ts server/routes/dm-send-rate-limit.postgres.test.ts server/lib/closure-provider-evidence.postgres.test.ts server/routes/paid-upgrade-availability.postgres.test.ts server/lib/sample-post-counts.postgres.test.ts server/routes/meal-planner-recipe-access.postgres.test.ts
       - name: Verify client session controller against the real auth routes on PostgreSQL
         env:
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -453,7 +462,7 @@ jobs:
           # rather than at job scope: that is the blast radius actually measured.
           TEST_DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
           DATABASE_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/db/db-outage.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/db/db-outage.postgres.test.ts server/db/single-pool.test.ts server/routes/substitutions-pool-idle-drop.postgres.test.ts server/lib/schema-push-apply.postgres.test.ts server/lib/schema-push-protected.postgres.test.ts server/lib/square-config-error-disconnect.postgres.test.ts server/lib/square-connection-service.postgres.test.ts server/lib/square-connection-snapshot.postgres.test.ts server/lib/square-credential-constraints.postgres.test.ts server/lib/square-failure-classification.postgres.test.ts
       - name: Suites restored to CI, batch 2 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -508,6 +517,9 @@ jobs:
           # and applied ops SQL, so it needs no other database variable.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/owner-path-500-sweep.postgres.test.ts
+      - name: No route and no DM socket event answers with the text of an error it caught -- every route, every method, with every database call failing
+        # No database: the suite replaces the pool with one whose every query fails with a canary message, and requires it in no answer.
+        run: node server/scripts/run-ci-batch.mjs server/routes/error-detail-sweep.test.ts server/realtime/dm-socket-error-disclosure.test.ts server/routes/upload-error-disclosure.test.ts
       - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
         env:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
@@ -518,6 +530,11 @@ jobs:
           # Builds its own production-shaped database, like the two GET sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
+      - name: A member's recipe import is never written as a public recipe nobody owns (import paused until it can be private)
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/recipe-import-privacy.postgres.test.ts
       - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
         env:
           # Builds its own production-shaped database, like the sweeps above.
@@ -538,6 +555,41 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/drinks-checkout-square.postgres.test.ts
+      - name: A catering booking message spends the same per-member message budget as a direct message -- refused 429 past it, nothing written, and a send that writes nothing spends nothing
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/catering-booking-message-rate-limit.postgres.test.ts
+      - name: Marketplace payment and refund past the Square gate, against a local fake Square -- one capture per order, a declined card leaves the order payable, a lost response is recovered without a second charge, and a refund reverses the sale once
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-square-journey.postgres.test.ts
+      - name: A new member's journey through the whole app with a real cookie session -- sign up, verify, sign in, browse and save a recipe while the recipe provider is down, plan a meal, sign out, and deactivate (signed out everywhere) and come back
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/member-journey.postgres.test.ts
+      - name: Changing your password signs every other device out -- the old token dies with the old password, the member who changed it stays signed in, and a refused or raced change ends nothing
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/password-change-sessions.postgres.test.ts
+      - name: Signing out ends that session for every copy of its token -- over HTTP and on the socket -- and leaves the member's other sessions signed in
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/auth-logout-revocation.postgres.test.ts
+      - name: Sign-in, signup and resend-verification answer a field of the wrong type with a 400, never a 500, and create or send nothing
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/auth-malformed-body.postgres.test.ts
+      - name: Forgot your password -- one answer for every address, a link only to a verified active account, a link that works once and dies when the account moves on, and a save that signs every device out
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/password-reset.postgres.test.ts
       - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
         env:
           # Builds its own production-shaped database, like the sweeps above.
@@ -561,6 +613,26 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/meal-week-shares-first-request.postgres.test.ts
+      - name: The pantry cron jobs run on the production-shaped schema and notify the owner and household once
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/services/pantry-cron.postgres.test.ts
+      - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/scripts/raw-sql-catalog.postgres.test.ts
+      - name: Wedding RSVP invitations -- member-written names, places and messages reach the email and the guest's pages on ChefSire's origin as text, under a CSP that runs only the page's own script; and how much mail one member can make ChefSire send (trial cap, one invitation per address, one address per invitation)
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-rsvp-html.postgres.test.ts server/routes/wedding-invitation-volume.postgres.test.ts
+      - name: Links a stranger typed (a vendor's website, a couple's registry) are published only as http(s) links
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs shared/external-link.test.ts server/routes/member-web-links.postgres.test.ts
+      - name: The production-shaped database has production's foreign keys, or the difference is written down with its cause
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/lib/production-fk-fidelity.postgres.test.ts
       - name: Suites restored to CI, batch 6 of 6
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -707,7 +779,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 7 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/lib/secret-box.test.ts server/lib/square-gate0-boundaries.test.ts server/lib/square-integration.contract.test.ts server/lib/square-reconciliation-pagination.test.ts server/lib/uploads-cache-policy.test.ts server/lib/wedding-invitations.test.ts server/migrations/remix-integrity-migration.test.ts server/realtime/dm-socket-safety.test.ts server/realtime/notification-socket-privacy.test.ts server/realtime/socket-origin-policy.test.ts server/realtime/socket-origin-same-origin.test.ts server/routes/api-init-isolation.test.ts server/routes/async-failure-http.test.ts server/routes/catering-billing-adjustments-http.test.ts server/routes/catering-booking-amendments-http.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/lib/secret-box.test.ts server/lib/square-gate0-boundaries.test.ts server/lib/square-integration.contract.test.ts server/lib/square-reconciliation-pagination.test.ts server/lib/uploads-cache-policy.test.ts server/lib/wedding-invitations.test.ts server/migrations/remix-integrity-migration.test.ts server/realtime/dm-socket-safety.test.ts server/realtime/notification-socket-privacy.test.ts server/realtime/socket-malformed-payload.test.ts server/realtime/dm-socket-send-validation.test.ts server/realtime/socket-origin-policy.test.ts server/realtime/socket-origin-same-origin.test.ts server/routes/api-init-isolation.test.ts server/routes/async-failure-http.test.ts server/routes/catering-billing-adjustments-http.test.ts server/routes/catering-booking-amendments-http.test.ts
       - name: Remaining unit suites restored to CI, batch 8 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -874,6 +946,12 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/lib/recipe-create-persistence.postgres.test.ts
+      - name: Every client API call reaches a mounted route
+        # Two shipped bugs in one week -- drink saves (#1514) and barcode lookup (#1515) -- were a page calling an
+        # address nothing serves. This asks the real assembled router about every literal /api call in client/src.
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/client-api-paths.test.ts
       # Done-condition 2's floor: every test block Node runs should reach an assertion. Needs no database.
       # The repository-wide measurement below REPORTS; what fails CI is the auditor's own suite.
       #

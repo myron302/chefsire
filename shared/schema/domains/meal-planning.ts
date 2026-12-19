@@ -37,7 +37,7 @@ export const mealPlanEntries = pgTable("meal_plan_entries", {
 
 export const mealStreaks = pgTable("meal_streaks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   currentStreak: integer("current_streak").notNull().default(0),
   longestStreak: integer("longest_streak").notNull().default(0),
   lastLoggedDate: date("last_logged_date"),
@@ -46,7 +46,7 @@ export const mealStreaks = pgTable("meal_streaks", {
 
 export const bodyMetrics = pgTable("body_metrics", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   date: date("date").notNull(),
   weightLbs: decimal("weight_lbs", { precision: 8, scale: 2 }).notNull(),
   bodyFatPct: decimal("body_fat_pct", { precision: 5, scale: 2 }),
@@ -57,7 +57,7 @@ export const bodyMetrics = pgTable("body_metrics", {
 
 export const mealFavorites = pgTable("meal_favorites", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   mealName: text("meal_name").notNull(),
   calories: integer("calories"),
   protein: integer("protein"),
@@ -71,7 +71,7 @@ export const mealFavorites = pgTable("meal_favorites", {
 
 export const waterLogs = pgTable("water_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
   date: date("date").notNull(),
   glassesLogged: integer("glasses_logged").notNull().default(0),
   dailyTarget: integer("daily_target").notNull().default(8),

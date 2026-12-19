@@ -13,6 +13,16 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+const reviewedMolassesDisplay = new Map([
+  ["molass", "Molasses"],
+  ["blackstrap molass", "Blackstrap molasses"],
+  ["pomegranate molass", "Pomegranate molasses"],
+  ["sorghum molass", "Sorghum molasses"],
+]);
+export function reviewedCookDisplayLabel(name?: string): string | null {
+  return name ? reviewedMolassesDisplay.get(name) ?? null : null;
+}
+
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
@@ -28,13 +38,100 @@ const COOK_INPUT_ALIASES = new Map([
   ["dried apples", "dried apple"],
   ["tortilla chips", "tortilla chip"],
   ["scallions", "scallion"],
+  ["scallops", "scallop"],
+  ["anaheim chile", "anaheim chili"],
+  ["anaheim pepper", "anaheim chili"],
+  ["porcini mushroom", "porcini"],
+  ["morel mushroom", "morel"],
+  ["bleu d'auvergne", "bleu d auvergne"],
+  ["carré de l'est", "carré de l est"],
+  ["atsu-age", "atsu age"],
   ["green onions", "green onion"],
   ["bicarbonate of soda", "baking soda"],
   ["confectioner's sugar", "confectioners sugar"],
   ["confectioners' sugar", "confectioners sugar"],
+  ["mustard seeds", "mustard seed"],
+  ["coriander seeds", "coriander seed"],
+  ["red lentils", "red lentil"],
+  ["flaxseed", "flax seed"],
+  ["ground flaxseed", "ground flax seed"],
+  ["old-fashioned rolled oats", "old fashioned oat"],
+  ["old fashioned rolled oats", "old fashioned oat"],
+  ["oat groats", "oat groat"],
+  ["rolled oats", "rolled oat"],
+  ["steel-cut oats", "steel cut oat"],
+  ["osetra caviar", "ossetra caviar"],
+  ["harusame noodle", "harusame"],
+  ["dried chile de árbol", "chile de árbol dried"],
+  ["dried pequin chile", "pequin pepper dried"],
+  ["fresh habanero pepper", "habanero fresh"],
+  ["black-eyed pea", "black eyed pea"],
+  ["black eyed peas", "black eyed pea"],
+  ["black-eyed peas", "black eyed pea"],
+  ["blueberries", "blueberry"],
+  ["blackberries", "blackberry"],
+  ["boysenberries", "boysenberry"],
+  ["cape gooseberries", "cape gooseberry"],
+  ["chives", "chive"],
+  ["dried cherries", "dried cherry"],
+  ["cloudberries", "cloudberry"],
+  ["octopus", "octopu"],
+  ["punt e mes", "punt è me"],
+  ["maggi seasoning", "maggi s seasoning sauce"],
+  ["paneer", "panir"],
+  ["pont-l'évêque", "pont l evêque"],
+  ["fourme d'ambert", "fourme d ambert"],
+  ["clams", "clam"],
+  ["cockles", "cockle"],
+  ["corn chips", "corn chip"],
+  ["shrimp chips", "shrimp chip"],
+  ["shropshire blue", "shropshire blue cheese"],
+  ["silverwasser", "silberwasser"],
+  ["molasses", "molass"],
+  ["blackstrap molasses", "blackstrap molass"],
+  ["pomegranate molasses", "pomegranate molass"],
+  ["sorghum molasses", "sorghum molass"],
+  ["sorghum syrup", "sorghum molass"],
+  ["strawberries", "strawberry"],
+  ["strawberry preserves", "strawberry preserve"],
+  ["stilton", "stilton cheese"],
+  ["sunflower seeds", "sunflower seed"],
+  ["sunflower sprouts", "sunflower sprout"],
+  ["sunchoke", "jerusalem artichoke"],
+  ["sunchokes", "jerusalem artichoke"],
+  ["sun-dried tomatoes", "sun dried tomato"],
+  ["sundried tomatoes", "sun dried tomato"],
+  ["sweet-and-sour sauce", "sweet and sour sauce"],
+  ["tomme crayeuse", "tomme crayeuse cheese"],
+  ["tomme de savoie", "tomme de savoie cheese"],
+  ["corn tortillas", "corn tortilla"],
+  ["flour tortillas", "flour tortilla"],
+  ["turnip greens", "turnip green"],
+  ["crackers", "cracker"],
+  ["cranberries", "cranberry"],
+  ["dragees", "dragee"],
+  ["dried cranberries", "dried cranberry"],
+  ["dublin bay prawns", "dublin bay prawn"],
+  ["frankfurters", "frankfurter"],
+  ["mahi-mahi", "mahi mahi"],
+  ["maroilles", "maroille"],
+  ["mussels", "mussel"],
+  ["nonpareils", "nonpareil"],
+  ["oysters", "oyster"],
+  ["peaches", "peach"],
+  ["periwinkles", "periwinkle"],
+  ["pilchards", "pilchard"],
+  ["raisins", "raisin"],
+  ["sardines", "sardine"],
+  ["frisée", "frisee"],
+  ["macaroons", "macaroon"],
 ]);
 
+const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);
+
 export function cookIngredientFallback(normalizedQuery: string): string {
+  // Compose Unicode only for this reviewed phrase; exact labels still use the original query.
+  if (CREME_FRAICHE_ALTERNATE_SPELLINGS.has(normalizedQuery.normalize("NFC"))) return "creme fraiche";
   // Bound punctuation folding to reviewed aliases; exact catalog lookup uses the original query.
   const spelling = normalizedQuery.replace(/[\u2010\u2011]/g, "-").replace(/\u2019/g, "'");
   return COOK_INPUT_ALIASES.get(spelling) ?? normalizedQuery;

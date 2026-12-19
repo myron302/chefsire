@@ -1,8 +1,10 @@
 import { requireWeddingTier } from "../lib/wedding-entitlement";
+import { typedExternalHttpLink } from "../../shared/external-link";
 import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -83,7 +85,7 @@ router.get("/registry-links", requireAuth, async (req, res) => {
     return res.json({ ok: true, registryLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] GET error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to load registry links" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to load registry links") });
   }
 });
 
@@ -107,7 +109,7 @@ router.post("/registry-links", requireAuth, requireWeddingTier("premium"), async
     return res.json({ ok: true, registryLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] POST error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to save registry links" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to save registry links") });
   }
 });
 
@@ -166,12 +168,18 @@ router.get("/public-registry/:slug", async (req, res) => {
 
     // ✅ Conflict resolved: handle JSONB that may arrive as string or array
     const registryLinks = normalizeRegistryLinks(parseRegistryLinksPayload(row.registryLinks ?? []));
-    const publicLinks = registryLinks.filter((link) => !!link.url?.trim());
+    // The owner's text is kept as typed (their edit form shows it), but the PUBLIC page renders each url as a link on ChefSire's
+    // origin, to anyone. So only an http(s) link leaves here, as the parser normalised it; `zola.com/x` is read as https, and a
+    // `javascript:` or `data:` url, or anything else that is not a web link, is not published at all.
+    const publicLinks = registryLinks.flatMap((link) => {
+      const url = typedExternalHttpLink(link.url);
+      return url ? [{ ...link, url }] : [];
+    });
 
     return res.json({ ok: true, username: row.username ?? slug, registryLinks: publicLinks });
   } catch (error: any) {
     console.error("[wedding-registry-links] public GET error:", error);
-    return res.status(500).json({ ok: false, error: error?.message || "Failed to load public registry" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to load public registry") });
   }
 });
 

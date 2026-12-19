@@ -7,12 +7,14 @@
 // Mounted under /api/wedding
 
 import { Router } from "express";
+import { externalHttpLink, typedExternalHttpLink } from "../../shared/external-link";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { hasCurrentAdminAuthority } from "../lib/admin-authority";
 import { scheduleOpenVendorImport } from "../lib/wedding-vendor-import";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -99,7 +101,8 @@ const VendorListingSchema = z.object({
   contactName: z.string().min(2).max(120).optional(),
   email: z.string().email().optional(),
   phone: z.string().min(7).max(25).optional(),
-  website: z.string().url().optional(),
+  // `.url()` alone accepts `javascript:` and `data:`; the directory renders this as a link on ChefSire's origin.
+  website: z.string().url().refine((value) => externalHttpLink(value) !== null, "Website must be an http(s) link").optional(),
   instagramHandle: z.string().min(2).max(60).optional(),
 
   category: z.string().min(2).max(60),
@@ -185,7 +188,7 @@ router.post("/vendor-listings", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] submit error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -225,7 +228,9 @@ router.get("/vendor-listings/public", async (_req, res) => {
       LIMIT 5000
     `);
     // Phone is only present for unclaimed listings; drop the key entirely for member listings.
-    const rows = (result?.rows ?? result ?? []).map((row: any) => {
+    const rows = (result?.rows ?? result ?? []).map((raw: any) => {
+      // A listing stored before submit refused non-web links (or imported) is still published only with a web link.
+      const row = { ...raw, website: typedExternalHttpLink(raw.website) };
       if (row.phone == null) {
         const { phone: _omit, ...rest } = row;
         return rest;
@@ -282,7 +287,7 @@ router.get("/vendor-listings", requireAuth, requireAdmin, async (req, res) => {
     return res.json({ ok: true, listings: rows });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] list error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -330,7 +335,7 @@ router.get("/vendor-listings/:id", requireAuth, requireAdmin, async (req, res) =
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] get error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -346,7 +351,7 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ ok: false, error: "Invalid id" });
 
-    const status = typeof req.body?.status === "string" ? req.body.status : "";
+    const status: string = typeof req.body?.status === "string" ? req.body.status : "";
     const allowed = new Set(["pending", "approved", "rejected", "published", "hidden", "retired"]);
     if (!allowed.has(status)) return res.status(400).json({ ok: false, error: "Invalid status" });
 
@@ -363,7 +368,7 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] status update error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

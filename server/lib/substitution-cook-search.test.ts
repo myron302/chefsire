@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
+import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient, reviewedCookDisplayLabel } from "./substitution-cook-search.ts";
 
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
@@ -9,6 +9,53 @@ test("cook inputs normalize text, keep LIKE metacharacters literal, and validate
   assert.deepEqual(parseCookDietTags(undefined), []);
   assert.equal(parseCookDietTags(["vegan"]), null);
   assert.equal(parseCookDietTags("vegan,safe"), null);
+});
+
+test("reviewed spellings and plurals preserve varieties, forms and product qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["blueberries", "blueberry"],
+    ["blackberries", "blackberry"],
+    ["boysenberries", "boysenberry"],
+    ["cape gooseberries", "cape gooseberry"],
+    ["chives", "chive"],
+    ["dried cherries", "dried cherry"],
+    ["cloudberries", "cloudberry"],
+    ["octopus", "octopu"],
+    ["punt e mes", "punt è me"],
+    ["maggi seasoning", "maggi s seasoning sauce"],
+    ["paneer", "panir"],
+    ["pont-l'évêque", "pont l evêque"],
+    ["fourme d'ambert", "fourme d ambert"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(alias)), canonical, alias);
+  for (const input of [
+    "fresh blueberries",
+    "dried blueberries",
+    "blackberry syrup",
+    "frozen boysenberries",
+    "gooseberries",
+    "chopped fresh chives",
+    "chopped fresh chervil",
+    "sour cherries",
+    "fresh cherries",
+    "canned octopus",
+    "aged paneer",
+    "Maggi chicken seasoning",
+    "aged Pont-l’Évêque",
+  ]) {
+    const normalized = normalizeCookIngredient(input);
+    assert.equal(cookIngredientFallback(normalized), normalized, input);
+  }
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("Pont‑l’Évêque")), "pont l evêque");
+});
+
+test("the two bare mushroom labels do not include dried or different mushroom forms", () => {
+  for (const [query, label] of [["porcini mushroom", "porcini"], ["morel mushroom", "morel"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), label, query);
+  }
+  for (const query of ["dried porcini", "dried porcini mushroom", "dried morel", "dried morel mushroom", "king oyster mushroom", "lion’s mane mushroom", "lion's mane mushroom", "fresh porcini", "fresh morel"]) {
+    const normalized = normalizeCookIngredient(query);
+    assert.equal(cookIngredientFallback(normalized), normalized, query);
+  }
 });
 
 test("one-edit suggestions are bounded and ambiguous matches are never selected automatically", () => {
@@ -47,12 +94,101 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   assert.equal(cookIngredientFallback("dried apples"), "dried apple");
   assert.equal(cookIngredientFallback("tortilla chips"), "tortilla chip");
   assert.equal(cookIngredientFallback(normalizeCookIngredient(" RIPE  BAEL FRUIT ")), "bael fruit");
+  for (const [display, legacy] of [
+    ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
+    ["Pomegranate molasses", "pomegranate molass"], ["Sorghum molasses", "sorghum molass"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${display.toUpperCase()}  `)), legacy);
+    assert.equal(reviewedCookDisplayLabel(legacy), display);
+    assert.equal(cookIngredientFallback("sorghum syrup"), "sorghum molass");
+    assert.equal(reviewedCookDisplayLabel(normalizeCookIngredient(display)), null);
+  }
   for (const input of [
+    "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
     "green tomatillos", "lime tortilla chips", "fresh tuna", "canned tuna", "dried jute leaves", "jute leaves powder", "dried amaranth leaves", "amaranth seeds", "fresh apples",
     "corn starch", "cornstarch", "chicken breast cooked", "tomatoes sun dried", "egg whites", "constructor", "__proto__",
   ]) {
     assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
+test("verified catalog spellings return a bounded fallback without stripping qualifiers", () => {
+  const verified = [
+    ["clams", "clam"],
+    ["cockles", "cockle"],
+    ["corn chips", "corn chip"],
+    ["crackers", "cracker"],
+    ["cranberries", "cranberry"],
+    ["dragees", "dragee"],
+    ["dried cranberries", "dried cranberry"],
+    ["dublin bay prawns", "dublin bay prawn"],
+    ["frankfurters", "frankfurter"],
+    ["mahi-mahi", "mahi mahi"],
+    ["maroilles", "maroille"],
+    ["mussels", "mussel"],
+    ["nonpareils", "nonpareil"],
+    ["oysters", "oyster"],
+    ["peaches", "peach"],
+    ["periwinkles", "periwinkle"],
+    ["pilchards", "pilchard"],
+    ["raisins", "raisin"],
+    ["sardines", "sardine"],
+  ] as const;
+  for (const [input, catalogName] of verified) {
+    assert.equal(cookIngredientFallback(input), catalogName, input);
+  }
+  for (const input of ["canned clams", "smoked oysters", "dried peaches", "fresh cranberries",
+    "chocolate corn chips", "canned sardines", "seedless raisins", "mahi fillets"]) {
+    assert.equal(cookIngredientFallback(input), input, input);
+  }
+});
+
+
+test("five printed-label Cook aliases keep fresh, dried, ground, and cured forms separate", () => {
+  const spellings = [
+    ["osetra caviar", "ossetra caviar"],
+    ["harusame noodle", "harusame"],
+    ["dried chile de árbol", "chile de árbol dried"],
+    ["dried pequin chile", "pequin pepper dried"],
+    ["fresh habanero pepper", "habanero fresh"],
+  ] as const;
+  for (const [query, label] of spellings) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), label, query);
+  }
+  const untouched = [
+    "wild osetra caviar", "smoked osetra caviar", "dried harusame noodle",
+    "fresh chile de árbol", "chile de árbol powder", "fresh pequin chile", "dried pequin powder",
+    "habanero pepper", "dried habanero pepper", "roasted habanero pepper",
+  ];
+  for (const raw of untouched) {
+    const query = normalizeCookIngredient(raw);
+    assert.equal(cookIngredientFallback(query), query, raw);
+  }
+});
+
+
+test("black-eyed pea punctuation and plural variants preserve neighboring forms", () => {
+  for (const q of ["black-eyed pea", "black eyed peas", "black-eyed peas"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "black eyed pea", q);
+  for (const q of ["cowpea", "yellow eye bean", "canned black-eyed peas", "dried black-eyed pea", "black eyed pea dried"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});
+
+test("Cook recognizes frisée and macaroons without folding other forms", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" FRISÉE ")), "frisee");
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" MACAROONS ")), "macaroon");
+  for (const q of ["friselle", "fnsee", "curly endive", "fresh frisée", "macaron", "coconut macaroons", "macaron shells"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook recognizes only the reviewed crème fraîche spellings", () => {
+  for (const q of [" CRÈME  FRAÎCHE ", "crème fraiche", "creme fraîche", "cre\u0300me frai\u0302che"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "creme fraiche");
+  }
+  for (const q of ["cream", "fresh cream", "sour cream", "reduced-fat crème fraîche", "crème fraîche powder", "chocolate creme fraiche"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
   }
 });

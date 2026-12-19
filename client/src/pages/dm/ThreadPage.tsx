@@ -1,4 +1,5 @@
 import * as React from "react";
+import { dmErrorMessage } from "@/lib/dmError";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -55,7 +56,8 @@ async function sendMessage(threadId: string, text: string) {
     credentials: "include",
     body: JSON.stringify({ text }),
   });
-  if (!r.ok) throw new Error(`Failed to send message (${r.status})`);
+  // A rate-limited send (429) shows the server's plain reason; the typed text is kept.
+  if (!r.ok) throw new Error(await dmErrorMessage(r, `Failed to send message (${r.status})`));
   return r.json();
 }
 

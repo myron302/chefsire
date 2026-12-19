@@ -184,8 +184,6 @@ if (!PG_URL) {
     "/api/square/locations": { status: 503, why: "subscription billing unavailable until entitlement is verifiable" },
     "/api/wedding/subscription/sandbox/card-config": { status: 503, why: "wedding Square sandbox switched off" },
     "/api/wedding/subscription/sandbox/payment-method/config": { status: 503, why: "wedding card update switched off" },
-    // The harness cannot reach it: substitutions.ts opens its OWN Neon pool from DATABASE_URL instead of using db/index's.
-    "/api/substitutions": { status: 500, why: "second database pool, not redirected to the test database" },
     // OPEN SCHEMA QUESTIONS, not settled here. Each is broken in production or not depending on a column only the live database can say.
     // One read-only query each; see docs/ops/launch-campaign.md.
     // Drizzle drift, almost certainly NOT a production 500: Drizzle declares joined_at, but production's two foreign keys on this table are
@@ -213,6 +211,9 @@ if (!PG_URL) {
     "/api/duets <anonymous>/3",
     // Not under /api: uploaded files and their terminal 404.
     "/uploads serveStatic/3", "/uploads <anonymous>/2",
+    // Not under /api: the built client's terminal 404 for a missing /assets/ or /images/ file (#1764, #1798). It calls next() for
+    // every other path, never writes and never 500s.
+    "/ staticMissNotFound/3",
     // The global error handler (arity 4: only runs on an error).
     "/ <anonymous>/4",
   ];

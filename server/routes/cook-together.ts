@@ -109,6 +109,7 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
   try {
     const { sessionId } = req.params;
 
+    const viewerId = viewerIdFrom(req);
     const session = await db.execute(sql`
       SELECT
         cts.*,
@@ -124,7 +125,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
       WHERE cts.id = ${sessionId}
-        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
+        AND (cts.is_public = true OR ${viewerId !== null})
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerId)}
     `);
 
     // A session whose recipe the viewer cannot read is indistinguishable from a missing one.
@@ -161,7 +163,7 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
  */
 router.post("/create", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
@@ -225,11 +227,12 @@ router.post("/create", requireAuth, async (req, res) => {
     `);
 
     const session = result.rows[0];
+    const sessionId = String(session.id); // a database row's value, never SQL (raw-sql-catalog)
 
     // Auto-join host as participant
     await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
-      VALUES (${session.id}, ${userId})
+      VALUES (${sessionId}, ${userId})
     `);
 
     res.json({ session });
@@ -248,7 +251,7 @@ router.post("/create", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/join", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     // Check session status and capacity. Access to the session's recipe is part of the lookup itself, so a user who cannot (or no longer
@@ -292,8 +295,17 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
       return res.json({ message: "Already in session", participant: existing.rows[0] });
     }
 
+    // Leaving keeps the participant row (left_at set), and (session_id, user_id) is unique, so a returning member reactivates that row
+    // instead of inserting a second one, which would violate the unique index and answer 500.
+    const rejoined = await db.execute(sql`
+      UPDATE cook_together_participants
+      SET left_at = NULL, joined_at = NOW()
+      WHERE session_id = ${sessionId} AND user_id = ${userId} AND left_at IS NOT NULL
+      RETURNING *
+    `);
+
     // Join session
-    const result = await db.execute(sql`
+    const result = rejoined.rows.length > 0 ? rejoined : await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
       VALUES (${sessionId}, ${userId})
       RETURNING *
@@ -321,7 +333,7 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/leave", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     await db.execute(sql`
@@ -343,7 +355,7 @@ router.post("/:sessionId/leave", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/complete", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({
@@ -396,7 +408,7 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/rate", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({

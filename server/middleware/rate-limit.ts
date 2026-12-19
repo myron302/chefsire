@@ -69,6 +69,18 @@ export const verifyEmailLimiter = rateLimit({
 });
 
 /**
+ * Redeeming a password-reset link. Only failed redemptions spend the budget, as for verification.
+ */
+export const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many attempts. Please try again later." },
+});
+
+/**
  * Rendering the verification form is not a guess at anything: it consumes nothing and reveals nothing,
  * so it has its own, much larger budget and cannot starve POST redemption (link previews, reloads).
  */

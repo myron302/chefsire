@@ -56,6 +56,9 @@ const SETUP_COMMANDS = new Set([
   // for it is its own suite, which runs through the wrapper like any other. Listed exactly, so `--ci`, a different
   // script, or extra shell on the line is still refused.
   "node server/scripts/audit-assert-coverage.mjs",
+  // Starts the built server bundle and waits for /healthz, failing if it exits or never answers. It runs no test files,
+  // so it cannot hide a named suite. Listed exactly, so another script or extra shell on the line is still refused.
+  "node server/scripts/server-startup-smoke.mjs",
 ]);
 /** Lines allowed beside wrapper commands in a wrapper step: plain node scripts with no shell syntax, listed exactly. */
 const WRAPPER_STEP_EXTRA_LINES = new Set([

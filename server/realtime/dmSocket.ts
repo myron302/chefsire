@@ -15,6 +15,8 @@ import { users, notifications } from "../../shared/schema";
 import { CATERING_BOOKING_THREAD_CODE, CATERING_BOOKING_THREAD_MESSAGE } from "../../shared/catering-booking-communication";
 import { bookingLinkedThread } from "../services/catering-booking-conversation";
 import { authenticateSocket, socketUserId } from "./socket-auth";
+import { dmMessageBodySchema, dmReadBodySchema } from "../lib/dm-message-body";
+import { DM_RATE_LIMITED, dmMessageLimiter } from "../lib/dm-send-limit";
 import { socketIoServerFor } from "./socket-server";
 
 /**
@@ -53,7 +55,10 @@ async function refuseBookingLinkedThread(socket: any, threadId: string): Promise
  * Registers an async socket listener behind an error boundary.
  *
  * Socket.IO does not consume the promise an async listener returns, so a rejection inside one becomes an unhandled
- * rejection -- and this process exits on those. A typing indicator must never be able to restart ChefSire. The
+ * rejection -- and this process exits on those. Nor does it consume a synchronous throw, which exits the process the
+ * same way; running the handler inside `.then` turns both into a rejection this boundary catches, including a TypeError
+ * from destructuring a missing payload. Every listener in this file that takes a payload is registered through it.
+ * No socket event, typing indicator included, must ever be able to restart ChefSire. The
  * boundary answers with the same bounded `error` event shape the other handlers use and never forwards the
  * underlying message, so a database failure cannot become a disclosure either.
  */
@@ -72,6 +77,12 @@ function onAsyncSocketEvent<T>(socket: any, event: string, failure: string, hand
  * never about a user named in the event payload. It is a named dependency so the authorization
  * rule can be exercised directly in tests rather than only through a live database.
  */
+type DmSendPayload = {
+  threadId: string;
+  text: string;
+  attachments?: Array<{ name: string; url: string; type?: string }>;
+};
+
 export type DmThreadMembershipCheck = (threadId: string, userId: string) => Promise<boolean>;
 
 const isThreadParticipantInDatabase: DmThreadMembershipCheck = async (threadId, userId) => {
@@ -108,8 +119,14 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     // state, so no handler can be tricked into taking an actor from a payload or a handshake.
     const userId = socketUserId(socket);
 
+    // Every listener below is registered through onAsyncSocketEvent, not raw `socket.on`. Each handler destructures
+    // its payload in its parameter list, which runs BEFORE its own try/catch: a client that emits "join" (or send,
+    // read, leave) with no payload or `null` threw a TypeError there, and Socket.IO consumes neither a listener's
+    // throw nor its promise, so the process-level handler exited ChefSire. One signed-in member could restart the
+    // server for everyone. socket-malformed-payload.test.ts emits every registered event with malformed payloads.
+
     // Join a thread room (only if member)
-    socket.on("join", async ({ threadId }: { threadId: string }) => {
+    onAsyncSocketEvent<{ threadId: string }>(socket, "join", "join failed", async ({ threadId }) => {
       try {
         if (!(await isThreadParticipant(threadId, userId))) {
           socket.emit("error", { error: "forbidden" });
@@ -123,13 +140,14 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
         socket.join(threadId);
         socket.emit("joined", { threadId });
       } catch (e: any) {
-        socket.emit("error", { error: e?.message || "join failed" });
+        console.error("[dm socket] join failed:", e);
+        socket.emit("error", { error: "join failed" });
       }
     });
 
     // Leave a thread room
-    socket.on("leave", ({ threadId }: { threadId: string }) => {
-      socket.leave(threadId);
+    onAsyncSocketEvent<{ threadId: string }>(socket, "leave", "leave failed", async ({ threadId }) => {
+      await socket.leave(threadId);
     });
 
     // Typing indicator
@@ -157,18 +175,23 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
     });
 
     // Send message over socket (persists + broadcasts)
-    socket.on(
+    onAsyncSocketEvent<DmSendPayload>(
+      socket,
       "send",
-      async ({
-        threadId,
-        text,
-        attachments,
-      }: {
-        threadId: string;
-        text: string;
-        attachments?: Array<{ name: string; url: string; type?: string }>;
-      }) => {
+      "send failed",
+      async (payload) => {
         try {
+          // The same rules as POST /api/dm/threads/:id/messages, from the same schema, checked first -- before the
+          // membership lookup, exactly as the HTTP route parses its body before anything else. This event used to
+          // validate nothing (see dm-message-body.ts). The refusal says nothing about the thread, so it is no oracle.
+          const threadId = payload?.threadId;
+          const body = dmMessageBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_message" });
+            return;
+          }
+          const { text, attachments } = body.data;
+
           // Auth: the AUTHENTICATED user must be a participant. The payload carries the thread
           // and the text; it does not get to say who is sending.
           if (!(await isThreadParticipant(threadId, userId))) {
@@ -179,44 +202,59 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // Refused before anything is written, so no message row can exist by the time it answers.
           if (await refuseBookingLinkedThread(socket, threadId)) return;
 
+          // The same per-member budget as POST /api/dm/threads/:id/messages, from the same limiter object, at the same
+          // point (after the participant and booking refusals, before the write). Without it this event was a way
+          // around the HTTP limit, as it once was around the HTTP body rules.
+          const allowance = dmMessageLimiter.take(userId);
+          if (!allowance.ok) {
+            socket.emit("error", { error: DM_RATE_LIMITED, retryAfterSeconds: allowance.retryAfterSeconds });
+            return;
+          }
+
           // A socket authenticated before a suspension stays connected, and this event never goes
           // back through HTTP requireAuth. Take the same users-row lock the HTTP send path takes,
           // in one transaction with the message and the read marker, so nothing lands half-written.
-          const msg = await db.transaction(async (tx: any) => {
-            await lockMemberForContentWrite(tx, userId);
+          let msg: typeof dmMessages.$inferSelect;
+          try {
+            msg = await db.transaction(async (tx: any) => {
+              await lockMemberForContentWrite(tx, userId);
 
-            const activeMember = await tx
-              .select({ id: dmParticipants.id })
-              .from(dmParticipants)
-              .where(and(eq(dmParticipants.threadId, threadId), eq(dmParticipants.userId, userId)))
-              .limit(1);
-            if (!activeMember.length) throw new MemberContentWriteBlockedError();
+              const activeMember = await tx
+                .select({ id: dmParticipants.id })
+                .from(dmParticipants)
+                .where(and(eq(dmParticipants.threadId, threadId), eq(dmParticipants.userId, userId)))
+                .limit(1);
+              if (!activeMember.length) throw new MemberContentWriteBlockedError();
 
-            const booking = await tx.execute(sql`
-              SELECT 1 FROM catering_booking_conversations
-              WHERE thread_id = ${threadId} LIMIT 1
-            `);
-            const bookingRows = (booking as any)?.rows ?? (Array.isArray(booking) ? booking : []);
-            if (bookingRows.length) throw new MemberContentWriteBlockedError();
+              const booking = await tx.execute(sql`
+                SELECT 1 FROM catering_booking_conversations
+                WHERE thread_id = ${threadId} LIMIT 1
+              `);
+              const bookingRows = (booking as any)?.rows ?? (Array.isArray(booking) ? booking : []);
+              if (bookingRows.length) throw new MemberContentWriteBlockedError();
 
-            const [created] = await tx
-              .insert(dmMessages)
-              .values({
-                threadId,
-                senderId: userId,
-                body: String(text || ""),
-                attachments: attachments ?? [],
-              })
-              .returning();
+              const [created] = await tx
+                .insert(dmMessages)
+                .values({
+                  threadId,
+                  senderId: userId,
+                  body: String(text || ""),
+                  attachments: attachments ?? [],
+                })
+                .returning();
 
-            // Mark my read position
-            await tx
-              .update(dmParticipants)
-              .set({ lastReadMessageId: created.id, lastReadAt: new Date() })
-              .where(and(eq(dmParticipants.threadId, threadId), eq(dmParticipants.userId, userId)));
+              // Mark my read position
+              await tx
+                .update(dmParticipants)
+                .set({ lastReadMessageId: created.id, lastReadAt: new Date() })
+                .where(and(eq(dmParticipants.threadId, threadId), eq(dmParticipants.userId, userId)));
 
-            return created;
-          });
+              return created;
+            });
+          } catch (error) {
+            allowance.release(); // nothing was written, so nothing is spent
+            throw error;
+          }
 
           // Notifications run in their own transaction after the sender's lock is released,
           // deliberately: writing another participant's row inside it can deadlock against that
@@ -260,17 +298,29 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           if (e instanceof MemberContentWriteBlockedError) {
             socket.emit("error", { error: e.code });
           } else {
-            socket.emit("error", { error: e?.message || "send failed" });
+            console.error("[dm socket] send failed:", e);
+            socket.emit("error", { error: "send failed" });
           }
         }
       }
     );
 
     // Mark read via socket
-    socket.on(
+    onAsyncSocketEvent<{ threadId: string; lastReadMessageId?: string }>(
+      socket,
       "read",
-      async ({ threadId, lastReadMessageId }: { threadId: string; lastReadMessageId?: string }) => {
+      "read failed",
+      async (payload) => {
         try {
+          // The HTTP route's rules, from the same schema, before anything else (see dmReadBodySchema).
+          const threadId = payload?.threadId;
+          const body = dmReadBodySchema.safeParse(payload);
+          if (typeof threadId !== "string" || !threadId || !body.success) {
+            socket.emit("error", { error: "invalid_read" });
+            return;
+          }
+          const { lastReadMessageId } = body.data;
+
           if (!(await isThreadParticipant(threadId, userId))) {
             socket.emit("error", { error: "forbidden" });
             return;
@@ -284,7 +334,7 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // write and before the receipt, which would otherwise relay a foreign id to this thread's other participants.
           if (lastReadMessageId) {
             const [inThread] = await db.select({ id: dmMessages.id }).from(dmMessages)
-              .where(and(eq(dmMessages.id, String(lastReadMessageId)), eq(dmMessages.threadId, threadId))).limit(1);
+              .where(and(eq(dmMessages.id, lastReadMessageId), eq(dmMessages.threadId, threadId))).limit(1);
             if (!inThread) {
               socket.emit("error", { error: "message_not_in_thread" });
               return;
@@ -299,7 +349,8 @@ export function attachDmRealtime(httpServer: HttpServer, options: DmRealtimeOpti
           // Notify others of read receipt
           socket.to(threadId).emit("read", { threadId, userId, lastReadMessageId: lastReadMessageId ?? null });
         } catch (e: any) {
-          socket.emit("error", { error: e?.message || "read failed" });
+          console.error("[dm socket] read failed:", e);
+          socket.emit("error", { error: "read failed" });
         }
       }
     );

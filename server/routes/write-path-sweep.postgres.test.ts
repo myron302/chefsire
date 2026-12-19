@@ -68,6 +68,8 @@ const PUBLIC_WRITES: Record<string, { status: number; why: string }> = {
   "POST /api/auth/logout": { status: 200, why: "signing out is idempotent and needs no session" },
   "POST /api/auth/resend-verification": { status: 400, why: "a member who cannot sign in yet asks for the email again" },
   "POST /api/auth/verify-email": { status: 400, why: "the link in that email, opened before signing in" },
+  "POST /api/auth/forgot-password": { status: 400, why: "a member who forgot their password cannot sign in to ask for a reset link" },
+  "POST /api/auth/reset-password": { status: 400, why: "the reset link in that email, used while signed out; the link itself is the credential" },
   "POST /api/wedding/rsvp": { status: 400, why: "a wedding guest answers by the token in their invitation; they have no account" },
   "POST /api/wedding/vendor-listings": { status: 400, why: "a vendor's public submission; it is stored as pending for moderation" },
   "POST /api/catering/webhooks/square": { status: 503, why: "Square's webhook; authenticated by its signature, and refused while unconfigured (as here)" },
@@ -107,6 +109,12 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   "POST /api/wedding/subscription/sandbox/payment-method": { status: 503, why: "same" },
   "POST /api/wedding/subscription/sandbox/payment-method/reconcile": { status: 503, why: "same" },
   "POST /api/wedding/subscription/sandbox/submit": { status: 503, why: "same" },
+  // Recipe import is paused until an imported recipe can be owned and private (recipe-import-privacy.postgres.test.ts): it was written as
+  // a public recipe nobody owns. A deliberate 503 that says so, decided 2026-12-19 and put to GPT; delete these four when it resumes.
+  "POST /api/recipes/import-paprika": { status: 503, why: "recipe import paused: imported recipes became public and ownerless" },
+  "POST /api/recipes/import-anylist": { status: 503, why: "same" },
+  "POST /api/recipes/import-plan-to-eat": { status: 503, why: "same" },
+  "POST /api/recipes/import-url": { status: 503, why: "same" },
   // OPEN SCHEMA QUESTIONS, both already in the record and both settled by one read-only query of production's columns.
   "POST /api/competitions/:id/start": { status: 500, why: "OPEN SCHEMA QUESTION: competitions' columns (creator_id); same as the GET sweeps' /api/competitions entries" },
   "POST /api/competitions/:id/end": { status: 500, why: "same" },

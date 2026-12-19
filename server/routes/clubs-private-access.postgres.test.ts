@@ -137,4 +137,39 @@ if (!PG_URL) {
     assert.equal(own.status, 200);
     assert.equal((await call("POST", `/api/clubs/${club.private}/join`, "outsider")).status, 403);
   });
+
+  test("creating a club refuses a wrongly typed field instead of making it public or failing with 500", async () => {
+    // POST /api/clubs set is_public from `isPublic !== false`, so the STRING "false" created a public club, and its
+    // private posts and recipes with it. A non-string name threw inside the handler and answered 500.
+    const created = async (name: string) =>
+      (await local.query(`SELECT is_public, description, category, rules FROM clubs WHERE name = $1`, [name])).rows;
+    for (const [name, body] of [
+      ["t-public-string", { isPublic: "false" }],
+      ["t-public-number", { isPublic: 0 }],
+      ["t-public-null", { isPublic: null }],
+      ["t-description-object", { description: { x: 1 } }],
+      ["t-category-array", { category: ["general"] }],
+      ["t-rules-number", { rules: 7 }],
+    ] as const) {
+      const res = await call("POST", "/api/clubs", "owner", { name, ...body });
+      assert.equal(res.status, 400, `${name}: ${res.text}`);
+      assert.deepEqual(await created(name), [], `${name}: nothing may be written`);
+    }
+    for (const body of [{ name: 42 }, { name: ["x"] }, {}]) {
+      const res = await call("POST", "/api/clubs", "owner", body);
+      assert.equal(res.status, 400, `${JSON.stringify(body)}: ${res.text}`);
+    }
+    assert.equal((await local.query(`SELECT count(*)::int AS n FROM clubs`)).rows[0].n, 3, "only the three seeded clubs exist");
+
+    // What the club page sends is unchanged, and an absent isPublic still means public, as it always has.
+    for (const [name, body, expected] of [
+      ["t-page-private", { description: "d", category: "baking", rules: "r", isPublic: false }, { is_public: false, description: "d", category: "baking", rules: "r" }],
+      ["t-page-public", { description: "", category: "general", rules: "", isPublic: true }, { is_public: true, description: null, category: "general", rules: null }],
+      ["t-absent", {}, { is_public: true, description: null, category: "general", rules: null }],
+    ] as const) {
+      const res = await call("POST", "/api/clubs", "owner", { name, ...body });
+      assert.equal(res.status, 200, `${name}: ${res.text}`);
+      assert.deepEqual(await created(name), [expected], name);
+    }
+  });
 }

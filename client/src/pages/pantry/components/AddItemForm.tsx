@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useUser } from "@/contexts/UserContext";
 import { addFormItemToGroceryList, addPantryItem } from "../lib/api";
 import type { PantryFormData } from "../lib/types";
 
@@ -21,10 +22,12 @@ export function AddItemForm({ onSuccess }: { onSuccess: () => void }) {
   });
   const [alsoAddToShoppingList, setAlsoAddToShoppingList] = useState(false);
 
-  const { data: userData } = useQuery({
-    queryKey: ["/api/user"],
-  });
-  const isPremium = userData?.nutritionPremium || false;
+  // This used to ask for /api/user, which no route serves -- the current user is /api/auth/me, and the app
+  // already holds it in UserContext. The query always failed, so isPremium was always false, and a paying
+  // nutrition-premium member who ticked "also add to shopping list" got the item added to the pantry only,
+  // with no error. Read it where every other premium-gated page reads it.
+  const { user } = useUser();
+  const isPremium = Boolean(user?.nutritionPremium);
 
   const addMutation = useMutation({
     mutationFn: async (data: PantryFormData) => {

@@ -309,7 +309,7 @@ if (!PG_URL) {
     "/api/wedding/public-registry/:slug": { url: () => `/api/wedding/public-registry/${f.username}`, shows: () => "https://example.invalid/registry" },
     "/api/wedding/vendor-listings/:id": { url: () => `/api/wedding/vendor-listings/1`, expect: 403, why: "admin only, and the member is not an admin: the right answer" },
     "/api/reviews/recipe/:recipeId": { url: () => `/api/reviews/recipe/${f.recipe}`, shows: () => f.review },
-    "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, expect: 500, why: "substitutions.ts opens its OWN Neon pool from DATABASE_URL, which this harness cannot redirect (same entry as the owner-path sweep)" },
+    "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, why: "this fixture has no substitution rows, so it answers 200 with no items: nothing of the member's to show. It used to answer 500 here because substitutions.ts built its own pool; it now uses db/index's (substitutions-pool-idle-drop.postgres.test.ts covers it with data)" },
     "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
     "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, shows: () => "missing_key", why: "GOOGLE_MAPS_API_KEY unset: refused BEFORE any network call, so the answer cannot depend on whether Google is reachable (it did, in CI, until #1584)" },

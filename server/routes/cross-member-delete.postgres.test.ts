@@ -385,9 +385,7 @@ if (!PG_URL) {
       const t = await bookingRow("catering_booking_tasks", { title: "Fixture shared task", visibility: "shared", sort_order: 1 });
       return { url: `/api/catering/bookings/${f.booking}/tasks/${t.id}`, body: version(t), probe: byId("catering_booking_tasks", t.id), attempts: [
         { as: "other", body: version(t), status: 404, why: "a stranger to the booking" },
-        // 409, not 403: the workspace answers a role refusal with 409 (refuseWorkspaceGuard), unlike the execution routes below. The row
-        // is untouched either way, which is what this suite is about; the status is recorded exactly so a change to it is a decision.
-        { as: "customer", body: version(t), status: 409, why: "the customer sees shared tasks and edits none", holds: { relation: "the booking's customer, who can open its workspace", get: `/api/catering/bookings/${f.booking}/workspace` } },
+        { as: "customer", body: version(t), status: 403, why: "the customer sees shared tasks and edits none", holds: { relation: "the booking's customer, who can open its workspace", get: `/api/catering/bookings/${f.booking}/workspace` } },
       ] };
     } },
     "/api/catering/bookings/:id/execution/timeline/:itemId": { ownerStatus: 204, seed: async () => {

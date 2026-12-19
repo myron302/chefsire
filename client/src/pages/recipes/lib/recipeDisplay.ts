@@ -1,4 +1,5 @@
 import type { RecipeItem } from "./recipeList.types";
+import { externalHttpLink } from "@shared/external-link";
 
 /** Try hard to extract a readable instruction string */
 export function extractInstructions(r: RecipeItem): string | null {
@@ -57,7 +58,10 @@ export function getSourceUrl(r: RecipeItem): string | null {
     r.source_link,
     r.url,
     r.source && /^https?:\/\//i.test(r.source) ? r.source : null,
-  ].filter(Boolean) as string[];
+  ]
+    // A member's recipe can carry any text here; only a web link is rendered as one.
+    .map((candidate) => externalHttpLink(candidate))
+    .filter(Boolean) as string[];
   if (candidates.length) return candidates[0];
   if (r.title) {
     const q = encodeURIComponent(`${r.title} recipe`);
