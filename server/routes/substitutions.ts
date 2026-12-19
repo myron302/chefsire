@@ -61,6 +61,9 @@ const HIDDEN_RECOMMENDATION_IDS = [
   "d1829df3-b4e7-478b-9dab-d61a147a67bd", // apricot kernel preparation card
   "865a09b0-3311-4671-8a45-d5b4e5262d78", // apricot kernel to bitter almond
   "17b01595-7921-4b47-b2e6-2878a0e85c16", // mahlab to ground Chinese almond
+  // An unidentified essential oil is not a food flavoring recommendation.
+  // https://www.poison.org/articles/essential-oils
+  "a7748863-ac2f-423e-8e0b-424c69c1b722", // orange extract to generic essential oil
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,
