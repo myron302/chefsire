@@ -115,7 +115,10 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
 });
 
 test("verified catalog spellings return a bounded fallback without stripping qualifiers", () => {
-  for (const input of ["kiwi berries", "kiwi", "single acting baking powder", "raw sesame seeds", "black sesame seeds", "fresh currants", "sweet red onions", "sour cream potato chips", "dried longans", "canned rambutans"]) {
+  for (const q of ["kiwi berries", "kiwiberries", "kiwiberry", "kiwi berry"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q.toUpperCase())), "baby kiwifruit");
+  }
+  for (const input of ["kiwi", "gold kiwi", "fuzzy kiwifruit", "dried kiwi berries", "arctic kiwiberry", "single acting baking powder", "raw sesame seeds", "black sesame seeds", "fresh currants", "sweet red onions", "sour cream potato chips", "dried longans", "canned rambutans"]) {
     assert.equal(cookIngredientFallback(input), input);
   }
   for (const [input, canonical] of [
