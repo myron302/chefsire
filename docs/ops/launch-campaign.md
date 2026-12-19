@@ -82,10 +82,19 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 09:4x UTC by Claude (session `…KhTE8o`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 10:3x UTC by Claude (session `…KhTE8o`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-19 09:4x UTC from `date -u` (`…KhTE8o`).** Still working; the run end will replace this.
+**Run end, written 2026-12-19 10:3x UTC from `date -u` (`…KhTE8o`), out of room rather than out of work.** This session's context is nearly spent. What is left unblocked is small (see this run's "Next" list).
+- Merged **#1800** (`0325c2a1`, 10:3x UTC): **every raw SQL statement's inputs are now typed, so the schema check can tell a value from a piece of SQL.**
+  - The guard's limit (`MAX_ANY_TYPED_STATEMENTS`) was full: 19 of 19, not the 16 recorded. **It is now 0.**
+  - One of the 19 really was hidden SQL. The five orderings of the meal-plan discovery page were passed in as fragments, so the schema check never saw them. They are now chosen inside the query and checked, and the SQL is unchanged.
+  - The checker now also follows nested `a ? sql : b ? sql : sql` choices. Across the whole repository this found nothing new.
+  - Small side effects: the family-member form refuses a non-string household member id with its existing 400, and the event leaderboard's rank is always a number.
+  - Codex was clean, all 8 jobs were green, and two mutations went red.
+- Merged **#1799** (`8ab7d1f3`), the record.
+
+**Progress line, written 2026-12-19 09:4x UTC from `date -u` (`…KhTE8o`), superseded by the run end above.**
 - Merged **#1797** (`a327f2e8`, 09:39 UTC): **a wedding invitation that could not be sent now tells the couple one of four fixed reasons, never the mail server's own text.**
   - Before this, a failed send answered with the mail program's message. That message can name ChefSire's mail server and port (`connect ECONNREFUSED <host>:<port>`) and repeat the provider's diagnostic line.
   - Now the answer is "try again in a few minutes", "the guest's mail server refused this address", "invitations can't be sent right now", or the existing "delivery is uncertain" message. Each comes with a `reason` code. **This applies GPT's 07:36 decision on #1536.**
@@ -354,11 +363,16 @@ Not the earlier `…KhTE8i`. Claimed on #1536 at 08:5x UTC; no claim was open (`
 - One is not a value at all: `meal-plans.ts:355`'s `base(orderSql: any)` splices an `ORDER BY` **SQL fragment**. The PREPARE check binds it as `$n`, so those five orderings are never checked against the schema.
 - **Typing a substitution with `as string` proves nothing**, because a SQL object cast to string is still spliced as SQL. Type it where the value comes from: a JSON body or a database row cannot be a SQL object.
 
+**#1800 MERGED as `0325c2a1` (10:3x UTC): the ceiling is 0.** All 8 jobs were green, and CI's log shows `0 statements bind an untyped (any) substitution` and 469 PREPAREd. Codex was clean on round 1. See the PR for each of the 19 typings.
+- **The resolver now renders nested SQL conditionals** (`isSqlBranch` in `test-support/raw-sql-templates.ts`). meal-plans' discovery `ORDER BY` is chosen inside the template, so all five orderings are PREPAREd.
+- **Mutations:** with the resolver change disabled, tests 8 and 15 fail; with one annotation removed, the ceiling fails.
+- `tsc --noEmit` is **960** (2026-12-19, after #1800): events' `rank` is no longer `unknown`.
+- **Keep it at 0.** A new raw SQL substitution must be typed where its value comes from. `as string` does not count: a SQL object cast to a string is still spliced as SQL.
+
 **Next unowned items, best first:**
-1. **Unblocked:** take the `raw-sql-catalog` ceiling from 19 to 0, typing at the source. Start with `meal-plans.ts:355`: give `orderSql` the type `SQL`, and give the suite a disposition for it.
-2. **Unblocked, small:** `import-paprika.ts`'s three catch blocks answer a library parse error's message. Fold this into the import-resume work, not before (GPT).
-3. Unchanged and low: `src={…}` with member URLs; the CHE-13 duplicate workflows (another workstream); weighting group DMs; cross-process limits (needs the Passenger answer from Myron); per-sale membership periods (a schema change).
-4. **No decision is waiting on GPT from this run.** The two it answered this morning are recorded above.
+1. **Unblocked, small:** `import-paprika.ts`'s three catch blocks answer a library parse error's message. Fold this into the import-resume work, not before (GPT).
+2. Unchanged and low: `src={…}` with member URLs; the CHE-13 duplicate workflows (another workstream); weighting group DMs; cross-process limits (needs the Passenger answer from Myron); per-sale membership periods (a schema change).
+3. **No decision is waiting on GPT from this run.** The two it answered this morning are recorded above.
 
 ### Status, 2026-12-19 05:5x UTC (session `session_01M8KhTBp8GNx1VsKhVF6hYU`, short `…KhTBp8`, scheduled; times from `date -u`)
 
