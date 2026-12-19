@@ -200,9 +200,10 @@ if (!PG_URL) {
       },
     },
     "PATCH /api/drinks/custom-drinks/:id imageUrl": {
+      kept: "https://legacy.example/green.png",
       async setup() {
         const me = await member("drinkpatch");
-        const drink = await insert("custom_drinks", { user_id: me, name: "Green", category: "smoothies", drink_type: "smoothie", ingredients: JSON.stringify([]) });
+        const drink = await insert("custom_drinks", { user_id: me, name: "Green", category: "smoothies", drink_type: "smoothie", ingredients: JSON.stringify([]), image_url: "https://legacy.example/green.png" });
         return { as: me, method: "PATCH", path: `/api/drinks/custom-drinks/${drink.id}`, body: (url) => ({ imageUrl: url }), ok: [200],
           probe: () => rows(`SELECT image_url FROM custom_drinks WHERE id = $1`, drink.id) };
       },
@@ -405,6 +406,61 @@ if (!PG_URL) {
         { displayName: "Chef Kay", avatar: publicAvatarValue(me, stored), specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true });
       assert.equal(res.status, 200, res.text);
       assert.equal((await local.query(`SELECT avatar FROM users WHERE id = $1`, [me])).rows[0].avatar, stored);
+    }
+  });
+
+  test("sending only the unchanged avatar answers 200 and writes nothing (Codex, #1807)", async () => {
+    for (const stored of ["https://lh3.googleusercontent.com/a/only", "/uploads/avatar-only.png"]) {
+      const me = await member("avonly", { avatar: stored });
+      const res = await call("PUT", `/api/users/${me}`, me, { avatar: stored });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.user.avatar, stored);
+      assert.equal((await local.query(`SELECT avatar FROM users WHERE id = $1`, [me])).rows[0].avatar, stored);
+    }
+  });
+
+  test("a custom drink's stored image is read only for its owner: anyone else gets the update's own 404", async () => {
+    const owner = await member("drinkown");
+    const other = await member("drinkother");
+    const drink = await insert("custom_drinks", { user_id: owner, name: "Green", category: "smoothies", drink_type: "smoothie", ingredients: JSON.stringify([]), image_url: "https://legacy.example/green.png", is_public: false });
+    for (const imageUrl of ["https://legacy.example/green.png", "https://tracker.example/pixel.png", "/uploads/x.png"]) {
+      for (const id of [drink.id, randomUUID()]) {
+        const res = await call("PATCH", `/api/drinks/custom-drinks/${id}`, other, { imageUrl });
+        assert.equal(res.status, 404, `${imageUrl} on ${id === drink.id ? "a private drink" : "no drink"}: ${res.text}`);
+      }
+    }
+    assert.equal((await local.query(`SELECT image_url FROM custom_drinks WHERE id = $1`, [drink.id])).rows[0].image_url, "https://legacy.example/green.png");
+  });
+
+  test("store theme colours must be colours: a gradient carrying url() is refused, a colour is stored, a stored value is kept (Codex, #1807)", async () => {
+    const me = await member("storecolour");
+    const legacy = "var(--legacy-brand)";
+    const store = await insert("stores", { user_id: me, handle: `h${randomUUID().slice(0, 8)}`, name: "Shop",
+      layout: JSON.stringify({ version: 2, customization: { tokens: { surface: legacy } } }) });
+    const probe = async () => JSON.stringify((await local.query(`SELECT layout FROM stores WHERE id = $1`, [store.id])).rows);
+    const before = await probe();
+    const injection = 'transparent 0%, transparent 100%), url("https://tracker.example/pixel.png"), linear-gradient(transparent';
+    for (const body of [
+      { customization: { tokens: { primary: injection, secondary: "transparent" } } },
+      { customization: { tokens: { text: "red;background:url(https://tracker.example/p.png)" } } },
+      { customization: { colors: { accent: "url(https://tracker.example/p.png)" } } },
+      { layout: { version: 2, customization: { tokens: { secondary: "rgb(1,2,3), url(//tracker.example/p.png)" } } } },
+      { customization: { tokens: { accent: "hsl(1 2% 3% / url(x))" } } },
+    ]) {
+      const res = await call("PATCH", `/api/stores/${store.id}`, me, body);
+      assert.equal(res.status, 400, `${JSON.stringify(body)}: ${res.text}`);
+      assert.equal(res.json.code, "STORE_COLOUR_INVALID", res.text);
+      assert.equal(await probe(), before);
+    }
+    // The stored legacy value survives a save that sends it back. (A `customization` save replaces `tokens` as a whole, so
+    // this runs before the saves below, which drop it.)
+    const keep = await call("PATCH", `/api/stores/${store.id}`, me, { customization: { tokens: { primary: "#000000", surface: legacy } } });
+    assert.equal(keep.status, 200, keep.text);
+    assert.ok((await probe()).includes(legacy));
+    for (const colour of ["#112233", "#abc", "rgb(10, 20, 30)", "hsla(120deg 50% 50% / 0.5)", "rebeccapurple"]) {
+      const res = await call("PATCH", `/api/stores/${store.id}`, me, { customization: { tokens: { primary: colour } } });
+      assert.equal(res.status, 200, `${colour}: ${res.text}`);
+      assert.ok((await probe()).includes(colour), colour);
     }
   });
 

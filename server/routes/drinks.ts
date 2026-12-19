@@ -29702,8 +29702,15 @@ r.patch("/custom-drinks/:id", requireAuth, async (req, res) => {
     if (!parsed.success) {
       return res.status(400).json({ ok: false, error: "Invalid drink data", details: parsed.error.errors });
     }
-    // Checked before storage, like the rest of the body, so a refusal says nothing about whether the drink exists.
-    if (!memberMediaUrlAllowed((parsed.data as { imageUrl?: unknown }).imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
+    // A new image must be a ChefSire upload; the drink's current image is kept as it is (Codex, #1807). The current one is
+    // read only for the caller's OWN drink: anyone else's, or none, answers the same 404 as the update itself would, so
+    // this adds no way to tell a private drink from a missing one.
+    const imageUrl = (parsed.data as { imageUrl?: unknown }).imageUrl;
+    if (!memberMediaUrlAllowed(imageUrl)) {
+      const current = await storage.getCustomDrink(req.params.id);
+      if (!current || current.userId !== req.user!.id) return res.status(404).json(DRINK_NOT_FOUND);
+      if (!memberMediaUrlAllowed(imageUrl, [current.imageUrl])) return res.status(400).json(drinkMediaRefusal("imageUrl"));
+    }
     const updated = await storage.updateOwnedCustomDrink(req.params.id, req.user!.id, toCustomDrinkOwnerPatch(parsed.data));
     if (!updated) return res.status(404).json(DRINK_NOT_FOUND);
     res.json({ ok: true, drink: updated });

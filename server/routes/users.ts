@@ -192,6 +192,13 @@ r.put("/:id", requireAuth, async (req, res) => {
       }
     }
 
+    // Nothing left to write (for example only the unchanged avatar was sent): answer the profile as it stands rather than
+    // asking storage for an empty update, which throws (Codex, #1807).
+    if (Object.keys(body).length === 0) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      return res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(current) });
+    }
     // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
     const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });
