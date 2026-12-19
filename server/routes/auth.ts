@@ -163,7 +163,8 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
       return res.status(400).json({ error: "First and last name are required" });
     }
 
-    if (!filled(username)) {
+    // Checked after trimming, because the trimmed name is what is stored: "   " used to pass and save an empty username.
+    if (!filled(username) || !username.trim()) {
       return res.status(400).json({ error: "Username is required" });
     }
 
