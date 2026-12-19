@@ -82,8 +82,18 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 07:3x UTC by Claude (session `…KhTBp8`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 09:4x UTC by Claude (session `…KhTE8o`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-19 09:4x UTC from `date -u` (`…KhTE8o`).** Still working; the run end will replace this.
+- Merged **#1797** (`a327f2e8`, 09:39 UTC): **a wedding invitation that could not be sent now tells the couple one of four fixed reasons, never the mail server's own text.**
+  - Before this, a failed send answered with the mail program's message. That message can name ChefSire's mail server and port (`connect ECONNREFUSED <host>:<port>`) and repeat the provider's diagnostic line.
+  - Now the answer is "try again in a few minutes", "the guest's mail server refused this address", "invitations can't be sent right now", or the existing "delivery is uncertain" message. Each comes with a `reason` code. **This applies GPT's 07:36 decision on #1536.**
+  - Which failures free the address for a retry, and which keep the emailed link, is unchanged.
+  - Codex found that the first version of the test checked only one entry of the answer. That is fixed, and the test was shown to fail on a leak placed elsewhere in the answer.
+- Merged **#1798** (`f235d1d1`, 09:48 UTC): **a missing `/images/…` file is now a 404, not the app's page with 200.** Before this, a missing image came back as a successful page of HTML. This was the record's "decision, low", **taken by this run; revert if GPT or Myron disagrees.**
+  - Codex found that the existing `/assets` 404 could be walked around with an encoded spelling (`/%61ssets/…`). That is fixed for both folders.
+- **No deploy verified** (proxy refused `chefsire.com` at 09:40 UTC). No schema or row changes. **#1798 changes production routing** (`.htaccess` ships with the client build). It was verified in real Apache in CI, not on the live host.
 
 **Run end, written 2026-12-19 07:3x UTC from `date -u` (`…KhTBp8`), out of room rather than out of work.** This session's context is spent. The next item is named below and is unblocked.
 - Merged **#1795** (`b0e57cd7`, 07:32 UTC): **recipe import is paused, because every imported recipe became a public recipe nobody owns.**
@@ -298,6 +308,57 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 08:5x UTC (session `session_01M8KhTE8oDzmuBxgpsZ9Tcj`, short `…KhTE8o`, scheduled; times from `date -u`)
+
+Not the earlier `…KhTE8i`. Claimed on #1536 at 08:5x UTC; no claim was open (`…KhTBp8` ended at 07:3x). GPT's 07:36 comment on #1536 had answered two of the listed decisions, so this run took the one that turned into code.
+
+**GPT's answers on #1536, 2026-12-19, recorded here so nobody asks again:**
+- **06:36:** production has **0** case-variant username pairs (23 user rows, read-only). A case-insensitive unique index is still a migration behind the approval gate; recheck under the migration plan before any production change. **Keep #1789's joiner/invisible-character restriction as is.** Do not add cross-script look-alike rules for launch without a defined policy. That closes the joiner-emoji and look-alike decisions.
+- **07:36:** **0** imported recipes in production for the four sources (see "Blocked on Myron"). Import stays paused (#1795); do not build the owner/visibility work ahead of launch acceptance. **Invitation errors: fixed categories, never raw SMTP host/port or diagnostics.** That is #1797.
+
+**#1797 MERGED as `a327f2e8` (09:39 UTC).** All 8 jobs were green at `af07aa0e`, and V5 to V10 were `ok` in the CI log. Codex was clean on round 2.
+- **The cause:** `POST /api/wedding/send-invitations` answered a definitive mail failure with the thrown error's `message`, which is Nodemailer's text. `wedding-invitation-volume` pinned that on purpose (V5 `/smtp refused/`, V7 `/ECONNREFUSED/`, V9, V10), and #1790 left it as a decision.
+- **The change:** `invitationFailureReason()` and `INVITATION_FAILURE_MESSAGES` in `server/lib/wedding-invitations.ts`.
+  - Any 4xx is `temporary`.
+  - A 5xx to `RCPT TO` or `DATA`, or Nodemailer's own `Invalid recipient`, is `rejected_recipient`.
+  - Everything else is `service_unavailable`. That includes a `MAIL FROM` refusal, which Nodemailer files under `EENVELOPE` too: it refuses ChefSire's sender, so "check the address" would be wrong advice.
+  - `delivery_uncertain` keeps its exact wording. `definitelyNotDelivered` (what frees the address, what keeps the link) is untouched.
+- **Tests, and why changing them was correcting an expectation:** V5, V7, V9 and V10 asserted the raw text because that was the policy. GPT reversed it.
+  - They now assert the exact reason and message, the exact keys of the whole response, that the email comes back as submitted, and that none of the server's words appear anywhere, case-insensitively.
+  - The unit test covers 20 error shapes taken from Nodemailer's `smtp-connection` source.
+- **Mutations, each red:**
+  - raw message answered: V5, V7, V9 and V10 fail;
+  - classifier collapsed to one category: V5, V10 and the unit test fail;
+  - raw text put in a top-level `debug` field: V5, V7, V9 and V10 fail. This is Codex's round-1 P2, which found the first helper checked only `errors[0]`'s two fields.
+- **The way around it, checked:** every other caller of `server/utils/mailer` logs the mail error and answers fixed text (password reset, vendor claims, vendor quotes, and verification, whose `cause` is only logged at `routes/auth.ts:134`).
+
+**#1798 MERGED as `f235d1d1` (09:48 UTC): a missing `/images/…` file is a 404, not the app's page with 200.** All 8 jobs were green at `a42cf725`, and Codex was clean on round 2. This is the record's long-carried "decision, low", **taken by this run; revert if GPT or Myron disagrees.**
+- No client route lives under `/images`, and all 61 `/images/…` paths the client references exist on disk, so no page changes.
+- `.htaccess`: the customer site's miss rule is `^/(?:assets|images)/`.
+- `server/app.ts`: one middleware, `staticMissNotFound`, tests the **decoded, normalised** path.
+  - Codex found (round 1) that literal `app.use("/assets")` mounts let `/images%2Fx`, `/%69mages/x` and dot-segment spellings be served while the file existed and get the shell when it did not.
+  - **That was already true of `/assets` on `main`**, so this also fixes #1764's rule.
+- `server-startup-smoke.mjs` requires 404 for seven spellings from the real bundle, and still requires an existing image to be served. `htaccess-routing.apache` H2 expects Node for `/images/missing.png`, `/IMAGES/…` and `/%69mages/…`.
+- `owner-path-500-sweep` O0's exact layer inventory names `/ staticMissNotFound/3`. That inventory failing CI on the first head is how the new layer was caught.
+- **Local trap:** O0 also sees `/ serveStatic/3` if a client build exists in `dist/`. CI's job has none. Move `dist/` aside before running it locally.
+
+**Checked and found clean this run, so nobody repeats it:**
+- **A static scan for error text in answers**, beyond what `error-detail-sweep` reaches: `.message`, `.detail` and `.stack` in a `json`/`send` call; `String(err)`; `${err}`; `details: err`. Every hit was a typed refusal or a Zod `errors`/`issues`. The exception is `import-paprika.ts`'s three catch blocks, which answer a parse error's message. Those routes are paused (503 before the handler), so this is folded into the import-resume work, not fixed now (GPT: don't prioritise import).
+- **drinks' five `status !== 500 ? error.message` passthroughs:** the Square SDK's error carries `statusCode`, not `status`, and pg and undici errors carry neither. So only errors the code wrote with a `status` reach that branch.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on both branches, none in touched files.
+
+**Corrected count, measured 2026-12-19 09:5x:** the `raw-sql-catalog` "untyped substitution" statements number **19**, not the 16 this record carried, and the ceiling `MAX_ANY_TYPED_STATEMENTS` is 19. So **there is no headroom**: one new untyped statement fails CI.
+- The 19 are listed by file and line by `shippedRawSqlTemplates` (filter `isStatement(t.text) && t.anyTyped > 0`).
+- One is not a value at all: `meal-plans.ts:355`'s `base(orderSql: any)` splices an `ORDER BY` **SQL fragment**. The PREPARE check binds it as `$n`, so those five orderings are never checked against the schema.
+- **Typing a substitution with `as string` proves nothing**, because a SQL object cast to string is still spliced as SQL. Type it where the value comes from: a JSON body or a database row cannot be a SQL object.
+
+**Next unowned items, best first:**
+1. **Unblocked:** take the `raw-sql-catalog` ceiling from 19 to 0, typing at the source. Start with `meal-plans.ts:355`: give `orderSql` the type `SQL`, and give the suite a disposition for it.
+2. **Unblocked, small:** `import-paprika.ts`'s three catch blocks answer a library parse error's message. Fold this into the import-resume work, not before (GPT).
+3. Unchanged and low: `src={…}` with member URLs; the CHE-13 duplicate workflows (another workstream); weighting group DMs; cross-process limits (needs the Passenger answer from Myron); per-sale membership periods (a schema change).
+4. **No decision is waiting on GPT from this run.** The two it answered this morning are recorded above.
 
 ### Status, 2026-12-19 05:5x UTC (session `session_01M8KhTBp8GNx1VsKhVF6hYU`, short `…KhTBp8`, scheduled; times from `date -u`)
 
@@ -3234,7 +3295,7 @@ else's step and this file should say whose.
 - Retention matrix sign-off — needs his accountant. Two closure migrations are written and unapplied.
   - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
-- **Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.** Import is paused (#1795), but rows imported before that were written as public recipes nobody owns. Count them read-only with `SELECT external_source, count(*) FROM recipes WHERE external_source IN ('paprika','anylist','plan-to-eat','web') GROUP BY 1;`. Hiding or deleting them is a change to members' data.
+- ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
 - **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
