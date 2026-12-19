@@ -420,7 +420,7 @@ export default function ClubPage() {
     mutationFn: async () => {
       if (!user?.id) throw new Error("You must be logged in");
       if (!isMember) throw new Error("Join the club to post");
-      if (!newPostImagePreview.trim()) throw new Error("Please add a photo/video (upload or URL)");
+      if (!newPostImagePreview.trim()) throw new Error("Please upload a photo or video");
 
       const tags = newPostTags.map((t) => t.trim()).filter(Boolean);
 
@@ -818,20 +818,6 @@ export default function ClubPage() {
                               className="hidden"
                             />
 
-                            <p className="text-xs text-slate-500">Or paste a media URL</p>
-                            <Input
-                              placeholder="https://example.com/image.jpg or .mp4"
-                              value={newPostImagePreview}
-                              onChange={(e) => {
-                                const url = e.target.value;
-                                setNewPostImagePreview(url);
-                                if (!url) {
-                                  setNewPostMediaKind("");
-                                  return;
-                                }
-                                setNewPostMediaKind(isVideoUrl(url) ? "video" : "image");
-                              }}
-                            />
                           </div>
                         )}
                       </div>

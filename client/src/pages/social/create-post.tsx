@@ -224,7 +224,6 @@ export default function CreatePost() {
     reviewVerdict: "",
     reviewNotes: "",
   });
-  const [galleryUrlInput, setGalleryUrlInput] = useState("");
 
   const [showCamera, setShowCamera] = useState(false);
 
@@ -538,7 +537,7 @@ export default function CreatePost() {
     if (!formData.imageUrl.trim()) {
       toast({
         variant: "destructive",
-        description: "Please add a photo/video (upload or URL)",
+        description: "Please upload a photo or video",
       });
       return;
     }
@@ -698,7 +697,6 @@ export default function CreatePost() {
     setMediaFile(null);
     setMediaPreview("");
     setMediaKind("");
-    setGalleryUrlInput("");
     handleChange("imageUrl", "");
     handleChange("additionalImages", []);
   };
@@ -743,22 +741,34 @@ export default function CreatePost() {
     syncImages(nextImages);
   };
 
-  const addImageUrlToGallery = () => {
-    const nextUrl = galleryUrlInput.trim();
-    if (!nextUrl) return;
-    if (isVideoUrl(nextUrl)) {
-      toast({
-        variant: "destructive",
-        description: "Additional gallery items must be images.",
-      });
+  // More gallery images are UPLOADED, like the first ones: the server accepts only ChefSire upload addresses for post
+  // images (server/lib/member-media-url), so a pasted outside link would only be refused at submit.
+  const addUploadedImagesToGallery = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    if (files.some((file) => !file.type.startsWith("image/"))) {
+      toast({ variant: "destructive", description: "Additional gallery items must be images." });
       return;
     }
-
-    syncImages([
-      ...orderedImages,
-      { id: `${Date.now()}-${nextUrl}`, url: nextUrl },
-    ]);
-    setGalleryUrlInput("");
+    setIsUploading(true);
+    try {
+      const urls = await Promise.all(files.map(async (file) => {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload/image", { method: "POST", credentials: "include", body: fd });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error ?? `Failed to upload ${file.name}`);
+        }
+        return (await res.json()).url as string;
+      }));
+      syncImages([...orderedImages, ...urls.map((url, index) => ({ id: `${Date.now()}-${index}-${url}`, url }))]);
+    } catch (error: any) {
+      toast({ variant: "destructive", description: error.message || "Failed to upload file" });
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const addTag = () =>
@@ -1078,20 +1088,24 @@ export default function CreatePost() {
                         </div>
 
                         <div className="flex flex-col gap-2 sm:flex-row">
-                          <Input
-                            type="url"
-                            placeholder="Add another image URL"
-                            value={galleryUrlInput}
-                            onChange={(e) => setGalleryUrlInput(e.target.value)}
-                          />
                           <Button
                             type="button"
                             variant="outline"
-                            onClick={addImageUrlToGallery}
+                            disabled={isUploading}
+                            onClick={() => document.getElementById("gallery-file-input")?.click()}
                           >
                             <Plus className="mr-2 h-4 w-4" />
                             Add image
                           </Button>
+                          <input
+                            id="gallery-file-input"
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={addUploadedImagesToGallery}
+                            className="hidden"
+                            data-testid="input-gallery-file"
+                          />
                         </div>
                       </div>
                     )}
@@ -1150,29 +1164,6 @@ export default function CreatePost() {
                       data-testid="input-file"
                     />
 
-                    <p className="text-xs text-muted-foreground mb-2">
-                      or paste a media URL
-                    </p>
-                    <Input
-                      id="imageUrl"
-                      type="url"
-                      placeholder="https://example.com/image.jpg or .mp4"
-                      value={formData.imageUrl}
-                      onChange={(e) => {
-                        const url = e.target.value;
-                        handleChange("imageUrl", url);
-                        if (!url) {
-                          setMediaPreview("");
-                          setMediaKind("");
-                          handleChange("additionalImages", []);
-                          return;
-                        }
-                        setMediaPreview(url);
-                        setMediaKind(isVideoUrl(url) ? "video" : "image");
-                        handleChange("additionalImages", []);
-                      }}
-                      data-testid="input-image-url"
-                    />
                   </>
                 )}
               </div>
