@@ -722,6 +722,43 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
 
 
   {
+    const fragments = [{"id":"1da5265d-7e8c-4ead-bfe6-2953a7b44b12","ingredientId":"d37eb58c-e6fd-4c6e-a64d-6f89a9c3f224","text":"fat (general)","signature":"tahini => fat | context:general","context":"general","components":[{"item":"fat"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f02586dd","ingredient_processed_id":"8d78e990","substitution_original_id":"4fb4d8f2","substitution_processed_id":"5ae8fb03"}]},{"id":"a4655ebe-747e-4e85-b14c-0cc933adbdcc","ingredientId":"c0e8e3b3-7346-4fcb-b276-10831cacbd7d","text":"bitter (general)","signature":"tahini => bitter | context:general","context":"general","components":[{"item":"bitter"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f02586dd","ingredient_processed_id":"8d78e990","substitution_original_id":"e237579a","substitution_processed_id":"5ae8fb03"}]}];
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'tahini'),($2,'tahini'),('tahini-fragment-control-source','fixture unrelated sauce')", fragments.map(x=>x.ingredientId));
+    for (const f of fragments) {
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+    }
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES('tahini-keep-1',$1,'Fixture keep one','general'),('tahini-keep-2',$2,'Fixture keep two','general'),('tahini-other','tahini-fragment-control-source','fat (general)','general')", fragments.map(x=>x.ingredientId));
+    const ids = fragments.map(x=>x.id);
+    const read = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[ids])).rows;
+    const before = await read();
+    assert.equal(before.length,2);
+    assert.deepEqual((await lookup("tahini")).direct.map(x=>x.id).sort(),["tahini-keep-1","tahini-keep-2"]);
+    assert.deepEqual((await lookup("fixture unrelated sauce")).direct.map(x=>x.id),["tahini-other"]);
+    for (const word of ["fat","bitter"]) assert.ok(!(await lookup(word)).related.some(x=>ids.includes(x.id)));
+    for (const params of [{ingredient:"tahini",limit:"50"},{q:"tahini",limit:"50"},{q:"fat",limit:"50"},{q:"bitter",limit:"50"}]) {
+      const res = await fetch(legacyUrl+"?"+new URLSearchParams(params));
+      assert.equal(res.status,200);
+      const data = await res.json() as {items: Row[]};
+      assert.ok(!data.items.some(x=>ids.includes(x.id)));
+      const keepers = ["tahini-keep-1", "tahini-keep-2"];
+      if ("ingredient" in params) {
+        assert.equal(data.items.length, 1, "the legacy exact filter selects one owner");
+        assert.ok(keepers.includes(data.items[0].id));
+      }
+      if (params.q === "tahini") {
+        assert.deepEqual(data.items.map(x=>x.id).sort(), keepers, "legacy text search covers both owners");
+      }
+    }
+    for (const f of fragments) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Fixture editorial edit"})]);
+      assert.ok((await lookup("tahini")).direct.some(x=>x.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+    }
+    assert.deepEqual(await read(),before);
+  }
+
+  {
     // Reviewed bare recipe companions are suppressed for this exact source only.
     const fragments = [{"id":"036e921f-5c15-40b8-964b-3343f9036140","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"steak (general)","signature":"shallot => steak | context:general","context":"general","components":[{"item":"steak"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"dfe98a6a","substitution_processed_id":"7f79c335"}]},{"id":"0d434825-f9ad-4ea9-b642-e601bc9e4750","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"marinated artichoke heart (general)","signature":"shallot => marinated artichoke heart | context:general","context":"general","components":[{"item":"marinated artichoke heart"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"0163237f","substitution_processed_id":"fe0bde27"}]},{"id":"72f0abbe-82a9-46a9-9269-aff86b460736","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"frozen spinach (general)","signature":"shallot => frozen spinach | context:general","context":"general","components":[{"item":"frozen spinach"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"4212813e","substitution_processed_id":"d833bd6a"}]},{"id":"958b2022-5a20-4f60-9639-1cf40761df21","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"button mushroom (general)","signature":"shallot => button mushroom | context:general","context":"general","components":[{"item":"button mushroom"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"a027af5f","substitution_processed_id":"65f935b6"}]},{"id":"a0c9f8bc-b63e-42e7-b392-652d1826d774","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"green capsicum (general)","signature":"shallot => green capsicum | context:general","context":"general","components":[{"item":"green capsicum"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"a10b4292","substitution_processed_id":"b669513b"}]},{"id":"a22c0473-1f80-4804-a4d4-42cd79970dd1","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"chicken breast (general)","signature":"shallot => chicken breast | context:general","context":"general","components":[{"item":"chicken breast"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"664be391","substitution_processed_id":"2e1472fb"}]},{"id":"aea2b219-5ac0-467c-b1e7-2ef4539fd7b3","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"chicken broth (general)","signature":"shallot => chicken broth | context:general","context":"general","components":[{"item":"chicken broth"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"987f0de0","substitution_processed_id":"456ff9ab"}]},{"id":"c86b8a44-e0f8-4493-865d-a8c2cf0c14e7","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"parmigiano (general)","signature":"shallot => parmigiano | context:general","context":"general","components":[{"item":"parmigiano"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"cc05b7fe","substitution_processed_id":"c0d5570d"}]},{"id":"d3f20584-1fff-4892-91c1-603c5ed209f9","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"toast (general)","signature":"shallot => toast | context:general","context":"general","components":[{"item":"toast"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"00307402","substitution_processed_id":"ea1ec411"}]}];
     const sourceId = fragments[0].ingredientId;
