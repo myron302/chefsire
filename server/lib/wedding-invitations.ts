@@ -24,6 +24,44 @@ export function invitationCapFor(entitlement: { currentTier: string; paidTier: s
   return null;
 }
 
+/**
+ * What the couple is told when one guest's invitation could not be sent. Four fixed categories, decided by GPT on #1536 (2026-12-19
+ * 07:36 UTC): never the mail server's own text, which names its host and port ("connect ECONNREFUSED 10.0.0.5:587") and carries
+ * provider diagnostics. The full error stays in the server log.
+ */
+export type InvitationFailureReason = "temporary" | "rejected_recipient" | "service_unavailable" | "delivery_uncertain";
+
+export const INVITATION_FAILURE_MESSAGES: Record<InvitationFailureReason, string> = {
+  temporary: "The mail service asked us to try again later. Nothing was sent; you can send this guest's invitation again in a few minutes.",
+  rejected_recipient: "The guest's mail server refused this address. Nothing was sent; check the address and try again.",
+  service_unavailable: "Invitations can't be sent right now. Nothing was sent; please try again later.",
+  // Unchanged wording: wedding-invitation-volume V6 and V8 pin it, and the RSVP link it promises is kept by the route.
+  delivery_uncertain: "Delivery is uncertain. The RSVP link remains valid. We won’t send a duplicate. Please check with your guest.",
+};
+
+/**
+ * The category of a mail failure the mailer reported as definitive (it threw; an uncertain send returns "uncertain" instead).
+ *  - any 4xx reply is the server asking to retry (a 421 throttle, a greylisting 450);
+ *  - a 5xx reply to RCPT TO or DATA, or Nodemailer refusing the recipient's address, is a refusal of this recipient or message;
+ *  - everything else -- refused connection, DNS, greeting timeout, our own authentication, a transport that is not configured --
+ *    is ChefSire's mail service being unavailable.
+ */
+export function invitationFailureReason(error: unknown): Exclude<InvitationFailureReason, "delivery_uncertain"> {
+  const { code, command, responseCode, message } = (error ?? {}) as { code?: unknown; command?: unknown; responseCode?: unknown; message?: unknown };
+  if (typeof responseCode === "number" && responseCode >= 400 && responseCode < 500) return "temporary";
+  // Nodemailer's command names (smtp-connection). A refusal of MAIL FROM, AUTH or EHLO is a refusal of ChefSire's sender, not of the
+  // guest, so it is not "check the address" -- even though Nodemailer files a MAIL FROM refusal under EENVELOPE too.
+  if (command === "RCPT TO" || command === "DATA") {
+    if (typeof responseCode === "number" && responseCode >= 500 && responseCode < 600) return "rejected_recipient";
+    if (code === "EENVELOPE") return "rejected_recipient";
+  }
+  // Nodemailer's own check of the address before any SMTP is spoken.
+  if (code === "EENVELOPE" && command === "API" && typeof message === "string" && message.startsWith("Invalid recipient")) {
+    return "rejected_recipient";
+  }
+  return "service_unavailable";
+}
+
 export class WeddingInvitationRefused extends Error {
   constructor(message: string, readonly code: "WEDDING_TIER_REQUIRED" | "INVITATION_CAP" | "ALREADY_INVITED") {
     super(message);

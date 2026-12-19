@@ -288,7 +288,8 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
         SELECT duet_user_id FROM recipe_duets WHERE id = ${duetId}
       `);
 
-      if (duet.rows[0] && duet.rows[0].duet_user_id !== userId) {
+      const duetUserId: string | undefined = duet.rows[0]?.duet_user_id; // a row's value, never SQL (raw-sql-catalog)
+      if (duet.rows[0] && duetUserId !== userId) {
         // The like is already saved. If the creator's account was deleted since the SELECT above (which also deletes the duet and this
         // like), there is nobody to notify: the foreign key refuses the row, and that must not turn a completed like into a 500.
         await db.execute(sql`
@@ -300,7 +301,7 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
             link_url,
             metadata
           ) VALUES (
-            ${duet.rows[0].duet_user_id},
+            ${duetUserId},
             'like',
             'New like on your duet',
             ${`${(req as any).user?.displayName || 'Someone'} liked your duet`},

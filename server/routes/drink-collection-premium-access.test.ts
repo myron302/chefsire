@@ -28,7 +28,13 @@ if (!PG_URL) {
   const local = new pg.Pool(parseLocalTestDatabaseUrl(PG_URL));
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
-  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+  // C6 sets this to make one query fail the way a database does, by its SQL text; null for every other test.
+  let failQuery: { match: RegExp; error: () => Error } | null = null;
+  (pool as any).query = (q: any, params?: any[]) => {
+    const text = typeof q === "string" ? q : q?.text;
+    if (failQuery && typeof text === "string" && failQuery.match.test(text)) return Promise.reject(failQuery.error());
+    return typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q);
+  };
 
   const schema = await import("../../shared/schema");
   const dialect = new PgDialect();
@@ -1023,6 +1029,8 @@ if (!PG_URL) {
       try {
         // Non-entitled first, so this test also fails if the gate stops working for the collection type it covers.
         const anon = await get(`/challenges/${CHALLENGE_SLUG}/submissions`);
+        // The anonymous answer must be a real answer: an error page names no slug either, so absence alone passed on a 500.
+        assert.equal(anon.status, 200, `${colKey}: anonymous caller: ${anon.text}`);
         assert.ok(!anon.text.includes(withheld), `${colKey}: withheld from an anonymous caller`);
         for (const as of entitled) {
           const r = await get(`/challenges/${CHALLENGE_SLUG}/submissions`, as);
@@ -2515,6 +2523,131 @@ if (!PG_URL) {
       await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c5-%'`, [ids.creator]);
       await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c5 drop%'`, [ids.creator]);
       await local.query(`DELETE FROM drink_collections WHERE id = $1`, [colId]);
+    }
+  });
+
+  // C6, Codex on #1790. C5's refusal is written for the creator, and the template path wraps it into the 409. It used to wrap ANY failure
+  // the same way, so a database error while checking a drop's link reached the creator inside "A drop in this template no longer
+  // validates (...)". Now only a refusal is told; a failure to check is the route's 500, with its text in the log.
+  test("C6 a database failure while checking a template's drop is a 500 whose answer carries none of the error's text", async () => {
+    const colId = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c6 col', 'x', true, 'public', false, 0) RETURNING id`, [ids.creator],
+    )).rows[0].id;
+    const dropId = (await local.query(
+      `INSERT INTO creator_drops (creator_user_id, title, scheduled_for, visibility, linked_collection_id)
+       VALUES ($1, 'c6 drop', now() + interval '2 days', 'public', $2) RETURNING id`, [ids.creator, colId],
+    )).rows[0].id;
+    const campaignId = (await local.query(
+      `INSERT INTO creator_campaigns (creator_user_id, slug, name, visibility, is_active) VALUES ($1, 'p24-c6-source', 'c6 source', 'public', true) RETURNING id`,
+      [ids.creator],
+    )).rows[0].id;
+    await local.query(`INSERT INTO creator_campaign_links (campaign_id, target_type, target_id, sort_order) VALUES ($1, 'drop', $2, 0)`, [campaignId, dropId]);
+    const counts = async () => (await local.query(
+      `SELECT (SELECT count(*)::int FROM creator_campaigns WHERE creator_user_id = $1) AS campaigns,
+              (SELECT count(*)::int FROM creator_drops WHERE creator_user_id = $1) AS drops`, [ids.creator],
+    )).rows[0];
+    const CANARY = `c6_canary_${Date.now().toString(36)}`;
+    let failed = 0;
+    try {
+      const saved = await sendAs("POST", `/campaigns/${campaignId}/save-template`, "creator", { templateName: "c6 template" });
+      assert.ok(saved.status >= 200 && saved.status < 300, `save-template: ${saved.status} ${saved.text}`);
+      const templateId = (await local.query(`SELECT id FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c6 template'`, [ids.creator])).rows[0]?.id;
+      assert.ok(templateId, "the template was not written");
+      const before = await counts();
+      // The validator's linked-collection lookup, and nothing else: every read before it (template, ownership, schema) succeeds.
+      failQuery = {
+        match: /select "id", "is_public", "access_type" from "drink_collections"/i,
+        error: () => { failed += 1; return Object.assign(new Error(`relation "${CANARY}" does not exist`), { code: "42P01", detail: CANARY }); },
+      };
+      const res = await sendAs("POST", `/campaign-templates/${templateId}/create-campaign`, "creator", { newSlug: "p24-c6-from-template" });
+      failQuery = null;
+      assert.equal(failed, 1, "the injected failure never fired: the lookup's SQL changed, so this test checked nothing -- update `match`");
+      assert.equal(res.status, 500, res.text);
+      assert.ok(!res.text.includes(CANARY), `the answer carries the database error's text: ${res.text}`);
+      assert.deepEqual(await counts(), before, "a failed instantiation must leave no campaign and no drop behind");
+    } finally {
+      failQuery = null;
+      await local.query(`DELETE FROM creator_campaign_templates WHERE creator_user_id = $1 AND name = 'c6 template'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_campaigns WHERE creator_user_id = $1 AND slug LIKE 'p24-c6-%'`, [ids.creator]);
+      await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c6 drop%'`, [ids.creator]);
+      await local.query(`DELETE FROM drink_collections WHERE id = $1`, [colId]);
+    }
+  });
+
+  // C7: a drop whose link does not hold is the creator's own mistake. POST /drops and PATCH /drops/:id answered it with 500
+  // "Failed to create creator drop", so the creator never learned what to fix; now it is a 400 with the reason, and nothing is written.
+  test("C7 a drop linking another creator's collection is a 400 with the reason, on create and on edit", async () => {
+    const foreign = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c7 foreign', 'x', true, 'public', false, 0) RETURNING id`, [ids.buyer],
+    )).rows[0].id;
+    const own = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c7 own', 'x', true, 'public', false, 0) RETURNING id`, [ids.creator],
+    )).rows[0].id;
+    const drops = async () => (await local.query(`SELECT id, linked_collection_id FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c7 drop%'`, [ids.creator])).rows;
+    const when = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    try {
+      const refused = await sendAs("POST", "/drops", "creator", { title: "c7 drop", dropType: "collection_launch", scheduledFor: when, linkedCollectionId: foreign });
+      assert.equal(refused.status, 400, refused.text);
+      assert.equal(refused.json?.code, "DROP_LINK_REFUSED");
+      assert.match(refused.json?.error ?? "", /Linked collection must belong to the creator/);
+      assert.deepEqual(await drops(), [], "a refused drop must not be written");
+
+      const created = await sendAs("POST", "/drops", "creator", { title: "c7 drop", dropType: "collection_launch", scheduledFor: when, linkedCollectionId: own });
+      assert.ok(created.status >= 200 && created.status < 300, `create: ${created.status} ${created.text}`);
+      const [row] = await drops();
+      assert.ok(row, "the valid drop was not written");
+
+      const edit = await sendAs("PATCH", `/drops/${row.id}`, "creator", { linkedCollectionId: foreign });
+      assert.equal(edit.status, 400, edit.text);
+      assert.equal(edit.json?.code, "DROP_LINK_REFUSED");
+      assert.equal((await drops())[0].linked_collection_id, own, "a refused edit must not move the link");
+    } finally {
+      await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c7 drop%'`, [ids.creator]);
+      await local.query(`DELETE FROM drink_collections WHERE id IN ($1, $2)`, [foreign, own]);
+    }
+  });
+
+  test("T creating a collection refuses an access setting the edit route refuses, instead of publishing it free", async () => {
+    // POST /collections turned any accessType it did not recognise into "public", even beside isPremium: true and a
+    // price, so a creator's malformed paid collection was created free and public in their name. PATCH has always
+    // refused the same body with a 400 (updateDrinkCollectionBodySchema); create now applies that rule.
+    const rows = async (name: string) =>
+      (await local.query(`SELECT access_type, is_premium, price_cents, is_public FROM drink_collections WHERE user_id = $1 AND name = $2`, [ids.creator, name])).rows;
+    try {
+      const refused: Array<[string, Record<string, unknown>]> = [
+        ["t-unknown", { accessType: "premium", isPremium: true, priceCents: 500, isPublic: true }],
+        ["t-case", { accessType: "Premium_Purchase", priceCents: 500, isPublic: true }],
+        ["t-null", { accessType: null, isPremium: true, priceCents: 500, isPublic: true }],
+        ["t-flag-string", { isPremium: "true", priceCents: 500, isPublic: true }],
+        ["t-price-string", { accessType: "premium_purchase", priceCents: "500", isPublic: true }],
+        ["t-price-fraction", { accessType: "premium_purchase", priceCents: 499.5, isPublic: true }],
+        ["t-public-string", { isPublic: "false" }],
+      ];
+      for (const [name, body] of refused) {
+        const res = await post("/collections", "creator", { name, ...body });
+        assert.equal(res.status, 400, `${name}: ${res.text}`);
+        assert.match(JSON.parse(res.text).error, /^Invalid collection payload$/, name);
+        assert.deepEqual(await rows(name), [], `${name}: nothing may be written`);
+      }
+
+      // The bodies the two client pages send, and the legacy isPremium form, are unchanged.
+      const accepted: Array<[string, Record<string, unknown>, { access_type: string; is_premium: boolean; price_cents: number; is_public: boolean }]> = [
+        ["t-page-paid", { description: null, isPublic: false, accessType: "premium_purchase", priceCents: 500 }, { access_type: "premium_purchase", is_premium: true, price_cents: 500, is_public: false }],
+        ["t-page-members", { description: null, isPublic: false, accessType: "membership_only", priceCents: 0 }, { access_type: "membership_only", is_premium: true, price_cents: 0, is_public: false }],
+        ["t-dialog", { description: null, isPublic: true }, { access_type: "public", is_premium: false, price_cents: 0, is_public: true }],
+        ["t-no-visibility", {}, { access_type: "public", is_premium: false, price_cents: 0, is_public: false }],
+        ["t-legacy-flag", { isPremium: true, priceCents: 300, isPublic: true }, { access_type: "premium_purchase", is_premium: true, price_cents: 300, is_public: true }],
+      ];
+      for (const [name, body, expected] of accepted) {
+        const res = await post("/collections", "creator", { name, ...body });
+        assert.equal(res.status, 201, `${name}: ${res.text}`);
+        assert.deepEqual(await rows(name), [expected], name);
+      }
+    } finally {
+      await local.query(`DELETE FROM drink_collections WHERE user_id = $1 AND name LIKE 't-%'`, [ids.creator]);
     }
   });
 }
