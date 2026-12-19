@@ -133,12 +133,16 @@ if (hasClient) {
 // falling through to the catch-all below and coming back as 200 with the app's HTML. A tab opened before a deploy
 // asks for the old build's chunk names; it should be told plainly that they are gone, not handed a page of HTML
 // labelled as a successful script or stylesheet. server/scripts/server-startup-smoke.mjs asserts this on the bundle.
-app.use("/assets", (_req, res) => {
+// `/images` is the same: no client route lives under it, so a missing image is a 404 rather than a page of HTML labelled
+// as a successful image.
+const staticNotFound = (_req: Request, res: Response) => {
   res
     .status(404)
     .set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store, must-revalidate" })
     .json({ ok: false, error: "Not found" });
-});
+};
+app.use("/assets", staticNotFound);
+app.use("/images", staticNotFound);
 
 // SPA fallback for any non-API route
 app.get("*", (req, res, next) => {

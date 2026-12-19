@@ -144,6 +144,9 @@ async function checkSite(port, mode) {
   // A build asset that does not exist is a 404, never the shell (server/app.ts's terminal /assets handler).
   const missingAsset = await get(port, "/assets/startup-smoke-missing-chunk.js");
   if (missingAsset.status !== 404) throw new Error(`a missing /assets/ file returned HTTP ${missingAsset.status} ${missingAsset.type}, expected 404`);
+  // And an image (server/app.ts's terminal /images handler): no client route lives under /images.
+  const missingImage = await get(port, "/images/startup-smoke-missing.png");
+  if (missingImage.status !== 404) throw new Error(`a missing /images/ file returned HTTP ${missingImage.status} ${missingImage.type}, expected 404`);
 
   // An unknown API path is the API's JSON 404, never the shell.
   const missingApi = await get(port, "/api/startup-smoke-missing");
