@@ -165,8 +165,10 @@ test("H2 chefsire.com: client routes get the app's page; Express-owned paths and
     // #1764: a stale chunk name is answered 404 by Express, never with the app's page.
     ["/assets/app-OLDHASH.js", app("/assets/app-OLDHASH.js")],
     ["/images/logo.png", "IMAGE"],
-    // Decision left open (#1764): a missing image still gets the app's page.
-    ["/images/missing.png", SHELL],
+    // A missing image is Node's 404 too (decided 2026-12-19; it was the app's page with 200 until then).
+    ["/images/missing.png", app("/images/missing.png")],
+    ["/IMAGES/missing.png", app("/IMAGES/missing.png")],
+    ["/%69mages/missing.png", app("/images/missing.png")],
     // The staff portal page is never served on the customer site.
     ["/ops.html", SHELL],
     ["/apix", SHELL],

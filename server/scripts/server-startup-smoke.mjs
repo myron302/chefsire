@@ -144,6 +144,23 @@ async function checkSite(port, mode) {
   // A build asset that does not exist is a 404, never the shell (server/app.ts's terminal /assets handler).
   const missingAsset = await get(port, "/assets/startup-smoke-missing-chunk.js");
   if (missingAsset.status !== 404) throw new Error(`a missing /assets/ file returned HTTP ${missingAsset.status} ${missingAsset.type}, expected 404`);
+  // And an image (server/app.ts's staticMissNotFound): no client route lives under /images. Also spelled the ways express.static
+  // decodes, which a literal mount path did not match (Codex, #1798).
+  for (const missing of [
+    "/images/startup-smoke-missing.png",
+    "/images%2Fstartup-smoke-missing.png",
+    "/%69mages/startup-smoke-missing.png",
+    "/IMAGES/startup-smoke-missing.png",
+    "/x/..%2Fimages/startup-smoke-missing.png",
+    "/assets%2Fstartup-smoke-missing.js",
+    "/%61ssets/startup-smoke-missing.js",
+  ]) {
+    const miss = await get(port, missing);
+    if (miss.status !== 404) throw new Error(`a missing static file at ${missing} returned HTTP ${miss.status} ${miss.type}, expected 404`);
+  }
+  // Control: an image that exists is still served, so the 404 above is about the miss and not the whole mount.
+  const image = await get(port, "/images/favicon-32x32.png");
+  if (image.status !== 200 || !image.type.startsWith("image/")) throw new Error(`/images/favicon-32x32.png returned HTTP ${image.status} ${image.type}`);
 
   // An unknown API path is the API's JSON 404, never the shell.
   const missingApi = await get(port, "/api/startup-smoke-missing");

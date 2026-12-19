@@ -211,8 +211,9 @@ if (!PG_URL) {
     "/api/duets <anonymous>/3",
     // Not under /api: uploaded files and their terminal 404.
     "/uploads serveStatic/3", "/uploads <anonymous>/2",
-    // Not under /api: the built client's terminal 404 for a missing /assets/ file (#1764). It never writes and never 500s.
-    "/assets <anonymous>/2",
+    // Not under /api: the built client's terminal 404 for a missing /assets/ or /images/ file (#1764, #1798). It calls next() for
+    // every other path, never writes and never 500s.
+    "/ staticMissNotFound/3",
     // The global error handler (arity 4: only runs on an error).
     "/ <anonymous>/4",
   ];
