@@ -3127,6 +3127,7 @@ export default function SettingsPage() {
                   <Label htmlFor="displayName">Display Name</Label>
                   <Input
                     id="displayName"
+                    maxLength={100}
                     value={profile.displayName}
                     onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
                   />

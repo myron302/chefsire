@@ -3,6 +3,7 @@ import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigra
 import "./lib/load-env";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { canonicalEmail } from "./lib/email-canonical";
+import { newUsernameProblem, prepareNewUsername } from "./lib/username-rules";
 import { eq, desc, and, or, sql, asc, ilike, inArray, exists } from "drizzle-orm";
 import { pool as sharedPool } from "./db/index";
 
@@ -112,6 +113,7 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: NewUserRecord): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
+  updateUserProfile(id: string, updates: Partial<User>): Promise<User | undefined>;
   getSuggestedUsers(userId: string, limit?: number): Promise<User[]>;
   searchUsers(query: string, limit?: number): Promise<User[]>;
   deleteUser(userId: string): Promise<boolean>;
@@ -366,6 +368,25 @@ export interface IStorage {
   addBadge(userId: string, badge: string): Promise<void>;
 }
 
+/** Another account already has this username in some letter case. Carries the shape of a unique violation, so callers that map
+ * Postgres's 23505 on a username constraint (signup) answer it the same way. */
+export class UsernameTakenError extends Error {
+  readonly code = "23505";
+  readonly constraint = "users_username_lower";
+  constructor() {
+    super("That username is taken");
+    this.name = "UsernameTakenError";
+  }
+}
+
+/** A changed username breaks a character rule (lib/username-rules). The message is safe to show the member. */
+export class UsernameInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsernameInvalidError";
+  }
+}
+
 export class DrizzleStorage implements IStorage {
   // ---------- Users ----------
   async getUser(id: string): Promise<User | undefined> {
@@ -374,26 +395,25 @@ export class DrizzleStorage implements IStorage {
     return result[0];
   }
 
+  /**
+   * The account a typed username names, ignoring letter case, for profile, storefront and "start a conversation" lookups.
+   *
+   * This used `ILIKE` with the typed name as the PATTERN, so `_` and `%` were wildcards: "john_doe" also matched "john-doe" and
+   * "johnxdoe", "%" matched everyone, and whichever row came first was answered -- a DM started with "john_doe" could open with
+   * another member. It is now an equality on lower(username). Legacy rows may still hold two case variants of one name (signup refuses
+   * a new one, and so does the profile edit since this change): the variant typed exactly wins, and otherwise the name is
+   * ambiguous and names nobody, as it already does at sign-in (findByLoginUsername).
+   */
   async getUserByUsername(username: string): Promise<User | undefined> {
     const db = getDb();
-    /*
-     * Use a case‑insensitive match for usernames.
-     *
-     * Previously this function used the `eq` operator, which performs a
-     * case‑sensitive equality check. This caused direct message user lookups
-     * to fail when the entered username differed in case from the stored
-     * value (e.g. "Chefsire" vs "chefsire"). Switching to `ilike`
-     * performs a PostgreSQL `ILIKE` comparison, ensuring usernames are
-     * matched regardless of case. The pattern passed to `ilike` is the
-     * exact username, so this still requires an exact match but without
-     * case sensitivity.
-     */
     const result = await db
       .select()
       .from(users)
-      .where(ilike(users.username, username))
-      .limit(1);
-    return result[0];
+      .where(sql`lower(${users.username}) = lower(${username})`)
+      .orderBy(sql`(${users.username} = ${username}) DESC`)
+      .limit(2);
+    if (result.length === 1) return result[0];
+    return result[0]?.username === username ? result[0] : undefined;
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
@@ -403,11 +423,36 @@ export class DrizzleStorage implements IStorage {
     return result[0];
   }
 
+  /**
+   * Usernames are one per member ignoring letter case (signup's isUsernameTaken, the profile edit's updateUserProfile), but the
+   * database's unique index is on the name as stored. So every write that sets a username takes this lock on the lowercased name
+   * and re-checks under it; two members claiming "Bob" and "bob" at once are serialized instead of both passing the check.
+   */
+  private async lockUsername(tx: any, username: string): Promise<void> {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"chefsire:username:"} || lower(${username})))`);
+  }
+
+  private async usernameHeldByAnother(tx: any, username: string, selfId: string | null): Promise<boolean> {
+    const rows = await tx.select({ id: users.id }).from(users)
+      .where(selfId === null
+        ? sql`lower(${users.username}) = lower(${username})`
+        : sql`lower(${users.username}) = lower(${username}) AND ${users.id} <> ${selfId}`)
+      .limit(1);
+    return rows.length > 0;
+  }
+
   async createUser(insertUser: NewUserRecord): Promise<User> {
     const db = getDb();
     const values = { ...insertUser, email: canonicalEmail(insertUser.email) };
-    const result = await db.insert(users).values(values).returning();
-    return result[0];
+    // Every account creator gets the character rules, not only signup (the OAuth generators already emit [a-z0-9-] only).
+    const problem = newUsernameProblem(values.username);
+    if (problem) throw new UsernameInvalidError(problem);
+    return db.transaction(async (tx) => {
+      await this.lockUsername(tx, values.username);
+      if (await this.usernameHeldByAnother(tx, values.username, null)) throw new UsernameTakenError();
+      const result = await tx.insert(users).values(values).returning();
+      return result[0];
+    });
   }
 
   async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
@@ -416,6 +461,37 @@ export class DrizzleStorage implements IStorage {
     const result = await db.update(users).set(next).where(eq(users.id, id)).returning();
     return result[0];
   }
+
+  /**
+   * The member's own profile edit. A changed username must not be another account's in any letter case; that is signup's rule, and
+   * without it a member could rename themselves "ALICE" while "alice" exists, which stopped alice signing in by username (two
+   * matches name nobody) and let the username lookups answer either account. Saving the name the member already has is never
+   * refused, so a legacy pair of case variants can still edit their other fields. Throws UsernameTakenError or UsernameInvalidError.
+   */
+  async updateUserProfile(id: string, updates: Partial<User>): Promise<User | undefined> {
+    if (typeof updates.username !== "string") return this.updateUser(id, updates);
+    const typed = updates.username;
+    const db = getDb();
+    return db.transaction(async (tx) => {
+      // The lock is on the prepared form, the one any competing writer would store.
+      const username = prepareNewUsername(typed);
+      await this.lockUsername(tx, username);
+      const current = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
+      if (!current[0]) return undefined;
+      // The name the member already has, exactly as stored, is kept whatever it holds (compared before trimming, so a legacy
+      // name with a trailing U+FEFF is not mistaken for a rename). Anything else is a new name and meets every rule.
+      if (typed === current[0].username) {
+        const result = await tx.update(users).set(updates).where(eq(users.id, id)).returning();
+        return result[0];
+      }
+      const problem = newUsernameProblem(username);
+      if (problem) throw new UsernameInvalidError(problem);
+      if (await this.usernameHeldByAnother(tx, username, id)) throw new UsernameTakenError();
+      const result = await tx.update(users).set({ ...updates, username }).where(eq(users.id, id)).returning();
+      return result[0];
+    });
+  }
+
 
   async getSuggestedUsers(userId: string, limit = 5): Promise<User[]> {
     const db = getDb();
