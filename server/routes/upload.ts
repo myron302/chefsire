@@ -26,6 +26,7 @@ import { generatedMediaKey, generatedMediaName, validateUploadedMedia } from "..
 import { UPLOAD_STAGING_DIR, ensureUploadDirectories, promoteToUploadsDir } from "../services/upload-staging";
 import { isUndecodableInBrowsers, readVideoCodecs } from "../services/video-codec";
 import { transcodeToPlayableH264 } from "../services/video-transcode";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -59,6 +60,11 @@ const allowedGeneralUploadTypes = [
   'image/gif',
   'image/webp',
 ];
+
+/** An error raised by the operating system (it carries `syscall`), as opposed to one multer, busboy or the file filter wrote. */
+function isSystemError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && typeof (err as { syscall?: unknown }).syscall === "string";
+}
 
 function generalUploadFileFilter(_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) {
   if (allowedGeneralUploadTypes.includes(file.mimetype)) {
@@ -131,6 +137,9 @@ const receiveUpload = (privateMarketplaceFile: boolean): RequestHandler => (req,
         return res.status(400).json({ ok: false, error: `Upload error: ${err.message}` });
       }
 
+      // A system error (ENOENT, EACCES, ENOSPC writing the staged file) is the server's, and its message names the staging path: log it,
+      // never answer it (Codex on #1790). What is left -- the file filter's refusal, a malformed multipart body -- is the caller's.
+      if (isSystemError(err)) return res.status(500).json({ ok: false, error: hideServerError(req, err, "Upload failed") });
       return res.status(400).json({ ok: false, error: err.message || "Invalid file type" });
     }
 
@@ -245,6 +254,7 @@ router.post("/image", requireAuth, (req, res) => {
       if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
         return res.status(400).json({ ok: false, error: "Image is too large. Maximum size is 25MB." });
       }
+      if (isSystemError(err)) return res.status(500).json({ ok: false, error: hideServerError(req, err, "Upload failed") });
       return res.status(400).json({ ok: false, error: err.message || "Invalid image" });
     }
 

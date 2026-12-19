@@ -44,7 +44,7 @@ r.get("/bookings/:id", requireAuth, async (req, res, next) => { try {
 
 // Provider acceptance remains an inquiry fact. This separate intent creates/offers the agreement.
 r.post("/inquiries/:inquiryId/provider-confirm", requireAuth, async (req, res, next) => { try {
-  const inquiryId = cateringBookingIdSchema.parse(req.params.inquiryId); const providerId = (req.user as { id: string }).id; const offer = cateringFirstOfferSchema.parse(req.body ?? {}); const now = new Date();
+  const inquiryId: string = cateringBookingIdSchema.parse(req.params.inquiryId); const providerId = (req.user as { id: string }).id; const offer = cateringFirstOfferSchema.parse(req.body ?? {}); const now = new Date();
   const result = await db.transaction(async (tx: typeof db) => {
     // Lock BOTH contractual parties first, in stable users.id order. The
     // subsequent inquiry row lock and revalidation prevent stale accepted

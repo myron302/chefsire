@@ -15,6 +15,7 @@ import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
 import { sendVendorQuoteRequestEmail } from "../utils/mailer";
 import { ensureWeddingVendorListingsTable } from "./wedding-vendor-listings";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -181,7 +182,7 @@ router.get("/vendor-quotes", requireAuth, async (req, res) => {
     return res.json({ ok: true, quotes });
   } catch (err: any) {
     console.error("[Wedding Quotes] fetch error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -308,7 +309,7 @@ router.post("/vendor-quotes", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Quotes] save error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

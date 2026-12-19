@@ -17,7 +17,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -53,6 +53,17 @@ const HIDDEN_RECOMMENDATION_IDS = [
   // https://extension.usu.edu/preserve-the-harvest/research/preserving-the-harvest-how-to-preserve-chokecherries
   "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
+  // Withhold reviewed direct recommendations for bitter seed/kernel material.
+  // This does not hide unrelated rows or commercially formulated extracts.
+  // https://www.fda.gov/food/chemical-contaminants-pesticides/natural-toxins-food
+  "1eb841a6-0fc0-4ccb-947f-991cc6f1939f", // almond extract to bitter almond
+  "76f8344b-b761-403d-8d51-7769c1b00e00", // bitter almond to Chinese almond
+  "d1829df3-b4e7-478b-9dab-d61a147a67bd", // apricot kernel preparation card
+  "865a09b0-3311-4671-8a45-d5b4e5262d78", // apricot kernel to bitter almond
+  "17b01595-7921-4b47-b2e6-2878a0e85c16", // mahlab to ground Chinese almond
+  // An unidentified essential oil is not a food flavoring recommendation.
+  // https://www.poison.org/articles/essential-oils
+  "a7748863-ac2f-423e-8e0b-424c69c1b722", // orange extract to generic essential oil
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,
@@ -261,6 +272,7 @@ async function resolveIngredientLookup(
 const COOK_SECTION_LIMIT = 24;
 const COOK_SOURCE_WINDOW = 100;
 const COOK_PAGED_SOURCE_CAP = 1024;
+const COOK_RELATED_SOURCE_CAP = 240;
 const COOK_CURSOR = /^([1-9][0-9]{0,3})\.([a-f0-9]{64})$/;
 
 function cookPageDigest(query: string, diet: string[], displayed: unknown[]) {
@@ -319,6 +331,18 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
     offset = Number(cursor[1]);
     previousDigest = cursor[2];
+  }
+  const relatedPaged = req.query.relatedPages === "1";
+  let relatedOffset = 0;
+  let relatedPreviousDigest: string | undefined;
+  if (req.query.relatedCursor !== undefined) {
+    const value = req.query.relatedCursor;
+    const cursor = relatedPaged && typeof value === "string" && value.startsWith("r.") && COOK_CURSOR.exec(value.slice(2));
+    if (previousDigest || !cursor || Number(cursor[1]) >= COOK_RELATED_SOURCE_CAP || Number(cursor[1]) % COOK_SECTION_LIMIT !== 0) {
+      return res.status(400).json({ error: "Invalid related swap page." });
+    }
+    relatedOffset = Number(cursor[1]);
+    relatedPreviousDigest = cursor[2];
   }
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
@@ -415,18 +439,49 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
   }
 
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
+  const displayPage = (p: NonNullable<Awaited<ReturnType<typeof loadDirectPage>>>) => displayLabel
+    ? { ...p, direct: p.direct.map(row => ({ ...row, ingredient: displayLabel })) } : p;
+
+  const relatedFilter = and(sql`NOT (${sameSource})`, directOrRelated, tagged);
+  async function loadRelatedPage() {
+    const digest = (rows: unknown[]) => cookPageDigest("related:" + query, diet, rows);
+    let limit = relatedPaged
+      ? Math.min(COOK_RELATED_SOURCE_CAP + 1, Math.max(COOK_SOURCE_WINDOW, relatedOffset + COOK_SECTION_LIMIT + 1))
+      : COOK_SOURCE_WINDOW;
+    while (true) {
+      const rows = await loadRows(relatedFilter, limit);
+      const capped = rows.length > COOK_RELATED_SOURCE_CAP;
+      const distinct = dedupeCookRows(capped ? rows.slice(0, COOK_RELATED_SOURCE_CAP) : rows);
+      const end = relatedOffset + COOK_SECTION_LIMIT;
+      if (!relatedPaged || rows.length < limit || distinct.length > end || limit > COOK_RELATED_SOURCE_CAP) {
+        if (relatedPreviousDigest && (distinct.length < relatedOffset || relatedPreviousDigest !== digest(distinct.slice(0, relatedOffset)))) return null;
+        const nextCursor = relatedPaged && distinct.length > end ? `r.${end}.${digest(distinct.slice(0, end))}` : null;
+        return {
+          related: distinct.slice(relatedOffset, end),
+          relatedPage: { nextCursor, limited: capped && !nextCursor },
+        };
+      }
+      limit = Math.min(COOK_RELATED_SOURCE_CAP + 1, limit * 2);
+    }
+  }
+  if (relatedPreviousDigest) {
+    const page = await loadRelatedPage();
+    if (!page) return res.status(409).json({ error: "Related matches changed. Restart the search." });
+    return res.json(page);
+  }
   if (previousDigest) {
     const page = await loadDirectPage();
     if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
-    return res.json(page);
+    return res.json(displayPage(page));
   }
 
-  const [page, relatedRows, supportedDietTags] = await Promise.all([
+  const [page, relatedPage, supportedDietTags] = await Promise.all([
     loadDirectPage(),
-    loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
+    loadRelatedPage(),
     getCookDietOptions(dbClient),
   ]);
-  if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
+  if (!page || !relatedPage) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
 
   let suggestion: string | null = null;
   if (!group && /^[a-z][a-z ]{4,39}$/.test(query)) {
@@ -442,10 +497,11 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
-    direct: page.direct,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
+    direct: displayPage(page).direct,
     ...(paged ? { directPage: page.directPage } : {}),
-    related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
+    related: relatedPage.related,
+    ...(relatedPaged ? { relatedPage: relatedPage.relatedPage } : {}),
     suggestion,
     supportedDietTags,
   });

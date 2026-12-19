@@ -587,7 +587,7 @@ router.post("/week/share-metadata", requireAuth, async (req: Request, res: Respo
       LIMIT 1
     `);
     const existing = (existingResult as any).rows?.[0];
-    const token =
+    const token: string | null =
       visibility === "public"
         ? existing?.public_share_token || `mws_${randomUUID().replace(/-/g, "").slice(0, 20)}`
         : existing?.public_share_token || null;

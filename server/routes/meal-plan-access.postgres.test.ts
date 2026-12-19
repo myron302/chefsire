@@ -147,9 +147,13 @@ if (!PG_URL) {
     assert.equal((await call("POST", `/api/meal-plans/${plan.draft}/comments`, "stranger", { comment: "hi" })).status, 404);
     assert.equal((await call("POST", "/api/meal-planner/events", "stranger", { eventType: "marketplace_plan_save", mealPlanId: plan.draft })).status, 404);
     // Browse, discovery and the creator storefront list published plans only.
+    // Each listing must ANSWER, and must list the published plans: before 2026-12-18 only the absences were asserted, so a listing that
+    // answered 500 (or an empty list) passed as "no draft shown". The unpublished plan, pulled back to draft after a sale, is absent too.
     for (const path of ["/api/meal-plans", "/api/meal-plans/discovery/sections", `/api/meal-plan-creators/${ids.creator}/plans`]) {
       const r = await call("GET", path, "stranger");
-      assert.ok(!r.text.includes("draft-title") && !r.text.includes(SECRET), path);
+      assert.equal(r.status, 200, `${path}: ${r.text.slice(0, 200)}`);
+      assert.ok(r.text.includes("paid-title") && r.text.includes("free-title"), `${path} did not list the published plans: ${r.text.slice(0, 200)}`);
+      assert.ok(!r.text.includes("draft-title") && !r.text.includes("unpublished-title") && !r.text.includes(SECRET), path);
     }
     // The creator still reaches their own draft through the social surface.
     assert.equal((await call("GET", `/api/meal-plans/${plan.draft}/comments`, "creator")).status, 200);
