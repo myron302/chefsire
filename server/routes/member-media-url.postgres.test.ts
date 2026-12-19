@@ -13,8 +13,9 @@
  *     refusal is not "this route is broken", and the probe watches the column the route writes.
  * KEPT cases add: a value already stored on that row (an OAuth avatar, a seeded product photo) is accepted unchanged.
  *
- * Not here, on purpose: the catering profile avatar and the drink submission image. Each is a paste-a-link field with
- * no upload button, so refusing outside links there removes the feature; that needs a scope decision first (#1536).
+ * Not here, on purpose: the drink submission image. It is a paste-a-link field with no upload button, so refusing outside
+ * links there removes the feature; that needs a scope decision first (#1536). The catering profile's avatar link IS here:
+ * it writes the same `users.avatar` the settings page uploads to, so leaving it open would walk around that check.
  *
  * Real HTTP, the real app, real SQL (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -109,6 +110,15 @@ if (!PG_URL) {
       async setup() {
         const me = await member("avatar", { avatar: "https://lh3.googleusercontent.com/a/oauth-avatar" });
         return { as: me, method: "PUT", path: `/api/users/${me}`, body: (url) => ({ avatar: url, bio: "chef" }), ok: [200],
+          probe: () => rows(`SELECT avatar FROM users WHERE id = $1`, me) };
+      },
+    },
+    "PUT /api/catering/users/:id/profile avatar": {
+      kept: "https://lh3.googleusercontent.com/a/caterer",
+      async setup() {
+        const me = await member("caterprof", { avatar: "https://lh3.googleusercontent.com/a/caterer" });
+        return { as: me, method: "PUT", path: `/api/catering/users/${me}/profile`, ok: [200],
+          body: (url) => ({ displayName: "Chef Kay", avatar: url, specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true }),
           probe: () => rows(`SELECT avatar FROM users WHERE id = $1`, me) };
       },
     },
@@ -385,6 +395,17 @@ if (!PG_URL) {
     assert.notDeepEqual(files(), before);
     const bite = await call("POST", "/api/bites", me, { imageUrl: PNG_1PX, mediaType: "image" });
     assert.equal(bite.status, 201, bite.text);
+  });
+
+  test("the catering profile form keeps a relative upload avatar and an inline one, which `.url()` used to refuse", async () => {
+    for (const stored of ["/uploads/avatar-local.png", PNG_1PX]) {
+      const me = await member("catkeep", { avatar: stored });
+      const { publicAvatarValue } = await import("../lib/inline-avatar");
+      const res = await call("PUT", `/api/catering/users/${me}/profile`, me,
+        { displayName: "Chef Kay", avatar: publicAvatarValue(me, stored), specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true });
+      assert.equal(res.status, 200, res.text);
+      assert.equal((await local.query(`SELECT avatar FROM users WHERE id = $1`, [me])).rows[0].avatar, stored);
+    }
   });
 
   test("the settings page sends an inline avatar back in its public form, and saving keeps the stored image", async () => {

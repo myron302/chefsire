@@ -32,6 +32,7 @@ import { cateringPackageInputSchema, cateringPackagePatchSchema, cateringPackage
 import { serializeCateringPackage } from "../serializers/catering-package";
 import { authorizePackageCoverUpload } from "../services/catering-package-policy";
 import { memberMediaUrlAllowed, memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
+import { publicAvatarValue } from "../lib/inline-avatar";
 
 const r = Router();
 const providerIdSchema = z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
@@ -130,10 +131,21 @@ r.put("/users/:id/settings", requireAuth, async (req, res, next) => {
 r.put("/users/:id/profile", requireAuth, async (req, res, next) => {
   try {
     if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
-    const profile = z.object({ displayName: z.string().trim().min(2).max(100), avatar: z.union([z.string().url(), z.literal("")]).optional(), specialty: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(200), radius: z.number().int().min(5).max(100), bio: z.string().trim().min(20).max(1000), enabled: z.boolean() }).parse(req.body);
+    const profile = z.object({ displayName: z.string().trim().min(2).max(100), avatar: z.string().max(2048).optional(), specialty: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(200), radius: z.number().int().min(5).max(100), bio: z.string().trim().min(20).max(1000), enabled: z.boolean() }).parse(req.body);
+    // This writes the same `users.avatar` the settings page does, so it is held to the same rule (lib/member-media-url): a new
+    // avatar must be a ChefSire upload, and the form sending back the current one (as stored, or in its public form for an
+    // inline image) keeps it exactly as stored. `z.string().url()` here used to accept any outside address and refuse a
+    // relative `/uploads/...` avatar, so a member whose avatar was a local upload could not save this form at all.
+    const current = await storage.getUser(req.params.id);
+    if (!current) return res.status(404).json({ message: "User not found" });
+    let avatar: string | null;
+    if (!profile.avatar) avatar = null;
+    else if (current.avatar && (profile.avatar === current.avatar || profile.avatar === publicAvatarValue(current.id, current.avatar))) avatar = current.avatar;
+    else if (memberMediaUrlAllowed(profile.avatar)) avatar = profile.avatar;
+    else return res.status(400).json(memberMediaUrlRefusal("avatar"));
     const coordinates = await serviceLocationCoordinates(profile.location);
     if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location. Try a city, ZIP code, or latitude,longitude." });
-    const updated = await storage.updateUser(req.params.id, { displayName: profile.displayName, avatar: profile.avatar || null, specialty: profile.specialty, cateringEnabled: profile.enabled, cateringLocation: profile.location, cateringLatitude: coordinates.latitude.toString(), cateringLongitude: coordinates.longitude.toString(), cateringRadius: profile.radius, cateringBio: profile.bio });
+    const updated = await storage.updateUser(req.params.id, { displayName: profile.displayName, avatar, specialty: profile.specialty, cateringEnabled: profile.enabled, cateringLocation: profile.location, cateringLatitude: coordinates.latitude.toString(), cateringLongitude: coordinates.longitude.toString(), cateringRadius: profile.radius, cateringBio: profile.bio });
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.json({ message: "Catering profile saved", user: serializeAuthenticatedUser(updated) });
   } catch (error) {
