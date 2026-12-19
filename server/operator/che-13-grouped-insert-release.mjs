@@ -6,7 +6,7 @@ import { fingerprint, normalize, previewInsertGroup } from "../scripts/che-13-gr
 
 const PINNED_MANIFEST = "cb3067816ccbd1707bb51e8db8f6cf48eef27d022334e34d5599133a624914da";
 const PINNED_ENDPOINT = "9f3ba31a8baafb13016034402b6f011dc0aa12e0647bdfee63eeee6c0dde049c";
-const FIXTURE = "postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci";
+const FIXTURE = "postgresql://che13_grouped_ci:fixture-only@127.0.0.1:15439/chefsire_che13_grouped_ci";
 const VERSION = "chef13-seven-direction-insert-v1";
 const OPT_IN = "seven-reviewed-directions-insert-only";
 const FRESH_MS = 15 * 60 * 1000;

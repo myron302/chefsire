@@ -235,7 +235,7 @@ jobs:
           POSTGRES_USER: che13_fixture
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55434:5432
+          - 15434:5432
         options: >-
           --health-cmd "pg_isready -U che13_fixture -d chefsire_che13_fixture"
           --health-interval 5s
@@ -248,7 +248,7 @@ jobs:
           POSTGRES_USER: che13_operator_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55436:5432
+          - 15436:5432
         options: >-
           --health-cmd "pg_isready -U che13_operator_ci -d chefsire_che13_operator_ci"
           --health-interval 5s
@@ -261,7 +261,7 @@ jobs:
           POSTGRES_USER: che13_amount_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55437:5432
+          - 15437:5432
         options: >-
           --health-cmd "pg_isready -U che13_amount_ci -d chefsire_che13_amount_ci"
           --health-interval 5s
@@ -274,7 +274,7 @@ jobs:
           POSTGRES_USER: che13_insert_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55438:5432
+          - 15438:5432
         options: >-
           --health-cmd "pg_isready -U che13_insert_ci -d chefsire_che13_insert_ci"
           --health-interval 5s
@@ -287,7 +287,7 @@ jobs:
           POSTGRES_USER: che13_grouped_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55439:5432
+          - 15439:5432
         options: >-
           --health-cmd "pg_isready -U che13_grouped_ci -d chefsire_che13_grouped_ci"
           --health-interval 5s
@@ -300,7 +300,7 @@ jobs:
           POSTGRES_USER: che13_release_27_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55440:5432
+          - 15440:5432
         options: >-
           --health-cmd "pg_isready -U che13_release_27_ci -d chefsire_che13_release_27_ci"
           --health-interval 5s
@@ -330,29 +330,29 @@ jobs:
       - run: npm ci
       - name: Reviewed substitutions apply atomically on a fixture
         env:
-          CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:55434/chefsire_che13_fixture
+          CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:15434/chefsire_che13_fixture
         run: node server/scripts/run-ci-batch.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs
       - name: Reviewed enrichment operator
         env:
-          CHE13_OPERATOR_TEST_FIXTURE: postgresql://che13_operator_ci:fixture-only@127.0.0.1:55436/chefsire_che13_operator_ci
+          CHE13_OPERATOR_TEST_FIXTURE: postgresql://che13_operator_ci:fixture-only@127.0.0.1:15436/chefsire_che13_operator_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che-13-reviewed-enrichment.test.mjs
       - name: Amount-only operator
         env:
-          CHE13_AMOUNT_TEST_FIXTURE: postgresql://che13_amount_ci:fixture-only@127.0.0.1:55437/chefsire_che13_amount_ci
+          CHE13_AMOUNT_TEST_FIXTURE: postgresql://che13_amount_ci:fixture-only@127.0.0.1:15437/chefsire_che13_amount_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che-13-amount-only.test.mjs
       - name: Insert rehearsal
         env:
           DATABASE_URL: ""
-          CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:55438/chefsire_che13_insert_ci
+          CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:15438/chefsire_che13_insert_ci
         run: node server/scripts/run-ci-batch.mjs server/scripts/che-13-insert-rehearsal.test.mjs
       - name: Grouped insert release
         env:
-          CHE13_GROUPED_INSERT_EXACT_FIXTURE: postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci
+          CHE13_GROUPED_INSERT_EXACT_FIXTURE: postgresql://che13_grouped_ci:fixture-only@127.0.0.1:15439/chefsire_che13_grouped_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che-13-grouped-insert-release.test.mjs
       - name: Reviewed 27-amount release
         env:
           DATABASE_URL: ""
-          CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:55440/chefsire_che13_release_27_ci
+          CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:15440/chefsire_che13_release_27_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che13-reviewed-27-amounts.test.mjs
       - name: Cook substitution search over HTTP on an isolated fixture
         env:
