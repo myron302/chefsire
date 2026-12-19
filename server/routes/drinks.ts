@@ -6851,8 +6851,11 @@ async function instantiateCampaignFromTemplate(input: {
           linkedPromotionId: drop.linkedPromotionId,
         });
       } catch (cause) {
+        // Only a refusal is the template's fault and is told to the member. Anything else is the server failing to check, and goes to the
+        // route's own 500 with its text logged, not answered.
+        if (!(cause instanceof CreatorDropLinkRefusal)) throw cause;
         const error = new Error(
-          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+          `A drop in this template no longer validates (${cause.message}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
         );
         (error as any).status = 409;
         (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
@@ -7066,6 +7069,13 @@ async function validateCreatorPostLinkedEntities(input: {
   }
 }
 
+/**
+ * A drop's link that does not hold (the member's mistake, written for them). Distinct from a failure while checking it -- a database
+ * error -- whose text is for the log only: the template path below wrapped ANY failure's message into a 409 the member read, so a driver
+ * error reached them (Codex on #1790).
+ */
+class CreatorDropLinkRefusal extends Error {}
+
 async function validateCreatorDropLinkedEntities(input: {
   creatorUserId: string;
   visibility?: CreatorDropVisibility | null;
@@ -7089,10 +7099,10 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const linkedCollection = collectionRows[0];
     if (!linkedCollection) {
-      throw new Error("Linked collection must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked collection must belong to the creator.");
     }
     if ((linkedCollection.accessType === "membership_only" || !linkedCollection.isPublic) && input.visibility !== "members") {
-      throw new Error("Member-only collections can only be linked from member-visible drops.");
+      throw new CreatorDropLinkRefusal("Member-only collections can only be linked from member-visible drops.");
     }
   }
 
@@ -7104,7 +7114,7 @@ async function validateCreatorDropLinkedEntities(input: {
       .limit(1);
 
     if (!challengeRows[0]) {
-      throw new Error("Linked challenge was not found.");
+      throw new CreatorDropLinkRefusal("Linked challenge was not found.");
     }
   }
 
@@ -7121,15 +7131,15 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const promotion = promotionRows[0];
     if (!promotion || promotion.creatorUserId !== input.creatorUserId) {
-      throw new Error("Linked promotion must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked promotion must belong to the creator.");
     }
     if (input.linkedCollectionId && promotion.collectionId !== input.linkedCollectionId) {
-      throw new Error("Linked promotion must match the linked collection.");
+      throw new CreatorDropLinkRefusal("Linked promotion must match the linked collection.");
     }
   }
 
   if (input.dropType === "promo_launch" && !input.linkedPromotionId) {
-    throw new Error("Promo launch drops should link to a promotion.");
+    throw new CreatorDropLinkRefusal("Promo launch drops should link to a promotion.");
   }
 
   if (input.dropType === "member_drop" && input.visibility !== "members") {
