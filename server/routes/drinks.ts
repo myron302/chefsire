@@ -1403,6 +1403,18 @@ const createCreatorCollaborationBodySchema = z.object({
 
 const collectionAccessTypeSchema = z.enum(DRINK_COLLECTION_ACCESS_TYPE_VALUES);
 
+/**
+ * The access fields of POST /collections, typed exactly as PATCH types them (updateDrinkCollectionBodySchema). Create used
+ * to read them raw: an accessType it did not recognise became "public" even beside isPremium: true and a price, and
+ * isPremium: "true" was not true, so a creator's malformed paid collection was created free and public. Other fields keep
+ * create's existing handling (name and the rest are checked by insertDrinkCollectionSchema below).
+ */
+const createDrinkCollectionAccessSchema = z.object({
+  accessType: collectionAccessTypeSchema.optional(),
+  isPremium: z.boolean().optional(),
+  priceCents: z.number().int().min(0).max(500000).optional(),
+});
+
 const updateDrinkCollectionBodySchema = z.object({
   name: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
@@ -25425,12 +25437,16 @@ r.post("/collections", optionalAuth, async (req, res) => {
 
     await ensureDrinkCollectionsSchema();
 
+    const access = createDrinkCollectionAccessSchema.safeParse(req.body ?? {});
+    if (!access.success) {
+      return res.status(400).json({ ok: false, error: "Invalid collection payload", details: access.error.flatten() });
+    }
     const requestedAccessType = deriveCollectionAccessType({
-      accessType: req.body?.accessType,
-      isPremium: req.body?.isPremium,
+      accessType: access.data.accessType,
+      isPremium: access.data.isPremium,
       fallback: "public",
     });
-    const validation = validateCollectionAccessPayload(requestedAccessType, Number(req.body?.priceCents ?? 0));
+    const validation = validateCollectionAccessPayload(requestedAccessType, access.data.priceCents ?? 0);
     if (!validation.ok) {
       return res.status(400).json({ ok: false, error: validation.error });
     }
