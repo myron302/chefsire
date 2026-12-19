@@ -83,9 +83,10 @@ export async function checkExpiringPantryItems() {
 
       // If it's a household item, notify all household members
       if (item.household_id) {
+        const householdId: string = item.household_id; // a row's value, never SQL (raw-sql-catalog)
         const householdMembers = await db.execute(sql`
           SELECT user_id FROM pantry_household_members
-          WHERE household_id = ${item.household_id}
+          WHERE household_id = ${householdId}
             AND user_id != ${userId}
         `);
 
@@ -168,9 +169,10 @@ export async function checkLowStockItems() {
 
       // Notify household members
       if (item.household_id) {
+        const householdId: string = item.household_id; // a row's value, never SQL (raw-sql-catalog)
         const householdMembers = await db.execute(sql`
           SELECT user_id FROM pantry_household_members
-          WHERE household_id = ${item.household_id}
+          WHERE household_id = ${householdId}
             AND user_id != ${userId}
         `);
 

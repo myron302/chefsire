@@ -836,7 +836,8 @@ r.post("/household/sync", requireAuth, async (req, res) => {
 
     // Move non-duplicate items to household
     if (itemsToMove.length > 0) {
-      for (const itemId of itemsToMove) {
+      for (const movedId of itemsToMove) {
+        const itemId = String(movedId); // an id read from pantry_items above, never SQL (raw-sql-catalog)
         await db.execute(sql`
           UPDATE pantry_items
           SET household_id = ${myHousehold.id}

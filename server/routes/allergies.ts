@@ -75,7 +75,7 @@ router.post("/family-members", requireAuth, async (req: Request, res: Response) 
 
     // For humans, validate household membership
     if (species === "human") {
-      if (!householdMemberId) {
+      if (!householdMemberId || typeof householdMemberId !== "string") {
         return res.status(400).json({ message: "Household member is required for humans" });
       }
 

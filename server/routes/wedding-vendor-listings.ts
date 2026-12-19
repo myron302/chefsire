@@ -351,7 +351,7 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ ok: false, error: "Invalid id" });
 
-    const status = typeof req.body?.status === "string" ? req.body.status : "";
+    const status: string = typeof req.body?.status === "string" ? req.body.status : "";
     const allowed = new Set(["pending", "approved", "rejected", "published", "hidden", "retired"]);
     if (!allowed.has(status)) return res.status(400).json({ ok: false, error: "Invalid status" });
 

@@ -295,7 +295,7 @@ router.get("/:eventId/leaderboard/:userId", async (req, res) => {
     }
 
     // Get users around this user (context)
-    const rank = position.rows[0].rank;
+    const rank: number = Number(position.rows[0].rank);
     const context = await db.execute(sql`
       SELECT
         el.*,

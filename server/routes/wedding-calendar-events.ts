@@ -136,7 +136,7 @@ router.post("/calendar-events", requireAuth, requireWeddingTier("premium"), asyn
     const title = String(body.title ?? "").trim();
     const type = String(body.type ?? "").trim();
     const notes = String(body.notes ?? "").trim();
-    const reminder = typeof body.reminder === "boolean" ? body.reminder : false;
+    const reminder: boolean = typeof body.reminder === "boolean" ? body.reminder : false;
 
     if (!eventDateYMD) return res.status(400).json({ ok: false, error: "Invalid event date" });
     if (!title) return res.status(400).json({ ok: false, error: "Title is required" });
