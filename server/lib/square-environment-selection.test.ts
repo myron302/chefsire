@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SquareEnvironment } from "square";
+import ts from "typescript";
 import { SquareEnvironmentConfigError, isExplicitSandboxEnvironment, resolveSquareEnvironment, tryResolveSquareEnvironment } from "./square-environment";
 import {
   createConnectedSquareClient,
@@ -288,4 +289,140 @@ test("marketplace capture, refund and the public config route consult the shared
   assert.equal((payments.match(/squareEnvironmentConfigured\(\)/g) ?? []).length, 2, "capture and refund guards");
   assert.match(payments, /tryResolveSquareEnvironment\(\)/);
   assert.doesNotMatch(payments, /NODE_ENV/);
+});
+
+/* ------------------------- structural guard, second half: no LIVE call can route around the policy ------------------------- */
+
+/**
+ * The guard above forbids two SPELLINGS outside the factory: `new SquareClient(` and `SquareEnvironment.Production`. That left
+ * open every other way to reach Square's LIVE API without asking `resolveSquareEnvironment`, so without the
+ * `SQUARE_LIVE_PAYMENTS_ENABLED=true` switch that makes going live Myron's deliberate act (done-condition 5):
+ *  - a raw `fetch("https://connect.squareup.com/v2/...")`. Eleven wedding modules already call the SANDBOX host with raw
+ *    fetch, so pointing one of them at the live host is the natural edit, and nothing would have noticed;
+ *  - `new Square.SquareClient(...)` after `import * as Square from "square"`, or an aliased `import { SquareClient as C }`;
+ *  - a client handed the live base URL as a string `environment`, which the SDK accepts.
+ * None of these existed on 2026-12-19; this makes that a rule rather than an observation. The rule is positive: outside the
+ * factory, a server file may take TYPES and `WebhooksHelper` (signature checks, no network) from `square`, and nothing else,
+ * and no server file but the factory may name the live API host at all. It does not catch a host assembled at runtime from
+ * pieces or read from configuration; nothing static can.
+ */
+const FACTORY = path.join("lib", "square-integration.ts");
+const RUNTIME_IMPORTS_ALLOWED_OUTSIDE_FACTORY = new Set(["WebhooksHelper"]);
+const LIVE_HOST = /squareup\.com/i; // "squareupsandbox.com" does not contain this, so the Sandbox host is untouched
+
+function stripComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+/** Every way `fileName`'s source obtains something at runtime from the `square` package, other than what is allowed. */
+function squareRuntimeReachOutsideFactory(fileName: string, text: string): string[] {
+  const kind = /\.(m|c)?js$/.test(fileName) ? ts.ScriptKind.JS : /\.tsx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+  const isSquare = (node: ts.Node | undefined) =>
+    !!node && ts.isStringLiteralLike(node) && (node.text === "square" || node.text.startsWith("square/"));
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && isSquare(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      if (!clause) found.push("side-effect import of square");
+      else if (!clause.isTypeOnly) {
+        if (clause.name) found.push(`default import ${clause.name.text}`);
+        const bindings = clause.namedBindings;
+        if (bindings && ts.isNamespaceImport(bindings)) found.push(`namespace import * as ${bindings.name.text}`);
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const element of bindings.elements) {
+            if (element.isTypeOnly) continue;
+            const imported = (element.propertyName ?? element.name).text;
+            if (!RUNTIME_IMPORTS_ALLOWED_OUTSIDE_FACTORY.has(imported)) found.push(`imports ${imported}`);
+            else if (element.propertyName) found.push(`imports ${imported} under another name`);
+          }
+        }
+      }
+    } else if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference)
+      && isSquare(node.moduleReference.expression)) {
+      found.push(`import ${node.name.text} = require("square")`);
+    } else if (ts.isExportDeclaration(node) && isSquare(node.moduleSpecifier) && !node.isTypeOnly) {
+      const named = node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements : undefined;
+      if (!named) found.push("re-exports square wholesale");
+      else for (const element of named) if (!element.isTypeOnly) found.push(`re-exports ${(element.propertyName ?? element.name).text}`);
+    } else if (ts.isCallExpression(node) && isSquare(node.arguments[0])
+      && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
+      found.push(node.expression.kind === ts.SyntaxKind.ImportKeyword ? 'dynamic import("square")' : 'require("square")');
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+function shippedServerSources(dir: string = SERVER, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    if (entry === "node_modules" || entry === "dist" || entry === "test-support") continue;
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) shippedServerSources(full, out);
+    else if (/\.(tsx?|m?js|cjs)$/.test(entry) && !/\.test\.(tsx?|m?js)$/.test(entry) && !/\.d\.ts$/.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+test("the detector flags every shape of reaching Square around the factory, and passes what is allowed", () => {
+  const flagged = (text: string, file = "x.ts") => squareRuntimeReachOutsideFactory(file, text).length > 0;
+  for (const bypass of [
+    'import { SquareClient } from "square";',
+    'import { SquareClient as C } from "square";',
+    'import { WebhooksHelper as W } from "square";',
+    'import { SquareEnvironment, WebhooksHelper } from "square";',
+    'import * as Square from "square"; new Square.SquareClient({});',
+    'import Square from "square";',
+    'import "square";',
+    'import sq = require("square");',
+    'export { SquareClient } from "square";',
+    'export * from "square";',
+    'const { SquareClient } = await import("square");',
+    'import { SquareClient } from "square/legacy";',
+  ]) assert.equal(flagged(bypass), true, `not flagged: ${bypass}`);
+  assert.equal(flagged('const { SquareClient } = require("square");', "x.mjs"), true, "require() in a .mjs script");
+  for (const allowed of [
+    'import { WebhooksHelper } from "square";',
+    'import type { SquareClient, Square } from "square";',
+    'import { type SquareClient, WebhooksHelper } from "square";',
+    'export type { Square } from "square";',
+    'import { SquareClient } from "./square-integration";',
+  ]) assert.equal(flagged(allowed), false, `flagged but allowed: ${allowed}`);
+
+  assert.match('fetch("https://connect.squareup.com/v2/payments")', LIVE_HOST);
+  assert.match("const base = `https://pci-connect.squareup.com`;", LIVE_HOST);
+  assert.doesNotMatch(stripComments('fetch("https://connect.squareupsandbox.com/v2/payments")'), LIVE_HOST);
+  assert.doesNotMatch(stripComments("// the live host is connect.squareup.com\nconst x = 1;"), LIVE_HOST);
+});
+
+test("only square-integration.ts may name Square's LIVE host or take a client or environment from the square package", () => {
+  const files = shippedServerSources();
+  const factory = files.find((file) => path.relative(SERVER, file) === FACTORY);
+  assert.ok(factory, "the scan must reach the factory");
+  const factoryText = readFileSync(factory, "utf8");
+  // Positive controls: the factory is the one place that does both, so a scan that cannot see them is blind, not clean.
+  assert.match(stripComments(factoryText), LIVE_HOST, "the factory names the live host; the scan must see it");
+  assert.ok(squareRuntimeReachOutsideFactory(factory, factoryText).some((hit) => hit === "imports SquareClient"),
+    "the factory imports SquareClient; the detector must see it");
+
+  let squareImporters = 0;
+  let rawSandboxCallers = 0;
+  const violations: string[] = [];
+  for (const file of files) {
+    const relative = path.relative(SERVER, file);
+    if (relative === FACTORY) continue;
+    const text = readFileSync(file, "utf8");
+    const code = stripComments(text);
+    if (/\bfrom\s*["']square(\/[^"']*)?["']/.test(code)) squareImporters++;
+    if (/squareupsandbox\.com/.test(code)) rawSandboxCallers++;
+    if (LIVE_HOST.test(code)) violations.push(`${relative}: names Square's live host`);
+    for (const hit of squareRuntimeReachOutsideFactory(relative, text)) violations.push(`${relative}: ${hit}`);
+  }
+  assert.deepEqual(violations, [], "LIVE Square must go through square-integration.ts, which asks resolveSquareEnvironment");
+  // Measured 2026-12-19 over 444 shipped server files: 5 others import from "square" (types or WebhooksHelper) and 11 call
+  // the Sandbox host directly.
+  // Floors, not counts: they prove the walk reached the files this guard exists for.
+  assert.ok(squareImporters >= 4, `only ${squareImporters} files outside the factory mention "square"; the walk is not reaching them`);
+  assert.ok(rawSandboxCallers >= 9, `only ${rawSandboxCallers} files call the Sandbox host directly; the walk is not reaching them`);
 });
