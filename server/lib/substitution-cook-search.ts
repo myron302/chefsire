@@ -136,6 +136,10 @@ const COOK_INPUT_ALIASES = new Map([
   ["kiwiberry", "baby kiwifruit"],
   ["kiwi berry", "baby kiwifruit"],
   ["sardines", "sardine"],
+  ["beurre manie", "beurre manié"],
+  ["jagermeister", "jägermeister"],
+  ["pate", "pâté"],
+  ["rondele", "rondelé"],
   ["frisée", "frisee"],
   ["macaroons", "macaroon"],
 ]);
