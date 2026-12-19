@@ -131,7 +131,7 @@ export async function sendVerificationEmail(to: string, link: string) {
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
       <h2>👑 Welcome to ChefSire!</h2>
-      <p>Click the button below to verify your email address.</p>
+      <p>Click the button below to verify your email address and choose your password.</p>
       <p>
         <a href="${link}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
           Verify Email

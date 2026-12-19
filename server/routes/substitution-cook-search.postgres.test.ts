@@ -123,6 +123,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   };
 
   const reviewedFoodLabels = [
+    ["beurre manie", "beurre manié"],
+    ["jagermeister", "jägermeister"],
+    ["pate", "pâté"],
+    ["rondele", "rondelé"],
     ["double acting baking powder", "baking powder double acting"],
     ["sweet onions", "sweet onion"],
     ["dried currants", "dried currant"],
@@ -142,6 +146,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["octopus", "octopu"],
     ["punt e mes", "punt è me"],
     ["maggi seasoning", "maggi s seasoning sauce"],
+    ["bearnaise sauce", "béarnaise sauce"],
+    ["bechamel", "béchamel"],
+    ["acai", "açai"],
+    ["benedictine", "bénédictine"],
     ["paneer", "panir"],
     ["pont-l'évêque", "pont l evêque"],
     ["fourme d'ambert", "fourme d ambert"],
@@ -158,6 +166,15 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(normalized.direct.length, 2, canonical);
     assert.deepEqual((await lookup(alias)).direct, normalized.direct, alias);
     assert.deepEqual((await lookup(alias, "vegan")).direct.map((r) => r.id), [key + "-tagged"], alias);
+    if (alias === "acai") {
+      assert.deepEqual((await lookup("açaí")).direct, normalized.direct);
+      assert.deepEqual((await lookup("açaí", "vegan")).direct.map(r => r.id), [key + "-tagged"]);
+      await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES($1, 'açaí')", [key + "-accent-exact"]);
+      await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES($1, $2, 'Exact accented fixture')",
+        [key + "-accent-exact-row", key + "-accent-exact"]);
+      assert.deepEqual((await lookup("açaí")).direct.map(r => r.id), [key + "-accent-exact-row"]);
+      assert.deepEqual((await lookup("açaí", "vegan")).direct, []);
+    }
     if (alias === "kiwi berries") {
       for (const spelling of ["kiwiberries", "kiwiberry", "kiwi berry"]) {
         assert.deepEqual((await lookup(spelling)).direct, normalized.direct, spelling);
@@ -174,6 +191,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await lookup(alias, "vegan")).direct, [], "diet filters do not fall through an exact label");
   }
 
+
+  for (const separate of ["compound butter", "jägermeister cold brew", "mushroom pate", "rondele garlic and herbs"]) {
+    assert.equal((await lookup(separate)).ingredient, null, separate);
+  }
 
   await client.query("BEGIN");
   try {
@@ -972,6 +993,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const plain = await lookup(term), alternate = await lookup(alias);
     assert.equal(alternate.ingredient,term);
     assert.deepEqual(alternate.direct,plain.direct);
+    if (term === "carré de l est") {
+      assert.deepEqual((await lookup("carre de l'est")).direct, plain.direct);
+      assert.deepEqual((await lookup("carre de l’est")).direct, plain.direct);
+    }
     const targets = reviewed.filter(x=>x[2]===id);
     for (const [copy,keeper] of targets) {
       assert.ok(!plain.direct.some(row=>row.id===copy),copy);

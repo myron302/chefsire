@@ -162,6 +162,10 @@ export default function LoginPage() {
                     Forgot your password?
                   </a>
                 </p>
+                {/* Signup asks for no password: it is chosen on the emailed link, so a new member has none until they open it. */}
+                <p className="mt-1 text-right text-xs text-blue-200">
+                  Just joined? Open the link we emailed you to choose your password first.
+                </p>
               </div>
             </div>
 

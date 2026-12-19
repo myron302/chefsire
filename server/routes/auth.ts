@@ -156,8 +156,16 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     // Each check requires a non-empty STRING. A number, object or array used to pass a truthiness check and throw further
     // down (`.toLowerCase()`, `.trim()`), which answered 500 for what is the caller's mistake.
     const filled = (value: unknown): value is string => typeof value === "string" && value.length > 0;
-    if (!filled(email) || !filled(password)) {
-      return res.status(400).json({ error: "Email and password are required" });
+    if (!filled(email)) {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    // The password is chosen on the emailed link (POST /auth/verify-email), which REPLACES whatever is stored here: the
+    // address's owner sets it, never whoever filled in this form (P2-1). So the signup page no longer asks for one -- it used
+    // to require a password and then throw it away, while telling the member to choose it on the link. An API caller may
+    // still send one (it is kept until verification, so signing in with it before verifying is told to verify); blank means
+    // none. A present value must be a string: a number or object used to reach bcrypt and answer 500.
+    if (password !== undefined && password !== null && typeof password !== "string") {
+      return res.status(400).json({ error: "Password must be text" });
     }
 
     if (!filled(firstName) || !filled(lastName)) {
@@ -192,8 +200,9 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
       return res.status(400).json({ error: "That username is taken. Try another" });
     }
 
-    // Hash password
-    const hashedPassword = await hashPassword(password);
+    // No password until the emailed link sets one: a local account without one cannot be signed in to, exactly like an
+    // unverified one, and the link's form is the only way it gets one.
+    const hashedPassword = filled(password) ? await hashPassword(password) : null;
 
     const saveAvatar = avatarFile
       ? await prepareVerifiedImage(avatarFile, { folder: "avatars", prefix: "avatar-", maxBytes: AVATAR_UPLOAD_LIMIT_BYTES })

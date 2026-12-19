@@ -38,3 +38,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test server/scripts/preview-reviewed-substitutions.test.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs
+      - run: node --test server/scripts/che-13-reviewed-substitutions-concurrency.test.mjs

@@ -162,6 +162,56 @@ if (!PG_URL) {
     assert.equal((await redeem(token, "long-enough-pw")).status, 303);
   });
 
+  // ---------- P: the password is chosen once, on the emailed link ----------
+  // The signup page asks for no password (it used to require one, then the link replaced it). These prove the route that page
+  // now calls: no password stores none, the link sets the only one, and a present non-string is still the caller's 400.
+  const signupWithout = async (email: string, extra: Record<string, unknown> = {}) => {
+    const previous = lastToken;
+    const r = await post("/auth/signup", { firstName: "F", lastName: "L", username: email.split("@")[0], email, ...extra });
+    assert.equal(r.status, 200, `signup without a password is accepted (${JSON.stringify(extra)})`);
+    for (let i = 0; i < 100 && lastToken === previous; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.notEqual(lastToken, previous, "signup mailed a fresh verification link");
+    return lastToken;
+  };
+
+  for (const [label, extra] of [["absent", {}], ["null", { password: null }], ["blank", { password: "" }]] as const) {
+    test(`P1: a signup with the password ${label} stores none, and the emailed link sets the only one`, async () => {
+      const token = await signupWithout(VICTIM, extra);
+      const created = await row(VICTIM);
+      assert.equal(created.password, null, "no password is stored before the link is opened");
+      assert.equal(created.email_verified_at, null);
+      assert.equal(created.provider, "local");
+      // Nothing can sign in to it yet, and the answer is the generic one (#1785): no password to prove, so no "verify" hint.
+      for (const guess of ["", "anything-at-all", "null"]) {
+        const r = await login(VICTIM, guess);
+        assert.ok(r.status === 400 || r.status === 401, `no sign-in before the link (${guess}): ${r.status}`);
+      }
+      assert.equal((await redeem(token, "chosen-on-link")).status, 303);
+      const verified = await row(VICTIM);
+      assert.notEqual(verified.email_verified_at, null);
+      assert.ok(await bcryptjs.compare("chosen-on-link", verified.password), "the link's password is the stored one");
+      assert.equal((await login(VICTIM, "chosen-on-link")).status, 200);
+    });
+  }
+
+  test("P2: a signup password that is present but not text is a 400 and creates nothing", async () => {
+    for (const password of [123456, { a: 1 }, ["pw-in-array"], true]) {
+      const r = await post("/auth/signup", { firstName: "F", lastName: "L", username: "victim", email: VICTIM, password });
+      assert.equal(r.status, 400, `password ${JSON.stringify(password)}`);
+      assert.deepEqual(await r.json(), { error: "Password must be text" });
+    }
+    assert.equal(await row(VICTIM), undefined, "no account was created");
+  });
+
+  test("P3: an API caller's signup password is still kept until the link replaces it", async () => {
+    const token = await signup(VICTIM, "typed-at-signup");
+    assert.ok(await bcryptjs.compare("typed-at-signup", (await row(VICTIM)).password));
+    assert.equal((await login(VICTIM, "typed-at-signup")).status, 403, "the proven password is told to verify");
+    assert.equal((await redeem(token, "chosen-on-link")).status, 303);
+    assert.equal((await login(VICTIM, "typed-at-signup")).status, 401);
+    assert.equal((await login(VICTIM, "chosen-on-link")).status, 200);
+  });
+
   // ---------- B: attacker pre-registration + Google ----------
   test("B: verified Google linking discards the attacker's pre-verification password", async () => {
     await signup(VICTIM, "attacker-pw");
