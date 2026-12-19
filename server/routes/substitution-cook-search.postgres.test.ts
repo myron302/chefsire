@@ -1150,3 +1150,69 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual(molassesExact.direct.map(row => row.id), ["exact-molasses-1"]);
 
 });
+
+test("cook related continuation recovers displaced rows without changing direct or legacy Cook pages", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('d', 'Test herb'), ('r', 'Test herb blend');
+    INSERT INTO substitutions(id, ingredient_id, text) SELECT 'd' || n, 'd', 'Direct ' || lpad(n::text, 3, '0') FROM generate_series(1, 25) n;
+    INSERT INTO substitutions(id, ingredient_id, text, diet_tags)
+      SELECT 'r' || n, 'r', 'Related ' || lpad(n::text, 3, '0'), CASE WHEN n % 2 = 0 THEN '["vegan"]'::jsonb ELSE '[]'::jsonb END
+      FROM generate_series(1, 30) n;
+  `);
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const lookup = async (options: Record<string, string> = {}, expected = 200) => {
+    const params = new URLSearchParams({ q: "test herb", view: "cook", directPages: "1", ...options });
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+    assert.equal(response.status, expected, await response.clone().text());
+    return response.json();
+  };
+  const legacy = await lookup();
+  const { relatedPage, ...opted } = await lookup({ relatedPages: "1" });
+  assert.deepEqual(opted, legacy);
+  assert.match(relatedPage.nextCursor, /^r\./);
+  assert.equal(legacy.related.at(-1).id, "r24");
+
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text, ratio) VALUES ('new', 'r', 'New measured related match', '1:1')");
+  await lookup({ relatedPages: "1", relatedCursor: relatedPage.nextCursor }, 409);
+  const nextSearch = await lookup({ relatedPages: "1" });
+  assert.deepEqual(nextSearch.direct, legacy.direct);
+  assert.equal(nextSearch.related.some((row: Row) => row.id === "r24"), false);
+
+  const relatedCursor = nextSearch.relatedPage.nextCursor;
+  const directCursor = nextSearch.directPage.nextCursor;
+  await lookup({ relatedCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor: directCursor }, 400);
+  await lookup({ directCursor: relatedCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor, directCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor, diet: "vegan" }, 409);
+  const continuation = await lookup({ relatedPages: "1", relatedCursor });
+  assert.deepEqual(Object.keys(continuation).sort(), ["related", "relatedPage"]);
+  assert.equal(continuation.related[0].id, "r24");
+  assert.equal(continuation.relatedPage.nextCursor, null);
+  const directOnly = await lookup({ directCursor, relatedPages: "1" });
+  assert.deepEqual(Object.keys(directOnly).sort(), ["direct", "directPage"]);
+  const vegan = await lookup({ relatedPages: "1", diet: "vegan" });
+  assert.equal(vegan.related.length, 15);
+  assert.ok(vegan.related.every((row: Row) => row.dietTags.includes("vegan")));
+});
