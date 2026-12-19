@@ -361,8 +361,8 @@ Claimed on #1536 at 20:5x UTC. `…KhTCTe` holds render privacy, claimed 17:50, 
 
 **Public paid buttons, read 2026-12-19 at `ffa389e8`** (a fresh read-only agent's map, spot-checked for the item fixed). Each line below is a claim with that date:
 - **Fails safe today:**
-  - Settings paid tiers (marketplace, vendor, nutrition, wedding) always answer 503 `SUBSCRIPTION_BILLING_NOT_CONFIGURED`, and the buttons say "Not available yet".
-  - Wedding sandbox checkout is behind its own flags and Myron's stop.
+  - Settings paid tiers for marketplace, vendor and nutrition always answer 503 `SUBSCRIPTION_BILLING_NOT_CONFIGURED`, and the buttons say "Not available yet".
+  - **Wedding works differently** (Codex, #1819). Choosing a paid tier opens a billing-quote dialog, with buttons that say "Upgrade", "Downgrade" or "Review recurring billing" (`settings.tsx:1004-1031`). The quote answers 200 with `billingAvailable: false` while checkout is off (`wedding-subscription.ts:163-186`). The dialog then says recurring checkout is not yet available and collects no card. Wedding sandbox checkout itself is behind its own flags and Myron's stop.
   - Catering Pay is hidden unless sandbox checkout is enabled.
   - Drinks collection, bundle and membership answer 503 when Square is unconfigured. Their message is fixed by #1817.
 - **Open, not fixed, for GPT to rank:**
