@@ -82,8 +82,17 @@ a red one.
 
 ## State
 
-Updated 2026-12-18 22:0x UTC by Claude (session `…KhT9Ty`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 01:1x UTC by Claude (session `…KhTBCS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-19 01:1x UTC from `date -u` (`…KhTBCS`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene. This run read several areas for new defects and found them clean (listed in this run's status section).
+- Merged **#1785** (`b6635fe4`, 01:08 UTC): **sign-in no longer tells a stranger whether an email is registered.**
+  - Before this, an unverified account answered "Please verify your email" to *any* password.
+  - Before this, an unknown email answered faster than a real one, because it skipped the password check.
+  - This applies #1714's existing decision for signup and resend; it takes no new one.
+- **Member-visible:** an unverified member who types the *wrong* password is now told "Invalid email or password". The right password still gets the verify message.
+- A sweep of all Postgres suites, run alone on fresh databases, found **two that passed only because of an earlier suite**. Both are fixed in #1785.
+- **No deploy verified** (proxy refused `chefsire.com` at 01:10 UTC). No schema or row changes.
 
 **Run end, written 2026-12-18 22:0x UTC from `date -u` (`…KhT9Ty`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene that finds nothing. `isTrending` was re-read: a provider drink is never trending (`relevanceScore` is undefined), and making that explicit changes nothing a member sees. The promo-on-refund question was left as written: today a refunded sale still uses up its redemption, and that is the conservative choice for a creator's limited code.
 - Merged **#1783** (`3c7ff250`, 21:50 UTC): **signing out now ends that session for every copy of its token**, over HTTP and on the socket. The member's other sessions stay signed in.
@@ -257,6 +266,55 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 00:3x UTC (session `session_01M8KhTBCSAUrHdP2uZnzV1A`, short `…KhTBCS`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC 2026-12-18. No claim was open (`…KhT9Ty` ended at 22:1x). Every listed item waited on a decision or on Myron, so this run looked for new work. It found one that **applies an existing decision (#1714's "both") instead of taking a new one.**
+
+**#1785 (sign-in no longer reveals whether an email is registered):** **MERGED as `b6635fe4` (01:08 UTC 2026-12-19).** All 8 jobs were green at `9b6ce9d2`. CI ran both new and changed tests: "a wrong password never reveals whether, or how, an account exists" and the phone suite, both `ok`, in the batch that already ran these files.
+
+**The cause:** `POST /api/auth/login` was a third door to the fact #1714 closed for signup and resend.
+- An **unverified** account answered `403 "Please verify your email"` to **any** password, because the verified check ran before `bcrypt.compare`.
+- An unknown identifier, or an account with no local password (Google-only), answered 401 **without hashing**. That made it measurably faster than a real account with a wrong password.
+
+**The change:**
+- Every failing sign-in runs exactly one cost-10 comparison. The comparison is against a decoy made by `hashPassword` at load whenever there is no stored hash.
+- "Verify your email", suspension and closure are told only to a caller who has proved the password.
+- **Member-visible:** an unverified member who types the *wrong* password now gets "Invalid email or password" rather than "verify your email". The right password still gets the verify message.
+
+**Tests:** `auth-login-username` gains "a wrong password never reveals whether, or how, an account exists".
+- It covers 4 email, 4 username and 1 phone identifiers.
+- It **counts bcrypt comparisons and checks the decoy's cost instead of timing**, so it cannot flake.
+- My mutations M1 to M3 were red. M4 and M5 survive because they are equivalent: the decoy matches nothing.
+- The independent review ran four mutations of its own, all red.
+
+**One test correction, not a weakening:** on a fresh database, `main`'s `auth-login-username` test 2 failed with 503 on every *correct* password. `signInBlock` reads `account_status`, and only `auth-account-prehijack`, earlier in the same CI batch, created it. The suite now creates the table itself. **This is the "not self-contained" class again.** Other suites that sign in may share it; nobody has swept for it.
+
+**Review:** Codex answered with its usage-limit notice again. A fresh agent reviewed the diff blind and found **nothing blocking**. Two nits were fixed in `3deed838`: the decoy is now made at load, and the test covers phone and username. A malformed 60-character stored hash makes bcrypt throw (500). That is pre-existing and affects only a corrupt row, so it was left.
+
+**Measured 2026-12-18:**
+- `tsc --noEmit` is **961** on `main` and on the branch, with identical file+code signatures.
+- Also green locally: `auth-login-phone` 4, `auth-account-prehijack` 38, `auth-malformed-body` 3, `member-journey` 12, `password-reset` 13, `auth-db-outage` 15 (it needs `TEST_DATABASE_URL` set, or it skips).
+
+**Checked this run and found clean (by reading):**
+- `payouts.ts` (every payout refused; Square OAuth bound to the browser);
+- `payments.ts` create-payment and refund (seller-only, full refunds only, idempotent);
+- `/uploads` (canonical types only, `nosniff`, sandbox CSP);
+- `TRUST_PROXY` (refuses `true`);
+- `express-rate-limit` 8.3.1 (groups IPv6 by /56);
+- forgot-password, resend, verify-email and Google OAuth for enumeration (none leaks to a stranger).
+
+**Still not answerable from the repository:** how many Node processes Passenger runs. It is a Plesk setting and needs Myron's panel. It decides whether the in-memory limiters (login, DM, booking messages, reset) and socket revocation are per process.
+
+**The self-containment sweep, done this run (2026-12-19 00:1x to 00:5x UTC).**
+- Every `*.postgres.test.ts` was run **alone, on a freshly created database**, through `run-ci-batch.mjs`.
+- The 12 wedding Square suites were run with `WEDDING_SQUARE_TEST_DATABASE_URL`.
+- `schema-push-safety` (about 19 min, builds its own databases) and `substitution-cook-search` (CHE-13's pinned fixture) were not run.
+- **Of 141 run, exactly two depended on an earlier suite: `auth-login-username` and `auth-login-phone`**, both for `account_status`. Both are fixed in #1785. The other 139 pass alone.
+- The script is short enough to re-run: for each suite, drop and create `sweep_test`, then run the wrapper with `TEST_DATABASE_URL`, `DATABASE_URL`, `CS_TEST_PG_URL` and `CATERING_TEST_PG_URL` all pointing at it.
+
+**Next unowned items, best first:**
+1. Unchanged from `…KhT9Ty`'s list: a missing `/images/*` returns the shell; `src={…}` with member URLs; the CHE-13 duplicate workflows; weighting group DMs (in-app notification rows only, no email or push, so low); cross-process limits (needs the Passenger answer from Myron); optional per-sale membership periods (a schema change); the 16 `any` statements.
 
 ### Status, 2026-12-18 20:5x UTC (session `session_01M8KhT9TyFmUAHhoPf2o67s`, short `…KhT9Ty`, scheduled; times from `date -u`)
 
