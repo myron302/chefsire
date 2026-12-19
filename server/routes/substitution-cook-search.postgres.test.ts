@@ -818,6 +818,41 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const physical = await client.query("SELECT ratio FROM substitutions WHERE id = $1", [heldId]);
     assert.deepEqual(physical.rows, [{ ratio: "" }]);
   }
+  const reviewedKernelRows = [
+    ["almond extract", [["1eb841a6-0fc0-4ccb-947f-991cc6f1939f", "bitter almond (general)"]]],
+    ["bitter almond", [["76f8344b-b761-403d-8d51-7769c1b00e00", "chinese almond (general)"]]],
+    ["apricot kernel", [
+      ["d1829df3-b4e7-478b-9dab-d61a147a67bd", "Homemade Blanched Apricot Kernels"],
+      ["865a09b0-3311-4671-8a45-d5b4e5262d78", "blanched or roasted bitter almonds"],
+    ]],
+    ["mahlab", [["17b01595-7921-4b47-b2e6-2878a0e85c16", "chinese almond ground (general)"]]],
+  ] as const;
+  const kernelHeldIds = new Set<string>();
+  for (const [index, [source, rows]] of reviewedKernelRows.entries()) {
+    const sourceId = index === 0 ? "a" : "reviewed-kernel-" + index;
+    const controlId = "reviewed-kernel-control-" + index;
+    if (index !== 0) await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [sourceId, source]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ($1, $2, 'almond extract')", [controlId, sourceId]);
+    for (const [id, display] of rows) {
+      kernelHeldIds.add(id);
+      await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ($1, $2, $3)", [id, sourceId, display]);
+    }
+    const direct = await lookup(source);
+    const expected = index === 0 ? [controlId, "a1"] : [controlId];
+    assert.deepEqual(direct.direct.map(row => row.id).sort(), expected.sort(), source);
+    const legacy = await (await fetch(legacyUrl + "?" + new URLSearchParams({ ingredient: source }))).json() as { total: number; items: Row[] };
+    assert.equal(legacy.total, expected.length, source);
+    assert.deepEqual(legacy.items.map(row => row.id).sort(), expected, source);
+  }
+  for (const search of ["bitter almond", "apricot kernel", "chinese almond"]) {
+    const cook = await lookup(search);
+    assert.ok([...cook.direct, ...cook.related].every(row => !kernelHeldIds.has(row.id)), search);
+    const legacy = await (await fetch(legacyUrl + "?" + new URLSearchParams({ q: search, limit: "100" }))).json() as { items: Row[] };
+    assert.ok(legacy.items.every(row => !kernelHeldIds.has(row.id)), search);
+  }
+  const kernelPhysical = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id = ANY($1::text[])", [[...kernelHeldIds]]);
+  assert.equal(kernelPhysical.rows[0].count, 5, "visibility hold preserves reviewed rows");
+
   const reviewed = [
     ["f4bb5c2c-3cbd-49e2-b512-e2366a7c2ad0","37db30e1-d868-497c-8a3f-d64bd7877307","490614b8-17d4-46ac-8833-209d07122120","roquefort (general)","Roquefort","roquefort"],
     ["b0aaaf21-bf7a-42a5-a3f1-95c27051c517","ccbbdd04-30b7-4ac3-b58e-ef504b5ed907","490614b8-17d4-46ac-8833-209d07122120","fourme d ambert (general)","Fourme d'Ambert","fourme d ambert"],
