@@ -16,6 +16,7 @@ import { countProductsByCategory } from "./marketplace/utils";
 import { serializePublicUser } from "../serializers/public-user";
 import { isSampleProduct } from "../../shared/marketplace-sample";
 import { isAccountHidden } from "../lib/account-status";
+import { hideServerError } from "../lib/server-error";
 
 const r = Router();
 
@@ -94,7 +95,7 @@ r.post("/products", requireAuth, async (req, res) => {
     if (e?.issues) return res.status(400).json({ error: "Invalid product data", details: e.issues });
     console.error("marketplace/create error:", e);
     console.error("Error details:", e.message, e.stack);
-    res.status(500).json({ error: e.message || "Failed to create product" });
+    res.status(500).json({ error: hideServerError(req, e, "Failed to create product") });
   }
 });
 
@@ -172,7 +173,7 @@ r.put("/products/:id", requireAuth, async (req, res) => {
     if (e?.issues) return res.status(400).json({ error: "Invalid update data", details: e.issues });
     console.error("marketplace/update error:", e);
     console.error("Error details:", e.message, e.stack);
-    res.status(500).json({ error: e.message || "Failed to update product" });
+    res.status(500).json({ error: hideServerError(req, e, "Failed to update product") });
   }
 });
 

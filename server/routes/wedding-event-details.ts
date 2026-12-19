@@ -16,6 +16,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -130,7 +131,7 @@ router.get("/event-details", requireAuth, async (req, res) => {
     return res.json({ ok: true, details });
   } catch (err: any) {
     console.error("[Wedding Event Details] fetch error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -233,7 +234,7 @@ router.post("/event-details", requireAuth, requireWeddingTier("premium"), async 
     return res.json({ ok: true, details });
   } catch (err: any) {
     console.error("[Wedding Event Details] save error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
