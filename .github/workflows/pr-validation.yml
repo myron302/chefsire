@@ -55,7 +55,7 @@ jobs:
       - name: Test Marketplace checkout session isolation
         run: node server/scripts/run-ci-batch.mjs client/src/pages/checkout/CheckoutPage.test.ts
       - name: Test seller dashboard account isolation
-        run: node server/scripts/run-ci-batch.mjs client/src/pages/store/StoreDashboard.owner-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/store/StoreDashboard.owner-state.test.ts client/src/pages/store/lib/storeDashboard.stats.test.ts
       - name: Test autocomplete request and navigation isolation
         run: node server/scripts/run-ci-batch.mjs client/src/components/SearchAutocomplete.test.ts
       - name: Test public avatar projection and inline avatar serving

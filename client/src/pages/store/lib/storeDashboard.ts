@@ -8,7 +8,6 @@ export interface DashboardStats {
   totalViews: number;
   totalSales: number;
   revenue: number;
-  monthlyRevenue: number;
 }
 
 export interface DashboardStatCard {
@@ -34,7 +33,6 @@ export const DEFAULT_DASHBOARD_STATS: DashboardStats = {
   totalViews: 0,
   totalSales: 0,
   revenue: 0,
-  monthlyRevenue: 0,
 };
 
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
@@ -56,7 +54,7 @@ export const getInitialStoreStats = () => ({
 
 export const buildMainStatsCards = (stats: DashboardStats): DashboardStatCard[] => [
   { label: "Total Products", value: stats.totalProducts, sub: `${stats.publishedProducts} published`, icon: Package, iconClass: "text-orange-500 bg-orange-100" },
-  { label: "Store Views", value: stats.totalViews, sub: "+12% this week", icon: Eye, iconClass: "text-blue-500 bg-blue-100" },
+  { label: "Store Views", value: stats.totalViews, sub: "All time", icon: Eye, iconClass: "text-blue-500 bg-blue-100" },
   { label: "Total Sales", value: stats.totalSales, sub: "All time", icon: ShoppingCart, iconClass: "text-green-500 bg-green-100" },
   { label: "Revenue", value: `$${Number(stats.revenue).toLocaleString()}`, sub: "All time", icon: DollarSign, iconClass: "text-purple-500 bg-purple-100" },
 ];
@@ -64,7 +62,7 @@ export const buildMainStatsCards = (stats: DashboardStats): DashboardStatCard[] 
 export const buildAnalyticsCards = (stats: DashboardStats): DashboardStatCard[] => [
   { label: "Total Products", value: stats.totalProducts, sub: `${stats.publishedProducts} active`, icon: Package },
   { label: "Total Sales", value: stats.totalSales, sub: "All time", icon: ShoppingCart },
-  { label: "Monthly Revenue", value: `$${Number(stats.monthlyRevenue).toFixed(2)}`, sub: "This month", icon: DollarSign },
+  { label: "Revenue", value: `$${Number(stats.revenue).toFixed(2)}`, sub: "All time, not a payout balance", icon: DollarSign },
   { label: "Total Views", value: stats.totalViews, sub: "Product views", icon: TrendingUp },
 ];
 
