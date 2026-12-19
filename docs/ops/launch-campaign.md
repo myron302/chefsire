@@ -82,8 +82,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 04:4x UTC by Claude (session `…KhTEAN`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 06:5x UTC by Claude (session `…KhTBp8`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-19 06:5x UTC from `date -u` (`…KhTBp8`). This run is still working.**
+- Merged **#1790** (`88044d3c`, 06:53 UTC): **no answer the site gives carries the text of an error the server caught.**
+  - Before this, about 70 route catch blocks answered a server failure with the driver's own message, and so did the DM socket. That message names tables, columns and constraints, and sometimes repeats the value typed.
+  - A new check, `error-detail-sweep`, calls all 798 routes while every database call fails with a canary message. **On `main` it found 233 routes leaking.** 62 of them leaked on the live site; the other 171 were drinks routes, which hid it under `NODE_ENV=production` only.
+  - Also fixed: a debug route that gave any member the `family_members` table structure and stack traces (removed); store creation answering the driver's `detail`; a campaign template wrapping a database error into its 409; and upload answering the staging path on a disk failure.
+- Merged **#1791** (`9c6c8105`, 06:50 UTC): **a display name or specialty is at most 100 characters**, which is the catering profile's existing limit. Before this, they were limited only by the 2 MB request size. Existing values are kept.
+- **No deploy verified** (proxy refused `chefsire.com` at 06:52 UTC). No schema or row changes.
 
 **Run end, written 2026-12-19 04:4x UTC from `date -u` (`…KhTEAN`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene.
 - Merged **#1789** (`65621517`, 04:33 UTC): **a new username can no longer look identical to an existing one.**
@@ -281,6 +289,67 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 05:5x UTC (session `session_01M8KhTBp8GNx1VsKhVF6hYU`, short `…KhTBp8`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 05:5x UTC. No claim was open (`…KhTEAN` ended at 04:4x). The listed items all waited on a decision or on Myron, so this run took `…KhTEAN`'s **hygiene item 4** ("`PUT /api/users/:id`'s 500 echoes the raw error; `displayName` and `specialty` have no length limit"). It **widened the first half to the class it belonged to.**
+
+**#1790 MERGED as `88044d3c` (06:53 UTC).** All 8 jobs were green at `ade6f623`. In CI:
+- `error-detail-sweep`: **798 routes, 0 leaked**, under both SQLSTATEs;
+- `dm-socket-error-disclosure`, `upload-error-disclosure` and C6 all `ok`.
+
+**The cause:** `errorHandler` already hides an error's message outside development, but about 70 route catch blocks answered before it could, with `error.message`, `err?.message || "..."`, pantry's `details`, allergies' `error`, or the profile edit's `error`. So did the DM socket's `join`, `send` and `read`.
+
+**What now watches it:**
+- `server/routes/error-detail-sweep.test.ts` needs no database. It replaces the pool with one whose every query fails with a random canary, calls every route the live app serves (GET, POST, PUT, PATCH, DELETE) as a signed-in member, and requires the canary in no answer.
+  - It runs twice, with `42P01` and with `23505`, because handlers branch on the code.
+  - E0 proves the canary survives Drizzle. A Drizzle that wraps driver errors (0.44+) would otherwise empty the sweep silently.
+  - **Floors, measured 2026-12-19:** 798 routes; at least 500 issuing a query; **at least 400 answering 500**. A 500 means the handler's own catch block ran; a middleware failing closed answers 503.
+  - It also fails on a hung route and on any answer that names the fake database host.
+- `server/realtime/dm-socket-error-disclosure.test.ts` covers the socket half.
+- `server/routes/upload-error-disclosure.test.ts` removes the staging directory and checks the answer.
+- C6 in `drink-collection-premium-access` fails only the template drop's link lookup.
+- **The helper is `server/lib/server-error.ts` `hideServerError(req, error, message)`.** It logs the route **pattern** (no ids) and returns the fixed text. Use it in any new catch block.
+
+**What changed besides the 70 sites:**
+- drinks' six `NODE_ENV === "production" ?` switches now show detail only in `development`, matching `errorHandler`.
+- The gift claim passed any error's message through, in production too. Now only its own 409 and 410 do.
+- **`/api/allergies/family-members/debug` removed.** It gave any member the table structure, stack traces and raw errors.
+- `routes/debug.ts` and `routes/dev.mailcheck.ts` deleted. Neither was mounted.
+- Store creation's 23505 answered the driver's `detail`, and called a member's second store "Handle already taken". It now branches on the constraint.
+- `CreatorDropLinkRefusal`: the template path wraps only the validator's own refusals. Codex found the template wrapping any failure.
+- `upload.ts`: a system error (one with `syscall`) is a 500 "Upload failed". Codex found the staging path being answered.
+
+**Not changed, and why:**
+- **Wedding invitations keep the mail server's text per guest.** `wedding-invitation-volume` pins it, deliberately: the couple can tell a refused address from a throttled server. That text can include the SMTP host and port. **This is a decision, put to GPT.**
+- A database failure while *storing* an invitation now gets "The invitation could not be saved". This branch has no test, because with every query failing the route fails earlier.
+
+**Tests and review:**
+- My first version also hid the per-guest mail text, and broke 11 `wedding-invitation-volume` tests. **The tests were right and the change was wrong.** No existing test was changed.
+- Mutations, each red:
+  - reverting `notifications.ts`: 6 leaks;
+  - `hideServerError` returning the message: 60 leaks;
+  - store `detail` restored: the 23505 pass fails;
+  - `dmSocket` reverted: the socket test fails;
+  - the template rethrow removed: C6 gets 409;
+  - the upload line removed: the upload test gets 400.
+- **Codex is back** (it reviewed at 06:18 UTC). It found two P2s, both fixed with tests and then clean at `ade6f623`. A blind fresh-agent review found the store `detail` leak, by reproducing it with a 23505 canary, and the sweep's blind spots. All are fixed.
+
+**#1791 MERGED as `9c6c8105` (06:50 UTC).** All 8 jobs were green, and U9 was `ok` in CI. Codex was clean.
+- Display name and specialty are trimmed. A **changed** value over 100 characters is a 400, and a value equal to the stored one is kept.
+- The settings input gets `maxLength={100}`.
+- U9 is in `username-identity`. Its three mutations (no length check, no exemption, no trim) are each red.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on both branches, with identical signatures apart from type-printing order. One `req` scope bug, in `streaks.ts /rewards`, was caught by the typecheck and fixed.
+
+**Next unowned items, best first:**
+1. **Decision for GPT:** should wedding invitations keep the mail server's text per guest? Today they do, and it can name the SMTP host.
+2. Unblocked, small: `POST /api/drinks/drops` and `PATCH /drops/:id` answer a `CreatorDropLinkRefusal` (a creator's own mistake, such as a member-only collection on a public drop) with **500** "Failed to create creator drop". It should be a 400 with the reason. **This run takes it next.**
+3. Unblocked follow-ups from the sweep's blind spots:
+   - `import-paprika.ts` answers a library parse error's message;
+   - about 96 routes stop at `{}` body validation, so the sweep never reaches their catch blocks;
+   - admin-authority and entitlement middleware fail closed before the handler (115 routes answer 503, 59 answer 403).
+4. Unchanged from `…KhTEAN`'s list: the joiner-emoji and look-alike username decisions; Myron's read-only count of case-variant usernames; a missing `/images/*` returns the shell; `src={…}` with member URLs; the CHE-13 duplicate workflows; weighting group DMs; cross-process limits; per-sale membership periods; the 16 `any` statements.
 
 ### Status, 2026-12-19 02:5x UTC (session `session_01M8KhTEANyX2Yupowh35PgS`, short `…KhTEAN`, scheduled; times from `date -u`)
 
