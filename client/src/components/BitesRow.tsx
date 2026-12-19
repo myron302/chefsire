@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { dmErrorMessage } from "@/lib/dmError";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Heart,
@@ -404,7 +405,7 @@ export function BitesRow({ className = "" }: BitesRowProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ participantIds: [currentBite.userId] }),
       });
-      if (!threadRes.ok) throw new Error("Could not open DM thread");
+      if (!threadRes.ok) throw new Error(await dmErrorMessage(threadRes, "Could not open DM thread"));
       const { threadId } = await threadRes.json();
 
       const msgRes = await fetch(`/api/dm/threads/${threadId}/messages`, {
@@ -413,7 +414,7 @@ export function BitesRow({ className = "" }: BitesRowProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      if (!msgRes.ok) throw new Error("Failed to send message");
+      if (!msgRes.ok) throw new Error(await dmErrorMessage(msgRes, "Failed to send message"));
       setReplyText("");
       toast({ description: `Message sent to ${currentBite.username}` });
     } catch (err) {

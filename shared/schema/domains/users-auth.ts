@@ -85,3 +85,24 @@ export const users = pgTable(
     emailLowerUnique: uniqueIndex("users_email_lower_unique").on(sql`lower(${table.email})`),
   })
 );
+
+/**
+ * Access tokens ended before their expiry by signing out (`server/lib/auth-token-revocation.ts`). One row per token, by its `jti`; a row is
+ * only useful until the token it names would have expired anyway, and is purged after that. No foreign key to `users`: a row names a dead
+ * token, not account data, and must never be the reason an account row cannot change.
+ *
+ * Production gets this table from the runtime `CREATE TABLE IF NOT EXISTS` in that module (deploy does not push the schema), mirrored by
+ * `server/migrations/20261218_auth_token_revocations.sql`. Keep the three in the same shape.
+ */
+export const authTokenRevocations = pgTable(
+  "auth_token_revocations",
+  {
+    jti: varchar("jti", { length: 64 }).primaryKey(),
+    userId: varchar("user_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    expiresAtIdx: index("auth_token_revocations_expires_at_idx").on(table.expiresAt),
+  })
+);

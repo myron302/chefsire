@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dmErrorMessage } from "@/lib/dmError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, CalendarDays, ChefHat, Loader2, MapPin, MessageCircle, Navigation, Share2, Store, Users } from "lucide-react";
@@ -72,8 +73,8 @@ export default function CateringPublicProvider({ params }: { params: { providerI
   const messageMutation = useMutation({
     mutationFn: async () => {
       const response = await fetch("/api/dm/threads", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ participantIds: [params.providerId] }) });
+      if (!response.ok) throw new Error(await dmErrorMessage(response, "Unable to start a conversation"));
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || "Unable to start a conversation");
       return body as { threadId: string };
     },
     onSuccess: ({ threadId }) => navigate(`/messages/${threadId}`),

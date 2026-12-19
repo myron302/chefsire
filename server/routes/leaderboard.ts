@@ -10,6 +10,7 @@ import {
   follows
 } from "../../shared/schema";
 import { requireAuth } from "../middleware";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -51,7 +52,7 @@ router.get("/xp", async (req, res) => {
       offset
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -112,7 +113,7 @@ router.get("/quests", async (req, res) => {
 
     return res.json({ leaderboard, weekStart });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -148,7 +149,7 @@ router.get("/streaks", async (req, res) => {
 
     return res.json({ leaderboard });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -214,7 +215,7 @@ router.get("/social", async (req, res) => {
 
     return res.json({ leaderboard });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -280,7 +281,7 @@ router.get("/my-rank", requireAuth, async (req, res) => {
       },
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

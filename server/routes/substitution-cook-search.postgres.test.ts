@@ -923,6 +923,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [18, "sunchoke", "jerusalem artichoke", "artichoke heart"],
     [19, "sun-dried tomatoes", "sun dried tomato", "oil-packed sun-dried tomatoes"],
     [20, "sweet-and-sour sauce", "sweet and sour sauce", "sweet chili sauce"],
+    [21, "frisée", "frisee", "fresh frisée"],
+    [22, "macaroons", "macaroon", "coconut macaroons"],
+    [23, "crème fraîche", "creme fraiche", "reduced-fat crème fraîche"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";
@@ -944,7 +947,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(normally.direct.length, 2, singular);
     const spacedUppercase = plural.toUpperCase().replace(" ", "  ");
     const fallback = await lookup("  " + spacedUppercase + "  ");
-    assert.equal(fallback.ingredient, singular, plural);
+    assert.equal(fallback.ingredient, i === 12 ? "Sorghum molasses" : singular, plural);
     assert.deepEqual(fallback.direct, normally.direct, plural + " direct cards");
     if (i === 5) {
       assert.deepEqual((await lookup("old fashioned rolled oats")).direct, normally.direct);
@@ -968,6 +971,19 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Independently named second spelling')",[suffix+"-own",suffix]);
       assert.deepEqual((await lookup(second)).direct.map(row=>row.id),[suffix+"-own"]);
     }
+    if (i === 23) {
+      for (const spelling of ["crème fraiche", "creme fraîche", "cre\u0300me frai\u0302che"]) {
+        assert.deepEqual((await lookup(spelling)).direct, normally.direct);
+        assert.deepEqual((await lookup(spelling, "vegan")).direct.map(row => row.id), [taggedId]);
+      }
+      assert.deepEqual((await lookup("crème fraîche powder")).direct, []);
+      const reverseSource = source + "-reverse";
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, 'Unrelated casserole fixture')", [reverseSource]);
+      await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'crème fraîche')", [reverseSource + "-swap", reverseSource]);
+      const withReverse = await lookup(plural);
+      assert.deepEqual(withReverse.direct, normally.direct);
+      assert.ok(withReverse.related.some(row => row.id === reverseSource + "-swap"));
+    }
     if (i === 4) {
       const whole = await lookup("flax seed");
       assert.equal(whole.ingredient, "flax seed");
@@ -984,6 +1000,21 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.ok(!legacy.items.some(row => [taggedId, untaggedId].includes(row.id)), "Cook aliases do not change legacy lookup");
 
     await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [exactSource, plural]);
+    if (i === 23) {
+      assert.deepEqual((await lookup(plural)).direct, [], "an empty exact-label group still takes priority");
+    }
+    if (i === 21 || i === 22) {
+      const separateLabel = i === 21 ? "friselle" : "macaron";
+      const separateSource = source + "-separate";
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)",
+        [separateSource, separateLabel]);
+      await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Unrelated source swap')",
+        [separateSource + "-swap", separateSource]);
+      assert.deepEqual((await lookup(separateLabel)).direct.map(row => row.id), [separateSource + "-swap"]);
+      assert.deepEqual((await lookup(i === 21 ? "fnsee" : "macaron shells")).direct, []);
+      assert.deepEqual((await lookup(plural)).direct, [], "an empty exact-label group still takes priority");
+    }
+
     await client.query("INSERT INTO substitutions (id, ingredient_id, text) VALUES ($1, $2, 'Exact catalog fixture')",
       [exactId, exactSource]);
     const exact = await lookup(plural);
@@ -1067,4 +1098,122 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const q of ["canned black-eyed peas", "black eyed pea dried", "cowpea", "yellow eye bean"]) {
     assert(!(await lookup(q)).direct.some(r => r.id.startsWith("reviewed-black-eye-")), q);
   }
+
+  // These isolated import labels were reproduced on the public Cook endpoint.
+  // Clear this test's temporary fixtures so another exact-label control cannot
+  // obscure which group owns the query. The real tables are not touched.
+  await client.query(`
+    TRUNCATE pg_temp.substitutions, pg_temp.substitution_ingredients;
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('molass', 'molass'), ('sorghum', 'sorghum molass'), ('blackstrap', 'blackstrap molass'),
+      ('pomegranate', 'pomegranate molass'), ('molasses-sugar', 'Molasses sugar');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
+      ('m-1','molass','Dark corn syrup','1:1','[]'), ('m-2','molass','Date syrup',NULL,'["vegan"]'),
+      ('s-1','sorghum','Sorghum only',NULL,'[]'), ('b-1','blackstrap','Blackstrap only',NULL,'[]'),
+      ('p-1','pomegranate','Pomegranate only',NULL,'[]'), ('ms-1','molasses-sugar','Sugar only',NULL,'[]');
+  `);
+  for (const [query, label, ids] of [
+    [" Molasses ", "Molasses", ["m-1", "m-2"]],
+    ["blackstrap molasses", "Blackstrap molasses", ["b-1"]],
+    ["pomegranate molasses", "Pomegranate molasses", ["p-1"]],
+    ["sorghum molasses", "Sorghum molasses", ["s-1"]],
+    ["sorghum syrup", "Sorghum molasses", ["s-1"]],
+    ["molasses sugar", "Molasses sugar", ["ms-1"]],
+  ] as const) {
+    const result = await lookup(query);
+    assert.equal(result.ingredient, label);
+    assert.deepEqual(result.direct.map(row => row.id), ids);
+    assert.ok(result.direct.every(row => row.ingredient === label));
+  }
+  assert.deepEqual((await lookup("molasses", "vegan")).direct.map(row => row.id), ["m-2"]);
+  for (const qualified of ["light molasses", "molasses powder", "blackstrap sorghum molasses", "pomegranate molasses syrup"]) {
+    assert.deepEqual((await lookup(qualified)).direct, []);
+  }
+  await client.query(`
+    INSERT INTO substitutions(id, ingredient_id, text)
+      SELECT 'm-page-' || n, 'molass', 'Maryland fixture ' || n FROM generate_series(1, 25) n;
+  `);
+  const molassesPaged = paramsFor("molasses");
+  molassesPaged.set("directPages", "1");
+  const molassesFirst = await search(molassesPaged);
+  assert.equal(molassesFirst.direct.length, 24);
+  assert.ok(molassesFirst.directPage?.nextCursor);
+  molassesPaged.set("directCursor", molassesFirst.directPage!.nextCursor!);
+  const molassesNext = await search(molassesPaged);
+  assert.equal(molassesNext.direct.length, 3);
+  assert.ok(molassesNext.direct.every(row => row.ingredient === "Molasses"));
+  assert.equal(new Set([...molassesFirst.direct, ...molassesNext.direct].map(row => row.id)).size, 27);
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-molasses', 'MOLASSES')");
+  assert.deepEqual((await lookup("molasses")).direct, [], "an exact ingredient group wins even with no swaps");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-molasses-1', 'exact-molasses', 'Exact source swap')");
+  const molassesExact = await lookup("molasses");
+  assert.equal(molassesExact.ingredient, "MOLASSES");
+  assert.deepEqual(molassesExact.direct.map(row => row.id), ["exact-molasses-1"]);
+
+});
+
+test("cook related continuation recovers displaced rows without changing direct or legacy Cook pages", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('d', 'Test herb'), ('r', 'Test herb blend');
+    INSERT INTO substitutions(id, ingredient_id, text) SELECT 'd' || n, 'd', 'Direct ' || lpad(n::text, 3, '0') FROM generate_series(1, 25) n;
+    INSERT INTO substitutions(id, ingredient_id, text, diet_tags)
+      SELECT 'r' || n, 'r', 'Related ' || lpad(n::text, 3, '0'), CASE WHEN n % 2 = 0 THEN '["vegan"]'::jsonb ELSE '[]'::jsonb END
+      FROM generate_series(1, 30) n;
+  `);
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const lookup = async (options: Record<string, string> = {}, expected = 200) => {
+    const params = new URLSearchParams({ q: "test herb", view: "cook", directPages: "1", ...options });
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+    assert.equal(response.status, expected, await response.clone().text());
+    return response.json();
+  };
+  const legacy = await lookup();
+  const { relatedPage, ...opted } = await lookup({ relatedPages: "1" });
+  assert.deepEqual(opted, legacy);
+  assert.match(relatedPage.nextCursor, /^r\./);
+  assert.equal(legacy.related.at(-1).id, "r24");
+
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text, ratio) VALUES ('new', 'r', 'New measured related match', '1:1')");
+  await lookup({ relatedPages: "1", relatedCursor: relatedPage.nextCursor }, 409);
+  const nextSearch = await lookup({ relatedPages: "1" });
+  assert.deepEqual(nextSearch.direct, legacy.direct);
+  assert.equal(nextSearch.related.some((row: Row) => row.id === "r24"), false);
+
+  const relatedCursor = nextSearch.relatedPage.nextCursor;
+  const directCursor = nextSearch.directPage.nextCursor;
+  await lookup({ relatedCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor: directCursor }, 400);
+  await lookup({ directCursor: relatedCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor, directCursor }, 400);
+  await lookup({ relatedPages: "1", relatedCursor, diet: "vegan" }, 409);
+  const continuation = await lookup({ relatedPages: "1", relatedCursor });
+  assert.deepEqual(Object.keys(continuation).sort(), ["related", "relatedPage"]);
+  assert.equal(continuation.related[0].id, "r24");
+  assert.equal(continuation.relatedPage.nextCursor, null);
+  const directOnly = await lookup({ directCursor, relatedPages: "1" });
+  assert.deepEqual(Object.keys(directOnly).sort(), ["direct", "directPage"]);
+  const vegan = await lookup({ relatedPages: "1", diet: "vegan" });
+  assert.equal(vegan.related.length, 15);
+  assert.ok(vegan.related.every((row: Row) => row.dietTags.includes("vegan")));
 });

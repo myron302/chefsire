@@ -9,6 +9,7 @@ import { CATERING_COMMUNICATION_SECTION, CATERING_MESSAGE_NOTIFICATION, CATERING
 import { cateringWorkspaceRole } from "@shared/catering-booking-operations";
 import { db } from "../db";
 import { requireAuth } from "../middleware";
+import { DM_RATE_LIMITED, DM_RATE_LIMITED_MESSAGE, dmMessageLimiter } from "../lib/dm-send-limit";
 import { serializeBookingMessage, type SerializableBookingMessage } from "../serializers/catering-booking-message";
 import { cateringUnzonedOrderToken } from "../services/catering-booking-order-token";
 import { lockActiveCateringBooking, ownedCateringBooking } from "../services/catering-booking-access";
@@ -194,7 +195,31 @@ r.post("/bookings/:id/messages", requireAuth, async (req, res, next) => { try {
   // Early refusal for a booking that is already terminal. The authoritative check still happens under the lock below.
   if (!mayPostCateringBookingMessage(booking.status as never)) return res.status(CATERING_COMMUNICATION_READ_ONLY_REFUSAL.status).json({ message: CATERING_COMMUNICATION_READ_ONLY_REFUSAL.message, code: CATERING_COMMUNICATION_READ_ONLY_REFUSAL.code });
 
-  const result = await persistBookingMessage(id, booking, userId, input);
+  // The member's ONE message budget, shared with POST /api/dm/threads/:id/messages and the socket `send` (dm-send-limit.ts).
+  // A booking conversation is a dm_threads row and its messages are dm_messages rows, so this route is the third door to the
+  // same write; before 2026-12-18 it had no limit at all (left open by #1776). Taken after the booking lookup and the early
+  // terminal check, so someone who is not a party is still told 404 and learns nothing about the limit; given back below for
+  // every send that writes nothing.
+  const allowance = dmMessageLimiter.take(userId);
+  if (!allowance.ok) {
+    // A retry of a send that was already accepted is answered with that message, as it would be within budget. The member's
+    // "Try again" after a lost response reuses the send's token, and a 429 there would show a failure for a message that was
+    // in fact delivered. (It is answered without re-checking the booking under the lock, as the in-budget retry does; it can
+    // only ever return the sender's own message on a booking they are a party to.)
+    const existing = input.clientRequestId ? await duplicateMessage(id, userId, input.clientRequestId) : undefined;
+    if (existing) return res.status(200).json(await duplicateResponse(existing, booking, userId));
+    res.setHeader("Retry-After", String(allowance.retryAfterSeconds));
+    return res.status(429).json({ message: DM_RATE_LIMITED_MESSAGE, code: DM_RATE_LIMITED, retryAfterSeconds: allowance.retryAfterSeconds });
+  }
+
+  let result: Awaited<ReturnType<typeof persistBookingMessage>>;
+  try {
+    result = await persistBookingMessage(id, booking, userId, input);
+  } catch (error) {
+    allowance.release();
+    throw error;
+  }
+  if (result.kind !== "sent") allowance.release();
 
   if (result.kind === "read_only") { const refusal = CATERING_MESSAGE_SEND_REFUSALS.read_only; return res.status(409).json({ message: refusal.message, code: refusal.code }); }
   if (result.kind === "membership") { const refusal = CATERING_MESSAGE_SEND_REFUSALS.membership; return res.status(409).json({ message: refusal.message, code: refusal.code }); }
@@ -204,8 +229,7 @@ r.post("/bookings/:id/messages", requireAuth, async (req, res, next) => { try {
     // token that names no accepted send is refused rather than answered with an invented success.
     const existing = await duplicateMessage(id, userId, input.clientRequestId!);
     if (!existing) return res.status(409).json({ message: "This message could not be resolved. Reload the conversation." });
-    const duplicateNames = await senderNames([existing.senderId]);
-    return res.status(200).json({ message: serializeBookingMessage(existing, { providerId: booking.providerId, customerId: booking.customerId, actorId: userId, names: duplicateNames }), duplicate: true });
+    return res.status(200).json(await duplicateResponse(existing, booking, userId));
   }
 
   // Notification is best-effort and deliberately outside the transaction: a notification that fails to persist never
@@ -235,6 +259,12 @@ r.post("/bookings/:id/messages", requireAuth, async (req, res, next) => { try {
   const names = await senderNames([result.message.senderId]);
   res.status(201).json({ message: serializeBookingMessage(result.message, { providerId: booking.providerId, customerId: booking.customerId, actorId: userId, names }) });
 } catch (error) { invalid(error, res, next); } });
+
+/** The answer to a retry of an already-accepted send: the message that send persisted, marked as a duplicate. */
+async function duplicateResponse(existing: NonNullable<Awaited<ReturnType<typeof duplicateMessage>>>, booking: { providerId: string; customerId: string }, actorId: string) {
+  const names = await senderNames([existing.senderId]);
+  return { message: serializeBookingMessage(existing, { providerId: booking.providerId, customerId: booking.customerId, actorId, names }), duplicate: true };
+}
 
 /** Reads back the message an already-accepted client request produced, scoped to this booking and this sender. */
 async function duplicateMessage(bookingId: string, senderId: string, clientRequestId: string) {

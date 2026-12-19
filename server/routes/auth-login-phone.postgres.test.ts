@@ -41,7 +41,11 @@ if (!PG_URL) {
     ALTER TABLE users ADD CONSTRAINT users_phone_e164_check CHECK (phone IS NULL OR phone ~ '^\\+[1-9][0-9]{7,14}$');
     CREATE UNIQUE INDEX users_phone_unique ON users (phone) WHERE phone IS NOT NULL;
     CREATE TABLE email_verification_tokens (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, token_hash varchar(64) NOT NULL,
-      email varchar(255) NOT NULL, expires_at timestamp NOT NULL DEFAULT now() + interval '24 hours', consumed_at timestamp, created_at timestamp NOT NULL DEFAULT now());`);
+      email varchar(255) NOT NULL, expires_at timestamp NOT NULL DEFAULT now() + interval '24 hours', consumed_at timestamp, created_at timestamp NOT NULL DEFAULT now());
+    -- Sign-in reads it (signInBlock). In CI an earlier suite in the same batch created it; alone on a fresh database
+    -- every correct password here answered 503, so the suite creates it itself.
+    CREATE TABLE IF NOT EXISTS account_status (user_id varchar PRIMARY KEY, status text NOT NULL, reason text, changed_by varchar,
+      changed_at timestamptz NOT NULL DEFAULT now());`);
 
   const { default: authRouter } = await import("./auth");
   const { default: usersRouter } = await import("./users");

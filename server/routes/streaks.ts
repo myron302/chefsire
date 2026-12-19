@@ -5,6 +5,7 @@ import { db } from "../db";
 import { userDrinkStats, notifications } from "../../shared/schema";
 import { requireAuth } from "../middleware";
 import { sendStreakMilestoneNotification } from "../services/notification-service";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -159,7 +160,7 @@ router.post("/checkin", requireAuth, async (req, res) => {
       streakBroken,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -219,7 +220,7 @@ router.get("/status", requireAuth, async (req, res) => {
       nextMilestoneReward: nextMilestone ? STREAK_REWARDS[nextMilestone as keyof typeof STREAK_REWARDS] : null,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -227,7 +228,7 @@ router.get("/status", requireAuth, async (req, res) => {
  * GET /api/streaks/rewards
  * Get list of all streak milestone rewards
  */
-router.get("/rewards", async (_req, res) => {
+router.get("/rewards", async (req, res) => {
   try {
     const rewards = Object.entries(STREAK_REWARDS).map(([days, reward]) => ({
       days: Number(days),
@@ -236,7 +237,7 @@ router.get("/rewards", async (_req, res) => {
 
     return res.json({ rewards });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
