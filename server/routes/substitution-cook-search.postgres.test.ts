@@ -1008,6 +1008,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [33, "corn tortillas", "corn tortilla", "blue corn tortillas"],
     [34, "flour tortillas", "flour tortilla", "whole wheat flour tortillas"],
     [35, "turnip greens", "turnip green", "baby turnip greens"],
+    [36, "dandelion greens", "dandelion", "dried dandelion greens"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
     const qualifiedSource = source + "-qualified";

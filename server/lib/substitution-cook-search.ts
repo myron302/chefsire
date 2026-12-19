@@ -107,6 +107,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["dragees", "dragee"],
   ["dried cranberries", "dried cranberry"],
   ["dublin bay prawns", "dublin bay prawn"],
+  ["dandelion greens", "dandelion"],
   ["frankfurters", "frankfurter"],
   ["mahi-mahi", "mahi mahi"],
   ["maroilles", "maroille"],
