@@ -1003,6 +1003,11 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     [21, "frisée", "frisee", "fresh frisée"],
     [22, "macaroons", "macaroon", "coconut macaroons"],
     [23, "crème fraîche", "creme fraiche", "reduced-fat crème fraîche"],
+    [31, "tomme crayeuse", "tomme crayeuse cheese", "aged tomme crayeuse"],
+    [32, "tomme de savoie", "tomme de savoie cheese", "smoked tomme de savoie"],
+    [33, "corn tortillas", "corn tortilla", "blue corn tortillas"],
+    [34, "flour tortillas", "flour tortilla", "whole wheat flour tortillas"],
+    [35, "turnip greens", "turnip green", "baby turnip greens"],
     [36, "dandelion greens", "dandelion", "dried dandelion greens"],
   ] as const) {
     const source = "bounded-plural-source-" + i;
