@@ -81,6 +81,8 @@ export const orders = pgTable(
     checkoutIdempotencyKey: varchar("checkout_idempotency_key", { length: 64 }),
     sellerTierSnapshot: text("seller_tier_snapshot"),
     commissionRateSnapshot: decimal("commission_rate_snapshot", { precision: 5, scale: 2 }),
+    // NULL means the original shipping allocation is unknown.
+    shippingCredit: decimal("shipping_credit", { precision: 10, scale: 2 }),
     // Inventory is reserved atomically with order creation, becomes sold only
     // with verified capture, and is released atomically on cancellation/decline.
     // Historical rows are deliberately not guessed into this trusted lifecycle.
