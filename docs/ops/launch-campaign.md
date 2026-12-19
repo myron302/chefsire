@@ -88,7 +88,7 @@ that section before trusting any **MET** here.
 **Run end, written 2026-12-19 13:1x UTC from `date -u` (`…KhTDCX`), out of unblocked work rather than out of room.** What is left is two decisions put to GPT (below), Myron's stops, and low-value hygiene.
 - Merged **#1803** (`9bd8a7a9`, 13:01 UTC): **live Square can only be reached through Myron's switch, and a test now proves no file can route around it.** Before this, a raw call to Square's live address, or the SDK loaded under another name, would have skipped the switch, and the old check would not have noticed. Nothing did this yet. Codex found three more shapes over three rounds, and all are covered. Test-only.
 - Merged **#1804** (`b8c033db`, 13:05 UTC): **a creator's drink collection with a malformed "paid" setting is refused, instead of being created free and public.**
-- Merged **#1805** (`d06ed56d`, 12:34 UTC): **a club created with `isPublic: "false"` is refused, instead of being made public.** A bad name is now a 400, not a 500.
+- Merged **#1805** (`d06ed56d`, 12:35 UTC): **a club created with `isPublic: "false"` is refused, instead of being made public.** A bad name is now a 400, not a 500.
 - **Condition 5** is measured and mutation-checked today, and still not stamped MET: "live-capable" needs real credentials.
 - **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes. #1804 and #1805 change server code; #1803 is test-only.
 
@@ -351,7 +351,7 @@ Every hard-coded Square host outside the factory is the Sandbox one. The browser
 - Mutations, each red: `accessType`, `isPremium`, `priceCents` and `isPublic` each loosened.
 - **Member-visible only to malformed API calls:** they now get 400 `Invalid collection payload`.
 
-**#1805 MERGED as `d06ed56d` (12:34 UTC): creating a club refuses a wrongly typed field instead of making it public or failing with 500.** All 8 jobs were green at `f038db50`, and the test was `ok` in CI. Codex was clean.
+**#1805 MERGED as `d06ed56d` (12:35 UTC): creating a club refuses a wrongly typed field instead of making it public or failing with 500.** All 8 jobs were green at `f038db50`, and the test was `ok` in CI. Codex was clean.
 - **The cause:** `is_public` came from `isPublic !== false`, so `"false"`, `0` or `null` created a **public** club, and with it its posts and recipes. A non-string name threw (500).
 - **Types only:** no new limit, and an absent `isPublic` still means public. There is no club edit route to copy a rule from.
 - Mutations, each red: `isPublic`, `name` and `rules` each loosened.
