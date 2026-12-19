@@ -355,11 +355,13 @@ function squareRuntimeReachOutsideFactory(fileName: string, text: string): strin
   return found;
 }
 
-function shippedServerSources(dir: string = SERVER, out: string[] = []): string[] {
+function serverSources(dir: string = SERVER, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === "dist" || entry === "test-support") continue;
+    // test-support is scanned too: shipped code imports from it (lib/closure-feature.ts takes local-test-database), so
+    // excluding it would leave a directory a live call could be put in and reached from production.
+    if (entry === "node_modules" || entry === "dist") continue;
     const full = path.join(dir, entry);
-    if (statSync(full).isDirectory()) shippedServerSources(full, out);
+    if (statSync(full).isDirectory()) serverSources(full, out);
     else if (/\.(tsx?|m?js|cjs)$/.test(entry) && !/\.test\.(tsx?|m?js)$/.test(entry) && !/\.d\.ts$/.test(entry)) out.push(full);
   }
   return out;
@@ -397,7 +399,7 @@ test("the detector flags every shape of reaching Square around the factory, and 
 });
 
 test("only square-integration.ts may name Square's LIVE host or take a client or environment from the square package", () => {
-  const files = shippedServerSources();
+  const files = serverSources();
   const factory = files.find((file) => path.relative(SERVER, file) === FACTORY);
   assert.ok(factory, "the scan must reach the factory");
   const factoryText = readFileSync(factory, "utf8");
@@ -420,7 +422,7 @@ test("only square-integration.ts may name Square's LIVE host or take a client or
     for (const hit of squareRuntimeReachOutsideFactory(relative, text)) violations.push(`${relative}: ${hit}`);
   }
   assert.deepEqual(violations, [], "LIVE Square must go through square-integration.ts, which asks resolveSquareEnvironment");
-  // Measured 2026-12-19 over 444 shipped server files: 5 others import from "square" (types or WebhooksHelper) and 11 call
+  // Measured 2026-12-19 over 476 server source files: 5 others import from "square" (types or WebhooksHelper) and 11 call
   // the Sandbox host directly.
   // Floors, not counts: they prove the walk reached the files this guard exists for.
   assert.ok(squareImporters >= 4, `only ${squareImporters} files outside the factory mention "square"; the walk is not reaching them`);
