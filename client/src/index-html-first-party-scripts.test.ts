@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { JSDOM } from "jsdom";
+import { parse } from "parse5";
 
 /**
  * Every page of chefsire.com is this file, and Vite copies a classic `<script src>` into the build unchanged. So a script from
@@ -12,39 +12,77 @@ import { JSDOM } from "jsdom";
  * Scripts must be same-origin. If a third-party script is ever genuinely needed, it is a decision to take on purpose (and
  * pin with Subresource Integrity), not a line in a template.
  *
- * The file is parsed as a browser parses it and every URL is resolved against the site, as a browser resolves it, so spellings
- * that look relative but are not (`/\other.host/x.js`, `//other.host`, `https:&#47;&#47;other.host`) are judged by where they
- * actually go (Codex, #1815).
+ * The file is judged the way a browser reads it (Codex, #1815):
+ *  - parsed by parse5, the HTML parser jsdom uses, with SCRIPTING ENABLED (parse5's default, and every visitor's browser).
+ *    jsdom on its own parses with scripting disabled, so `<noscript><style></noscript><script src=…>` hid a live script inside
+ *    a style element it never closed;
+ *  - every URL resolved against the site, so spellings that look relative but are not (`/\other.host/x.js`, `//other.host`,
+ *    `https:&#47;&#47;other.host`) are judged by where they go;
+ *  - no `<base>`, which would move every relative URL somewhere else.
  */
 const SITE = "https://chefsire.com";
-const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const doc = new JSDOM(html, { url: `${SITE}/` }).window.document;
 
-/** Every URL the page names in a src or href, resolved exactly as the browser would. */
-function resolvedUrls(selector: string): { tag: string; url: URL }[] {
-  return [...doc.querySelectorAll(selector)].flatMap((el) =>
-    ["src", "href"].filter((a) => el.hasAttribute(a)).map((a) => ({ tag: el.outerHTML, url: new URL(el.getAttribute(a)!, doc.baseURI) })));
+type Node = { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: Node[]; content?: Node };
+type Element = { tag: string; attrs: Map<string, string> };
+
+/** Every element, as a scripting-enabled browser parses the page (template contents included, to be conservative). */
+function elements(html: string): Element[] {
+  const out: Element[] = [];
+  const walk = (n: Node) => {
+    if (n.tagName) out.push({ tag: n.tagName.toLowerCase(), attrs: new Map((n.attrs ?? []).map((a) => [a.name.toLowerCase(), a.value])) });
+    for (const c of n.childNodes ?? []) walk(c);
+    if (n.content) walk(n.content);
+  };
+  walk(parse(html, { scriptingEnabled: true }) as unknown as Node);
+  return out;
 }
 
-test("index.html loads no script from another host", () => {
-  const scripts = [...doc.querySelectorAll("script")];
-  assert.ok(scripts.length > 0, "the entry script is found, so this check is not vacuous");
-  for (const s of scripts) assert.ok(s.hasAttribute("src"), `every script is loaded from a file, none inline: ${s.outerHTML}`);
-  // Scripts, and anything that fetches a module or script ahead of time.
-  const loaded = resolvedUrls('script, link[rel~="modulepreload" i], link[rel~="preload" i][as="script" i]');
-  for (const { tag, url } of loaded) assert.equal(url.origin, SITE, `must be same-origin: ${tag}`);
-  assert.doesNotMatch(html, /replit\.com/i);
-});
+const describe = (e: Element) => `<${e.tag} ${[...e.attrs].map(([k, v]) => `${k}="${v}"`).join(" ")}>`;
+const urlsOf = (e: Element) => ["src", "href"].filter((a) => e.attrs.has(a)).map((a) => new URL(e.attrs.get(a)!, `${SITE}/`));
+const loadsScript = (e: Element) => {
+  const rel = (e.attrs.get("rel") ?? "").toLowerCase().split(/\s+/);
+  return e.tag === "script" || (e.tag === "link" && (rel.includes("modulepreload") || (rel.includes("preload") && e.attrs.get("as")?.toLowerCase() === "script")));
+};
 
-test("the only other host index.html contacts is Google Fonts, for stylesheets and font files", () => {
-  const hosts = new Set(resolvedUrls("[src], [href]").map(({ url }) => url.origin).filter((o) => o !== SITE));
-  assert.deepEqual([...hosts].sort(), ["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
-});
-
-test("the check resolves URLs the way a browser does (each spelling here leaves the site)", () => {
-  for (const spelling of ["/\\other.example/x.js", "//other.example/x.js", "https:&#47;&#47;other.example/x.js", "\\\\other.example/x.js"]) {
-    const probe = new JSDOM(`<script src="${spelling}"></script>`, { url: `${SITE}/` }).window.document;
-    const s = probe.querySelector("script")!;
-    assert.notEqual(new URL(s.getAttribute("src")!, probe.baseURI).origin, SITE, spelling);
+/** The failures for one page; empty means it passes. Shared by the real page and the fixtures that prove the check bites. */
+function problems(html: string): string[] {
+  const all = elements(html);
+  const found: string[] = [];
+  if (!all.some((e) => e.tag === "script")) found.push("no script found at all");
+  for (const e of all) {
+    if (e.tag === "base") found.push(`a <base> moves every relative URL: ${describe(e)}`);
+    if (e.tag === "script" && !e.attrs.has("src")) found.push(`inline script: ${describe(e)}`);
+    for (const url of urlsOf(e)) {
+      if (loadsScript(e) && url.origin !== SITE) found.push(`script from another origin: ${describe(e)}`);
+      else if (![SITE, "https://fonts.googleapis.com", "https://fonts.gstatic.com"].includes(url.origin)) found.push(`other host: ${describe(e)}`);
+    }
   }
+  return found;
+}
+
+test("index.html loads scripts only from chefsire.com, and contacts no other host than Google Fonts", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.deepEqual(problems(html), []);
+  // Not vacuous: the page's own entry script and both font hosts are seen.
+  const urls = elements(html).flatMap(urlsOf).map((u) => u.origin);
+  assert.ok(urls.includes("https://fonts.googleapis.com") && urls.includes("https://fonts.gstatic.com"));
+  assert.ok(elements(html).some((e) => e.tag === "script" && e.attrs.get("src") === "/src/main.tsx"));
+});
+
+test("each way of sneaking a script in is caught", () => {
+  const page = (extra: string) => `<!doctype html><html><head><title>t</title></head><body><script type="module" src="/src/main.tsx"></script>${extra}</body></html>`;
+  assert.deepEqual(problems(page("")), [], "the clean fixture passes");
+  for (const extra of [
+    `<script src="https://replit.com/public/js/replit-dev-banner.js"></script>`,
+    `<script src="/\\other.example/x.js"></script>`,
+    `<script src="\\\\other.example/x.js"></script>`,
+    `<script src="//other.example/x.js"></script>`,
+    `<script src="https:&#47;&#47;other.example/x.js"></script>`,
+    `<link rel="modulepreload" href="https:&#47;&#47;other.example/m.js">`,
+    `<link rel="preload" as="script" href="https://other.example/p.js">`,
+    `<noscript><style></noscript><script src="https://other.example/x.js"></script>`,
+    `<base href="https://other.example/">`,
+    `<script>fetch("/api/me")</script>`,
+    `<img src="https://tracker.example/p.gif">`,
+  ]) assert.notDeepEqual(problems(page(extra)), [], extra);
 });
