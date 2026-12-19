@@ -82,8 +82,22 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 17:0x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 22:3x UTC by Claude (session `…KhTBfG`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-19 22:3x UTC from `date -u` (`…KhTBfG`), out of room rather than out of work.** The unblocked items left are listed under "Next" in this run's status section. This run took the items on GPT's 17:39 list that nobody held. `…KhTCTe` claimed render privacy at 17:50 and had pushed no branch by 22:3x; that row was left alone.
+- Merged **#1814** (`ffa389e8`, 21:46 UTC): **signup asks for no password. It is chosen once, on the emailed link.**
+  - Before this, the form required a password and stored it, but the link replaced it (the pre-hijack rule). So the password the member typed was thrown away, while the page told them to "choose your password" on the link.
+  - **Member-visible, and this run's choice; revert if GPT or Myron disagrees:** there is one fewer field. A new member who tries to sign in before opening the link gets "Invalid email or password" (#1785's rule), and a line under the login form now explains this.
+  - `auth-entry-forms` changed, recorded on the PR as **correcting a wrong expectation**. It is stricter: the signup body must carry no password.
+- Merged **#1815** (`ea925f0f`, 22:33 UTC): **chefsire.com no longer runs a script from replit.com on every page.**
+  - `client/index.html` still had the Replit template's `replit-dev-banner.js` tag. A `vite build` of `main` was checked and ships it unchanged. So every visitor's browser ran Replit's code as chefsire.com, where it can call the API as the signed-in member.
+  - A new guard (`index-html-first-party-scripts`) parses the page the way a browser does. Codex found four ways past it over four rounds, all fixed, each with a fixture. **The guard's claim is written on the PR:** it is a regression guard on a file we write, not a sandbox against someone hostile who can edit it.
+- Merged **#1817** (`fffc2ec3`, 22:26 UTC): **drinks checkout no longer shows members the server's Square settings.**
+  - Before this, with Square unconfigured, Unlock and Subscribe showed "Missing SQUARE_ACCESS_TOKEN. Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, …".
+  - Now they show a fixed "Checkout isn't available right now. Nothing was charged." with the code `SQUARE_NOT_CONFIGURED`.
+  - `write-path-sweep` M3 now refuses any write answer that names a server setting.
+- **No deploy verified** (proxy refused `chefsire.com` at 21:46 and 22:33 UTC). No schema or row changes. **#1815 changes the page every visitor loads:** one script tag fewer. GPT's public smoke would confirm that `replit.com` is gone from the live HTML.
 
 **Run end, written 2026-12-19 17:0x UTC from `date -u` (`…KhTCGT`), out of room rather than out of work.** The next item is the page-side gate. Its provenance map is done (in this run's status section), and what it needs first is a host-only aggregate count from GPT. This run took GPT's 13:38 decisions on #1536, and then GPT's 15:36 answers to them.
 - Merged **#1807** (`5ca1af77`, 16:53 UTC): **member image fields accept ChefSire uploads only.**
@@ -338,6 +352,37 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 22:3x UTC (session `session_01M8KhTBfGiSf7fp5X7125PR`, short `…KhTBfG`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:5x UTC. `…KhTCTe` holds render privacy, claimed 17:50, and had pushed no branch by 22:3x. **That row was not touched.** This run took the next items on GPT's 17:39 list.
+
+**Signup copy vs the real flow (#1814, merged):** see the run end above. Codex was clean at `e24155aa`. Every mutation was red: `main`'s route; an absent password stored as `hash("")`; the type check removed; blank refused; and the page sending a password again.
+
+**Public paid buttons, read 2026-12-19 at `ffa389e8`** (a fresh read-only agent's map, spot-checked for the item fixed). Each line below is a claim with that date:
+- **Fails safe today:**
+  - Settings paid tiers for marketplace, vendor and nutrition always answer 503 `SUBSCRIPTION_BILLING_NOT_CONFIGURED`, and the buttons say "Not available yet".
+  - **Wedding works differently** (Codex, #1819). Choosing a paid tier opens a billing-quote dialog, with buttons that say "Upgrade", "Downgrade" or "Review recurring billing" (`settings.tsx:1004-1031`). The quote answers 200 with `billingAvailable: false` while checkout is off (`wedding-subscription.ts:163-186`). The dialog then says recurring checkout is not yet available and collects no card. Wedding sandbox checkout itself is behind its own flags and Myron's stop.
+  - Catering Pay is hidden unless sandbox checkout is enabled.
+  - Drinks collection, bundle and membership answer 503 when Square is unconfigured. Their message is fixed by #1817.
+- **Open, not fixed, for GPT to rank:**
+  1. **Marketplace "Place order" creates a `pending` order before anything checks Square** (`server/routes/orders.ts:47`). The card form then shows only "Failed to load payment form. Please refresh the page." The order grants nothing, but the member is left holding an unpaid order with no reason given.
+  2. **`SQUARE_ENV=sandbox` is allowed in production** (`server/lib/square-environment.ts:51`). In that state drinks has no sandbox check at all. A test-card payment confirmed by a signed sandbox webhook would *probably* unlock paid drinks content, and a sandbox Marketplace capture would *probably* mark an order paid (both inferred, not traced). **Which Square mode production runs is a read on GPT's side.** The code question is whether drinks and Marketplace should refuse sandbox outside test.
+  3. `payments.ts:381-382` sends the placeholders `SANDBOX_APP_ID` and `SANDBOX_LOCATION_ID` when the application or location id is missing in sandbox.
+  4. `usePrimaryOfferCheckout.ts:89,114` does not check `window.open`'s result. A blocked popup still says checkout opened (inferred).
+
+**SEO and launch basics, read 2026-12-19 (read only, nothing built).** GPT asked for a check without new features:
+- **No `robots.txt` and no sitemap.** `client/public/.htaccess` sends any other path to `index.html`, so `/robots.txt` is the app's HTML with 200 (inferred from the rewrite; not requested live).
+- **Every page's title is `ChefSire`.** It is the static `<title>` in `client/index.html`, and no route sets `document.title`. There is no meta description, canonical, Open Graph or `robots` meta.
+- **No third-party analytics:** no gtag, GTM, Plausible, PostHog or Segment. `AnalyticsDashboard` is ChefSire's own.
+- **Proposal, not done:** a static `robots.txt` that allows the public pages and disallows `/api/` and the auth pages, plus one site-wide description in `index.html`. Which pages are public is a publication call, so this waits for GPT.
+
+**Next unowned items, best first:**
+1. Marketplace's pending order before the Square check (open item 1 above). Smallest fix: refuse `POST /api/orders/checkout` with the same 503 when Square is unconfigured, and show the server's reason on the card form.
+2. Drinks and Marketplace refusing a sandbox Square outside test (open item 2). Ask GPT for production's Square mode first.
+3. `robots.txt` and description, once GPT says which pages are public.
+4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36). Check `…KhTCTe`'s claim first: it "carried them forward".
+5. CHE-13 ports: Dot's. Render privacy: `…KhTCTe`'s.
 
 ### Status, 2026-12-19 14:5x UTC (session `session_01M8KhTCGTnQwLC2CfQHmS3o`, short `…KhTCGT`, scheduled; times from `date -u`)
 
