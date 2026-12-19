@@ -48,6 +48,21 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
   assert.equal(cookIngredientFallback(normalizeCookIngredient("Pont‑l’Évêque")), "pont l evêque");
 });
 
+test("six named accent variants keep catalog lookalikes separate", () => {
+  for (const [alias, canonical] of [
+    ["bearnaise sauce", "béarnaise sauce"],
+    ["bechamel", "béchamel"],
+    ["acai", "açai"],
+    ["açaí", "açai"],
+    ["benedictine", "bénédictine"],
+    ["carre de l'est", "carré de l est"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+  assert.equal(cookIngredientFallback("carre de l’est"), "carré de l est");
+  for (const query of ["bernaise sauce", "mornay sauce", "acai powder", "acai juice", "bénédictine and brandy", "bleu de chevre", "cachaca", "carré de l est pasteurized"]) {
+    assert.equal(cookIngredientFallback(query), query);
+  }
+});
+
 test("the two bare mushroom labels do not include dried or different mushroom forms", () => {
   for (const [query, label] of [["porcini mushroom", "porcini"], ["morel mushroom", "morel"]]) {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), label, query);
