@@ -143,8 +143,14 @@ r.put("/:id", requireAuth, async (req, res) => {
       // Blank or null removes the phone; anything else must be a valid number.
       phone: z.string().max(32).nullable().optional(),
     });
-    const { phone, ...profile } = schema.parse(req.body);
+    const { phone, username, ...profile } = schema.parse(req.body);
     const body: Record<string, unknown> = { ...profile };
+    if (username !== undefined) {
+      // Signup's rule: trimmed and non-empty. Uniqueness ignoring letter case is enforced by updateUserProfile under a lock.
+      const trimmed = username.trim();
+      if (!trimmed) return res.status(400).json({ message: "Username is required" });
+      body.username = trimmed;
+    }
     if (phone !== undefined) {
       if (phone === null || !phone.trim()) {
         body.phone = null;
@@ -156,7 +162,7 @@ r.put("/:id", requireAuth, async (req, res) => {
     }
 
     // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
-    const updated = await storage.updateUser(req.params.id, body);
+    const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
@@ -167,6 +173,9 @@ r.put("/:id", requireAuth, async (req, res) => {
     }
     if (error?.code === "23505" && /phone/i.test(error?.constraint ?? "")) {
       return res.status(400).json({ message: "That phone number is already on another account" });
+    }
+    if (error?.code === "23505" && /username/i.test(error?.constraint ?? "")) {
+      return res.status(400).json({ message: "That username is taken. Try another" });
     }
     console.error("PUT /users/:id error", error);
     res.status(500).json({
