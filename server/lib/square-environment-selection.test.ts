@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SquareEnvironment } from "square";
+import ts from "typescript";
 import { SquareEnvironmentConfigError, isExplicitSandboxEnvironment, resolveSquareEnvironment, tryResolveSquareEnvironment } from "./square-environment";
 import {
   createConnectedSquareClient,
@@ -264,7 +265,8 @@ test("only square-environment.ts reads SQUARE_ENV, and only square-integration.t
   for (const file of sourceFiles(SERVER)) {
     const relative = path.relative(SERVER, file);
     const text = readFileSync(file, "utf8");
-    const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    // Parser-aware (Codex on #1803): a regex took the text between two "*/*" strings for a comment and dropped it.
+    const code = withoutComments(file, text);
     if (relative !== path.join("lib", "square-environment.ts")) {
       // `process.env.SQUARE_ENV` was the only shape this looked for, so `const env = process.env; env.SQUARE_ENV`
       // walked straight past it -- which is how routes/wedding-square-sandbox-card-setup.ts kept its own copy of
@@ -288,4 +290,197 @@ test("marketplace capture, refund and the public config route consult the shared
   assert.equal((payments.match(/squareEnvironmentConfigured\(\)/g) ?? []).length, 2, "capture and refund guards");
   assert.match(payments, /tryResolveSquareEnvironment\(\)/);
   assert.doesNotMatch(payments, /NODE_ENV/);
+});
+
+/* ------------------------- structural guard, second half: no LIVE call can route around the policy ------------------------- */
+
+/**
+ * The guard above forbids two SPELLINGS outside the factory: `new SquareClient(` and `SquareEnvironment.Production`. That left
+ * open every other way to reach Square's LIVE API without asking `resolveSquareEnvironment`, so without the
+ * `SQUARE_LIVE_PAYMENTS_ENABLED=true` switch that makes going live Myron's deliberate act (done-condition 5):
+ *  - a raw `fetch("https://connect.squareup.com/v2/...")`. Eleven wedding modules already call the SANDBOX host with raw
+ *    fetch, so pointing one of them at the live host is the natural edit, and nothing would have noticed;
+ *  - `new Square.SquareClient(...)` after `import * as Square from "square"`, or an aliased `import { SquareClient as C }`;
+ *  - a client handed the live base URL as a string `environment`, which the SDK accepts.
+ * None of these existed on 2026-12-19; this makes that a rule rather than an observation. The rule is positive: outside the
+ * factory, a server file may take TYPES and `WebhooksHelper` (signature checks, no network) from `square`, and nothing else,
+ * and no server file but the factory may name the live API host at all. It does not catch a host assembled at runtime from
+ * pieces or read from configuration; nothing static can.
+ */
+const FACTORY = path.join("lib", "square-integration.ts");
+const RUNTIME_IMPORTS_ALLOWED_OUTSIDE_FACTORY = new Set(["WebhooksHelper"]);
+const LIVE_HOST = /squareup\.com/i; // "squareupsandbox.com" does not contain this, so the Sandbox host is untouched
+
+function scriptKindOf(fileName: string): ts.ScriptKind {
+  return /\.(m|c)?js$/.test(fileName) ? ts.ScriptKind.JS : /\.tsx$/.test(fileName) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+}
+
+/**
+ * The source with its comments removed by TypeScript's own printer, so string and template contents survive intact. A
+ * regex cannot do this: Codex showed on #1803 that two `Accept: "*\/*"` header strings made `/\*[\s\S]*?\*\//` swallow
+ * everything between them, a live `fetch` included.
+ */
+function withoutComments(fileName: string, text: string): string {
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false, scriptKindOf(fileName));
+  return ts.createPrinter({ removeComments: true }).printFile(source);
+}
+
+/** Every way `fileName`'s source obtains something at runtime from the `square` package, other than what is allowed. */
+function squareRuntimeReachOutsideFactory(fileName: string, text: string): string[] {
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, scriptKindOf(fileName));
+  // Parentheses and type assertions are transparent: `require(("square"))` and `require("square" as const)` load it too.
+  const unwrap = (node: ts.Node | undefined): ts.Node | undefined => {
+    while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+      || ts.isNonNullExpression(node) || ts.isTypeAssertionExpression(node))) node = node.expression;
+    return node;
+  };
+  const isSquare = (raw: ts.Node | undefined) => {
+    const node = unwrap(raw);
+    return !!node && ts.isStringLiteralLike(node) && (node.text === "square" || node.text.startsWith("square/"));
+  };
+  /** The argument that names the module: the first, or for `loader.call(this, "square")` / `.apply(this, ["square"])` the second. */
+  const loadedName = (call: ts.CallExpression): ts.Node | undefined => {
+    const callee = unwrap(call.expression);
+    if (callee && ts.isPropertyAccessExpression(callee) && (callee.name.text === "call" || callee.name.text === "apply")) {
+      const second = unwrap(call.arguments[1]);
+      if (callee.name.text === "apply" && second && ts.isArrayLiteralExpression(second)) return second.elements[0];
+      return second;
+    }
+    return call.arguments[0];
+  };
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && isSquare(node.moduleSpecifier)) {
+      const clause = node.importClause;
+      if (!clause) found.push("side-effect import of square");
+      else if (!clause.isTypeOnly) {
+        if (clause.name) found.push(`default import ${clause.name.text}`);
+        const bindings = clause.namedBindings;
+        if (bindings && ts.isNamespaceImport(bindings)) found.push(`namespace import * as ${bindings.name.text}`);
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const element of bindings.elements) {
+            if (element.isTypeOnly) continue;
+            const imported = (element.propertyName ?? element.name).text;
+            if (!RUNTIME_IMPORTS_ALLOWED_OUTSIDE_FACTORY.has(imported)) found.push(`imports ${imported}`);
+            else if (element.propertyName) found.push(`imports ${imported} under another name`);
+          }
+        }
+      }
+    } else if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference)
+      && isSquare(node.moduleReference.expression)) {
+      found.push(`import ${node.name.text} = require("square")`);
+    } else if (ts.isExportDeclaration(node) && isSquare(node.moduleSpecifier) && !node.isTypeOnly) {
+      const named = node.exportClause && ts.isNamedExports(node.exportClause) ? node.exportClause.elements : undefined;
+      if (!named) found.push("re-exports square wholesale");
+      else for (const element of named) if (!element.isTypeOnly) found.push(`re-exports ${(element.propertyName ?? element.name).text}`);
+    } else if (ts.isCallExpression(node) && (isSquare(node.arguments[0]) || isSquare(loadedName(node)))) {
+      // ANY call given the package name loads it, whatever the callee is called: require, module.require, a
+      // createRequire(import.meta.url) loader under any name, import(). Codex on #1803 showed `module.require` and a
+      // renamed createRequire walking past a check that knew only `require`. No server call passes "square" for any
+      // other reason (measured 2026-12-19: none at all), so this costs nothing.
+      found.push(`loads square through ${node.expression.kind === ts.SyntaxKind.ImportKeyword ? "import()" : node.expression.getText(source)}()`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+function serverSources(dir: string = SERVER, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    // test-support is scanned too: shipped code imports from it (lib/closure-feature.ts takes local-test-database), so
+    // excluding it would leave a directory a live call could be put in and reached from production.
+    if (entry === "node_modules" || entry === "dist") continue;
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) serverSources(full, out);
+    else if (/\.(tsx?|m?js|cjs)$/.test(entry) && !/\.test\.(tsx?|m?js)$/.test(entry) && !/\.d\.ts$/.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+test("the detector flags every shape of reaching Square around the factory, and passes what is allowed", () => {
+  const flagged = (text: string, file = "x.ts") => squareRuntimeReachOutsideFactory(file, text).length > 0;
+  for (const bypass of [
+    'import { SquareClient } from "square";',
+    'import { SquareClient as C } from "square";',
+    'import { WebhooksHelper as W } from "square";',
+    'import { SquareEnvironment, WebhooksHelper } from "square";',
+    'import * as Square from "square"; new Square.SquareClient({});',
+    'import Square from "square";',
+    'import "square";',
+    'import sq = require("square");',
+    'export { SquareClient } from "square";',
+    'export * from "square";',
+    'const { SquareClient } = await import("square");',
+    'import { SquareClient } from "square/legacy";',
+  ]) assert.equal(flagged(bypass), true, `not flagged: ${bypass}`);
+  assert.equal(flagged('const { SquareClient } = require("square");', "x.mjs"), true, "require() in a .mjs script");
+  // Codex on #1803: CommonJS member calls and a renamed createRequire loader.
+  assert.equal(flagged('const { SquareClient: C } = module.require("square"); new C({ token });', "x.cjs"), true, "module.require");
+  assert.equal(flagged('import { createRequire } from "node:module"; const load = createRequire(import.meta.url); const { SquareClient } = load("square");', "x.mjs"), true, "createRequire under another name");
+  assert.equal(flagged('const sq = globalThis.require?.call(null, "x") ?? process.mainModule.require("square/legacy");', "x.cjs"), true, "member require of a subpath");
+  // Codex on #1803, round 3: a wrapped literal, and the name passed through .call / .apply.
+  assert.equal(flagged('const { SquareClient: C } = require(("square")); new C({ token });', "x.cjs"), true, "parenthesised literal");
+  assert.equal(flagged('const m = require("square" as string);'), true, "type assertion around the literal");
+  assert.equal(flagged('const { SquareClient } = require.call(null, "square");', "x.cjs"), true, "require.call");
+  assert.equal(flagged('const { SquareClient } = require.apply(null, [("square")]);', "x.cjs"), true, "require.apply");
+  // Data uses of the provider name stay legal (measured 2026-12-19: 12 in 5 files, e.g. marketplace-payment.ts).
+  assert.equal(flagged('const rows = where(eq(table.paymentProvider, "square")); const p = { provider: "square" as const };'), false, "the provider name as data");
+
+  /*
+   * What this guard claims, written down so review rounds have an end (the assert-coverage audit took 19): it catches every
+   * way a person writing ORDINARY code loads the package or names the live host -- static import and export, require,
+   * module.require, a createRequire loader under any name, import(), .call/.apply, wrapped literals, and the host as text.
+   * It does NOT claim to defeat deliberate obfuscation: eval, a module name or host built from pieces or held in a
+   * variable, or a path into node_modules. Nothing static can, and code written that way would not pass review.
+   */
+  for (const allowed of [
+    'import { WebhooksHelper } from "square";',
+    'import type { SquareClient, Square } from "square";',
+    'import { type SquareClient, WebhooksHelper } from "square";',
+    'export type { Square } from "square";',
+    'import { SquareClient } from "./square-integration";',
+  ]) assert.equal(flagged(allowed), false, `flagged but allowed: ${allowed}`);
+
+  assert.match('fetch("https://connect.squareup.com/v2/payments")', LIVE_HOST);
+  assert.match("const base = `https://pci-connect.squareup.com`;", LIVE_HOST);
+  assert.doesNotMatch(withoutComments("x.ts", 'fetch("https://connect.squareupsandbox.com/v2/payments")'), LIVE_HOST);
+  assert.doesNotMatch(withoutComments("x.ts", "// the live host is connect.squareup.com\nconst x = 1;"), LIVE_HOST);
+  assert.doesNotMatch(withoutComments("x.ts", "/* connect.squareup.com */ const x = 1;"), LIVE_HOST);
+  // Codex on #1803: two "*/*" strings are not a comment, and a live request between them must stay visible.
+  const between = 'const a = { Accept: "*/*" };\nfetch("https://connect.squareup.com/v2/payments", { headers: a });\nconst b = { Accept: "*/*" };';
+  assert.match(withoutComments("x.ts", between), LIVE_HOST, "a live call between two */* strings");
+  assert.match(withoutComments("x.ts", "const u = `https://${'connect'}.squareup.com/v2`; // tail"), LIVE_HOST, "template contents survive");
+  assert.match(withoutComments("x.mjs", 'const u = "https://connect.squareup.com"; /* x */'), LIVE_HOST, ".mjs is parsed too");
+});
+
+test("only square-integration.ts may name Square's LIVE host or take a client or environment from the square package", () => {
+  const files = serverSources();
+  const factory = files.find((file) => path.relative(SERVER, file) === FACTORY);
+  assert.ok(factory, "the scan must reach the factory");
+  const factoryText = readFileSync(factory, "utf8");
+  // Positive controls: the factory is the one place that does both, so a scan that cannot see them is blind, not clean.
+  assert.match(withoutComments(factory, factoryText), LIVE_HOST, "the factory names the live host; the scan must see it");
+  assert.ok(squareRuntimeReachOutsideFactory(factory, factoryText).some((hit) => hit === "imports SquareClient"),
+    "the factory imports SquareClient; the detector must see it");
+
+  let squareImporters = 0;
+  let rawSandboxCallers = 0;
+  const violations: string[] = [];
+  for (const file of files) {
+    const relative = path.relative(SERVER, file);
+    if (relative === FACTORY) continue;
+    const text = readFileSync(file, "utf8");
+    const code = withoutComments(file, text);
+    if (/\bfrom\s*["']square(\/[^"']*)?["']/.test(code)) squareImporters++;
+    if (/squareupsandbox\.com/.test(code)) rawSandboxCallers++;
+    if (LIVE_HOST.test(code)) violations.push(`${relative}: names Square's live host`);
+    for (const hit of squareRuntimeReachOutsideFactory(relative, text)) violations.push(`${relative}: ${hit}`);
+  }
+  assert.deepEqual(violations, [], "LIVE Square must go through square-integration.ts, which asks resolveSquareEnvironment");
+  // Measured 2026-12-19 over 476 server source files: 5 others import from "square" (types or WebhooksHelper) and 11 call
+  // the Sandbox host directly.
+  // Floors, not counts: they prove the walk reached the files this guard exists for.
+  assert.ok(squareImporters >= 4, `only ${squareImporters} files outside the factory mention "square"; the walk is not reaching them`);
+  assert.ok(rawSandboxCallers >= 9, `only ${rawSandboxCallers} files call the Sandbox host directly; the walk is not reaching them`);
 });

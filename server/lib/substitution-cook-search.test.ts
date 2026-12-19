@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient } from "./substitution-cook-search.ts";
+import { dedupeCookRows, escapeCookLike, normalizeCookIngredient, cookIngredientFallback, parseCookDietTags, suggestCookIngredient, reviewedCookDisplayLabel } from "./substitution-cook-search.ts";
 
 test("cook inputs normalize text, keep LIKE metacharacters literal, and validate multi-tag filters", () => {
   assert.equal(normalizeCookIngredient("  Almond   EXTRACT "), "almond extract");
@@ -89,7 +89,17 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
   assert.equal(cookIngredientFallback("confectioner’s sugar"), "confectioners sugar");
   assert.equal(cookIngredientFallback("bicarbonate of soda"), "baking soda");
   assert.equal(cookIngredientFallback(normalizeCookIngredient(" RIPE  BAEL FRUIT ")), "bael fruit");
+  for (const [display, legacy] of [
+    ["Molasses", "molass"], ["Blackstrap molasses", "blackstrap molass"],
+    ["Pomegranate molasses", "pomegranate molass"], ["Sorghum molasses", "sorghum molass"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${display.toUpperCase()}  `)), legacy);
+    assert.equal(reviewedCookDisplayLabel(legacy), display);
+    assert.equal(cookIngredientFallback("sorghum syrup"), "sorghum molass");
+    assert.equal(reviewedCookDisplayLabel(normalizeCookIngredient(display)), null);
+  }
   for (const input of [
+    "molass", "light molasses", "molasses powder", "pomegranate molasses syrup", "molasses sugar",
     "coriander", "cilantro", "salted butter", "unsalted butter", "green onion", "scallion", "baking powder",
     "unripe bael fruit", "very ripe bael fruit", "ripe bael fruit pulp",
     "corn starch", "cornstarch", "chicken breast cooked", "tomatoes sun dried", "egg whites", "constructor", "__proto__",
@@ -156,6 +166,23 @@ test("five printed-label Cook aliases keep fresh, dried, ground, and cured forms
 test("black-eyed pea punctuation and plural variants preserve neighboring forms", () => {
   for (const q of ["black-eyed pea", "black eyed peas", "black-eyed peas"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "black eyed pea", q);
   for (const q of ["cowpea", "yellow eye bean", "canned black-eyed peas", "dried black-eyed pea", "black eyed pea dried"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});
+
+test("Cook recognizes frisée and macaroons without folding other forms", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" FRISÉE ")), "frisee");
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" MACAROONS ")), "macaroon");
+  for (const q of ["friselle", "fnsee", "curly endive", "fresh frisée", "macaron", "coconut macaroons", "macaron shells"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook recognizes only the reviewed crème fraîche spellings", () => {
+  for (const q of [" CRÈME  FRAÎCHE ", "crème fraiche", "creme fraîche", "cre\u0300me frai\u0302che"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "creme fraiche");
+  }
+  for (const q of ["cream", "fresh cream", "sour cream", "reduced-fat crème fraîche", "crème fraîche powder", "chocolate creme fraiche"]) {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
   }
 });

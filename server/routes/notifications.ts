@@ -4,6 +4,7 @@ import { and, eq, desc } from "drizzle-orm";
 import { db } from "../db";
 import { notifications } from "../../shared/schema";
 import { requireAuth } from "../middleware";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -43,7 +44,7 @@ router.get("/", requireAuth, async (req, res) => {
       offset,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -59,7 +60,7 @@ router.get("/unread-count", requireAuth, async (req, res) => {
 
     return res.json({ count: unreadNotifs.length });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -81,7 +82,7 @@ router.put("/:id/read", requireAuth, async (req, res) => {
 
     return res.json(updated);
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -97,7 +98,7 @@ router.put("/mark-all-read", requireAuth, async (req, res) => {
 
     return res.json({ success: true });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -116,7 +117,7 @@ router.delete("/clear-all", requireAuth, async (req, res) => {
 
     return res.json({ success: true });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -137,7 +138,7 @@ router.delete("/:id", requireAuth, async (req, res) => {
 
     return res.json({ success: true });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
