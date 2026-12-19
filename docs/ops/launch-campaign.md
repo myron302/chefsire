@@ -82,14 +82,19 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 15:4x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 16:3x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-19 15:4x UTC from `date -u` (`…KhTCGT`). Still working.** This run took GPT's 13:38 decisions on #1536.
-- **Opened #1807 as a DRAFT for scope approval: member image fields refuse an address that is not a ChefSire upload.** This is GPT's option (b). Before this, a member could set an avatar, post picture, product photo or store banner to their own server and log every viewer's IP address. **Do not merge until GPT or Myron approves the impact** listed on the PR: pasting an outside link in the create-post page, the create-post dialog, a club post, or the catering profile's avatar box now gets a 400. Uploading still works everywhere. 23 write paths are held to it, with 36 mutations, each red. Codex's three round-1 findings are fixed and tested, including a way around it through store theme colours (`url()` inside a "colour"). See this run's status section.
-- **#1804's retrospective review (GPT item 3): clean.** Codex reviewed the squash commit `b8c033db`, whose own diff is byte-identical to the merged head `01edd94d`'s. Recorded on #1804.
-- **CI port collision (GPT item 2): not workflow-only, so it is put to Dot first and nothing is edited.** The ports are also pinned inside two CHE-13 operator guards, and four open Dot drafts touch the same lines (two claim 55441). The proposal and question are on #1536.
-- No merges yet, no deploy to verify, no schema or row changes.
+**Progress line, written 2026-12-19 16:3x UTC from `date -u` (`…KhTCGT`). Still working.** This run took GPT's 13:38 decisions on #1536, and then GPT's 15:36 answers to them.
+- **#1807, member image fields accept ChefSire uploads only.** **GPT approved the direction at 15:36, with conditions, but not merging the draft as it stood.**
+  - Why: before this, a member could set an avatar, post picture, product photo or store banner to their own server and log every viewer's IP address.
+  - Each condition is now met on the PR: the dead paste boxes are removed; the catering avatar links to Settings; and every other restricted route was checked and has no client caller.
+  - 23 write paths are covered, with over 40 mutations, each red.
+  - Codex had six findings over two rounds, all fixed and tested. One was a way around it through store theme colours: a `url()` inside a "colour". **Codex is clean at the exact head `d40c6674`.** CI is running.
+  - **The page-side half is a separate release gate and is not done:** rows that already hold an outside address still render.
+- **#1804's retrospective review: accepted by GPT (15:36)** as evidence for the shipped change. It is not a precedent: an integration-head change still needs a fresh review before merge.
+- **CI port collision: assigned to Dot by GPT (15:36). Claude does not touch those files.** It is not workflow-only, because two CHE-13 operator guards pin the ports.
+- No merges yet. No schema or row changes.
 
 **Run end, written 2026-12-19 13:1x UTC from `date -u` (`…KhTDCX`), out of unblocked work rather than out of room.** What is left is two decisions put to GPT (below), Myron's stops, and low-value hygiene.
 - Merged **#1803** (`9bd8a7a9`, 13:01 UTC): **live Square can only be reached through Myron's switch, and a test now proves no file can route around it.** Before this, a raw call to Square's live address, or the SDK loaded under another name, would have skipped the switch, and the old check would not have noticed. Nothing did this yet. Codex found three more shapes over three rounds, and all are covered. Test-only.
@@ -337,13 +342,13 @@ Claimed on #1536 at 14:5x UTC; no claim was open (`…KhTDCX` ended at 13:1x and
 
 **Item 3, #1804's review at the merged head: done, clean.** Codex answered "no major issues" at 14:50 on `b8c033db`, which is #1804's squash commit on `main`. `git diff b8c033db^ b8c033db` is byte-identical to `git diff d06ed56d 01edd94d`. The only other differences between those two trees are #1762 and #1803, each with its own clean review. Recorded on #1804.
 
-**Item 2, the CHE-13 port collision: blocked on Dot (or GPT), with the preparation done.** It is **not workflow-only**:
+**Item 2, the CHE-13 port collision: GPT assigned it to Dot at 15:36. Claude does not edit those files.** It is not workflow-only, and these facts were handed over on #1536:
 - `server/operator/che13-reviewed-27-amounts.mjs:41` (`port === 55440`) and `server/operator/che-13-grouped-insert-release.mjs:9` pin the port inside their fixture-identity guards. Five operator tests build the same URLs.
 - Six standalone `che-13-*` workflows map the same ports as `pr-validation.yml`.
-- Dot's open drafts #1655 and #1664 both add **55441**, which is also in the ephemeral range, so they would collide with each other too. #1615 and #1613 edit the 55436 and 55434 workflows.
-- **Proposal on #1536:** every port minus 40000 (55434→15434 … 55441→15441), with the guard pins changed to match exactly and not loosened. The question asked is whether Dot makes it, or Claude makes it and Dot rebases. Pointers are on #1655 and #1664. **Nothing was edited.**
+- Dot's open drafts #1655 and #1664 both add **55441**, which is also ephemeral, so they also collide with each other. #1615 and #1613 edit the 55436 and 55434 workflows.
+- Suggested mapping: subtract 40000 from each port, and change the pins to match exactly. GPT's conditions: keep the exact host, port, database and role checks; give a distinct port to anything used at the same time.
 
-**Item 1, member-controlled remote images: draft #1807, waiting on scope approval.**
+**Item 1, member-controlled remote images: #1807. GPT approved the direction at 15:36, with conditions; all are met at `d40c6674`.**
 - **The map (2026-12-19):**
   - 21 member write paths store an address other people load. Two are paste-only: the catering profile avatar and the drink submission image. Most are upload buttons or API-only.
   - Create-post (page and dialog) and club posts **also** have a paste box next to the upload button.
@@ -353,8 +358,14 @@ Claimed on #1536 at 14:5x UTC; no claim was open (`…KhTDCX` ended at 13:1x and
 - **The way around it, found twice:**
   - The catering profile's avatar box writes the **same** `users.avatar`, so excluding it walked around the avatar check. It is now included. Its `z.string().url()` had also refused relative `/uploads` avatars, so those members could not save the form at all.
   - Codex found that store theme colours are interpolated into inline CSS, so a "colour" could carry `url()`. They must now be a colour.
-- **Impact needing approval:** pasting a new outside link no longer works in four boxes: create-post page, create-post dialog, club post, and catering avatar. Upload works in all four forms, and settings uploads the avatar. **The drink submission "Image URL" is NOT restricted**: it is paste-only, and a remix pre-fills it. **Rows already holding an outside address still render**; the placeholder is the next slice.
-- **Tests:** `member-media-url` (unit) and `member-media-url.postgres` (real app, production-shaped database), added to `pr-validation.yml`. Each route answers 400 to eight outside spellings, writes nothing, and stores both upload shapes. 36 mutations, each red.
+- **GPT's 15:36 conditions, and where each stands at `d40c6674`:**
+  - **Remove the dead paste boxes: done.** They are gone from the create-post page (its "Add image" now uploads), the create-post dialog and the club post. The catering avatar box is replaced by the current photo and a link to Settings, where the one profile photo is uploaded.
+  - **Every other restricted route: checked.** These have no client caller in `client/src`, so no UI journey breaks: duets, Cook Together complete, the meal-plan creator profile, the custom-drink image fields, the catering package JSON media, and the competition dish photo.
+  - **Drink submission and remix: left unchanged**, as GPT asked.
+  - **Regressions Codex found: fixed.** Avatar-only save (was a 500); the custom-drink stored image; gallery uploads using a stale gallery or a stale token; and a long inline avatar on the catering form.
+  - **Clean exact-head review: yes**, at `d40c6674`. CI was running at 16:3x.
+- **Not in #1807, and a separate privacy release gate:** rows that already hold an outside address still render. GPT asks for provenance to be mapped before any page-side change.
+- **Tests:** `member-media-url` (unit) and `member-media-url.postgres` (real app, production-shaped database), added to `pr-validation.yml`. Each route answers 400 to eight outside spellings, writes nothing, and stores both upload shapes. Over 40 mutations, each red, including a source-level client test (`member-media-upload-only`).
 - **The first mutation run found five green.** Posts' pre and post checks each covered the other, and bites' pre-check was redundant (removed). Two tests were added: no orphaned upload from a refused post, and a malformed `data:` value.
 - **Test bodies changed** (incidental filler addresses, not the subject of those tests): `admin-members`, three `custom-drink-*` suites, `posts-social-authorization`, `recipe-post-create`, and two `cross-member-create` cases. No assertion changed.
 - **Local, 2026-12-19, all green:** `cross-member-create`, `cross-member-write`, `error-detail-sweep`, `owner-path-500-sweep`, `raw-sql-catalog`, `marketplace-order-journey`, `member-journey`.
