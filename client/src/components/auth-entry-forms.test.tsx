@@ -150,7 +150,8 @@ for (const page of ["login", "signup"] as const) {
       if (page === "signup") {
         await act(async () => {
           s.view.root.findByProps({ name: "signup_email" }).props.onChange({ target: { value: "unfinished@example.test" } });
-          s.view.root.findByProps({ name: "signup_password" }).props.onChange({ target: { value: "unfinished-password" } });
+          // Signup has no password field (it is chosen on the emailed link, #1814); the phone is the second unfinished field.
+          s.view.root.findByProps({ name: "signup_phone" }).props.onChange({ target: { value: "(860) 555-1234" } });
           form.props.onSubmit({ preventDefault() {} });
         });
       } else {
@@ -173,7 +174,7 @@ for (const page of ["login", "signup"] as const) {
       assert.equal(s.view.root.findByType("form"), form);
       if (page === "signup") {
         assert.equal(s.view.root.findByProps({ name: "signup_email" }).props.value, "unfinished@example.test");
-        assert.equal(s.view.root.findByProps({ name: "signup_password" }).props.value, "unfinished-password");
+        assert.equal(s.view.root.findByProps({ name: "signup_phone" }).props.value, "(860) 555-1234");
       }
       // The existing recovery run is still active; uncertainty must not trigger logout.
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
@@ -254,11 +255,13 @@ for (const page of ["login", "signup"] as const) {
     try {
       const form = s.view.root.findByType("form");
       const email = s.view.root.findByProps({ id: "email" });
-      const password = s.view.root.findByProps({ id: "password" });
+      // Signup has no password field (it is chosen on the emailed link, #1814), so its second unfinished field is the phone.
+      const second = s.view.root.findByProps({ id: page === "signup" ? "phone" : "password" });
+      const secondValue = page === "signup" ? "(860) 555-1234" : "unfinished-password";
       if (page === "signup") {
         await act(async () => {
           email.props.onChange({ target: { value: "unfinished@example.test" } });
-          password.props.onChange({ target: { value: "unfinished-password" } });
+          second.props.onChange({ target: { value: secondValue } });
           form.props.onSubmit({ preventDefault() {} });
         });
       } else {
@@ -288,12 +291,12 @@ for (const page of ["login", "signup"] as const) {
       assert.equal(s.session().sessionStatus, "unavailable");
       assert.equal(s.view.root.findByType("form"), form);
       assert.equal(s.view.root.findByProps({ id: "email" }), email);
-      assert.equal(s.view.root.findByProps({ id: "password" }), password);
+      assert.equal(s.view.root.findByProps({ id: page === "signup" ? "phone" : "password" }), second);
       assert.equal(JSON.stringify(s.view.toJSON()), before, "inputs, validation and auth errors survive cached continuity");
       assert.deepEqual(s.location.history, [`/${page}`], "cache alone must not redirect");
       if (page === "signup") {
         assert.equal(email.props.value, "unfinished@example.test");
-        assert.equal(password.props.value, "unfinished-password");
+        assert.equal(second.props.value, secondValue);
       }
       s.setMe(() => Promise.resolve(json(200, { success: true, user: verifiedUser })));
       // Allow the existing first scheduled retry to verify the recovered backend.
@@ -366,7 +369,7 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     act(() => {
       for (const [id, value] of Object.entries({
         firstName: "Test", lastName: "Buyer", username: "test-buyer", email: "buyer@example.test",
-        password: "test-password", captcha: "10",
+        captcha: "10",
       })) view.root.findByProps({ id }).props.onChange({ target: { value } });
       view.root.findByProps({ id: "terms" }).props.onChange({ target: { checked: true } });
     });
@@ -377,6 +380,7 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     assert.equal(method, "POST");
     assert.ok(body instanceof FormData);
     assert.equal(body.get("email"), "buyer@example.test");
+    assert.equal(body.get("password"), null, "signup sends no password: it is chosen on the emailed link (#1814)");
     assert.deepEqual(body.getAll("checkoutReturn"), expected ? [expected] : []);
     assert.equal(p.location.history.at(-1), "/verify-email" + nextSearch(expected));
     assert.equal(p.storage.get(verificationEmailKey), "buyer@example.test");
