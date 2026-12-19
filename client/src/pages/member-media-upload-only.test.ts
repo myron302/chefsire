@@ -34,3 +34,15 @@ test("the settings page still uploads the avatar the catering form links to", ()
   assert.match(source, /id="avatar-upload"/);
   assert.match(source, /\/api\/upload\/image/);
 });
+
+test("create-post: a gallery upload appends to the gallery as it is now, and is discarded if the media was cleared or replaced", () => {
+  const source = read("pages/social/create-post.tsx");
+  const start = source.indexOf("const addUploadedImagesToGallery");
+  const handler = source.slice(start, source.indexOf("\n  };\n", start));
+  assert.ok(start > 0 && handler.length > 0, "addUploadedImagesToGallery not found");
+  assert.match(handler, /const token = \+\+imageSelectToken\.current/);
+  assert.match(handler, /if \(imageSelectToken\.current !== token\) return;\s*\/\/ Appended/);
+  assert.match(handler, /if \(imageSelectToken\.current === token\) setIsUploading\(false\)/);
+  assert.match(handler, /setFormData\(\(prev\) =>[\s\S]*buildPostImages\(prev\.imageUrl, prev\.additionalImages\)/);
+  assert.doesNotMatch(handler, /orderedImages/, "the handler must not append to the pre-upload snapshot");
+});

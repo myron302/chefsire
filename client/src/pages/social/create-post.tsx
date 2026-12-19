@@ -751,6 +751,9 @@ export default function CreatePost() {
       toast({ variant: "destructive", description: "Additional gallery items must be images." });
       return;
     }
+    // The same selection token as the main upload: clearing or replacing the media while this runs discards its result and
+    // leaves the newer upload's loading state alone (Codex, #1807).
+    const token = ++imageSelectToken.current;
     setIsUploading(true);
     try {
       const urls = await Promise.all(files.map(async (file) => {
@@ -763,11 +766,18 @@ export default function CreatePost() {
         }
         return (await res.json()).url as string;
       }));
-      syncImages([...orderedImages, ...urls.map((url, index) => ({ id: `${Date.now()}-${index}-${url}`, url }))]);
+      if (imageSelectToken.current !== token) return;
+      // Appended to the gallery as it is NOW, not as it was when the upload started.
+      setFormData((prev) => {
+        const current = buildPostImages(prev.imageUrl, prev.additionalImages);
+        const added = urls.map((url, index) => ({ id: `${Date.now()}-${index}-${url}`, url }));
+        return { ...prev, ...splitPostImages([...current, ...added]) };
+      });
     } catch (error: any) {
+      if (imageSelectToken.current !== token) return;
       toast({ variant: "destructive", description: error.message || "Failed to upload file" });
     } finally {
-      setIsUploading(false);
+      if (imageSelectToken.current === token) setIsUploading(false);
     }
   };
 
@@ -1059,7 +1069,7 @@ export default function CreatePost() {
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() => moveImage(index, -1)}
-                                  disabled={index === 0}
+                                  disabled={isUploading || index === 0}
                                 >
                                   <ChevronLeft className="h-4 w-4" />
                                 </Button>
@@ -1069,7 +1079,7 @@ export default function CreatePost() {
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() => moveImage(index, 1)}
-                                  disabled={index === orderedImages.length - 1}
+                                  disabled={isUploading || index === orderedImages.length - 1}
                                 >
                                   <ChevronRight className="h-4 w-4" />
                                 </Button>
@@ -1079,6 +1089,7 @@ export default function CreatePost() {
                                   size="icon"
                                   className="h-8 w-8"
                                   onClick={() => removeImageAt(index)}
+                                  disabled={isUploading}
                                 >
                                   <X className="h-4 w-4" />
                                 </Button>

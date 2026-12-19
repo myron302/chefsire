@@ -399,14 +399,25 @@ if (!PG_URL) {
   });
 
   test("the catering profile form keeps a relative upload avatar and an inline one, which `.url()` used to refuse", async () => {
-    for (const stored of ["/uploads/avatar-local.png", PNG_1PX]) {
-      const me = await member("catkeep", { avatar: stored });
-      const { publicAvatarValue } = await import("../lib/inline-avatar");
-      const res = await call("PUT", `/api/catering/users/${me}/profile`, me,
-        { displayName: "Chef Kay", avatar: publicAvatarValue(me, stored), specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true });
-      assert.equal(res.status, 200, res.text);
-      assert.equal((await local.query(`SELECT avatar FROM users WHERE id = $1`, [me])).rows[0].avatar, stored);
+    // An inline avatar far longer than any address: the catering page sends the stored value raw (Codex, #1807).
+    const LONG_INLINE = `${PNG_1PX}${"A".repeat(6000)}`;
+    const { publicAvatarValue } = await import("../lib/inline-avatar");
+    for (const stored of ["/uploads/avatar-local.png", PNG_1PX, LONG_INLINE]) {
+      // Sent raw, as the catering page does, and in the public form the settings page uses.
+      for (const form of ["raw", "public"] as const) {
+        const me = await member("catkeep", { avatar: stored });
+        const avatar = form === "raw" ? stored : publicAvatarValue(me, stored);
+        const res = await call("PUT", `/api/catering/users/${me}/profile`, me,
+          { displayName: "Chef Kay", avatar, specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true });
+        assert.equal(res.status, 200, `${String(avatar).slice(0, 40)}: ${res.text}`);
+        assert.equal((await local.query(`SELECT avatar FROM users WHERE id = $1`, [me])).rows[0].avatar, stored);
+      }
     }
+    // A NEW value is still limited: a long outside address is refused.
+    const me = await member("catlong");
+    const res = await call("PUT", `/api/catering/users/${me}/profile`, me,
+      { displayName: "Chef Kay", avatar: `/uploads/${"a".repeat(3000)}.png`, specialty: "Brunch", location: "40.7128,-74.0060", radius: 25, bio: "Twenty years of weekend brunches.", enabled: true });
+    assert.equal(res.status, 400, res.text);
   });
 
   test("sending only the unchanged avatar answers 200 and writes nothing (Codex, #1807)", async () => {

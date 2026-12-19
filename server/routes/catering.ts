@@ -131,11 +131,13 @@ r.put("/users/:id/settings", requireAuth, async (req, res, next) => {
 r.put("/users/:id/profile", requireAuth, async (req, res, next) => {
   try {
     if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
-    const profile = z.object({ displayName: z.string().trim().min(2).max(100), avatar: z.string().max(2048).optional(), specialty: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(200), radius: z.number().int().min(5).max(100), bio: z.string().trim().min(20).max(1000), enabled: z.boolean() }).parse(req.body);
+    const profile = z.object({ displayName: z.string().trim().min(2).max(100), avatar: z.string().optional(), specialty: z.string().trim().min(2).max(100), location: z.string().trim().min(2).max(200), radius: z.number().int().min(5).max(100), bio: z.string().trim().min(20).max(1000), enabled: z.boolean() }).parse(req.body);
     // This writes the same `users.avatar` the settings page does, so it is held to the same rule (lib/member-media-url): a new
     // avatar must be a ChefSire upload, and the form sending back the current one (as stored, or in its public form for an
     // inline image) keeps it exactly as stored. `z.string().url()` here used to accept any outside address and refuse a
-    // relative `/uploads/...` avatar, so a member whose avatar was a local upload could not save this form at all.
+    // relative `/uploads/...` avatar, so a member whose avatar was a local upload could not save this form at all. No length
+    // limit before the unchanged check: the page sends the stored value raw, and an inline avatar is far longer than any
+    // address (Codex, #1807). A NEW value is limited by memberMediaUrlAllowed (2048 characters).
     const current = await storage.getUser(req.params.id);
     if (!current) return res.status(404).json({ message: "User not found" });
     let avatar: string | null;
