@@ -123,6 +123,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   };
 
   const reviewedFoodLabels = [
+    ["beurre manie", "beurre manié"],
+    ["jagermeister", "jägermeister"],
+    ["pate", "pâté"],
+    ["rondele", "rondelé"],
     ["double acting baking powder", "baking powder double acting"],
     ["sweet onions", "sweet onion"],
     ["dried currants", "dried currant"],
@@ -174,6 +178,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await lookup(alias, "vegan")).direct, [], "diet filters do not fall through an exact label");
   }
 
+
+  for (const separate of ["compound butter", "jägermeister cold brew", "mushroom pate", "rondele garlic and herbs"]) {
+    assert.equal((await lookup(separate)).ingredient, null, separate);
+  }
 
   await client.query("BEGIN");
   try {

@@ -210,3 +210,19 @@ test("Cook recognizes only the reviewed crème fraîche spellings", () => {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
   }
 });
+
+
+test("Cook restores four reviewed missing-accent spellings without blanket folding", () => {
+  for (const [alias, canonical] of [
+    ["beurre manie", "beurre manié"],
+    ["jagermeister", "jägermeister"],
+    ["pate", "pâté"],
+    ["rondele", "rondelé"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical, canonical);
+  }
+  for (const separate of ["compound butter", "jägermeister cold brew", "mushroom pate", "rondele garlic and herbs", "creme brulee"]) {
+    assert.equal(cookIngredientFallback(separate), separate, separate);
+  }
+});
