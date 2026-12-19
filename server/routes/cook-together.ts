@@ -8,6 +8,7 @@ import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { resolveSelfUserId } from "../lib/self-scope";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -359,8 +360,9 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
     const { sessionId } = req.params;
 
     const schema = z.object({
-      recordingUrl: z.string().url().optional(),
-      thumbnailUrl: z.string().url().optional(),
+      // ChefSire uploads only (lib/member-media-url), as every other member media field.
+      recordingUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      thumbnailUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
     });
 
     const data = schema.parse(req.body);

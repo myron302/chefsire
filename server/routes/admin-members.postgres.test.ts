@@ -51,7 +51,7 @@ if (!PG_URL) {
       const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who]);
       const staffCall = makeStaffCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => (who === "helper" ? helper.cookie : undefined));
 
-      const created = await call("POST", "/api/posts", "author", { caption: "public dinner", imageUrl: "https://images.example.test/d.jpg", additionalImages: [] });
+      const created = await call("POST", "/api/posts", "author", { caption: "public dinner", imageUrl: "/uploads/fixture-d.jpg", additionalImages: [] });
       assert.equal(created.status, 201, created.text);
       const postId = created.json.id;
       assert.equal((await call("POST", "/api/posts/comments", "fan", { postId, text: "looks great" })).status, 201);

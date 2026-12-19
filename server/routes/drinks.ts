@@ -125,6 +125,10 @@ import { registerCampaignRoutes } from "./drinks/campaign-routes";
 import { registerDashboardRoutes } from "./drinks/dashboard-routes";
 import { registerPlaybookRoutes } from "./drinks/playbook-routes";
 import { registerRolloutRoutes } from "./drinks/rollout-routes";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+
+/** The member-media refusal in this router's `{ ok, error }` shape (lib/member-media-url). */
+const drinkMediaRefusal = (field: string) => ({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(field) });
 
 const r = Router();
 
@@ -29669,6 +29673,7 @@ r.post("/custom-drinks", requireAuth, async (req, res) => {
       ...req.body,
       userId: req.user.id,
     });
+    if (!memberMediaUrlAllowed(drinkData.imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
     
     const drink = await storage.createCustomDrink(drinkData);
     res.status(201).json({ ok: true, drink });
@@ -29697,6 +29702,8 @@ r.patch("/custom-drinks/:id", requireAuth, async (req, res) => {
     if (!parsed.success) {
       return res.status(400).json({ ok: false, error: "Invalid drink data", details: parsed.error.errors });
     }
+    // Checked before storage, like the rest of the body, so a refusal says nothing about whether the drink exists.
+    if (!memberMediaUrlAllowed((parsed.data as { imageUrl?: unknown }).imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
     const updated = await storage.updateOwnedCustomDrink(req.params.id, req.user!.id, toCustomDrinkOwnerPatch(parsed.data));
     if (!updated) return res.status(404).json(DRINK_NOT_FOUND);
     res.json({ ok: true, drink: updated });
@@ -29732,6 +29739,8 @@ r.post("/custom-drinks/:id/photo", requireAuth, async (req, res) => {
       imageUrl: req.body?.imageUrl,
       caption: req.body?.caption,
     });
+    // A drink photo can also become the drink's own image (storage.createOwnedDrinkPhoto), so it is a ChefSire upload too.
+    if (!memberMediaUrlAllowed(photoData.imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
 
     const photo = await storage.createOwnedDrinkPhoto(photoData, req.user!.id);
     if (!photo) return res.status(404).json(DRINK_NOT_FOUND);

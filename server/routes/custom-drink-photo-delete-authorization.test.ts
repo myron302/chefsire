@@ -64,7 +64,7 @@ if (!PG_URL) {
   };
   const post = async (id: string, headers: Record<string, string>) => {
     const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/drinks/custom-drinks/${id}/photo`, {
-      method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ imageUrl: "/u/new.jpg" }),
+      method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ imageUrl: "/uploads/new.jpg" }),
     });
     return { status: r.status, text: await r.text() };
   };

@@ -9,6 +9,7 @@ import { competitions, competitionParticipants } from "../db/competitions.js";
 import type { StoreSocialProof } from "../../shared/store/storeSocialProof.js";
 import { verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
 import { hideServerError } from "../lib/server-error";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -246,6 +247,20 @@ router.patch("/:id", requireAuth, async (req, res) => {
       } as StoreInsert["layout"];
     } else if (layout !== undefined) {
       updateData.layout = normalizeStoreLayout(layout) as StoreInsert["layout"];
+    }
+
+    // The logo and banner a storefront shows must be ChefSire uploads (lib/member-media-url). Checked on the layout
+    // about to be stored, so `customization` and a whole `layout` are held to the same rule; the store's current logo
+    // and banner are kept as they are.
+    if (updateData.layout !== undefined) {
+      const before = normalizeStoreLayout(existing.layout).customization;
+      const after = normalizeStoreLayout(updateData.layout).customization;
+      const kept = [before.logo, before.bannerImage];
+      for (const field of ["logo", "bannerImage"] as const) {
+        if (!memberMediaUrlAllowed(after[field], kept)) {
+          return res.status(400).json({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(`customization.${field}`) });
+        }
+      }
     }
 
     const [updated] = await db

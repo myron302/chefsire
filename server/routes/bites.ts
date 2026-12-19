@@ -7,6 +7,7 @@ import { db } from "../db";
 import { optionalAuth, requireAuth } from "../middleware";
 import { stories, users, notifications, follows } from "../../shared/schema";
 import { UnsupportedDataUriError, persistDataUri } from "../lib/data-uri";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 import { accountHidden } from "../lib/account-hidden-sql";
 import { canViewUserContent, viewerIdFrom } from "../lib/post-visibility";
 
@@ -192,6 +193,9 @@ r.post("/", requireAuth, async (req, res) => {
     // Safety net: persist any stray data URIs to disk. The bytes are verified before anything is written, so a
     // `data:image/svg+xml` or HTML payload is refused here instead of landing in the served uploads directory.
     data.imageUrl = await persistDataUri(data.imageUrl);
+    // Checked after persisting: an inline image just stored is an upload, and a `data:` value persistDataUri cannot parse
+    // comes back unchanged and is refused here. A bite has one image, so there is nothing to orphan (lib/member-media-url).
+    if (!memberMediaUrlAllowed(data.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
 
     const expiresAt = data.expiresAt
       ? new Date(data.expiresAt)
