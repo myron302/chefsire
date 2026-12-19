@@ -1404,7 +1404,7 @@ const createCreatorCollaborationBodySchema = z.object({
 const collectionAccessTypeSchema = z.enum(DRINK_COLLECTION_ACCESS_TYPE_VALUES);
 
 /**
- * The access fields of POST /collections, typed exactly as PATCH types them (updateDrinkCollectionBodySchema). Create used
+ * The access and visibility fields of POST /collections, typed exactly as PATCH types them (updateDrinkCollectionBodySchema). Create used
  * to read them raw: an accessType it did not recognise became "public" even beside isPremium: true and a price, and
  * isPremium: "true" was not true, so a creator's malformed paid collection was created free and public. Other fields keep
  * create's existing handling (name and the rest are checked by insertDrinkCollectionSchema below).
@@ -1413,6 +1413,8 @@ const createDrinkCollectionAccessSchema = z.object({
   accessType: collectionAccessTypeSchema.optional(),
   isPremium: z.boolean().optional(),
   priceCents: z.number().int().min(0).max(500000).optional(),
+  // Boolean(req.body?.isPublic) made the string "false" public. PATCH has always required a boolean.
+  isPublic: z.boolean().optional(),
 });
 
 const updateDrinkCollectionBodySchema = z.object({
@@ -25455,7 +25457,7 @@ r.post("/collections", optionalAuth, async (req, res) => {
       userId: req.user.id,
       name: req.body?.name,
       description: normalizeCollectionDescription(req.body?.description),
-      isPublic: Boolean(req.body?.isPublic),
+      isPublic: access.data.isPublic ?? false,
       accessType: requestedAccessType,
       isPremium: requestedAccessType !== "public",
       priceCents: validation.normalizedPrice,
