@@ -13,6 +13,16 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+const reviewedMolassesDisplay = new Map([
+  ["molass", "Molasses"],
+  ["blackstrap molass", "Blackstrap molasses"],
+  ["pomegranate molass", "Pomegranate molasses"],
+  ["sorghum molass", "Sorghum molasses"],
+]);
+export function reviewedCookDisplayLabel(name?: string): string | null {
+  return name ? reviewedMolassesDisplay.get(name) ?? null : null;
+}
+
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
@@ -72,6 +82,9 @@ const COOK_INPUT_ALIASES = new Map([
   ["shrimp chips", "shrimp chip"],
   ["shropshire blue", "shropshire blue cheese"],
   ["silverwasser", "silberwasser"],
+  ["molasses", "molass"],
+  ["blackstrap molasses", "blackstrap molass"],
+  ["pomegranate molasses", "pomegranate molass"],
   ["sorghum molasses", "sorghum molass"],
   ["sorghum syrup", "sorghum molass"],
   ["strawberries", "strawberry"],

@@ -945,7 +945,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal(normally.direct.length, 2, singular);
     const spacedUppercase = plural.toUpperCase().replace(" ", "  ");
     const fallback = await lookup("  " + spacedUppercase + "  ");
-    assert.equal(fallback.ingredient, singular, plural);
+    assert.equal(fallback.ingredient, i === 12 ? "Sorghum molasses" : singular, plural);
     assert.deepEqual(fallback.direct, normally.direct, plural + " direct cards");
     if (i === 5) {
       assert.deepEqual((await lookup("old fashioned rolled oats")).direct, normally.direct);
@@ -1080,4 +1080,56 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   for (const q of ["canned black-eyed peas", "black eyed pea dried", "cowpea", "yellow eye bean"]) {
     assert(!(await lookup(q)).direct.some(r => r.id.startsWith("reviewed-black-eye-")), q);
   }
+
+  // These isolated import labels were reproduced on the public Cook endpoint.
+  // Clear this test's temporary fixtures so another exact-label control cannot
+  // obscure which group owns the query. The real tables are not touched.
+  await client.query(`
+    TRUNCATE pg_temp.substitutions, pg_temp.substitution_ingredients;
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES
+      ('molass', 'molass'), ('sorghum', 'sorghum molass'), ('blackstrap', 'blackstrap molass'),
+      ('pomegranate', 'pomegranate molass'), ('molasses-sugar', 'Molasses sugar');
+    INSERT INTO substitutions (id, ingredient_id, text, ratio, diet_tags) VALUES
+      ('m-1','molass','Dark corn syrup','1:1','[]'), ('m-2','molass','Date syrup',NULL,'["vegan"]'),
+      ('s-1','sorghum','Sorghum only',NULL,'[]'), ('b-1','blackstrap','Blackstrap only',NULL,'[]'),
+      ('p-1','pomegranate','Pomegranate only',NULL,'[]'), ('ms-1','molasses-sugar','Sugar only',NULL,'[]');
+  `);
+  for (const [query, label, ids] of [
+    [" Molasses ", "Molasses", ["m-1", "m-2"]],
+    ["blackstrap molasses", "Blackstrap molasses", ["b-1"]],
+    ["pomegranate molasses", "Pomegranate molasses", ["p-1"]],
+    ["sorghum molasses", "Sorghum molasses", ["s-1"]],
+    ["sorghum syrup", "Sorghum molasses", ["s-1"]],
+    ["molasses sugar", "Molasses sugar", ["ms-1"]],
+  ] as const) {
+    const result = await lookup(query);
+    assert.equal(result.ingredient, label);
+    assert.deepEqual(result.direct.map(row => row.id), ids);
+    assert.ok(result.direct.every(row => row.ingredient === label));
+  }
+  assert.deepEqual((await lookup("molasses", "vegan")).direct.map(row => row.id), ["m-2"]);
+  for (const qualified of ["light molasses", "molasses powder", "blackstrap sorghum molasses", "pomegranate molasses syrup"]) {
+    assert.deepEqual((await lookup(qualified)).direct, []);
+  }
+  await client.query(`
+    INSERT INTO substitutions(id, ingredient_id, text)
+      SELECT 'm-page-' || n, 'molass', 'Maryland fixture ' || n FROM generate_series(1, 25) n;
+  `);
+  const molassesPaged = paramsFor("molasses");
+  molassesPaged.set("directPages", "1");
+  const molassesFirst = await search(molassesPaged);
+  assert.equal(molassesFirst.direct.length, 24);
+  assert.ok(molassesFirst.directPage?.nextCursor);
+  molassesPaged.set("directCursor", molassesFirst.directPage!.nextCursor!);
+  const molassesNext = await search(molassesPaged);
+  assert.equal(molassesNext.direct.length, 3);
+  assert.ok(molassesNext.direct.every(row => row.ingredient === "Molasses"));
+  assert.equal(new Set([...molassesFirst.direct, ...molassesNext.direct].map(row => row.id)).size, 27);
+  await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ('exact-molasses', 'MOLASSES')");
+  assert.deepEqual((await lookup("molasses")).direct, [], "an exact ingredient group wins even with no swaps");
+  await client.query("INSERT INTO substitutions(id, ingredient_id, text) VALUES ('exact-molasses-1', 'exact-molasses', 'Exact source swap')");
+  const molassesExact = await lookup("molasses");
+  assert.equal(molassesExact.ingredient, "MOLASSES");
+  assert.deepEqual(molassesExact.direct.map(row => row.id), ["exact-molasses-1"]);
+
 });

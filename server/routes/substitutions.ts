@@ -17,7 +17,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -405,10 +405,14 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
   }
 
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
+  const displayPage = (p: NonNullable<Awaited<ReturnType<typeof loadDirectPage>>>) => displayLabel
+    ? { ...p, direct: p.direct.map(row => ({ ...row, ingredient: displayLabel })) } : p;
+
   if (previousDigest) {
     const page = await loadDirectPage();
     if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
-    return res.json(page);
+    return res.json(displayPage(page));
   }
 
   const [page, relatedRows, supportedDietTags] = await Promise.all([
@@ -432,8 +436,8 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
-    direct: page.direct,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
+    direct: displayPage(page).direct,
     ...(paged ? { directPage: page.directPage } : {}),
     related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
     suggestion,
