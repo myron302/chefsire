@@ -145,12 +145,9 @@ r.put("/:id", requireAuth, async (req, res) => {
     });
     const { phone, username, ...profile } = schema.parse(req.body);
     const body: Record<string, unknown> = { ...profile };
-    if (username !== undefined) {
-      // Signup's rule: trimmed and non-empty. Uniqueness ignoring letter case is enforced by updateUserProfile under a lock.
-      const trimmed = username.trim();
-      if (!trimmed) return res.status(400).json({ message: "Username is required" });
-      body.username = trimmed;
-    }
+    // Passed as typed: updateUserProfile keeps the member's current name as is, and prepares and checks any other name
+    // (lib/username-rules: trimmed, NFC, no invisible characters, unique ignoring letter case) under a lock.
+    if (username !== undefined) body.username = username;
     if (phone !== undefined) {
       if (phone === null || !phone.trim()) {
         body.phone = null;

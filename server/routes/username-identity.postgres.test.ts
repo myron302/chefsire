@@ -211,4 +211,50 @@ if (!PG_URL) {
     assert.equal(saved.status, 200, saved.text);
     assert.equal(saved.json?.user?.bio, "kept");
   });
+
+  test("U8 spacing, NFC and every blank-looking character: a new name cannot render like an existing one", async (t) => {
+    t.mock.method(AuthService, "createAndSendVerification", async () => ({ success: true }));
+    await seed("plain name");
+    await seed("Jos\u00e9");
+    const editor = await seed("editor-u8");
+    const refused: Array<[string, RegExp]> = [
+      ["plain\u00a0name", /single, ordinary spaces/],  // no-break space
+      ["plain\u2009name", /single, ordinary spaces/],  // thin space
+      ["plain\u3000name", /single, ordinary spaces/],  // ideographic space
+      ["plain  name", /single, ordinary spaces/],       // HTML collapses the doubled space
+      ["plainname\u2800", /invisible or control/],      // Braille blank, kept by trim()
+      ["plain\u{13430}name", /invisible or control/],   // a format character that is not Default_Ignorable
+      ["\u0301plainname", /invisible or control/],      // a combining mark with nothing to sit on
+      ["Jose\u0301", /taken/],                          // "José" with a combining accent is "José"
+    ];
+    for (const [name, why] of refused) {
+      const res = await call("PUT", `/api/users/${editor}`, "editor-u8", { username: name });
+      assert.equal(res.status, 400, `edit ${JSON.stringify(name)}: ${res.text}`);
+      assert.match(res.json?.message ?? "", why, JSON.stringify(name));
+    }
+    for (const [i, [name, why]] of refused.entries()) {
+      const res = await fetch(`${base()}/api/auth/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": `10.5.${i}.1` },
+        body: JSON.stringify({ firstName: "N", lastName: "M", username: name, email: `u8-${i}@example.test`, password: PASSWORD }),
+      });
+      const text = await res.text();
+      assert.equal(res.status, 400, `signup ${JSON.stringify(name)}: ${text}`);
+      assert.match(JSON.parse(text).error ?? "", why, JSON.stringify(name));
+    }
+    assert.equal(await usernameOf(editor), "editor-u8");
+
+    // A new name is stored in NFC, so the next look-alike is caught by the same comparison.
+    const renamed = await call("PUT", `/api/users/${editor}`, "editor-u8", { username: "Rene\u0301e" });
+    assert.equal(renamed.status, 200, renamed.text);
+    assert.equal(await usernameOf(editor), "Ren\u00e9e");
+    assert.equal((await call("PUT", `/api/users/${editor}`, "editor-u8", { username: "plain name 2" })).status, 200, "one ordinary space is fine");
+
+    // A legacy name with a trailing U+FEFF (which trim() strips) is the member's own name, not a rename to the trimmed one.
+    await seed("feff");
+    const legacy = await seed("feff\ufeff");
+    const saved = await call("PUT", `/api/users/${legacy}`, "feff\ufeff", { username: "feff\ufeff", bio: "kept" });
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal(await usernameOf(legacy), "feff\ufeff");
+  });
 }
