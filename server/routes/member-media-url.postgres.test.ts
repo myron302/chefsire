@@ -134,6 +134,16 @@ if (!PG_URL) {
           probe: () => rows(`SELECT r.image_url FROM recipes r JOIN posts p ON p.id = r.post_id WHERE p.user_id = $1`, me) };
       },
     },
+    "POST /api/recipes imageUrl": {
+      kept: "https://old.example/post-picture.png",
+      async setup() {
+        const me = await member("recipepost");
+        const post = await insert("posts", { user_id: me, image_url: "https://old.example/post-picture.png", caption: "x" });
+        return { as: me, method: "POST", path: "/api/recipes", ok: [200, 201],
+          body: (url) => ({ postId: post.id, title: "Soup", imageUrl: url, ingredients: ["a"], instructions: ["b"] }),
+          probe: () => rows(`SELECT p.image_url AS post_image, r.image_url FROM posts p LEFT JOIN recipes r ON r.post_id = p.id WHERE p.id = $1`, post.id) };
+      },
+    },
     "PATCH /api/recipes/:id imageUrl": {
       kept: "https://www.themealdb.com/images/media/meals/kept.jpg",
       async setup() {
