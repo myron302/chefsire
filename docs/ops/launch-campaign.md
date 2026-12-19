@@ -359,7 +359,7 @@ Claimed on #1536 at 14:5x UTC; no claim was open (`…KhTDCX` ended at 13:1x and
 - **Test bodies changed** (incidental filler addresses, not the subject of those tests): `admin-members`, three `custom-drink-*` suites, `posts-social-authorization`, `recipe-post-create`, and two `cross-member-create` cases. No assertion changed.
 - **Local, 2026-12-19, all green:** `cross-member-create`, `cross-member-write`, `error-detail-sweep`, `owner-path-500-sweep`, `raw-sql-catalog`, `marketplace-order-journey`, `member-journey`.
 
-**Found, not fixed (new):** the production-shaped database's `competitions` table (`server/drizzle/0002`) has no `creator_id`, but the route's Drizzle table (`server/db/competitions.ts`) selects it. So `POST /api/competitions/:id/submit` cannot be driven on that database. Whether production has the column is not checked: that needs a read-only query, which is GPT's or Myron's.
+**Met again, already known:** the production-shaped database's `competitions` table (`server/drizzle/0002`) has no `creator_id`, but the route's Drizzle table (`server/db/competitions.ts`) selects it. So #1807 checks the competition submit's body schema directly instead of driving the route over HTTP. This is the `competitions` half of the long-standing read-only `information_schema` query (see 2026-12-05). It is not new, and it is still waiting on that query. (The #1536 status comment at 15:4x called it new, which was wrong.)
 
 **Measured 2026-12-19 at `341261c6`:** `tsc --noEmit` is **961**, not the 960 recorded at 13:1x. #1807's branch is also 961, with identical error signatures.
 
