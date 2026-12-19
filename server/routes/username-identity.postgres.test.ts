@@ -257,4 +257,31 @@ if (!PG_URL) {
     assert.equal(saved.status, 200, saved.text);
     assert.equal(await usernameOf(legacy), "feff\ufeff");
   });
+
+  test("U9 display name and specialty: trimmed, at most 100 characters when changed, and a longer stored value is kept", async () => {
+    const editor = await seed("editor-u9");
+    const fieldsOf = async (id: string) =>
+      (await local.query("SELECT display_name AS \"displayName\", specialty FROM users WHERE id = $1", [id])).rows[0];
+    // At the limit, and trimmed.
+    const ok = await call("PUT", `/api/users/${editor}`, "editor-u9", { displayName: `  ${"d".repeat(100)}  `, specialty: " Pastry " });
+    assert.equal(ok.status, 200, ok.text);
+    assert.deepEqual(await fieldsOf(editor), { displayName: "d".repeat(100), specialty: "Pastry" });
+    // One over, each field on its own; nothing is written.
+    for (const body of [{ displayName: "d".repeat(101) }, { specialty: "s".repeat(101) }, { displayName: "x".repeat(50_000) }]) {
+      const res = await call("PUT", `/api/users/${editor}`, "editor-u9", { ...body, bio: "must not be saved" });
+      assert.equal(res.status, 400, `${Object.keys(body)[0]} ${res.text.slice(0, 120)}`);
+      assert.match(res.text, /at most 100 characters/);
+    }
+    assert.deepEqual(await fieldsOf(editor), { displayName: "d".repeat(100), specialty: "Pastry" });
+    assert.equal((await local.query("SELECT bio FROM users WHERE id = $1", [editor])).rows[0].bio, null);
+    // A member whose stored value is already longer saves their other fields, the settings page sending it back unchanged.
+    const legacy = await seed("legacy-u9");
+    const long = `${"L".repeat(150)} `;
+    await local.query("UPDATE users SET display_name = $2, specialty = $2 WHERE id = $1", [legacy, long]);
+    const kept = await call("PUT", `/api/users/${legacy}`, "legacy-u9", { displayName: long, specialty: long, bio: "kept" });
+    assert.equal(kept.status, 200, kept.text);
+    assert.deepEqual(await fieldsOf(legacy), { displayName: long, specialty: long });
+    // ...but changing it is held to the rule.
+    assert.equal((await call("PUT", `/api/users/${legacy}`, "legacy-u9", { displayName: `${long}x` })).status, 400);
+  });
 }
