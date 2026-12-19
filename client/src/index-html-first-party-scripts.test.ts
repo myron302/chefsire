@@ -22,14 +22,19 @@ import { parse } from "parse5";
  */
 const SITE = "https://chefsire.com";
 
-type Node = { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: Node[]; content?: Node };
-type Element = { tag: string; attrs: Map<string, string> };
+type Attr = { name: string; value: string; prefix?: string };
+type Node = { nodeName: string; tagName?: string; value?: string; attrs?: Attr[]; childNodes?: Node[]; content?: Node };
+/** Attributes are kept as a LIST, never keyed by name: SVG's `href` and `xlink:href` share a local name (Codex, #1815). */
+type Element = { tag: string; attrs: Attr[]; text: string };
 
 /** Every element, as a scripting-enabled browser parses the page (template contents included, to be conservative). */
 function elements(html: string): Element[] {
   const out: Element[] = [];
   const walk = (n: Node) => {
-    if (n.tagName) out.push({ tag: n.tagName.toLowerCase(), attrs: new Map((n.attrs ?? []).map((a) => [a.name.toLowerCase(), a.value])) });
+    if (n.tagName) {
+      const text = (n.childNodes ?? []).filter((c) => c.nodeName === "#text").map((c) => c.value ?? "").join("");
+      out.push({ tag: n.tagName.toLowerCase(), attrs: n.attrs ?? [], text });
+    }
     for (const c of n.childNodes ?? []) walk(c);
     if (n.content) walk(n.content);
   };
@@ -37,11 +42,14 @@ function elements(html: string): Element[] {
   return out;
 }
 
-const describe = (e: Element) => `<${e.tag} ${[...e.attrs].map(([k, v]) => `${k}="${v}"`).join(" ")}>`;
-const urlsOf = (e: Element) => ["src", "href"].filter((a) => e.attrs.has(a)).map((a) => new URL(e.attrs.get(a)!, `${SITE}/`));
+const attr = (e: Element, name: string) => e.attrs.find((a) => !a.prefix && a.name.toLowerCase() === name)?.value;
+const describe = (e: Element) => `<${e.tag} ${e.attrs.map((a) => `${a.prefix ? a.prefix + ":" : ""}${a.name}="${a.value}"`).join(" ")}>`;
+/** EVERY src or href the element carries, in any namespace, each resolved as the browser would. None can hide behind another. */
+const urlAttrs = (e: Element) => e.attrs.filter((a) => ["src", "href"].includes(a.name.toLowerCase()));
+const urlsOf = (e: Element) => urlAttrs(e).map((a) => new URL(a.value, `${SITE}/`));
 const loadsScript = (e: Element) => {
-  const rel = (e.attrs.get("rel") ?? "").toLowerCase().split(/\s+/);
-  return e.tag === "script" || (e.tag === "link" && (rel.includes("modulepreload") || (rel.includes("preload") && e.attrs.get("as")?.toLowerCase() === "script")));
+  const rel = (attr(e, "rel") ?? "").toLowerCase().split(/\s+/);
+  return e.tag === "script" || (e.tag === "link" && (rel.includes("modulepreload") || (rel.includes("preload") && attr(e, "as")?.toLowerCase() === "script")));
 };
 
 /** The failures for one page; empty means it passes. Shared by the real page and the fixtures that prove the check bites. */
@@ -51,7 +59,7 @@ function problems(html: string): string[] {
   if (!all.some((e) => e.tag === "script")) found.push("no script found at all");
   for (const e of all) {
     if (e.tag === "base") found.push(`a <base> moves every relative URL: ${describe(e)}`);
-    if (e.tag === "script" && !e.attrs.has("src")) found.push(`inline script: ${describe(e)}`);
+    if (e.tag === "script" && (urlAttrs(e).length === 0 || e.text.trim())) found.push(`inline script: ${describe(e)}`);
     for (const url of urlsOf(e)) {
       if (loadsScript(e) && url.origin !== SITE) found.push(`script from another origin: ${describe(e)}`);
       else if (![SITE, "https://fonts.googleapis.com", "https://fonts.gstatic.com"].includes(url.origin)) found.push(`other host: ${describe(e)}`);
@@ -66,7 +74,7 @@ test("index.html loads scripts only from chefsire.com, and contacts no other hos
   // Not vacuous: the page's own entry script and both font hosts are seen.
   const urls = elements(html).flatMap(urlsOf).map((u) => u.origin);
   assert.ok(urls.includes("https://fonts.googleapis.com") && urls.includes("https://fonts.gstatic.com"));
-  assert.ok(elements(html).some((e) => e.tag === "script" && e.attrs.get("src") === "/src/main.tsx"));
+  assert.ok(elements(html).some((e) => e.tag === "script" && attr(e, "src") === "/src/main.tsx"));
 });
 
 test("each way of sneaking a script in is caught", () => {
@@ -81,6 +89,10 @@ test("each way of sneaking a script in is caught", () => {
     `<link rel="modulepreload" href="https:&#47;&#47;other.example/m.js">`,
     `<link rel="preload" as="script" href="https://other.example/p.js">`,
     `<noscript><style></noscript><script src="https://other.example/x.js"></script>`,
+    `<svg><script src="/ignored.js" href="https://other.example/x.js" xlink:href="/safe.js"></script></svg>`,
+    `<svg><script xlink:href="https://other.example/x.js"></script></svg>`,
+    `<svg><script href="https:&#47;&#47;other.example/x.js"></script></svg>`,
+    `<script src="/src/main.tsx">fetch("/api/me")</script>`,
     `<base href="https://other.example/">`,
     `<script>fetch("/api/me")</script>`,
     `<img src="https://tracker.example/p.gif">`,
