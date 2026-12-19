@@ -331,7 +331,7 @@ jobs:
       - name: Reviewed substitutions apply atomically on a fixture
         env:
           CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:15434/chefsire_che13_fixture
-        run: node server/scripts/run-ci-batch.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs
+        run: node server/scripts/run-ci-batch.mjs server/scripts/apply-reviewed-substitutions.fixture.test.mjs server/scripts/che-13-reviewed-substitutions-concurrency.test.mjs
       - name: Reviewed enrichment operator
         env:
           CHE13_OPERATOR_TEST_FIXTURE: postgresql://che13_operator_ci:fixture-only@127.0.0.1:15436/chefsire_che13_operator_ci
