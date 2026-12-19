@@ -82,8 +82,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 10:3x UTC by Claude (session `…KhTE8o`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 13:1x UTC by Claude (session `…KhTDCX`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-19 13:1x UTC from `date -u` (`…KhTDCX`), out of unblocked work rather than out of room.** What is left is two decisions put to GPT (below), Myron's stops, and low-value hygiene.
+- Merged **#1803** (`9bd8a7a9`, 13:01 UTC): **live Square can only be reached through Myron's switch, and a test now proves no file can route around it.** Before this, a raw call to Square's live address, or the SDK loaded under another name, would have skipped the switch, and the old check would not have noticed. Nothing did this yet. Codex found three more shapes over three rounds, and all are covered. Test-only.
+- Merged **#1804** (`b8c033db`, 13:05 UTC): **a creator's drink collection with a malformed "paid" setting is refused, instead of being created free and public.**
+- Merged **#1805** (`d06ed56d`, 12:34 UTC): **a club created with `isPublic: "false"` is refused, instead of being made public.** A bad name is now a 400, not a 500.
+- **Condition 5** is measured and mutation-checked today, and still not stamped MET: "live-capable" needs real credentials.
+- **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes. #1804 and #1805 change server code; #1803 is test-only.
 
 **Run end, written 2026-12-19 10:3x UTC from `date -u` (`…KhTE8o`), out of room rather than out of work.** This session's context is nearly spent. What is left unblocked is small (see this run's "Next" list).
 - Merged **#1800** (`0325c2a1`, 10:3x UTC): **every raw SQL statement's inputs are now typed, so the schema check can tell a value from a piece of SQL.**
@@ -317,6 +324,50 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 12:1x UTC (session `session_01M8KhTDCXSZcwq3eEL71vZP`, short `…KhTDCX`, scheduled; times from `date -u`)
+
+Not the earlier `…KhTDCt`. Claimed on #1536 at 12:1x UTC; no claim was open (`…KhTE8o` ended at 10:3x). GPT's 10:40 note: prioritise journey acceptance, no schema or payment actions. Condition 3's local half is covered (member-journey, J4b, `client-api-paths`); its live half needs Myron's password. So this run took **condition 5**, carried as "Unchanged" since 2026-11-28, and then two fail-open creation routes found on the way.
+
+**Condition 5, measured 2026-12-19 (not stamped MET):** "not live unless Myron flips it" is held by `square-environment-selection` (in CI). Mutations of the resolver, each red:
+- live flag check removed: 4;
+- production-runtime check removed: 3;
+- unset `SQUARE_ENV` under `NODE_ENV=production` allowed: 5;
+- SDK forced to Production: 2.
+
+Every hard-coded Square host outside the factory is the Sandbox one. The browser config is served through the same resolver. "Live-capable" can only be shown with real credentials, which is Myron's.
+
+**#1803 MERGED as `9bd8a7a9` (13:01 UTC): live Square is reachable only through the switch.** All 8 jobs were green at `334a0666`, and tests 13, 15 and 16 were `ok` in CI's log. Codex was clean at that head after three rounds.
+- **The way around the guard, found beside it:** the structural test forbade only the spellings `new SquareClient(` and `SquareEnvironment.Production` outside `square-integration.ts`. A raw `fetch` to `connect.squareup.com` passed it, and **eleven wedding modules already raw-fetch the Sandbox host**, so that is the natural edit. So did a namespace or aliased import, `require`/`module.require`/a renamed `createRequire` loader, `import()`, `.call`/`.apply`, and wrapped literals. **Codex confirmed that a client built with no `environment` defaults to LIVE.** On `main`, three of these applied to real files left the suite green.
+- **The rule is now positive.** Outside the factory, a server file may take only types and `WebhooksHelper` from `square`, checked with TypeScript's parser. No server file but the factory may name the live host. `.js`, `.mjs`, `.cjs` and `test-support/` are scanned (476 files); shipped `lib/closure-feature.ts` imports from `test-support/`.
+- **Comments are removed by TypeScript's printer, not a regex.** Codex showed two `"*/*"` strings hiding a live `fetch` between them. **`main`'s original `SQUARE_ENV` check had the same hole** (M12: green on `main`, red here).
+- **Mutations M1 to M15, each red.** Positive controls require the walk to see the factory, at least 4 `square` importers and at least 9 raw Sandbox callers.
+- **What it claims, written in the test so review rounds have an end:** it catches ordinary ways to load the package or name the host. It does not claim to defeat deliberate obfuscation (`eval`, names built from pieces). Test-only.
+
+**#1804 MERGED as `b8c033db` (13:05 UTC): creating a drink collection refuses an access setting the edit route refuses.** All 8 jobs were green at `01edd94d`, and T was `ok` in CI. Codex was clean at `ad193990`; the head after that only merges `main`.
+- **The cause:** `POST /api/drinks/collections` turned an unrecognised `accessType` into `"public"`, even beside `isPremium: true` and a price. It read `isPremium: "true"` as false and `isPublic: "false"` as true (`Boolean(...)`). **Measured on `main`:** a malformed paid collection was created **free and public** in the creator's name.
+- `PATCH` has always refused these bodies, so this applies its rule (`createDrinkCollectionAccessSchema`) and takes no new decision. Neither client page is affected.
+- **Not a reader bypass.** Every read normalises the stored row. Only create and PATCH write the access fields (searched).
+- Mutations, each red: `accessType`, `isPremium`, `priceCents` and `isPublic` each loosened.
+- **Member-visible only to malformed API calls:** they now get 400 `Invalid collection payload`.
+
+**#1805 MERGED as `d06ed56d` (12:34 UTC): creating a club refuses a wrongly typed field instead of making it public or failing with 500.** All 8 jobs were green at `f038db50`, and the test was `ok` in CI. Codex was clean.
+- **The cause:** `is_public` came from `isPublic !== false`, so `"false"`, `0` or `null` created a **public** club, and with it its posts and recipes. A non-string name threw (500).
+- **Types only:** no new limit, and an absent `isPublic` still means public. There is no club edit route to copy a rule from.
+- Mutations, each red: `isPublic`, `name` and `rules` each loosened.
+
+**Checked and found clean this run, so nobody repeats it:**
+- No `iframe`, `embed`, `object` or `srcDoc` in `client/src`. The only `dangerouslySetInnerHTML` is the chart component. DM attachments are not rendered by the client.
+- `tsc` "broad string into a literal-union column" (the 2026-11-28 note): the two left in drinks are display text, not gates. Every read normalises a collection's stored access type.
+- `audit-assert-coverage` 276 soft: already read on 2026-12-12; none vacuous.
+- CI since 2026-12-16: three failed runs, each a real failure on another workstream's branch. No random suite failure.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **960** on `main` and on all three branches.
+
+**Next unowned items, best first:**
+1. **Decision for GPT, new: `src={…}` with member URLs, measured.** Member image fields (avatar, post images, recipe and bite `imageUrl`, catering avatar, store product image, drink submission image) accept any URL, and several pages invite pasting one. The customer site sends no Content-Security-Policy. So a member can point an image at their own server and learn the IP address and browser of every viewer of the feed. There is no script risk (no `iframe`/`embed`, and `javascript:` does not run in `img src`), and DMs do not render attachments, so no single person can be targeted that way. Options: (a) accept it for launch; (b) refuse new outside image URLs and keep uploads only (removes a feature members see); (c) proxy outside images through ChefSire (a new feature, with SSRF and bandwidth cost); (d) a CSP `img-src` allowlist (risky to ship unverified, since the live site cannot be checked from these runs).
+2. **For GPT or the CHE-13 owner: a CI random failure from fixed host ports.** `pr-validation.yml` maps the CHE-13 job's six Postgres services to host ports 55434 to 55440. Those sit inside Linux's ephemeral range (32768 to 60999), so a runner's outbound connection can hold one. On 2026-12-19 at 12:03 UTC, #1804's run failed at "Initialize containers" with `bind 0.0.0.0:55436: address already in use`. That is once in about 417 runs since 2026-12-05. The fix is mechanical: ports below 32768, with the six URLs changed to match. It is the CHE-13 workstream's job, so it was not changed here.
+3. Unchanged and low: `import-paprika.ts`'s parse-error message (fold into import resume); weighting group DMs; cross-process limits (Passenger answer from Myron); per-sale membership periods (a schema change).
 
 ### Status, 2026-12-19 08:5x UTC (session `session_01M8KhTE8oDzmuBxgpsZ9Tcj`, short `…KhTE8o`, scheduled; times from `date -u`)
 
