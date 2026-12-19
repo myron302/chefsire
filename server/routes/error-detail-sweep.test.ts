@@ -32,7 +32,7 @@ const CANARY = `cs_leak_canary_${randomBytes(6).toString("hex")}`;
 /**
  * Shaped like the real thing, so code that sorts errors by `code` takes the branch it would take in production. E1 runs once per SQLSTATE
  * in CODES, because a handler that branches on the code is only tested on the branch the canary's code selects: the first version used
- * 42P01 alone, and the store-create route's 23505 branch, which answered the driver's `detail`, passed (the independent review, #1791).
+ * 42P01 alone, and the store-create route's 23505 branch, which answered the driver's `detail`, passed (the independent review on #1790).
  */
 const CODES = ["42P01", "23505"] as const;
 let code: string = CODES[0];
