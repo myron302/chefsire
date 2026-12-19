@@ -135,14 +135,25 @@ if (hasClient) {
 // labelled as a successful script or stylesheet. server/scripts/server-startup-smoke.mjs asserts this on the bundle.
 // `/images` is the same: no client route lives under it, so a missing image is a 404 rather than a page of HTML labelled
 // as a successful image.
-const staticNotFound = (_req: Request, res: Response) => {
+//
+// Matched on the DECODED, normalised path, because express.static decodes before it looks for a file: a literal
+// `app.use("/assets")` mount let `/images%2Fx.png`, `/%69mages/x.png` and `/x/..%2Fimages/x.png` be served while the
+// file exists and fall through to the app's page when it does not (Codex, #1798).
+const STATIC_ONLY_PATH = /^\/(?:assets|images)(?:\/|$)/i;
+function staticMissNotFound(req: Request, res: Response, next: NextFunction) {
+  let decoded: string;
+  try {
+    decoded = path.posix.normalize(decodeURIComponent(req.path));
+  } catch {
+    decoded = req.path; // malformed percent-encoding: express.static could not have served it either
+  }
+  if (!STATIC_ONLY_PATH.test(decoded)) return next();
   res
     .status(404)
     .set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store, must-revalidate" })
     .json({ ok: false, error: "Not found" });
-};
-app.use("/assets", staticNotFound);
-app.use("/images", staticNotFound);
+}
+app.use(staticMissNotFound);
 
 // SPA fallback for any non-API route
 app.get("*", (req, res, next) => {
