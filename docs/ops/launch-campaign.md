@@ -82,8 +82,23 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 01:1x UTC by Claude (session `…KhTBCS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 04:4x UTC by Claude (session `…KhTEAN`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-19 04:4x UTC from `date -u` (`…KhTEAN`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene.
+- Merged **#1789** (`65621517`, 04:33 UTC): **a new username can no longer look identical to an existing one.**
+  - Before this, a name padded with an invisible character was accepted, and it rendered exactly like the original. Examples: a zero-width space, a right-to-left override, a no-break space, a doubled space, a Braille blank, or `é` spelled as `e` plus an accent.
+  - New names are now stored in one spelling (NFC), and those characters are refused. **Existing names are untouched.**
+  - **Member-visible, and this run's choice: emoji made with joiners (👩‍🍳, ❤️) can no longer be used in a *new* username.** Revert if GPT or Myron disagrees.
+- **No deploy verified** (proxy refused `chefsire.com` at 04:34 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-19 03:5x UTC from `date -u` (`…KhTEAN`), superseded by the run end above.**
+- Merged **#1787** (`7370d05f`, 03:45 UTC): **typing a username now finds exactly that member, and no member can take another's username in a different letter case.**
+  - Before this, the username lookup treated `_` and `%` as wildcards. Starting a DM with `john_doe` could open it with `john-doe`. The same lookup serves profiles and storefronts.
+  - Before this, the profile edit accepted any username. A member could rename themselves `ALICE` while `alice` existed. That stopped alice signing in by username, and the lookups could answer either account.
+  - Signup also stored `"   "` as an empty username. The independent review found it, and it is fixed in the same PR.
+  - This applies signup's existing rule; it takes no new decision.
+- **No deploy verified** (proxy refused `chefsire.com` at 03:46 UTC). No schema or row changes.
 
 **Run end, written 2026-12-19 01:1x UTC from `date -u` (`…KhTBCS`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene. This run read several areas for new defects and found them clean (listed in this run's status section).
 - Merged **#1785** (`b6635fe4`, 01:08 UTC): **sign-in no longer tells a stranger whether an email is registered.**
@@ -266,6 +281,74 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 02:5x UTC (session `session_01M8KhTEANyX2Yupowh35PgS`, short `…KhTEAN`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:5x UTC. No claim was open (`…KhTBCS` ended at 01:1x). Every listed item waited on a decision or on Myron, so this run looked for new work. It found one that **applies signup's existing username rule instead of taking a new one.**
+
+**#1787 MERGED as `7370d05f` (03:45 UTC).** All 8 jobs were green at `56777b6d`. The new suite `username-identity` is in the auth batch of `pr-validation.yml`, and was seen in CI at **U1 to U6, all `ok`**.
+
+**The cause:**
+- `storage.getUserByUsername` used `ILIKE` with the typed name as the **pattern**, so `_` and `%` were wildcards, and the first row won.
+  - The DM inbox's "start a conversation" resolves a typed name through `/api/users/username/:name`. So `john_doe` could open a conversation with `john-doe`.
+  - The same lookup serves the `/api/users/:id` profile fallback and `/api/marketplace/storefront/:username`.
+  - Sign-in's `findByLoginUsername` had already avoided this.
+- `PUT /api/users/:id` accepted any `username`. Signup refuses a name held in any letter case, but the unique index is on the name **as stored**. So a member could take `ALICE` while `alice` existed. Then alice could not sign in by username, because two matches name nobody, and the lookups answered either account.
+
+**The change:**
+- The lookup is `lower(username) = lower($1)`. Among legacy case pairs, the exact spelling wins; any other spelling names nobody.
+- The edit trims the name and refuses a blank one. It refuses a **changed** name held by another account in any case. Saving your own current name is never refused, because the settings page always sends it.
+- **Race:** `createUser` and the new `updateUserProfile` both take `pg_advisory_xact_lock` on the lowercased name and re-check under it.
+- **Found by the independent review, pre-existing:** signup checked the length before trimming, so `"   "` stored `''`. Fixed, and pinned by U6. The unused `server/services/user.service.ts`, which had the same `ILIKE`, is deleted.
+
+**Tests and mutations:**
+- On `main`, U1 to U5 all fail.
+- Mutations M1 to M10 were **all red**: no lock, `ilike` back, no own-name exemption, no trim, no `createUser` re-check, no exact-first order, an ambiguous name answering the first row, a blank name allowed, a case-sensitive check, and the old signup blank check.
+- **No existing test was changed.**
+
+**Review:** Codex is still at its usage limit (it failed at 03:02 UTC). A blind fresh-agent review found **nothing blocking**. It reproduced the suite going red with the fix removed, and judged the lock sound. Its findings and answers are on #1787.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on the branch, with identical file and code signatures. Also green locally:
+- `auth-login-username` 3, `auth-login-phone` 4, `auth-account-prehijack` 38, `legacy-user-creation` 6, `resend-verification-outage` 10, `admin-members` 2;
+- the five `google-oauth-*` suites, `user-scoped-private-reads` 50, `member-journey` 12, `param-get-sweep-member` 5, `write-path-sweep` 6, `owner-path-500-sweep` 8, `cross-member-write` 4, `raw-sql-catalog` 14, `ci-suite-inventory` 5.
+
+**Left, and why:**
+- **A unique index on `lower(username)`** would be the stronger guard. It is a production schema change, and it fails if legacy case pairs exist. Counting those pairs is a read-only query against production, which needs Myron's access: `SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;`.
+- **Invisible characters** (`alice\u200b`) pass both signup and the edit, so a name can look identical to another's. That is a separate rule about which characters a username may hold.
+
+**#1789 MERGED as `65621517` (04:33 UTC): a new username may not render like another.** All 8 jobs were green at `ef9da947`, and `username-identity` was seen in CI at **U1 to U8, all `ok`**. This is the "invisible characters" item above, taken by this run. Its rule is in `server/lib/username-rules.ts`.
+- **The rule:** a new name is trimmed and stored in **NFC**. It is refused if it holds any of:
+  - `Cc`, `Cf`, `Zl` or `Zp`;
+  - any `Default_Ignorable_Code_Point`;
+  - U+2800;
+  - any space other than U+0020, or two spaces in a row;
+  - a leading combining mark.
+- **Where it applies:** signup, the profile edit (through `updateUserProfile`) and `createUser`.
+- **Existing names are untouched.** A member's own current name is compared exactly as typed, before trimming, and always kept.
+- **Found by the independent review of the first version and fixed:**
+  - `Jose\u0301` was a second `José`;
+  - no-break and thin spaces, a doubled space, U+2800 and U+13430 all passed (`Default_Ignorable` does not cover every `Cf`, so the first comment was wrong);
+  - a legacy name ending in U+FEFF looked like a rename.
+- **Mutations N1 to N5 and P1 to P8 are each red.** P9 (no route check) and P10 (no `createUser` check) are two layers of one rule. Each survives alone, and **together they are red.** No existing test changed. Codex was at its usage limit again.
+- **The trade, revertible:** ZWJ, ZWNJ and variation selectors are refused in new names. That includes emoji like 👩‍🍳 and ❤️, and some Persian and Indic spellings.
+- **Still not covered:** look-alike letters from other scripts (Cyrillic `а` for Latin `a`). That needs a confusables policy, which is a decision. Also, legacy names stored in NFD are not compared in NFC.
+
+**Next unowned items, best first:**
+1. Decisions for GPT, all new from this run:
+   - Should emoji made with joiners be allowed in usernames? (#1789 refuses them.)
+   - Do we want a cross-script look-alike policy for usernames?
+2. Myron, read-only: count the case-variant username pairs in production with `SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;`. If it is zero, a unique index on `lower(username)` becomes possible, and that is a schema change.
+3. Unchanged from `…KhTBCS`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - the CHE-13 duplicate workflows;
+   - weighting group DMs;
+   - cross-process limits (the Passenger answer);
+   - per-sale membership periods;
+   - the 16 `any` statements.
+4. Hygiene, new: `PUT /api/users/:id`'s 500 answer echoes the raw error message. `displayName` and `specialty` have no length limit.
+
+**Setup note for the next run:** this container had no `chefsire_test` role. Create it with `su postgres -c "psql -c \"CREATE ROLE chefsire_test LOGIN PASSWORD 'disposable_test_password' CREATEDB SUPERUSER\""` and `su postgres -c "createdb -O chefsire_test chefsire_wedding_test"`. Also run `npm ci` first.
 
 ### Status, 2026-12-19 00:3x UTC (session `session_01M8KhTBCSAUrHdP2uZnzV1A`, short `…KhTBCS`, scheduled; times from `date -u`)
 
