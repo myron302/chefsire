@@ -1,7 +1,12 @@
 // server/routes/wedding-rsvp.ts
 import { Router } from "express";
 import { requireWeddingTier } from "../lib/wedding-entitlement";
-import { createWeddingInvitation, WeddingInvitationRefused } from "../lib/wedding-invitations";
+import {
+  createWeddingInvitation,
+  INVITATION_FAILURE_MESSAGES,
+  invitationFailureReason,
+  WeddingInvitationRefused,
+} from "../lib/wedding-invitations";
 import crypto from "node:crypto";
 import { db } from "../db";
 import { eq, and, gt, isNull } from "drizzle-orm";
@@ -167,10 +172,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         });
 
         if (delivery === "uncertain") {
-          errors.push({
-            email,
-            error: "Delivery is uncertain. The RSVP link remains valid. We won’t send a duplicate. Please check with your guest.",
-          });
+          errors.push({ email, reason: "delivery_uncertain", error: INVITATION_FAILURE_MESSAGES.delivery_uncertain });
           continue;
         }
 
@@ -181,16 +183,18 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         });
       } catch (error) {
         console.error(`Failed to send invitation to ${guest.email}:`, error);
-        errors.push({
-          email: guest.email,
-          // The couple is told why THIS guest was not invited: a refusal written for them, or the mail server's own answer (which
-          // wedding-invitation-volume pins, so the couple can tell a refused address from a throttled server). Anything else -- the
-          // database failing while the invitation is stored -- is the server's, and its text is for the log above, never the answer
-          // (routes/error-detail-sweep.test.ts).
-          error: error instanceof WeddingInvitationRefused || (mailing && error instanceof Error)
-            ? error.message
-            : "The invitation could not be saved. Please try again.",
-        });
+        // The couple is told why THIS guest was not invited: a refusal written for them, or one of the fixed mail categories (so they
+        // can tell a refused address from a throttled server without being shown the mail server's own text, host or port:
+        // wedding-invitation-volume V5, V7, V9, V10). Anything else -- the database failing while the invitation is stored -- is
+        // the server's, and its text is for the log above, never the answer (routes/error-detail-sweep.test.ts).
+        if (error instanceof WeddingInvitationRefused) {
+          errors.push({ email: guest.email, error: error.message });
+        } else if (mailing) {
+          const reason = invitationFailureReason(error);
+          errors.push({ email: guest.email, reason, error: INVITATION_FAILURE_MESSAGES[reason] });
+        } else {
+          errors.push({ email: guest.email, error: "The invitation could not be saved. Please try again." });
+        }
       }
     }
 
