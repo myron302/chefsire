@@ -196,13 +196,13 @@ router.post("/", requireAuth, async (req, res) => {
       constraint: error.constraint,
       stack: error.stack?.split('\n').slice(0, 5),
     });
+    // The driver's `detail` (`Key (user_id)=(...) already exists.`) and SQLSTATE are logged above, never answered
+    // (routes/error-detail-sweep.test.ts). stores has two unique keys, so the constraint says which one was hit.
     if (error.code === "23505") {
-      return res.status(400).json({ ok: false, error: "Handle already taken", detail: error.detail });
+      if (/user_id/i.test(String(error.constraint ?? ""))) return res.status(400).json({ ok: false, error: "You already have a store" });
+      return res.status(400).json({ ok: false, error: "Handle already taken" });
     }
-    if (error.code === "42P01") {
-      return res.status(500).json({ ok: false, error: "Stores table does not exist in database. Run: npm run db:push", code: error.code });
-    }
-    res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to create store"), code: error.code });
+    res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to create store") });
   }
 });
 

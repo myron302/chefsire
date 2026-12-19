@@ -29,12 +29,19 @@ import { testAuthHeader } from "../test-support/auth-test-env";
 import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 
 const CANARY = `cs_leak_canary_${randomBytes(6).toString("hex")}`;
-/** Shaped like the real thing (undefined_table), so code that sorts errors by `code` treats it as a database error, as it would be. */
+/**
+ * Shaped like the real thing, so code that sorts errors by `code` takes the branch it would take in production. E1 runs once per SQLSTATE
+ * in CODES, because a handler that branches on the code is only tested on the branch the canary's code selects: the first version used
+ * 42P01 alone, and the store-create route's 23505 branch, which answered the driver's `detail`, passed (the independent review, #1791).
+ */
+const CODES = ["42P01", "23505"] as const;
+let code: string = CODES[0];
 function canaryError(): Error {
-  const error = new Error(`relation "${CANARY}" does not exist`) as Error & { code?: string; detail?: string; table?: string };
-  error.code = "42P01";
-  error.detail = `detail ${CANARY}`;
+  const error = new Error(`relation "${CANARY}" does not exist`) as Error & { code?: string; detail?: string; table?: string; constraint?: string };
+  error.code = code;
+  error.detail = `Key (${CANARY})=(x) already exists.`;
   error.table = CANARY;
+  error.constraint = `${CANARY}_key`;
   return error;
 }
 
@@ -82,15 +89,22 @@ async function call(method: string, url: string, headers: Record<string, string>
   }
 }
 
-test("E0 the canary is real: a failing query carries it, and the route list is the live app's", () => {
-  assert.ok(canaryError().message.includes(CANARY));
+test("E0 the canary is real: a query through the ORM fails with it, and the route list is the live app's", async () => {
+  // Through Drizzle, not only the pool: an ORM that wrapped driver errors (newer Drizzle puts them in `cause` behind "Failed query: <sql>")
+  // would leave the canary out of the message every handler reads, and this sweep would then pass while every leak carried SQL instead.
+  const { db } = await import("../db/index");
+  const { users } = await import("../../shared/schema");
+  await assert.rejects(db.select().from(users).limit(1), (error: unknown) => String((error as Error)?.message).includes(CANARY));
   // MEASURED 2026-12-19: 798 (GET, POST, PUT, PATCH and DELETE). A floor, so a walk that stops seeing routers cannot pass by calling nothing.
   assert.ok(routes.length >= 790, `only ${routes.length} routes found -- the walk stopped seeing routers`);
 });
 
-test("E1 no route answers a signed-in member with the text of an error it caught", { timeout: 20 * 60_000 }, async () => {
+for (const sqlstate of CODES) test(`E1 no route answers a signed-in member with the text of an error it caught (SQLSTATE ${sqlstate})`, { timeout: 20 * 60_000 }, async () => {
+  code = sqlstate;
   const leaks: string[] = [];
+  const hung: string[] = [];
   let fivexx = 0;
+  let answered500 = 0;
   let reachedDatabase = 0;
   for (const route of routes) {
     const [method, path] = route.split(" ");
@@ -100,13 +114,21 @@ test("E1 no route answers a signed-in member with the text of an error it caught
     const r = await call(method, url, testAuthHeader(member));
     if (queries > before) reachedDatabase += 1;
     if (r.status >= 500) fivexx += 1;
-    if (r.text.includes(CANARY) || r.headers.includes(CANARY)) {
+    if (r.status === 500) answered500 += 1;
+    // A request that never answered was checked for nothing.
+    if (r.status === 0) hung.push(`${route} -> ${r.text.slice(0, 120)}`);
+    // Also the fake host: a database path that went around the replaced pool would name it.
+    if ([CANARY, "error-detail-sweep.invalid"].some((needle) => r.text.includes(needle) || r.headers.includes(needle))) {
       leaks.push(`${route} -> ${r.status} ${r.text.replace(/\s+/g, " ").slice(0, 160)}`);
     }
   }
-  console.log(`[error-detail-sweep] ${routes.length} routes; ${reachedDatabase} reached the database; ${fivexx} answered 5xx; ${leaks.length} leaked`);
+  console.log(`[error-detail-sweep] ${sqlstate}: ${routes.length} routes; ${reachedDatabase} reached the database; ${fivexx} answered 5xx, ${answered500} of them 500; ${leaks.length} leaked`);
+  assert.deepEqual(hung, [], "these routes never answered, so the sweep checked nothing for them");
   assert.deepEqual(leaks, [], "these routes answered with the text of a caught error -- answer with a fixed message and log the error instead");
   // MEASURED 2026-12-19: 526 of 798 routes issued a query (and so reached a catch block with the canary in hand). A floor, so a sweep
   // that stops reaching handlers -- an auth change that refuses every call before the handler, say -- cannot stay green by calling nothing.
   assert.ok(reachedDatabase >= 500, `only ${reachedDatabase} routes reached the database`);
+  // MEASURED 2026-12-19: 462 answered 500 under 42P01 -- a handler's own catch block, rather than a middleware failing closed (503) or
+  // refusing (403) before the handler ran. The query count above also counts middleware; this floor counts handlers.
+  assert.ok(answered500 >= 400, `only ${answered500} routes answered 500 -- the sweep is reaching fewer handlers' catch blocks`);
 });
