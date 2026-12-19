@@ -177,3 +177,12 @@ test("Cook recognizes frisée and macaroons without folding other forms", () => 
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook recognizes only the reviewed crème fraîche spellings", () => {
+  for (const q of [" CRÈME  FRAÎCHE ", "crème fraiche", "creme fraîche", "cre\u0300me frai\u0302che"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "creme fraiche");
+  }
+  for (const q of ["cream", "fresh cream", "sour cream", "reduced-fat crème fraîche", "crème fraîche powder", "chocolate creme fraiche"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});

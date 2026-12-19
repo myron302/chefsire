@@ -117,7 +117,11 @@ const COOK_INPUT_ALIASES = new Map([
   ["macaroons", "macaroon"],
 ]);
 
+const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);
+
 export function cookIngredientFallback(normalizedQuery: string): string {
+  // Compose Unicode only for this reviewed phrase; exact labels still use the original query.
+  if (CREME_FRAICHE_ALTERNATE_SPELLINGS.has(normalizedQuery.normalize("NFC"))) return "creme fraiche";
   // Bound punctuation folding to reviewed aliases; exact catalog lookup uses the original query.
   const spelling = normalizedQuery.replace(/[\u2010\u2011]/g, "-").replace(/\u2019/g, "'");
   return COOK_INPUT_ALIASES.get(spelling) ?? normalizedQuery;
