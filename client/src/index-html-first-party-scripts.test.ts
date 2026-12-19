@@ -59,6 +59,14 @@ function problems(html: string): string[] {
   if (!all.some((e) => e.tag === "script")) found.push("no script found at all");
   for (const e of all) {
     if (e.tag === "base") found.push(`a <base> moves every relative URL: ${describe(e)}`);
+    // Anything that embeds another document, or runs code without a <script> element (Codex, #1815: an iframe's srcdoc).
+    if (["iframe", "frame", "frameset", "object", "embed", "portal", "fencedframe"].includes(e.tag)) found.push(`embedded document: ${describe(e)}`);
+    for (const a of e.attrs) {
+      if (a.name.toLowerCase() === "srcdoc") found.push(`srcdoc document: ${describe(e)}`);
+      if (/^on/i.test(a.name)) found.push(`inline event handler: ${describe(e)}`);
+      if (/^\s*(?:javascript|data|vbscript):/i.test(a.value.replace(/[\u0000-\u001f]/g, "")) && ["src", "href", "action", "formaction", "data"].includes(a.name.toLowerCase())) found.push(`script or data URL: ${describe(e)}`);
+    }
+    if (e.tag === "meta" && /refresh/i.test(attr(e, "http-equiv") ?? "")) found.push(`meta refresh: ${describe(e)}`);
     if (e.tag === "script" && (urlAttrs(e).length === 0 || e.text.trim())) found.push(`inline script: ${describe(e)}`);
     for (const url of urlsOf(e)) {
       if (loadsScript(e) && url.origin !== SITE) found.push(`script from another origin: ${describe(e)}`);
@@ -96,5 +104,14 @@ test("each way of sneaking a script in is caught", () => {
     `<base href="https://other.example/">`,
     `<script>fetch("/api/me")</script>`,
     `<img src="https://tracker.example/p.gif">`,
+    `<iframe srcdoc="<script src='https://other.example/x.js'></script>"></iframe>`,
+    `<iframe src="/same-origin-page"></iframe>`,
+    `<object data="/x.svg"></object>`,
+    `<embed src="/x.svg">`,
+    `<img src="/ok.png" onerror="import('https://other.example/x.js')">`,
+    `<body onload="1">`,
+    `<a href="javascript:import('https://other.example/x.js')">x</a>`,
+    `<a href="java\tscript:alert(1)">x</a>`,
+    `<meta http-equiv="refresh" content="0;url=https://other.example/">`,
   ]) assert.notDeepEqual(problems(page(extra)), [], extra);
 });
