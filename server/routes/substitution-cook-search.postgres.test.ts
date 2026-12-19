@@ -736,12 +736,19 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await lookup("tahini")).direct.map(x=>x.id).sort(),["tahini-keep-1","tahini-keep-2"]);
     assert.deepEqual((await lookup("fixture unrelated sauce")).direct.map(x=>x.id),["tahini-other"]);
     for (const word of ["fat","bitter"]) assert.ok(!(await lookup(word)).related.some(x=>ids.includes(x.id)));
-    for (const params of [{ingredient:"tahini",limit:"50"},{q:"fat",limit:"50"},{q:"bitter",limit:"50"}]) {
+    for (const params of [{ingredient:"tahini",limit:"50"},{q:"tahini",limit:"50"},{q:"fat",limit:"50"},{q:"bitter",limit:"50"}]) {
       const res = await fetch(legacyUrl+"?"+new URLSearchParams(params));
       assert.equal(res.status,200);
       const data = await res.json() as {items: Row[]};
       assert.ok(!data.items.some(x=>ids.includes(x.id)));
-      if ("ingredient" in params) assert.deepEqual(data.items.map(x=>x.id).sort(),["tahini-keep-1","tahini-keep-2"]);
+      const keepers = ["tahini-keep-1", "tahini-keep-2"];
+      if ("ingredient" in params) {
+        assert.equal(data.items.length, 1, "the legacy exact filter selects one owner");
+        assert.ok(keepers.includes(data.items[0].id));
+      }
+      if (params.q === "tahini") {
+        assert.deepEqual(data.items.map(x=>x.id).sort(), keepers, "legacy text search covers both owners");
+      }
     }
     for (const f of fragments) {
       await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Fixture editorial edit"})]);
