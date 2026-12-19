@@ -4,7 +4,7 @@ import ReactDOM from "react-dom/client";
 import * as Sentry from "@sentry/react";
 import App from "./App";
 import "./index.css";
-import { clearChunkReloadGuard, isChunkLoadError, reloadForChunkError } from "@/lib/chunkLoadError";
+import { isChunkLoadError, reloadForChunkError, scheduleChunkReloadGuardClear } from "@/lib/chunkLoadError";
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
@@ -37,8 +37,7 @@ class GlobalErrorBoundary extends React.Component<
   componentDidCatch(error: any, info: any) {
     console.error("GlobalErrorBoundary caught:", error, info);
 
-    if (isChunkLoadError(error)) {
-      reloadForChunkError();
+    if (isChunkLoadError(error) && reloadForChunkError()) {
       return;
     }
 
@@ -77,8 +76,10 @@ class GlobalErrorBoundary extends React.Component<
 }
 
 if (typeof window !== "undefined") {
+  // Not cleared at `load` itself: a reload onto a build whose chunk is genuinely broken fires `load` and then fails
+  // again, and clearing here is what used to let it reload forever. See CHUNK_RELOAD_GUARD_CLEAR_MS.
   window.addEventListener("load", () => {
-    clearChunkReloadGuard();
+    scheduleChunkReloadGuardClear();
   });
 
   window.addEventListener("error", (event) => {

@@ -20,6 +20,8 @@
  * V8 a disconnect, reset or timeout after DATA keeps the link and prevents a second send.
  * V9 a greeting timeout releases the address.
  * V10 a 421 reply to EHLO releases the address for immediate retry.
+ * In every failure the couple is told one of four fixed categories (GPT's decision on #1536, 2026-12-19): never the mail server's
+ * own text, which names its host and port (`connect ECONNREFUSED 127.0.0.1:2525`) or carries provider diagnostics.
  * (Paid Elite stays uncapped: `server/lib/wedding-invitations.test.ts`, because paid evidence needs the Square sandbox gates.)
  *
  * Real HTTP, the real app, real SQL, on the production-shaped database (CS_TEST_PG_URL; skipped otherwise). Mail goes through a
@@ -75,7 +77,7 @@ if (!PG_URL) {
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
   const { testAuthHeader } = await import("../test-support/auth-test-env");
   const { makeInsert } = await import("../test-support/fixture-insert");
-  const { TRIAL_ELITE_INVITATION_CAP, PREMIUM_INVITATION_CAP } = await import("../lib/wedding-invitations");
+  const { TRIAL_ELITE_INVITATION_CAP, PREMIUM_INVITATION_CAP, INVITATION_FAILURE_MESSAGES } = await import("../lib/wedding-invitations");
   const { default: app } = await import("../app");
   const insert = makeInsert(local);
 
@@ -118,6 +120,27 @@ if (!PG_URL) {
     const r = await call(userId, "POST", "/api/wedding/send-invitations", { guests, eventDetails: { coupleName: "Ann & Bo" } });
     assert.equal(r.status, 200, r.text);
     return { ...r.json, mail: sent.slice(before).map((m) => m.to) };
+  }
+
+  /**
+   * The response to a one-guest send reports exactly `reason`'s fixed message for that guest, and none of the mail server's own words
+   * appear anywhere in it: not in another field of the entry, not in another entry, not at the top level, in any casing. The guest's
+   * address is the couple's own input and must come back as submitted, so it is checked for equality and then left out of the search
+   * (a port or a host could otherwise match it by chance).
+   */
+  function assertFailure(response: any, submitted: string, reason: keyof typeof INVITATION_FAILURE_MESSAGES, ...serverWords: string[]) {
+    const { mail: _mail, ...body } = response;
+    assert.deepEqual(Object.keys(body).sort(), ["errors", "invitations", "ok", "sent", "total"], JSON.stringify(body));
+    assert.equal(body.errors.length, 1, JSON.stringify(body));
+    const [entry] = body.errors;
+    assert.deepEqual(Object.keys(entry).sort(), ["email", "error", "reason"]);
+    assert.equal(entry.email, submitted);
+    assert.equal(entry.reason, reason, JSON.stringify(entry));
+    assert.equal(entry.error, INVITATION_FAILURE_MESSAGES[reason]);
+    const whole = JSON.stringify(body).split(JSON.stringify(submitted)).join('""').toLowerCase();
+    for (const word of serverWords) {
+      assert.ok(!whole.includes(word.toLowerCase()), `the answer repeats the mail server's ${JSON.stringify(word)}: ${whole}`);
+    }
   }
 
   test.before(async () => {
@@ -209,7 +232,7 @@ if (!PG_URL) {
     failFor.add(address);
     const failed = await send(id, [{ name: "Guest", email: address }]);
     assert.equal(failed.sent, 0, JSON.stringify(failed));
-    assert.match(failed.errors?.[0]?.error ?? "", /smtp refused/);
+    assertFailure(failed, address, "rejected_recipient", "smtp refused", "550", "RCPT");
     assert.equal(await countRows(id), 0, "the unsent invitation is not kept");
     failFor.delete(address);
     const retried = await send(id, [{ name: "Guest", email: address }]);
@@ -227,7 +250,7 @@ if (!PG_URL) {
     loseAckFor.delete(address);
     assert.deepEqual(first.mail, [address]);
     assert.equal(first.sent, 0);
-    assert.match(first.errors?.[0]?.error ?? "", /delivery is uncertain/i);
+    assertFailure(first, address, "delivery_uncertain", "Connection lost", "ECONNRESET");
     assert.equal(await countRows(id), 1);
     const retry = await send(id, guests);
     assert.equal(retry.sent, 0);
@@ -307,7 +330,7 @@ if (!PG_URL) {
     await new Promise<void>((resolve) => smtp.close(() => resolve()));
     const first = await send(id, guests);
     assert.equal(first.sent, 0);
-    assert.match(first.errors?.[0]?.error ?? "", /ECONNREFUSED/);
+    assertFailure(first, guests[0].email, "service_unavailable", "ECONNREFUSED", host, String(port), "connect");
     assert.equal(await countRows(id), 0);
     assert.equal(messages.length, 0);
 
@@ -328,7 +351,7 @@ if (!PG_URL) {
       const first = await send(id, guests);
       assert.equal(messages.length, 1);
       assert.equal(first.sent, 0);
-      assert.match(first.errors?.[0]?.error ?? "", /delivery is uncertain/i);
+      assertFailure(first, guests[0].email, "delivery_uncertain", "127.0.0.1", "ECONN", "ETIMEDOUT", "ESOCKET", "timeout");
       assert.equal(await countRows(id), 1);
 
       const retry = await send(id, guests);
@@ -345,7 +368,7 @@ if (!PG_URL) {
     const { messages } = await localSmtp(t, "no greeting");
     const first = await send(id, [{ name: "Guest", email: `greeting-${tag}@example.test` }]);
     assert.equal(first.sent, 0);
-    assert.match(first.errors?.[0]?.error ?? "", /Greeting never received/);
+    assertFailure(first, `greeting-${tag}@example.test`, "service_unavailable", "Greeting", "ETIMEDOUT");
     assert.equal(messages.length, 0);
     assert.equal(await countRows(id), 0);
   });
@@ -353,10 +376,10 @@ if (!PG_URL) {
   test("V10: Nodemailer EHLO 421 releases the address and retry mails once", async (t) => {
     const id = await trialMember("throttle", "elite");
     const guests = [{ name: "Guest", email: `throttle-${tag}@example.test` }];
-    const { attempts, messages } = await localSmtp(t, "throttle once");
+    const { attempts, messages, host, port } = await localSmtp(t, "throttle once");
     const first = await send(id, guests);
     assert.equal(first.sent, 0);
-    assert.match(first.errors?.[0]?.error ?? "", /421 temporarily throttled/);
+    assertFailure(first, guests[0].email, "temporary", "421", "throttled", host, String(port));
     assert.equal(messages.length, 0);
     assert.equal(await countRows(id), 0);
 

@@ -30,6 +30,9 @@ import {
 } from "../lib/meal-plan-entitlement.js";
 import { decideMealPlanAccess, viewerHoldsMealPlanEntitlement } from "../lib/meal-plan-access.js";
 
+/** The discovery sections, each one ordering of the same published plans. */
+type DiscoveryOrder = "trending" | "saved" | "rated" | "newest" | "updated";
+
 const router = express.Router();
 
 
@@ -351,8 +354,11 @@ router.get("/meal-plans", optionalAuth, async (req: Request, res: Response) => {
 router.get("/meal-plans/discovery/sections", optionalAuth, async (req: Request, res: Response) => {
   try {
     await ensureMealSocialSchema();
-    const viewerId = (req.user as any)?.id || "";
-    const base = (orderSql: any) => db.execute(sql`
+    const viewerId: string = (req.user as any)?.id || "";
+    // The ordering is chosen INSIDE the template from SQL literals, not passed in as a fragment, so raw-sql-catalog renders and PREPAREs
+    // every variant (a fragment parameter would be bound as `$n` and its SQL never checked).
+    const weekStart = sql`date_trunc('week', NOW())`;
+    const base = (order: DiscoveryOrder) => db.execute(sql`
       SELECT b.*, u.id AS creator_id, u.username, u.display_name,
         (SELECT AVG(r.rating) FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) AS avg_rating,
         (SELECT COUNT(*)::int FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) AS review_count,
@@ -363,16 +369,11 @@ router.get("/meal-plans/discovery/sections", optionalAuth, async (req: Request, 
         EXISTS(SELECT 1 FROM meal_plan_saves s WHERE s.blueprint_id = b.id AND s.user_id = ${viewerId}) AS viewer_has_saved
       FROM meal_plan_blueprints b INNER JOIN users u ON u.id = b.creator_id
       WHERE b.status = 'published'
-      ORDER BY ${orderSql}
+      ORDER BY ${order === "trending" ? sql`((SELECT COUNT(*) FROM meal_plan_saves s WHERE s.blueprint_id = b.id AND s.created_at >= ${weekStart}) * 4 + (SELECT COUNT(*) FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.created_at >= ${weekStart}) * 3 + (SELECT COUNT(*) FROM meal_plan_purchases p WHERE p.blueprint_id = b.id AND p.payment_status = 'verified_paid' AND p.created_at >= ${weekStart}) * 6) DESC, b.created_at DESC` : order === "saved" ? sql`(SELECT COUNT(*) FROM meal_plan_saves s WHERE s.blueprint_id = b.id) DESC, b.created_at DESC` : order === "rated" ? sql`(SELECT AVG(r.rating) FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) DESC NULLS LAST, (SELECT COUNT(*) FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) DESC, b.created_at DESC` : order === "newest" ? sql`b.created_at DESC` : sql`b.updated_at DESC`}
       LIMIT 8
     `);
-    const weekStart = sql`date_trunc('week', NOW())`;
     const [trending, saved, rated, newest, updated] = await Promise.all([
-      base(sql`((SELECT COUNT(*) FROM meal_plan_saves s WHERE s.blueprint_id = b.id AND s.created_at >= ${weekStart}) * 4 + (SELECT COUNT(*) FROM meal_plan_likes l WHERE l.blueprint_id = b.id AND l.created_at >= ${weekStart}) * 3 + (SELECT COUNT(*) FROM meal_plan_purchases p WHERE p.blueprint_id = b.id AND p.payment_status = 'verified_paid' AND p.created_at >= ${weekStart}) * 6) DESC, b.created_at DESC`),
-      base(sql`(SELECT COUNT(*) FROM meal_plan_saves s WHERE s.blueprint_id = b.id) DESC, b.created_at DESC`),
-      base(sql`(SELECT AVG(r.rating) FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) DESC NULLS LAST, (SELECT COUNT(*) FROM meal_plan_reviews r WHERE r.blueprint_id = b.id AND ${mealPlanReviewEntitlementPredicate(sql.raw("r.user_id"), sql.raw("r.blueprint_id"))}) DESC, b.created_at DESC`),
-      base(sql`b.created_at DESC`),
-      base(sql`b.updated_at DESC`),
+      base("trending"), base("saved"), base("rated"), base("newest"), base("updated"),
     ]);
     const map = (result: any) => ((result as any).rows || []).map((row: any) => ({
       blueprint: { id: row.id, creatorId: row.creator_id, title: row.title, description: row.description, duration: Number(row.duration || 0), durationUnit: row.duration_unit, priceInCents: Number(row.price_in_cents || 0), category: row.category, dietaryLabels: row.dietary_labels || [], difficulty: row.difficulty, servings: Number(row.servings || 0), tags: row.tags || [], status: row.status, salesCount: Number(row.sales_count || 0), createdAt: row.created_at, updatedAt: row.updated_at },

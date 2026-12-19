@@ -136,7 +136,7 @@ googleRouter.get("/search", async (req, res) => {
     return sendJson(res, 200, { status: j.status, near, results });
   } catch (err: any) {
     console.error("google/search error", err);
-    return sendJson(res, 500, { error: "google_search_failed", message: err?.message || String(err) });
+    return sendJson(res, 500, { error: "google_search_failed", message: "Place search failed" });
   }
 });
 
@@ -195,7 +195,7 @@ googleRouter.get("/:placeId/details", async (req, res) => {
     });
   } catch (err: any) {
     console.error("google/details error", err);
-    return sendJson(res, 500, { error: "google_details_failed", message: err?.message || String(err) });
+    return sendJson(res, 500, { error: "google_details_failed", message: "Place details failed" });
   }
 });
 

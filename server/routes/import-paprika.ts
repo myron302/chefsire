@@ -1077,10 +1077,36 @@ async function handleUrlImport(req: any, res: any) {
 // Routes
 // --------------------------------------------------------------------------------------
 
+/**
+ * PAUSED, 2026-12-19 (recipe-import-privacy.postgres.test.ts). The import page promises "Imported recipes are added privately to your
+ * account", but `recipes` has no owner column and an ordinary recipe is public (lib/recipe-visibility.ts), so every import was written
+ * as a public recipe that nobody owns: anyone could find it in /api/recipes/search, and a Paprika recipe without directions published
+ * its private notes as the instructions. Importing resumes once an imported recipe can belong to its member and stay private, which
+ * is a schema change (an owner and a visibility on `recipes`). Refused after authentication and before the upload is read.
+ */
+let recipeImportPaused = true;
+/**
+ * TEST ONLY: lets a suite reach the import handlers behind the pause (import-url-ssrf keeps testing the URL fetcher's refusals,
+ * which must hold the day importing resumes). Refuses outside NODE_ENV=test, so no runtime can lift the pause by calling it.
+ */
+export function setRecipeImportPausedForTests(paused: boolean): void {
+  if (process.env.NODE_ENV !== "test") throw new Error("setRecipeImportPausedForTests is only available when NODE_ENV=test");
+  recipeImportPaused = paused;
+}
+function refuseWhilePaused(_req: any, res: any, next: () => void) {
+  if (!recipeImportPaused) return next();
+  return res.status(503).json({
+    ok: false,
+    code: "RECIPE_IMPORT_PAUSED",
+    error: "Recipe import is paused while we make imported recipes private to your account. Nothing was imported.",
+  });
+}
+
 // Paprika export (.paprikarecipes)
 router.post(
   "/import-paprika",
   requireAuth,
+  refuseWhilePaused,
   upload.single("recipesFile"),
   async (req, res) => {
     await handlePaprikaLikeImport(req, res, "paprika");
@@ -1091,6 +1117,7 @@ router.post(
 router.post(
   "/import-anylist",
   requireAuth,
+  refuseWhilePaused,
   upload.single("recipesFile"),
   async (req, res) => {
     await handlePaprikaLikeImport(req, res, "anylist");
@@ -1101,6 +1128,7 @@ router.post(
 router.post(
   "/import-plan-to-eat",
   requireAuth,
+  refuseWhilePaused,
   upload.single("recipesFile"),
   async (req, res) => {
     await handlePlanToEatImport(req, res);
@@ -1111,6 +1139,7 @@ router.post(
 router.post(
   "/import-url",
   requireAuth,
+  refuseWhilePaused,
   async (req, res) => {
     await handleUrlImport(req, res);
   }

@@ -247,6 +247,8 @@ export type AuthTokenClaims = {
   username?: string;
   /** Account auth version at issuance (`users.auth_version`). Checked against the database on every request. */
   av?: number;
+  /** This token's own random id. Signing out records it, and a recorded one is refused (`auth-token-revocation.ts`). */
+  jti?: string;
 };
 
 /**

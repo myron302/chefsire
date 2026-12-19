@@ -109,6 +109,12 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   "POST /api/wedding/subscription/sandbox/payment-method": { status: 503, why: "same" },
   "POST /api/wedding/subscription/sandbox/payment-method/reconcile": { status: 503, why: "same" },
   "POST /api/wedding/subscription/sandbox/submit": { status: 503, why: "same" },
+  // Recipe import is paused until an imported recipe can be owned and private (recipe-import-privacy.postgres.test.ts): it was written as
+  // a public recipe nobody owns. A deliberate 503 that says so, decided 2026-12-19 and put to GPT; delete these four when it resumes.
+  "POST /api/recipes/import-paprika": { status: 503, why: "recipe import paused: imported recipes became public and ownerless" },
+  "POST /api/recipes/import-anylist": { status: 503, why: "same" },
+  "POST /api/recipes/import-plan-to-eat": { status: 503, why: "same" },
+  "POST /api/recipes/import-url": { status: 503, why: "same" },
   // OPEN SCHEMA QUESTIONS, both already in the record and both settled by one read-only query of production's columns.
   "POST /api/competitions/:id/start": { status: 500, why: "OPEN SCHEMA QUESTION: competitions' columns (creator_id); same as the GET sweeps' /api/competitions entries" },
   "POST /api/competitions/:id/end": { status: 500, why: "same" },

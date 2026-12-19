@@ -2,6 +2,7 @@
 import { Router } from "express";
 import fetch from "node-fetch";
 import { outboundSignal } from "../lib/outbound-timeout";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -81,7 +82,7 @@ router.get("/search", async (req, res) => {
 
     res.json({ items });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || "Search failed" });
+    res.status(500).json({ error: hideServerError(req, err, "Search failed") });
   }
 });
 
@@ -125,7 +126,7 @@ router.get("/:id/details", async (req, res) => {
       })),
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || "Details failed" });
+    res.status(500).json({ error: hideServerError(req, err, "Details failed") });
   }
 });
 

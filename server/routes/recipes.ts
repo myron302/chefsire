@@ -16,6 +16,7 @@ import {
   parseNumberParam,
   parseRecipeSearchParams,
 } from "./recipes/search-params";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -197,7 +198,7 @@ router.get("/search", validateTrigramSearch, optionalAuth, async (req, res) => {
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes search error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Search failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Search failed") });
   }
 });
 
@@ -221,7 +222,7 @@ router.get("/random", optionalAuth, async (req, res) => {
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes random error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Random failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Random failed") });
   }
 });
 
@@ -237,7 +238,7 @@ router.get("/trending", async (req, res) => {
     res.json({ ok: true, recipes });
   } catch (err: any) {
     console.error("recipes trending error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Trending failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });
   }
 });
 
@@ -260,7 +261,7 @@ router.post("/:id/save", requireAuth, async (req, res) => {
     res.status(201).json({ ok: true, save });
   } catch (err: any) {
     console.error("recipe save error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save failed") });
   }
 });
 
@@ -278,7 +279,7 @@ router.delete("/:id/save", requireAuth, async (req, res) => {
     res.json({ ok });
   } catch (err: any) {
     console.error("recipe unsave error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Unsave failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Unsave failed") });
   }
 });
 
@@ -295,7 +296,7 @@ router.get("/:id/save-status", requireAuth, async (req, res) => {
     res.json({ ok: true, isSaved });
   } catch (err: any) {
     console.error("recipe save-status error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save-status failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save-status failed") });
   }
 });
 
@@ -310,7 +311,7 @@ router.get("/users/:id/saved-recipes", requireAuth, async (req, res) => {
     res.json({ ok: true, recipes });
   } catch (err: any) {
     console.error("get saved recipes error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Fetch failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Fetch failed") });
   }
 });
 
