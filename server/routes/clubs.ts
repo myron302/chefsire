@@ -19,6 +19,7 @@ import {
 import { requireAuth, optionalAuth } from "../middleware/index";
 import { filterVisibleRecipeIds } from "../lib/recipe-visibility";
 import { clubReadableToViewer } from "../lib/club-visibility";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = express.Router();
 
@@ -411,6 +412,12 @@ router.post("/:id/posts", requireAuth, async (req: Request, res: Response) => {
           difficulty?: string | null;
         }
       | undefined;
+
+    // A club post's picture, and its recipe's, must be ChefSire uploads (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+    if (recipe !== undefined && recipe !== null && typeof recipe === "object" && !memberMediaUrlAllowed(recipe.imageUrl)) {
+      return res.status(400).json(memberMediaUrlRefusal("recipe.imageUrl"));
+    }
 
     // Allow image-only posts, but still require *something* meaningful.
     if (!content && !imageUrl && !recipe && !recipeId) {

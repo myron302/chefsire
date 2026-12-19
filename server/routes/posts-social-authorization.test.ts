@@ -208,13 +208,13 @@ async function call(
 /* ------------------------------------------------------------------ posts */
 
 test("creating a post requires authentication", async () => {
-  const res = await call("POST", "/api/posts", { body: { userId: "A", imageUrl: "x.jpg" } });
+  const res = await call("POST", "/api/posts", { body: { userId: "A", imageUrl: "/uploads/x.jpg" } });
   assert.equal(res.status, 401);
   assert.equal(callsTo("createPost").length, 0);
 });
 
 test("a post's author is the session, even when the body names someone else", async () => {
-  const res = await call("POST", "/api/posts", { as: "A", body: { userId: "B", imageUrl: "x.jpg" } });
+  const res = await call("POST", "/api/posts", { as: "A", body: { userId: "B", imageUrl: "/uploads/x.jpg" } });
   assert.equal(res.status, 201);
   assert.equal(res.body.userId, "A");
   assert.equal(callsTo("createPost")[0].args[0].userId, "A");
@@ -224,7 +224,7 @@ test("an ordinary authenticated post still works, recipe and all", async () => {
   const res = await call("POST", "/api/posts", {
     as: "A",
     body: {
-      imageUrl: "x.jpg",
+      imageUrl: "/uploads/x.jpg",
       caption: "hi",
       isRecipe: true,
       recipe: { title: "Soup", ingredients: ["water"], instructions: ["boil"] },

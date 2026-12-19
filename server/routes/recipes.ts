@@ -17,6 +17,7 @@ import {
   parseRecipeSearchParams,
 } from "./recipes/search-params";
 import { hideServerError } from "../lib/server-error";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -57,6 +58,10 @@ router.post("/", requireAuth, async (req, res) => {
     // Only the post owner can attach a recipe to their post
     if (post.userId !== req.user!.id) {
       return res.status(403).json({ message: "Not allowed" });
+    }
+    // A recipe's picture is a ChefSire upload, or one of its own post's pictures (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl, [post.imageUrl, ...(post.additionalImages ?? [])])) {
+      return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
     }
 
     const ingredients = normalizeIngredients(body.ingredients);
@@ -144,7 +149,12 @@ router.patch("/:id", requireAuth, async (req, res) => {
     const updates: any = {};
 
     if (typeof body.title === "string") updates.title = body.title.trim();
-    if (body.imageUrl !== undefined) updates.imageUrl = body.imageUrl;
+    if (body.imageUrl !== undefined) {
+      if (!memberMediaUrlAllowed(body.imageUrl, [existing.imageUrl, post.imageUrl, ...(post.additionalImages ?? [])])) {
+        return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+      }
+      updates.imageUrl = body.imageUrl;
+    }
     if (body.cookTime !== undefined) updates.cookTime = body.cookTime;
     if (body.servings !== undefined) updates.servings = body.servings;
     if (body.difficulty !== undefined) updates.difficulty = body.difficulty;

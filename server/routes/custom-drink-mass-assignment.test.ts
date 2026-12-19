@@ -96,7 +96,7 @@ test("owner edits every editable field; UPDATE scoped by id AND owner", async ()
   const body = {
     name: "N", category: "protein", drinkType: "t",
     ingredients: [{ name: "a", category: "c", calories: 1, protein: 1, carbs: 1, fiber: 1, icon: "i" }],
-    calories: 200, protein: 10, carbs: "11.5", fiber: 3, fat: 4, description: "D", imageUrl: "u",
+    calories: 200, protein: 10, carbs: "11.5", fiber: 3, fat: 4, description: "D", imageUrl: "/uploads/u.jpg",
     fitnessGoal: "g", difficulty: "easy", prepTime: 9, rating: 4, isPublic: true,
   };
   const r = await patch(body);
