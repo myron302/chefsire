@@ -10,6 +10,7 @@ import jwt from "jsonwebtoken";
 import passport from "passport";
 import multer from "multer";
 import { storage } from "../storage";
+import { hasInvisibleOrControlCharacter, INVISIBLE_USERNAME_MESSAGE } from "../lib/username-rules";
 import { AuthService, MIN_PASSWORD_LENGTH } from "../services/auth.service";
 import {
   loginLimiter,
@@ -166,6 +167,9 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     // Checked after trimming, because the trimmed name is what is stored: "   " used to pass and save an empty username.
     if (!filled(username) || !username.trim()) {
       return res.status(400).json({ error: "Username is required" });
+    }
+    if (hasInvisibleOrControlCharacter(username.trim())) {
+      return res.status(400).json({ error: INVISIBLE_USERNAME_MESSAGE });
     }
 
     if (selectedTitle !== undefined && selectedTitle !== null && typeof selectedTitle !== "string") {

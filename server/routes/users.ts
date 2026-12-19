@@ -2,7 +2,7 @@ import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/users.ts
 import { Router } from "express";
 import { z } from "zod";
-import { storage } from "../storage";
+import { storage, UsernameInvalidError } from "../storage";
 import { requireAuth, optionalAuth } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
@@ -174,6 +174,7 @@ r.put("/:id", requireAuth, async (req, res) => {
     if (error?.code === "23505" && /phone/i.test(error?.constraint ?? "")) {
       return res.status(400).json({ message: "That phone number is already on another account" });
     }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ message: error.message });
     if (error?.code === "23505" && /username/i.test(error?.constraint ?? "")) {
       return res.status(400).json({ message: "That username is taken. Try another" });
     }

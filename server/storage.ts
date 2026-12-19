@@ -3,6 +3,7 @@ import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigra
 import "./lib/load-env";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { canonicalEmail } from "./lib/email-canonical";
+import { hasInvisibleOrControlCharacter, INVISIBLE_USERNAME_MESSAGE } from "./lib/username-rules";
 import { eq, desc, and, or, sql, asc, ilike, inArray, exists } from "drizzle-orm";
 import { pool as sharedPool } from "./db/index";
 
@@ -378,6 +379,14 @@ export class UsernameTakenError extends Error {
   }
 }
 
+/** A changed username breaks a character rule (lib/username-rules). The message is safe to show the member. */
+export class UsernameInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsernameInvalidError";
+  }
+}
+
 export class DrizzleStorage implements IStorage {
   // ---------- Users ----------
   async getUser(id: string): Promise<User | undefined> {
@@ -464,7 +473,11 @@ export class DrizzleStorage implements IStorage {
       await this.lockUsername(tx, username);
       const current = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
       if (!current[0]) return undefined;
-      if (current[0].username !== username && (await this.usernameHeldByAnother(tx, username, id))) throw new UsernameTakenError();
+      if (current[0].username !== username) {
+        // A new name only: a member keeps the name they already have, whatever it holds.
+        if (hasInvisibleOrControlCharacter(username)) throw new UsernameInvalidError(INVISIBLE_USERNAME_MESSAGE);
+        if (await this.usernameHeldByAnother(tx, username, id)) throw new UsernameTakenError();
+      }
       const result = await tx.update(users).set(updates).where(eq(users.id, id)).returning();
       return result[0];
     });

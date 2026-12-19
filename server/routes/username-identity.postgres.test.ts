@@ -177,4 +177,38 @@ if (!PG_URL) {
     }
     assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE btrim(username, E' \\t') = ''")).rows[0].n, 0);
   });
+
+  test("U7 a new username may not hold invisible or control characters; an existing one is kept", async (t) => {
+    t.mock.method(AuthService, "createAndSendVerification", async () => ({ success: true }));
+    await seed("lookalike");
+    const sneaky = ["lookalike\u200b", "look\u202ealike", "lookalike\ufe0f", "\u3164lookalike", "look\u00adalike", "look\nalike"];
+    for (const [i, name] of sneaky.entries()) {
+      const res = await fetch(`${base()}/api/auth/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": `10.6.0.${i + 1}` },
+        body: JSON.stringify({ firstName: "N", lastName: "M", username: name, email: `sneaky${i}@example.test`, password: PASSWORD }),
+      });
+      assert.equal(res.status, 400, `signup ${JSON.stringify(name)}: ${await res.clone().text()}`);
+      assert.match((await res.json()).error, /invisible or control/);
+    }
+    const editor = await seed("editor-u7");
+    for (const name of sneaky) {
+      const res = await call("PUT", `/api/users/${editor}`, "editor-u7", { username: name });
+      assert.equal(res.status, 400, `edit ${JSON.stringify(name)}: ${res.text}`);
+      assert.match(res.json?.message ?? "", /invisible or control/);
+    }
+    assert.equal(await usernameOf(editor), "editor-u7");
+    assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE username LIKE 'look%' AND username <> 'lookalike'")).rows[0].n, 0);
+
+    // Ordinary letters from any script are fine.
+    for (const [i, name] of ["José", "李雷", "o'neil-chef_1"].entries()) {
+      const res = await call("PUT", `/api/users/${editor}`, "editor-u7", { username: name });
+      assert.equal(res.status, 200, `edit ${JSON.stringify(name)} #${i}: ${res.text}`);
+    }
+    // A member who already holds such a name (from before this rule) can still save their profile with it.
+    const legacy = await seed("legacy\u200bname");
+    const saved = await call("PUT", `/api/users/${legacy}`, "legacy\u200bname", { username: "legacy\u200bname", bio: "kept" });
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal(saved.json?.user?.bio, "kept");
+  });
 }
