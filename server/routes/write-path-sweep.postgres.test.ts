@@ -101,9 +101,9 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   "POST /api/catering/bookings/:id/billing/invoices/:invoiceId/pay": { status: 503, why: "online catering payment is off until Square is configured" },
   "POST /api/catering/webhooks/square": { status: 503, why: "webhook unconfigured" },
   "POST /api/wedding/subscription/webhooks/square": { status: 503, why: "webhook unconfigured" },
-  "POST /api/drinks/bundles/:id/create-checkout": { status: 503, why: "SQUARE_ACCESS_TOKEN unset" },
-  "POST /api/drinks/collections/:id/create-checkout": { status: 503, why: "SQUARE_ACCESS_TOKEN unset" },
-  "POST /api/drinks/creators/:userId/membership/create-checkout": { status: 503, why: "SQUARE_ACCESS_TOKEN unset" },
+  "POST /api/drinks/bundles/:id/create-checkout": { status: 503, why: "Square unconfigured: a fixed message and SQUARE_NOT_CONFIGURED (M3)" },
+  "POST /api/drinks/collections/:id/create-checkout": { status: 503, why: "Square unconfigured: a fixed message and SQUARE_NOT_CONFIGURED (M3)" },
+  "POST /api/drinks/creators/:userId/membership/create-checkout": { status: 503, why: "Square unconfigured: a fixed message and SQUARE_NOT_CONFIGURED (M3)" },
   "POST /api/wedding/subscription/sandbox/cancel": { status: 503, why: "Wedding Square sandbox is a written stop until Myron approves (record)" },
   "POST /api/wedding/subscription/sandbox/card-setup": { status: 503, why: "same" },
   "POST /api/wedding/subscription/sandbox/payment-method": { status: 503, why: "same" },
@@ -259,6 +259,27 @@ if (!PG_URL) {
     }
     assert.deepEqual(Object.keys(SUCCEEDS_ON_MISSING).filter((r) => !results.has(r)), [], "SUCCEEDS_ON_MISSING names a write the app no longer serves");
     assert.deepEqual(wrong, [], "a write answered success for a row that is not there: answer 404");
+  });
+
+  test("M3 no write tells a caller the server's settings (environment variable names), signed in or not", () => {
+    // Drinks checkout answered "Missing SQUARE_ACCESS_TOKEN. Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and
+    // APP_BASE_URL before enabling ..." to members on a public page. Error CODES (SQUARE_NOT_CONFIGURED) are fine; settings are not.
+    const SETTING = /\b(?:SQUARE_(?:ENV|ACCESS_TOKEN|LOCATION_ID|APPLICATION_ID|WEBHOOK_SIGNATURE_KEY|LIVE_PAYMENTS_ENABLED)|APP_BASE_URL|APP_URL|DATABASE_URL|R2_[A-Z_]+|[A-Z][A-Z0-9_]*_(?:SECRET|API_KEY|ACCESS_TOKEN|AUTH_TOKEN))\b/;
+    const wrong: string[] = [];
+    let checkoutRefusals = 0;
+    for (const route of writes) {
+      const { anon, member } = results.get(route)!;
+      for (const [who, r] of [["anonymous", anon], ["member", member]] as const) {
+        const m = SETTING.exec(r.text);
+        if (m) wrong.push(`${route} as ${who} -> ${r.status} names ${m[0]}: ${r.text.slice(0, 200)}`);
+      }
+      if (/\/drinks\/.*create-checkout$/.test(route) && member.status === 503) {
+        checkoutRefusals++;
+        assert.match(member.text, /"code":"SQUARE_NOT_CONFIGURED"/, `${route} still says why, as a code`);
+      }
+    }
+    assert.equal(checkoutRefusals, 3, "the three drinks checkouts were reached with Square unconfigured, so this is not vacuous");
+    assert.deepEqual(wrong, []);
   });
 
   test("S1 no request registered or removed a write route after the walk", () => {

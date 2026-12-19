@@ -110,6 +110,16 @@ import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
+
+/**
+ * What a visitor is told when drinks checkout cannot start because Square is not configured. It used to be the configuration
+ * error itself plus "Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL ...": operator instructions,
+ * naming the server's settings, shown to members on a public page. The reason now goes to the server log only.
+ */
+const SQUARE_UNAVAILABLE_MESSAGE = "Checkout isn't available right now. Nothing was charged. Please try again later.";
+function logSquareUnavailable(configError: string) {
+  console.warn(`[drinks] checkout refused, Square not configured: ${configError}`);
+}
 import {
   DRINK_ALERT_TYPES,
   sendCreatorDropAlerts,
@@ -25002,9 +25012,11 @@ r.post("/creators/:userId/membership/create-checkout", requireAuth, async (req, 
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling memberships.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
+        code: "SQUARE_NOT_CONFIGURED",
       });
     }
 
@@ -26272,9 +26284,10 @@ r.post("/bundles/:id/create-checkout", requireAuth, async (req, res) => {
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling premium bundle checkout.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
     }
@@ -29102,9 +29115,10 @@ r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimi
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling premium collection checkout.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
     }
