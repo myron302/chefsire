@@ -3,6 +3,7 @@ import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigra
 import "./lib/load-env";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { canonicalEmail } from "./lib/email-canonical";
+import { newUsernameProblem, prepareNewUsername } from "./lib/username-rules";
 import { eq, desc, and, or, sql, asc, ilike, inArray, exists } from "drizzle-orm";
 import { pool as sharedPool } from "./db/index";
 
@@ -378,6 +379,14 @@ export class UsernameTakenError extends Error {
   }
 }
 
+/** A changed username breaks a character rule (lib/username-rules). The message is safe to show the member. */
+export class UsernameInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UsernameInvalidError";
+  }
+}
+
 export class DrizzleStorage implements IStorage {
   // ---------- Users ----------
   async getUser(id: string): Promise<User | undefined> {
@@ -435,6 +444,9 @@ export class DrizzleStorage implements IStorage {
   async createUser(insertUser: NewUserRecord): Promise<User> {
     const db = getDb();
     const values = { ...insertUser, email: canonicalEmail(insertUser.email) };
+    // Every account creator gets the character rules, not only signup (the OAuth generators already emit [a-z0-9-] only).
+    const problem = newUsernameProblem(values.username);
+    if (problem) throw new UsernameInvalidError(problem);
     return db.transaction(async (tx) => {
       await this.lockUsername(tx, values.username);
       if (await this.usernameHeldByAnother(tx, values.username, null)) throw new UsernameTakenError();
@@ -454,21 +466,32 @@ export class DrizzleStorage implements IStorage {
    * The member's own profile edit. A changed username must not be another account's in any letter case; that is signup's rule, and
    * without it a member could rename themselves "ALICE" while "alice" exists, which stopped alice signing in by username (two
    * matches name nobody) and let the username lookups answer either account. Saving the name the member already has is never
-   * refused, so a legacy pair of case variants can still edit their other fields. Throws UsernameTakenError.
+   * refused, so a legacy pair of case variants can still edit their other fields. Throws UsernameTakenError or UsernameInvalidError.
    */
   async updateUserProfile(id: string, updates: Partial<User>): Promise<User | undefined> {
     if (typeof updates.username !== "string") return this.updateUser(id, updates);
-    const username = updates.username;
+    const typed = updates.username;
     const db = getDb();
     return db.transaction(async (tx) => {
+      // The lock is on the prepared form, the one any competing writer would store.
+      const username = prepareNewUsername(typed);
       await this.lockUsername(tx, username);
       const current = await tx.select({ username: users.username }).from(users).where(eq(users.id, id)).limit(1);
       if (!current[0]) return undefined;
-      if (current[0].username !== username && (await this.usernameHeldByAnother(tx, username, id))) throw new UsernameTakenError();
-      const result = await tx.update(users).set(updates).where(eq(users.id, id)).returning();
+      // The name the member already has, exactly as stored, is kept whatever it holds (compared before trimming, so a legacy
+      // name with a trailing U+FEFF is not mistaken for a rename). Anything else is a new name and meets every rule.
+      if (typed === current[0].username) {
+        const result = await tx.update(users).set(updates).where(eq(users.id, id)).returning();
+        return result[0];
+      }
+      const problem = newUsernameProblem(username);
+      if (problem) throw new UsernameInvalidError(problem);
+      if (await this.usernameHeldByAnother(tx, username, id)) throw new UsernameTakenError();
+      const result = await tx.update(users).set({ ...updates, username }).where(eq(users.id, id)).returning();
       return result[0];
     });
   }
+
 
   async getSuggestedUsers(userId: string, limit = 5): Promise<User[]> {
     const db = getDb();

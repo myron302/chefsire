@@ -9,7 +9,8 @@ import { randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 import passport from "passport";
 import multer from "multer";
-import { storage } from "../storage";
+import { storage, UsernameInvalidError } from "../storage";
+import { newUsernameProblem, prepareNewUsername } from "../lib/username-rules";
 import { AuthService, MIN_PASSWORD_LENGTH } from "../services/auth.service";
 import {
   loginLimiter,
@@ -167,6 +168,8 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     if (!filled(username) || !username.trim()) {
       return res.status(400).json({ error: "Username is required" });
     }
+    const usernameProblem = newUsernameProblem(prepareNewUsername(username));
+    if (usernameProblem) return res.status(400).json({ error: usernameProblem });
 
     if (selectedTitle !== undefined && selectedTitle !== null && typeof selectedTitle !== "string") {
       return res.status(400).json({ error: "Title must be text" });
@@ -181,7 +184,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     if (!validEmail(email)) return res.status(400).json({ error: "Email is not valid" });
 
     // Use the username EXACTLY as the user typed it!
-    const finalUsername = username.trim();
+    const finalUsername = prepareNewUsername(username);
     const displayName = finalUsername; // Display the username they chose
 
     // Public username conflicts must behave identically even when the email or phone also conflicts.
@@ -233,6 +236,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     if ((error as { code?: string })?.code === "23505" && /email|phone/i.test((error as { constraint?: string }).constraint ?? "")) {
       return verificationResponse(res, started);
     }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ error: error.message });
     if ((error as { code?: string })?.code === "23505" && /username/i.test((error as { constraint?: string }).constraint ?? "")) {
       return res.status(400).json({ error: "That username is taken. Try another" });
     }
