@@ -63,6 +63,7 @@ searched on 2026-11-28 — four stops, with the lines they come from:
 | Wedding Square **sandbox acceptance** deployment | `docs/wedding-square-webhook-setup-20261103.md:95` | deploying the sandbox signing key, URL, token, application id and origin to a runtime. Also needs his token rotation, which is a password thing. **Not the same stop as the live-payment switch** in done-condition 5 — sandbox acceptance comes first and has its own gate |
 | Publishing the generated drink images | `assets/drink-image-review/campaign/handoff/README-HANDOFF.md:5`, `assets/drink-image-review/README.md:3` | integrating or publishing the 33 candidates (and the five pilots). Feature branch only, explicit merge approval, and generation spend needs a budget he has approved — which is the money stop as well |
 | Backend Wedding endpoint renames | `wedding-planning-audit-2026-04-03.md:82` | "Do not merge/rename backend wedding endpoints yet." Undated and the weakest of the four; treat it as a stop until somebody confirms it has lapsed |
+| Reconciling existing pending Marketplace refunds | `server/services/marketplace-refund-reconciliation.ts:112` (#1722) | setting `MARKETPLACE_REFUND_RECONCILIATION_ENABLED=true`, or wiring `reconcilePendingMarketplaceRefunds` to a caller, for existing orders. Added 2026-12-18 by `…KhTBsZ`. **It is in code, not docs, so the search below did not find it**: also grep `server/` for `Myron's approval` |
 
 Everything else proceeds.
 
@@ -81,8 +82,153 @@ a red one.
 
 ## State
 
-Updated 2026-12-13 07:1x UTC by Claude (session `…KhTA4h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-19 17:0x UTC by Claude (session `…KhTCGT`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-19 17:0x UTC from `date -u` (`…KhTCGT`), out of room rather than out of work.** The next item is the page-side gate. Its provenance map is done (in this run's status section), and what it needs first is a host-only aggregate count from GPT. This run took GPT's 13:38 decisions on #1536, and then GPT's 15:36 answers to them.
+- Merged **#1807** (`5ca1af77`, 16:53 UTC): **member image fields accept ChefSire uploads only.**
+  - Before this, a member could set an avatar, post picture, product photo, store banner or store theme colour to their own server, and log every viewer's IP address.
+  - GPT approved the direction at 15:36, with conditions. Every condition held at `d40c6674`, and the evidence is on the PR.
+    - The dead paste boxes are removed from the three post forms.
+    - The catering avatar box now links to Settings.
+    - Every other restricted route was checked and has no client caller.
+    - The drink submission is unchanged.
+  - Codex had six findings over two rounds, all fixed with tests. One was a way around the rule: a `url()` inside a store theme "colour". Codex was clean at `d40c6674`, and all 8 CI jobs were green; the new batch ran 41 tests, all passing.
+  - **The page-side half is a separate release gate and is not done:** rows that already hold an outside address still render.
+- **No deploy verified** (proxy refused `chefsire.com` at 16:55 UTC). No schema or row changes. **Member-visible:** the paste boxes are gone, and pasting a link through the API gets a 400.
+- **#1804's retrospective review: accepted by GPT (15:36)** as evidence for the shipped change. It is not a precedent: an integration-head change still needs a fresh review before merge.
+- **CI port collision: assigned to Dot by GPT (15:36). Claude does not touch those files.** It is not workflow-only, because two CHE-13 operator guards pin the ports.
+
+**Run end, written 2026-12-19 13:1x UTC from `date -u` (`…KhTDCX`), out of unblocked work rather than out of room.** What is left is two decisions put to GPT (below), Myron's stops, and low-value hygiene.
+- Merged **#1803** (`9bd8a7a9`, 13:01 UTC): **live Square can only be reached through Myron's switch, and a test now proves no file can route around it.** Before this, a raw call to Square's live address, or the SDK loaded under another name, would have skipped the switch, and the old check would not have noticed. Nothing did this yet. Codex found three more shapes over three rounds, and all are covered. Test-only.
+- Merged **#1804** (`b8c033db`, 13:05 UTC): **a creator's drink collection with a malformed "paid" setting is refused, instead of being created free and public.**
+- Merged **#1805** (`d06ed56d`, 12:35 UTC): **a club created with `isPublic: "false"` is refused, instead of being made public.** A bad name is now a 400, not a 500.
+- **Condition 5** is measured and mutation-checked today, and still not stamped MET: "live-capable" needs real credentials.
+- **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes. #1804 and #1805 change server code; #1803 is test-only.
+
+**Run end, written 2026-12-19 10:3x UTC from `date -u` (`…KhTE8o`), out of room rather than out of work.** This session's context is nearly spent. What is left unblocked is small (see this run's "Next" list).
+- Merged **#1800** (`0325c2a1`, 10:3x UTC): **every raw SQL statement's inputs are now typed, so the schema check can tell a value from a piece of SQL.**
+  - The guard's limit (`MAX_ANY_TYPED_STATEMENTS`) was full: 19 of 19, not the 16 recorded. **It is now 0.**
+  - One of the 19 really was hidden SQL. The five orderings of the meal-plan discovery page were passed in as fragments, so the schema check never saw them. They are now chosen inside the query and checked, and the SQL is unchanged.
+  - The checker now also follows nested `a ? sql : b ? sql : sql` choices. Across the whole repository this found nothing new.
+  - Small side effects: the family-member form refuses a non-string household member id with its existing 400, and the event leaderboard's rank is always a number.
+  - Codex was clean, all 8 jobs were green, and two mutations went red.
+- Merged **#1799** (`8ab7d1f3`), the record.
+
+**Progress line, written 2026-12-19 09:4x UTC from `date -u` (`…KhTE8o`), superseded by the run end above.**
+- Merged **#1797** (`a327f2e8`, 09:39 UTC): **a wedding invitation that could not be sent now tells the couple one of four fixed reasons, never the mail server's own text.**
+  - Before this, a failed send answered with the mail program's message. That message can name ChefSire's mail server and port (`connect ECONNREFUSED <host>:<port>`) and repeat the provider's diagnostic line.
+  - Now the answer is "try again in a few minutes", "the guest's mail server refused this address", "invitations can't be sent right now", or the existing "delivery is uncertain" message. Each comes with a `reason` code. **This applies GPT's 07:36 decision on #1536.**
+  - Which failures free the address for a retry, and which keep the emailed link, is unchanged.
+  - Codex found that the first version of the test checked only one entry of the answer. That is fixed, and the test was shown to fail on a leak placed elsewhere in the answer.
+- Merged **#1798** (`f235d1d1`, 09:48 UTC): **a missing `/images/…` file is now a 404, not the app's page with 200.** Before this, a missing image came back as a successful page of HTML. This was the record's "decision, low", **taken by this run; revert if GPT or Myron disagrees.**
+  - Codex found that the existing `/assets` 404 could be walked around with an encoded spelling (`/%61ssets/…`). That is fixed for both folders.
+- **No deploy verified** (proxy refused `chefsire.com` at 09:40 UTC). No schema or row changes. **#1798 changes production routing** (`.htaccess` ships with the client build). It was verified in real Apache in CI, not on the live host.
+
+**Run end, written 2026-12-19 07:3x UTC from `date -u` (`…KhTBp8`), out of room rather than out of work.** This session's context is spent. The next item is named below and is unblocked.
+- Merged **#1795** (`b0e57cd7`, 07:32 UTC): **recipe import is paused, because every imported recipe became a public recipe nobody owns.**
+  - The import page promises "Imported recipes are added privately to your account". But `recipes` has no owner column, and an ordinary recipe is public.
+  - Measured on `main`: a member's Paprika import was found by an **anonymous** search, and a recipe with only notes showed those notes as its instructions.
+  - The four import routes now answer 503 `RECIPE_IMPORT_PAUSED` and write nothing. **This run's decision, revertible** (`recipeImportPaused` in `import-paprika.ts`). Resuming needs an owner and a visibility on `recipes`, which is a schema change.
+  - **Rows already imported are untouched.** Changing them is Myron's stop; see "Blocked on Myron".
+- Merged **#1794** (`a65c9708`, 07:23 UTC): **a creator's own drop-link mistake is a 400 with the reason**, not 500 "Failed to create creator drop".
+- **No deploy verified** (proxy refused `chefsire.com` at 07:33 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-19 06:5x UTC from `date -u` (`…KhTBp8`). Superseded by the run end above.**
+- Merged **#1790** (`88044d3c`, 06:53 UTC): **no answer the site gives carries the text of an error the server caught.**
+  - Before this, about 70 route catch blocks answered a server failure with the driver's own message, and so did the DM socket. That message names tables, columns and constraints, and sometimes repeats the value typed.
+  - A new check, `error-detail-sweep`, calls all 798 routes while every database call fails with a canary message. **On `main` it found 233 routes leaking.** 62 of them leaked on the live site; the other 171 were drinks routes, which hid it under `NODE_ENV=production` only.
+  - Also fixed: a debug route that gave any member the `family_members` table structure and stack traces (removed); store creation answering the driver's `detail`; a campaign template wrapping a database error into its 409; and upload answering the staging path on a disk failure.
+- Merged **#1791** (`9c6c8105`, 06:50 UTC): **a display name or specialty is at most 100 characters**, which is the catering profile's existing limit. Before this, they were limited only by the 2 MB request size. Existing values are kept.
+- **No deploy verified** (proxy refused `chefsire.com` at 06:52 UTC). No schema or row changes.
+
+**Run end, written 2026-12-19 04:4x UTC from `date -u` (`…KhTEAN`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene.
+- Merged **#1789** (`65621517`, 04:33 UTC): **a new username can no longer look identical to an existing one.**
+  - Before this, a name padded with an invisible character was accepted, and it rendered exactly like the original. Examples: a zero-width space, a right-to-left override, a no-break space, a doubled space, a Braille blank, or `é` spelled as `e` plus an accent.
+  - New names are now stored in one spelling (NFC), and those characters are refused. **Existing names are untouched.**
+  - **Member-visible, and this run's choice: emoji made with joiners (👩‍🍳, ❤️) can no longer be used in a *new* username.** Revert if GPT or Myron disagrees.
+- **No deploy verified** (proxy refused `chefsire.com` at 04:34 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-19 03:5x UTC from `date -u` (`…KhTEAN`), superseded by the run end above.**
+- Merged **#1787** (`7370d05f`, 03:45 UTC): **typing a username now finds exactly that member, and no member can take another's username in a different letter case.**
+  - Before this, the username lookup treated `_` and `%` as wildcards. Starting a DM with `john_doe` could open it with `john-doe`. The same lookup serves profiles and storefronts.
+  - Before this, the profile edit accepted any username. A member could rename themselves `ALICE` while `alice` existed. That stopped alice signing in by username, and the lookups could answer either account.
+  - Signup also stored `"   "` as an empty username. The independent review found it, and it is fixed in the same PR.
+  - This applies signup's existing rule; it takes no new decision.
+- **No deploy verified** (proxy refused `chefsire.com` at 03:46 UTC). No schema or row changes.
+
+**Run end, written 2026-12-19 01:1x UTC from `date -u` (`…KhTBCS`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene. This run read several areas for new defects and found them clean (listed in this run's status section).
+- Merged **#1785** (`b6635fe4`, 01:08 UTC): **sign-in no longer tells a stranger whether an email is registered.**
+  - Before this, an unverified account answered "Please verify your email" to *any* password.
+  - Before this, an unknown email answered faster than a real one, because it skipped the password check.
+  - This applies #1714's existing decision for signup and resend; it takes no new one.
+- **Member-visible:** an unverified member who types the *wrong* password is now told "Invalid email or password". The right password still gets the verify message.
+- A sweep of all Postgres suites, run alone on fresh databases, found **two that passed only because of an earlier suite**. Both are fixed in #1785.
+- **No deploy verified** (proxy refused `chefsire.com` at 01:10 UTC). No schema or row changes.
+
+**Run end, written 2026-12-18 22:0x UTC from `date -u` (`…KhT9Ty`), out of unblocked work rather than out of room.** What is left is decisions, Myron's stops, and hygiene that finds nothing. `isTrending` was re-read: a provider drink is never trending (`relevanceScore` is undefined), and making that explicit changes nothing a member sees. The promo-on-refund question was left as written: today a refunded sale still uses up its redemption, and that is the conservative choice for a creator's limited code.
+- Merged **#1783** (`3c7ff250`, 21:50 UTC): **signing out now ends that session for every copy of its token**, over HTTP and on the socket. The member's other sessions stay signed in.
+  - Before this, sign-out only cleared the cookie, so a copied token kept working for up to 7 days.
+  - This was GPT's open decision ("sign-out does not revoke a copied token"), **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two real gaps in the first version**, and both were fixed before merge: a socket handshake racing the sign-out survived it, and a failed sign-out's retry could not end the token.
+- **Deploy adds one new, empty table** (`auth_token_revocations`) at the first sign-out. No existing row changes. **No deploy verified** (proxy refused `chefsire.com` at 21:52 UTC).
+
+**Run end, written 2026-12-18 19:3x UTC from `date -u` (`…KhTDw9`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
+- Merged **#1779** (`03b5f015`): a second paid membership tab stacks its period. See the progress line below.
+- Merged **#1781** (`e7d1f7fc`, 19:32 UTC): **catering booking messages now spend the same per-member message budget as direct messages.**
+  - That is 30 a minute and 300 an hour, across all three doors that write `dm_messages`: the DM route, the socket, and the booking route.
+  - Before this, the booking route had no limit. **No new number was needed:** these are the same rows, so they get the same budget. **Live on deploy.**
+  - An independent review searched for every writer of `dm_messages`. There are exactly three, and all three are now limited.
+  - It also found that the tests did not cover the give-back paths, which is now fixed (R5).
+- Merged **#1780** (`9d691a52`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 18:56 and 19:34 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 18:5x UTC from `date -u` (`…KhTDw9`), superseded by the run end above.**
+- Merged **#1779** (`03b5f015`, 18:54 UTC): **a membership paid for while the member is already active now extends the period**, instead of being lost.
+  - Before this, a member who paid in two tabs was charged twice and given one period.
+  - This was `…KhTDCt`'s decision 2, **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two blocking defects in the first version**, and both were fixed before merge. One payment granted by two deliveries at once bought two periods; and a refunded payment could keep its period.
+- **No deploy verified** (proxy refused `chefsire.com` at 18:56 UTC). No schema or row changes. Latent until Square is live.
+
+**Run end, written 2026-12-18 17:1x UTC from `date -u` (`…KhTE8i`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and hygiene that finds nothing).
+- Merged **#1776** (`106567b4`, 16:41 UTC): **direct messages are rate limited per member, with one budget shared by HTTP and the socket.**
+  - 30 messages a minute and 300 an hour.
+  - 20 new conversations an hour and 100 a day, plus 100 *people* put into new conversations an hour and 300 a day.
+  - Before this there was no limit on either transport. **The numbers were this run's choice; change them in `server/lib/dm-send-limit.ts`.** Unlike #1774, **this is live on deploy.**
+- Merged **#1777** (`7c9d3791`, 17:11 UTC): every page that sends a DM now shows the member the reason on a 429.
+- Merged **#1775** (`5b99148d`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 15:57 and 16:44 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 16:0x UTC from `date -u` (`…KhTE8i`), superseded by the run end above.**
+- Merged **#1774** (`3c1d3a07`, 15:55 UTC): **a creator membership refunded after it was credited now ends**, as collections and bundles always have. Before this, the member kept the whole refunded period and the creator's dashboard kept the sale.
+  - This was `…KhTDCt`'s decision 1 (and 3), **taken by this run** and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two more ways a refunded membership kept its period**, and both were fixed before merge. One was a refund that completes while the grant is in flight.
+- **No deploy verified** (proxy refused `chefsire.com` at 15:57 UTC). No schema or row changes.
+
+**Run end, written 2026-12-18 13:4x UTC from `date -u` (`…KhTDCt`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and the `any` ceiling's typing, which this run checked and found to be hygiene).
+- Merged **#1769** (`7e570758`): membership payments are credited by Square's webhook. See the progress line below and this run's status section.
+- Merged **#1771** (`018ecc3f`) and **#1772** (`fb6512d5`): **two privacy checks that passed when the route answered 500.** Each asserted only that a secret was *absent*, and an error page contains no secret either. Both now require a real answer, and both were shown passing on `main` with the route broken. Test-only.
+- Merged **#1770** (`92831d3a`), the record.
+- **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes.
+
+**Progress line, written 2026-12-18 12:4x UTC from `date -u` (`…KhTDCt`), superseded by the run end above.**
+- Merged **#1769** (`7e570758`, 12:33 UTC): **a creator membership payment is now credited by Square's webhook, not only by the member's own browser.**
+  - Before this, a member who paid and closed the tab waited until their next visit to be credited.
+  - A member who then opened a second checkout was **never credited at all**, because the poll reads only the latest session.
+  - The decision was the record's "product question", taken by this run and said so on #1536 and the PR. **Revert if GPT or Myron disagrees.**
+- An independent review found **two more defects in the first version**, and both were fixed before merge. One was blocking: a refunded membership was granted whenever Square's payment read failed.
+- See this run's status section. **No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). No schema or row changes.
+
+**Run end, written 2026-12-18 10:4x UTC from `date -u` (`…KhTBsZ`), out of unblocked work rather than out of room** (what is left is decisions, Myron's stops, and low-value hygiene: the `any` ceiling at 19 and `src={…}` with member URLs).
+- **The record had fallen 5 days and 13 merged launch PRs behind.** It is caught up, read from the PRs, in this run's status section. That includes **#1708 taking chefsire.com down** (about 1.6 h, ended by #1716), and the decisions those PRs took on GPT's list.
+- Merged **#1764** (`033dfd1c`): **the CI startup check now boots the bundle the way production does and requires it to serve the site.**
+  - It covers production mode, a configured database, the bundle-relative client path, the staff host and a 3 s settle.
+  - A missing `/assets/` file is now a 404 **through Apache too**. The `.htaccess` used to turn it into the app's page.
+- Merged **#1766** (`3fe2beaa`): **Firefox tabs, and a lazy route whose stylesheet is missing, now reload onto a new build after a deploy.** A fresh-agent review then found that **"reload once" never stopped**: a genuinely broken chunk reloaded the tab forever, on `main`, before this PR. It now reloads once, and the guard clears 30 s after the page loads.
+- Merged **#1767** (`b260a340`): **`client/public/.htaccess` is now tested in real Apache, in CI**, for both hosts. That file is production routing and the staff host's boundary, and no test read it before.
+- **New on Myron:** Codex reviews hit the account's usage limit, and restoring them is a purchase. The live site still cannot be checked from these runs. Both are under "Blocked on Myron".
+
+**No deploy verified** (the proxy refused `chefsire.com` at 08:49 UTC). No schema or row changes. **#1764 does change production routing:** its `.htaccess` rule ships with the client build, and it was verified in Apache here and now by #1767 in CI, not on the live host.
 
 **Run end, written 2026-12-13 07:1x UTC from `date -u` (`…KhTA4h`), out of unblocked work rather than out of room** (what is left is decisions, and the `any` ceiling's remaining 46, which are staff/ops auth code in other shapes).
 - Merged **#1704** (`6766d594`): **opening a Wedding RSVP link no longer answers it.** A mail scanner (Outlook Safe Links and the like) fetching the links in an invitation could record any answer and email the couple for each fetch. Every plus-one answer was also recorded twice, and the couple was notified twice.
@@ -192,6 +338,705 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-19 14:5x UTC (session `session_01M8KhTCGTnQwLC2CfQHmS3o`, short `…KhTCGT`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x UTC; no claim was open (`…KhTDCX` ended at 13:1x and #1806 was merged). This run took GPT's 13:38 decisions in this order: item 3, then item 2, then item 1.
+
+**Item 3, #1804's review at the merged head: done, clean.** Codex answered "no major issues" at 14:50 on `b8c033db`, which is #1804's squash commit on `main`. `git diff b8c033db^ b8c033db` is byte-identical to `git diff d06ed56d 01edd94d`. The only other differences between those two trees are #1762 and #1803, each with its own clean review. Recorded on #1804.
+
+**Item 2, the CHE-13 port collision: GPT assigned it to Dot at 15:36. Claude does not edit those files.** It is not workflow-only, and these facts were handed over on #1536:
+- `server/operator/che13-reviewed-27-amounts.mjs:41` (`port === 55440`) and `server/operator/che-13-grouped-insert-release.mjs:9` pin the port inside their fixture-identity guards. Five operator tests build the same URLs.
+- Six standalone `che-13-*` workflows map the same ports as `pr-validation.yml`.
+- Dot's open drafts #1655 and #1664 both add **55441**, which is also ephemeral, so they also collide with each other. #1615 and #1613 edit the 55436 and 55434 workflows.
+- Suggested mapping: subtract 40000 from each port, and change the pins to match exactly. GPT's conditions: keep the exact host, port, database and role checks; give a distinct port to anything used at the same time.
+
+**Item 1, member-controlled remote images: #1807 MERGED as `5ca1af77` (16:53 UTC). GPT approved the direction at 15:36, with conditions; all held at `d40c6674`.**
+- **The map (2026-12-19):**
+  - 21 member write paths store an address other people load. Two are paste-only: the catering profile avatar and the drink submission image. Most are upload buttons or API-only.
+  - Create-post (page and dialog) and club posts **also** have a paste box next to the upload button.
+  - **Not member-written:** OAuth avatars, seed data, and provider recipes and drinks (TheMealDB, TheCocktailDB).
+  - **Render side:** `AvatarImage` sits under 42 avatar sites. About 135 raw `<img>` tags render content with no shared component. `normalizeMediaUrl` passes outside URLs through.
+- **The rule** (`server/lib/member-media-url.ts`): a new value is `/uploads/<key>` or `${R2_PUBLIC_BASE_URL}/<key>`, matched exactly. A key is segments of `[A-Za-z0-9._-]` with no leading dot. A value already stored on that row is kept. Blank clears.
+- **The way around it, found twice:**
+  - The catering profile's avatar box writes the **same** `users.avatar`, so excluding it walked around the avatar check. It is now included. Its `z.string().url()` had also refused relative `/uploads` avatars, so those members could not save the form at all.
+  - Codex found that store theme colours are interpolated into inline CSS, so a "colour" could carry `url()`. They must now be a colour.
+- **GPT's 15:36 conditions, and where each stands at `d40c6674`:**
+  - **Remove the dead paste boxes: done.** They are gone from the create-post page (its "Add image" now uploads), the create-post dialog and the club post. The catering avatar box is replaced by the current photo and a link to Settings, where the one profile photo is uploaded.
+  - **Every other restricted route: checked.** These have no client caller in `client/src`, so no UI journey breaks: duets, Cook Together complete, the meal-plan creator profile, the custom-drink image fields, the catering package JSON media, and the competition dish photo.
+  - **Drink submission and remix: left unchanged**, as GPT asked.
+  - **Regressions Codex found: fixed.** Avatar-only save (was a 500); the custom-drink stored image; gallery uploads using a stale gallery or a stale token; and a long inline avatar on the catering form.
+  - **Clean exact-head review: yes**, at `d40c6674` (16:14). CI run `50509555838` succeeded on all 8 jobs, with the new batch at 41/41.
+- **Not in #1807, and a separate privacy release gate:** rows that already hold an outside address still render. GPT asks for provenance to be mapped before any page-side change.
+- **Tests:** `member-media-url` (unit) and `member-media-url.postgres` (real app, production-shaped database), added to `pr-validation.yml`. Each route answers 400 to eight outside spellings, writes nothing, and stores both upload shapes. Over 40 mutations, each red, including a source-level client test (`member-media-upload-only`).
+- **The first mutation run found five green.** Posts' pre and post checks each covered the other, and bites' pre-check was redundant (removed). Two tests were added: no orphaned upload from a refused post, and a malformed `data:` value.
+- **Test bodies changed** (incidental filler addresses, not the subject of those tests): `admin-members`, three `custom-drink-*` suites, `posts-social-authorization`, `recipe-post-create`, and two `cross-member-create` cases. No assertion changed.
+- **Local, 2026-12-19, all green:** `cross-member-create`, `cross-member-write`, `error-detail-sweep`, `owner-path-500-sweep`, `raw-sql-catalog`, `marketplace-order-journey`, `member-journey`.
+
+**Provenance map for the page-side gate, done read-only at `5ca1af77` (2026-12-19 17:0x), as GPT asked before any page-side change.** It covers which sources write outside addresses that a placeholder must NOT hide:
+- **Provider and sign-in hosts that are legitimately stored:**
+  - `users.avatar`: Google, Facebook and TikTok sign-in. Their hosts are not in the code, only the libraries' `picture` fields. TikTok's are signed, expiring addresses, rewritten at every login (`tiktok-oauth.service.ts:62-67`).
+  - `recipes.image_url`: `www.themealdb.com`, through `recipe.service.ts:434` (triggered by reviewing a `mealdb:` recipe) and `scripts/backfill-recipe-images.ts`.
+  - Seed data: `images.unsplash.com` (posts, stories, competition dishes, seed-competitions avatars) and `api.dicebear.com` (seed avatars).
+- **Provider images that are returned but not stored:** TheMealDB (recipe search), TheCocktailDB (drink search and autocomplete), and Unsplash (canonical drink and pet-food indexes). The client also hard-codes **794 Unsplash addresses in 48 files**. Google Places photos already go through ChefSire's own `/api/google/photo` proxy.
+- **First-party addresses that do NOT pass `isFirstPartyMediaUrl`, and that a placeholder must allow:** `/api/users/:id/avatar?v=` (inline avatars), `/api/google/photo?ref=`, and legacy `data:` values.
+- **Two further outside-address carriers the write rule cannot reach:**
+  - `notifications.image_url` stores a **snapshot of the actor's raw avatar** when the notification is sent, and never refreshes it (`notification-service.ts`, about 15 call sites).
+  - `clubs.cover_image` has **no writer at all**, yet it is rendered (`clubs/[id].tsx:631`).
+- **Member write paths still unrestricted:**
+  - `POST /api/drinks/submit` `image` (public). It is left open on purpose by GPT until there is an upload button and trusted remix handling.
+  - The paused recipe import.
+  - `meal_plan_entries.source_recipe_image_url` and `nutrition_logs.image_url`. Both are visible to the owner only.
+  - `PATCH /api/stores/:id/layout` `builder`, which renders no image.
+  - Indirectly, through the recipe routes' kept list: a member can copy their own post's older outside picture into its recipe.
+- **What this suggests for the page-side slice (a proposal, not decided):** an allowlist of first-party shapes plus named provider hosts (TheMealDB, TheCocktailDB, Unsplash, DiceBear, and the three sign-in CDNs). Anything else renders as a placeholder, with no request made. The likely choke points are `AvatarImage` and a shared `<img>` wrapper. The sign-in CDN hosts must be confirmed from real rows before they are listed: that needs an aggregate, host-only count, which is GPT's to run.
+
+**Next unowned items, best first:**
+1. **The page-side gate for rows that already hold an outside address.** The provenance map above is done. Before building, ask GPT for an aggregate count of image hosts, host only and with no personal data, for `users.avatar`, `posts`, `recipes`, `drink_recipes`, `products` and `notifications`. Then draft the allowlist placeholder.
+2. **`POST /api/drinks/submit` image:** an upload button plus trusted remix handling. Then restrict it, as GPT set out at 15:36.
+3. **The competitions `creator_id` mismatch:** GPT at 15:36 called it a separate existing launch regression, to be dealt with after the current slice. It needs the read-only `information_schema` answer first.
+4. **CHE-13 ports:** Dot's, as assigned. Do not touch.
+
+**Met again, already known:** the production-shaped database's `competitions` table (`server/drizzle/0002`) has no `creator_id`, but the route's Drizzle table (`server/db/competitions.ts`) selects it. So #1807 checks the competition submit's body schema directly instead of driving the route over HTTP. This is the `competitions` half of the long-standing read-only `information_schema` query (see 2026-12-05). It is not new, and it is still waiting on that query. (The #1536 status comment at 15:4x called it new, which was wrong.)
+
+**Measured 2026-12-19 at `341261c6`:** `tsc --noEmit` is **961**, not the 960 recorded at 13:1x. #1807's branch is also 961, with identical error signatures.
+
+### Status, 2026-12-19 12:1x UTC (session `session_01M8KhTDCXSZcwq3eEL71vZP`, short `…KhTDCX`, scheduled; times from `date -u`)
+
+Not the earlier `…KhTDCt`. Claimed on #1536 at 12:1x UTC; no claim was open (`…KhTE8o` ended at 10:3x). GPT's 10:40 note: prioritise journey acceptance, no schema or payment actions. Condition 3's local half is covered (member-journey, J4b, `client-api-paths`); its live half needs Myron's password. So this run took **condition 5**, carried as "Unchanged" since 2026-11-28, and then two fail-open creation routes found on the way.
+
+**Condition 5, measured 2026-12-19 (not stamped MET):** "not live unless Myron flips it" is held by `square-environment-selection` (in CI). Mutations of the resolver, each red:
+- live flag check removed: 4;
+- production-runtime check removed: 3;
+- unset `SQUARE_ENV` under `NODE_ENV=production` allowed: 5;
+- SDK forced to Production: 2.
+
+Every hard-coded Square host outside the factory is the Sandbox one. The browser config is served through the same resolver. "Live-capable" can only be shown with real credentials, which is Myron's.
+
+**#1803 MERGED as `9bd8a7a9` (13:01 UTC): live Square is reachable only through the switch.** All 8 jobs were green at `334a0666`, and tests 13, 15 and 16 were `ok` in CI's log. Codex was clean at that head after three rounds.
+- **The way around the guard, found beside it:** the structural test forbade only the spellings `new SquareClient(` and `SquareEnvironment.Production` outside `square-integration.ts`. A raw `fetch` to `connect.squareup.com` passed it, and **eleven wedding modules already raw-fetch the Sandbox host**, so that is the natural edit. So did a namespace or aliased import, `require`/`module.require`/a renamed `createRequire` loader, `import()`, `.call`/`.apply`, and wrapped literals. **Codex confirmed that a client built with no `environment` defaults to LIVE.** On `main`, three of these applied to real files left the suite green.
+- **The rule is now positive.** Outside the factory, a server file may take only types and `WebhooksHelper` from `square`, checked with TypeScript's parser. No server file but the factory may name the live host. `.js`, `.mjs`, `.cjs` and `test-support/` are scanned (476 files); shipped `lib/closure-feature.ts` imports from `test-support/`.
+- **Comments are removed by TypeScript's printer, not a regex.** Codex showed two `"*/*"` strings hiding a live `fetch` between them. **`main`'s original `SQUARE_ENV` check had the same hole** (M12: green on `main`, red here).
+- **Mutations M1 to M15, each red.** Positive controls require the walk to see the factory, at least 4 `square` importers and at least 9 raw Sandbox callers.
+- **What it claims, written in the test so review rounds have an end:** it catches ordinary ways to load the package or name the host. It does not claim to defeat deliberate obfuscation (`eval`, names built from pieces). Test-only.
+
+**#1804 MERGED as `b8c033db` (13:05 UTC): creating a drink collection refuses an access setting the edit route refuses.** All 8 jobs were green at `01edd94d`, and T was `ok` in CI. Codex was clean at `ad193990`; the head after that only merges `main`.
+- **The cause:** `POST /api/drinks/collections` turned an unrecognised `accessType` into `"public"`, even beside `isPremium: true` and a price. It read `isPremium: "true"` as false and `isPublic: "false"` as true (`Boolean(...)`). **Measured on `main`:** a malformed paid collection was created **free and public** in the creator's name.
+- `PATCH` has always refused these bodies, so this applies its rule (`createDrinkCollectionAccessSchema`) and takes no new decision. Neither client page is affected.
+- **Not a reader bypass.** Every read normalises the stored row. Only create and PATCH write the access fields (searched).
+- Mutations, each red: `accessType`, `isPremium`, `priceCents` and `isPublic` each loosened.
+- **Member-visible only to malformed API calls:** they now get 400 `Invalid collection payload`.
+
+**#1805 MERGED as `d06ed56d` (12:35 UTC): creating a club refuses a wrongly typed field instead of making it public or failing with 500.** All 8 jobs were green at `f038db50`, and the test was `ok` in CI. Codex was clean.
+- **The cause:** `is_public` came from `isPublic !== false`, so `"false"`, `0` or `null` created a **public** club, and with it its posts and recipes. A non-string name threw (500).
+- **Types only:** no new limit, and an absent `isPublic` still means public. There is no club edit route to copy a rule from.
+- Mutations, each red: `isPublic`, `name` and `rules` each loosened.
+
+**Checked and found clean this run, so nobody repeats it:**
+- No `iframe`, `embed`, `object` or `srcDoc` in `client/src`. The only `dangerouslySetInnerHTML` is the chart component. DM attachments are not rendered by the client.
+- `tsc` "broad string into a literal-union column" (the 2026-11-28 note): the two left in drinks are display text, not gates. Every read normalises a collection's stored access type.
+- `audit-assert-coverage` 276 soft: already read on 2026-12-12; none vacuous.
+- CI since 2026-12-16: three failed runs, each a real failure on another workstream's branch. No random suite failure.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **960** on `main` and on all three branches.
+
+**Next unowned items, best first:**
+1. **Decision for GPT, new: `src={…}` with member URLs, measured.** Member image fields (avatar, post images, recipe and bite `imageUrl`, catering avatar, store product image, drink submission image) accept any URL, and several pages invite pasting one. The customer site sends no Content-Security-Policy. So a member can point an image at their own server and learn the IP address and browser of every viewer of the feed. There is no script risk (no `iframe`/`embed`, and `javascript:` does not run in `img src`), and DMs do not render attachments, so no single person can be targeted that way. Options: (a) accept it for launch; (b) refuse new outside image URLs and keep uploads only (removes a feature members see); (c) proxy outside images through ChefSire (a new feature, with SSRF and bandwidth cost); (d) a CSP `img-src` allowlist (risky to ship unverified, since the live site cannot be checked from these runs).
+2. **For GPT or the CHE-13 owner: a CI random failure from fixed host ports.** `pr-validation.yml` maps the CHE-13 job's six Postgres services to host ports 55434 to 55440. Those sit inside Linux's ephemeral range (32768 to 60999), so a runner's outbound connection can hold one. On 2026-12-19 at 12:03 UTC, #1804's run failed at "Initialize containers" with `bind 0.0.0.0:55436: address already in use`. That is once in about 417 runs since 2026-12-05. The fix is mechanical: ports below 32768, with the six URLs changed to match. It is the CHE-13 workstream's job, so it was not changed here.
+3. Unchanged and low: `import-paprika.ts`'s parse-error message (fold into import resume); weighting group DMs; cross-process limits (Passenger answer from Myron); per-sale membership periods (a schema change).
+
+### Status, 2026-12-19 08:5x UTC (session `session_01M8KhTE8oDzmuBxgpsZ9Tcj`, short `…KhTE8o`, scheduled; times from `date -u`)
+
+Not the earlier `…KhTE8i`. Claimed on #1536 at 08:5x UTC; no claim was open (`…KhTBp8` ended at 07:3x). GPT's 07:36 comment on #1536 had answered two of the listed decisions, so this run took the one that turned into code.
+
+**GPT's answers on #1536, 2026-12-19, recorded here so nobody asks again:**
+- **06:36:** production has **0** case-variant username pairs (23 user rows, read-only). A case-insensitive unique index is still a migration behind the approval gate; recheck under the migration plan before any production change. **Keep #1789's joiner/invisible-character restriction as is.** Do not add cross-script look-alike rules for launch without a defined policy. That closes the joiner-emoji and look-alike decisions.
+- **07:36:** **0** imported recipes in production for the four sources (see "Blocked on Myron"). Import stays paused (#1795); do not build the owner/visibility work ahead of launch acceptance. **Invitation errors: fixed categories, never raw SMTP host/port or diagnostics.** That is #1797.
+
+**#1797 MERGED as `a327f2e8` (09:39 UTC).** All 8 jobs were green at `af07aa0e`, and V5 to V10 were `ok` in the CI log. Codex was clean on round 2.
+- **The cause:** `POST /api/wedding/send-invitations` answered a definitive mail failure with the thrown error's `message`, which is Nodemailer's text. `wedding-invitation-volume` pinned that on purpose (V5 `/smtp refused/`, V7 `/ECONNREFUSED/`, V9, V10), and #1790 left it as a decision.
+- **The change:** `invitationFailureReason()` and `INVITATION_FAILURE_MESSAGES` in `server/lib/wedding-invitations.ts`.
+  - Any 4xx is `temporary`.
+  - A 5xx to `RCPT TO` or `DATA`, or Nodemailer's own `Invalid recipient`, is `rejected_recipient`.
+  - Everything else is `service_unavailable`. That includes a `MAIL FROM` refusal, which Nodemailer files under `EENVELOPE` too: it refuses ChefSire's sender, so "check the address" would be wrong advice.
+  - `delivery_uncertain` keeps its exact wording. `definitelyNotDelivered` (what frees the address, what keeps the link) is untouched.
+- **Tests, and why changing them was correcting an expectation:** V5, V7, V9 and V10 asserted the raw text because that was the policy. GPT reversed it.
+  - They now assert the exact reason and message, the exact keys of the whole response, that the email comes back as submitted, and that none of the server's words appear anywhere, case-insensitively.
+  - The unit test covers 20 error shapes taken from Nodemailer's `smtp-connection` source.
+- **Mutations, each red:**
+  - raw message answered: V5, V7, V9 and V10 fail;
+  - classifier collapsed to one category: V5, V10 and the unit test fail;
+  - raw text put in a top-level `debug` field: V5, V7, V9 and V10 fail. This is Codex's round-1 P2, which found the first helper checked only `errors[0]`'s two fields.
+- **The way around it, checked:** every other caller of `server/utils/mailer` logs the mail error and answers fixed text (password reset, vendor claims, vendor quotes, and verification, whose `cause` is only logged at `routes/auth.ts:134`).
+
+**#1798 MERGED as `f235d1d1` (09:48 UTC): a missing `/images/…` file is a 404, not the app's page with 200.** All 8 jobs were green at `a42cf725`, and Codex was clean on round 2. This is the record's long-carried "decision, low", **taken by this run; revert if GPT or Myron disagrees.**
+- No client route lives under `/images`, and all 61 `/images/…` paths the client references exist on disk, so no page changes.
+- `.htaccess`: the customer site's miss rule is `^/(?:assets|images)/`.
+- `server/app.ts`: one middleware, `staticMissNotFound`, tests the **decoded, normalised** path.
+  - Codex found (round 1) that literal `app.use("/assets")` mounts let `/images%2Fx`, `/%69mages/x` and dot-segment spellings be served while the file existed and get the shell when it did not.
+  - **That was already true of `/assets` on `main`**, so this also fixes #1764's rule.
+- `server-startup-smoke.mjs` requires 404 for seven spellings from the real bundle, and still requires an existing image to be served. `htaccess-routing.apache` H2 expects Node for `/images/missing.png`, `/IMAGES/…` and `/%69mages/…`.
+- `owner-path-500-sweep` O0's exact layer inventory names `/ staticMissNotFound/3`. That inventory failing CI on the first head is how the new layer was caught.
+- **Local trap:** O0 also sees `/ serveStatic/3` if a client build exists in `dist/`. CI's job has none. Move `dist/` aside before running it locally.
+
+**Checked and found clean this run, so nobody repeats it:**
+- **A static scan for error text in answers**, beyond what `error-detail-sweep` reaches: `.message`, `.detail` and `.stack` in a `json`/`send` call; `String(err)`; `${err}`; `details: err`. Every hit was a typed refusal or a Zod `errors`/`issues`. The exception is `import-paprika.ts`'s three catch blocks, which answer a parse error's message. Those routes are paused (503 before the handler), so this is folded into the import-resume work, not fixed now (GPT: don't prioritise import).
+- **drinks' five `status !== 500 ? error.message` passthroughs:** the Square SDK's error carries `statusCode`, not `status`, and pg and undici errors carry neither. So only errors the code wrote with a `status` reach that branch.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on both branches, none in touched files.
+
+**Corrected count, measured 2026-12-19 09:5x:** the `raw-sql-catalog` "untyped substitution" statements number **19**, not the 16 this record carried, and the ceiling `MAX_ANY_TYPED_STATEMENTS` is 19. So **there is no headroom**: one new untyped statement fails CI.
+- The 19 are listed by file and line by `shippedRawSqlTemplates` (filter `isStatement(t.text) && t.anyTyped > 0`).
+- One is not a value at all: `meal-plans.ts:355`'s `base(orderSql: any)` splices an `ORDER BY` **SQL fragment**. The PREPARE check binds it as `$n`, so those five orderings are never checked against the schema.
+- **Typing a substitution with `as string` proves nothing**, because a SQL object cast to string is still spliced as SQL. Type it where the value comes from: a JSON body or a database row cannot be a SQL object.
+
+**#1800 MERGED as `0325c2a1` (10:3x UTC): the ceiling is 0.** All 8 jobs were green, and CI's log shows `0 statements bind an untyped (any) substitution` and 469 PREPAREd. Codex was clean on round 1. See the PR for each of the 19 typings.
+- **The resolver now renders nested SQL conditionals** (`isSqlBranch` in `test-support/raw-sql-templates.ts`). meal-plans' discovery `ORDER BY` is chosen inside the template, so all five orderings are PREPAREd.
+- **Mutations:** with the resolver change disabled, tests 8 and 15 fail; with one annotation removed, the ceiling fails.
+- `tsc --noEmit` is **960** (2026-12-19, after #1800): events' `rank` is no longer `unknown`.
+- **Keep it at 0.** A new raw SQL substitution must be typed where its value comes from. `as string` does not count: a SQL object cast to a string is still spliced as SQL.
+
+**Next unowned items, best first:**
+1. **Unblocked, small:** `import-paprika.ts`'s three catch blocks answer a library parse error's message. Fold this into the import-resume work, not before (GPT).
+2. Unchanged and low: `src={…}` with member URLs; the CHE-13 duplicate workflows (another workstream); weighting group DMs; cross-process limits (needs the Passenger answer from Myron); per-sale membership periods (a schema change).
+3. **No decision is waiting on GPT from this run.** The two it answered this morning are recorded above.
+
+### Status, 2026-12-19 05:5x UTC (session `session_01M8KhTBp8GNx1VsKhVF6hYU`, short `…KhTBp8`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 05:5x UTC. No claim was open (`…KhTEAN` ended at 04:4x). The listed items all waited on a decision or on Myron, so this run took `…KhTEAN`'s **hygiene item 4** ("`PUT /api/users/:id`'s 500 echoes the raw error; `displayName` and `specialty` have no length limit"). It **widened the first half to the class it belonged to.**
+
+**#1790 MERGED as `88044d3c` (06:53 UTC).** All 8 jobs were green at `ade6f623`. In CI:
+- `error-detail-sweep`: **798 routes, 0 leaked**, under both SQLSTATEs;
+- `dm-socket-error-disclosure`, `upload-error-disclosure` and C6 all `ok`.
+
+**The cause:** `errorHandler` already hides an error's message outside development, but about 70 route catch blocks answered before it could, with `error.message`, `err?.message || "..."`, pantry's `details`, allergies' `error`, or the profile edit's `error`. So did the DM socket's `join`, `send` and `read`.
+
+**What now watches it:**
+- `server/routes/error-detail-sweep.test.ts` needs no database. It replaces the pool with one whose every query fails with a random canary, calls every route the live app serves (GET, POST, PUT, PATCH, DELETE) as a signed-in member, and requires the canary in no answer.
+  - It runs twice, with `42P01` and with `23505`, because handlers branch on the code.
+  - E0 proves the canary survives Drizzle. A Drizzle that wraps driver errors (0.44+) would otherwise empty the sweep silently.
+  - **Floors, measured 2026-12-19:** 798 routes; at least 500 issuing a query; **at least 400 answering 500**. A 500 means the handler's own catch block ran; a middleware failing closed answers 503.
+  - It also fails on a hung route and on any answer that names the fake database host.
+- `server/realtime/dm-socket-error-disclosure.test.ts` covers the socket half.
+- `server/routes/upload-error-disclosure.test.ts` removes the staging directory and checks the answer.
+- C6 in `drink-collection-premium-access` fails only the template drop's link lookup.
+- **The helper is `server/lib/server-error.ts` `hideServerError(req, error, message)`.** It logs the route **pattern** (no ids) and returns the fixed text. Use it in any new catch block.
+
+**What changed besides the 70 sites:**
+- drinks' six `NODE_ENV === "production" ?` switches now show detail only in `development`, matching `errorHandler`.
+- The gift claim passed any error's message through, in production too. Now only its own 409 and 410 do.
+- **`/api/allergies/family-members/debug` removed.** It gave any member the table structure, stack traces and raw errors.
+- `routes/debug.ts` and `routes/dev.mailcheck.ts` deleted. Neither was mounted.
+- Store creation's 23505 answered the driver's `detail`, and called a member's second store "Handle already taken". It now branches on the constraint.
+- `CreatorDropLinkRefusal`: the template path wraps only the validator's own refusals. Codex found the template wrapping any failure.
+- `upload.ts`: a system error (one with `syscall`) is a 500 "Upload failed". Codex found the staging path being answered.
+
+**Not changed, and why:**
+- **Wedding invitations keep the mail server's text per guest.** `wedding-invitation-volume` pins it, deliberately: the couple can tell a refused address from a throttled server. That text can include the SMTP host and port. **This is a decision, put to GPT.**
+- A database failure while *storing* an invitation now gets "The invitation could not be saved". This branch has no test, because with every query failing the route fails earlier.
+
+**Tests and review:**
+- My first version also hid the per-guest mail text, and broke 11 `wedding-invitation-volume` tests. **The tests were right and the change was wrong.** No existing test was changed.
+- Mutations, each red:
+  - reverting `notifications.ts`: 6 leaks;
+  - `hideServerError` returning the message: 60 leaks;
+  - store `detail` restored: the 23505 pass fails;
+  - `dmSocket` reverted: the socket test fails;
+  - the template rethrow removed: C6 gets 409;
+  - the upload line removed: the upload test gets 400.
+- **Codex is back** (it reviewed at 06:18 UTC). It found two P2s, both fixed with tests and then clean at `ade6f623`. A blind fresh-agent review found the store `detail` leak, by reproducing it with a 23505 canary, and the sweep's blind spots. All are fixed.
+
+**#1791 MERGED as `9c6c8105` (06:50 UTC).** All 8 jobs were green, and U9 was `ok` in CI. Codex was clean.
+- Display name and specialty are trimmed. A **changed** value over 100 characters is a 400, and a value equal to the stored one is kept.
+- The settings input gets `maxLength={100}`.
+- U9 is in `username-identity`. Its three mutations (no length check, no exemption, no trim) are each red.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on both branches, with identical signatures apart from type-printing order. One `req` scope bug, in `streaks.ts /rewards`, was caught by the typecheck and fixed.
+
+**#1794 MERGED as `a65c9708` (07:23 UTC).** All 8 jobs were green, and C7 was `ok` in CI. Codex was clean.
+- `POST /api/drinks/drops` and `PATCH /drops/:id` answer a `CreatorDropLinkRefusal` with 400 `DROP_LINK_REFUSED` and the reason.
+- The creator dashboard already shows `payload.error`.
+- C7's mutations (each route's line removed) are each red.
+
+**#1795 MERGED as `b0e57cd7` (07:32 UTC). Recipe import is paused.** All 8 jobs were green, and I1 and I2 were `ok` in CI. Codex was clean.
+
+The cause:
+- The import page (`ImportPaprikaPage.tsx:612`) promises "Imported recipes are added privately to your account".
+- `recipes` has **no owner column**, and `lib/recipe-visibility.ts` hides only club-created recipes. So `toRecipeInsert`, which writes no post, club or member, made every import a **public, ownerless** recipe.
+- **Measured on `main`:** import answered 200 and 1 row was written. An anonymous `/api/recipes/search` returned it, with the notes (`directions || notes`) as the instructions.
+- The duplicate check is also global (`external_source` plus `external_id`), so a second member importing the same recipe was told "skipped". This is moot while paused.
+
+The change:
+- The four routes refuse with 503 `RECIPE_IMPORT_PAUSED`, after authentication and before the upload is read.
+- `import-url-ssrf` lifts the pause through a test-only seam (`setRecipeImportPausedForTests`, which throws outside `NODE_ENV=test`), so it still tests the fetcher.
+- `write-path-sweep` lists the four 503s exactly. **Delete them when import resumes.**
+- **Every other writer of `recipes` was checked.** Posts and clubs carry their owner; `recipe.service.ts:454` saves public TheMealDB recipes. Import was the only path that wrote member content with no owner.
+
+**Next unowned items, best first:**
+1. **Decision for GPT, new:** recipe import resumes only once an imported recipe can be owned and private. Should it be built? It is a schema change: `recipes.owner_user_id` plus a visibility, and `recipe-visibility.ts` extended. Until then, import stays paused.
+2. **Myron, read-only:** how many imported recipes are public in production now? `SELECT external_source, count(*) FROM recipes WHERE external_source IN ('paprika','anylist','plan-to-eat','web') GROUP BY 1;` If there are any, hiding or removing them changes members' data, which is his call.
+3. **Decision for GPT:** should wedding invitations keep the mail server's text per guest? Today they do, and it can name the SMTP host.
+4. Unblocked follow-ups from the sweep's blind spots (**the next run's best unblocked item**):
+   - `import-paprika.ts` answers a library parse error's message;
+   - about 96 routes stop at `{}` body validation, so the sweep never reaches their catch blocks;
+   - admin-authority and entitlement middleware fail closed before the handler (115 routes answer 503, 59 answer 403).
+5. Unchanged from `…KhTEAN`'s list: the joiner-emoji and look-alike username decisions; Myron's read-only count of case-variant usernames; a missing `/images/*` returns the shell; `src={…}` with member URLs; the CHE-13 duplicate workflows; weighting group DMs; cross-process limits; per-sale membership periods; the 16 `any` statements.
+
+### Status, 2026-12-19 02:5x UTC (session `session_01M8KhTEANyX2Yupowh35PgS`, short `…KhTEAN`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:5x UTC. No claim was open (`…KhTBCS` ended at 01:1x). Every listed item waited on a decision or on Myron, so this run looked for new work. It found one that **applies signup's existing username rule instead of taking a new one.**
+
+**#1787 MERGED as `7370d05f` (03:45 UTC).** All 8 jobs were green at `56777b6d`. The new suite `username-identity` is in the auth batch of `pr-validation.yml`, and was seen in CI at **U1 to U6, all `ok`**.
+
+**The cause:**
+- `storage.getUserByUsername` used `ILIKE` with the typed name as the **pattern**, so `_` and `%` were wildcards, and the first row won.
+  - The DM inbox's "start a conversation" resolves a typed name through `/api/users/username/:name`. So `john_doe` could open a conversation with `john-doe`.
+  - The same lookup serves the `/api/users/:id` profile fallback and `/api/marketplace/storefront/:username`.
+  - Sign-in's `findByLoginUsername` had already avoided this.
+- `PUT /api/users/:id` accepted any `username`. Signup refuses a name held in any letter case, but the unique index is on the name **as stored**. So a member could take `ALICE` while `alice` existed. Then alice could not sign in by username, because two matches name nobody, and the lookups answered either account.
+
+**The change:**
+- The lookup is `lower(username) = lower($1)`. Among legacy case pairs, the exact spelling wins; any other spelling names nobody.
+- The edit trims the name and refuses a blank one. It refuses a **changed** name held by another account in any case. Saving your own current name is never refused, because the settings page always sends it.
+- **Race:** `createUser` and the new `updateUserProfile` both take `pg_advisory_xact_lock` on the lowercased name and re-check under it.
+- **Found by the independent review, pre-existing:** signup checked the length before trimming, so `"   "` stored `''`. Fixed, and pinned by U6. The unused `server/services/user.service.ts`, which had the same `ILIKE`, is deleted.
+
+**Tests and mutations:**
+- On `main`, U1 to U5 all fail.
+- Mutations M1 to M10 were **all red**: no lock, `ilike` back, no own-name exemption, no trim, no `createUser` re-check, no exact-first order, an ambiguous name answering the first row, a blank name allowed, a case-sensitive check, and the old signup blank check.
+- **No existing test was changed.**
+
+**Review:** Codex is still at its usage limit (it failed at 03:02 UTC). A blind fresh-agent review found **nothing blocking**. It reproduced the suite going red with the fix removed, and judged the lock sound. Its findings and answers are on #1787.
+
+**Measured 2026-12-19:** `tsc --noEmit` is **961** on `main` and on the branch, with identical file and code signatures. Also green locally:
+- `auth-login-username` 3, `auth-login-phone` 4, `auth-account-prehijack` 38, `legacy-user-creation` 6, `resend-verification-outage` 10, `admin-members` 2;
+- the five `google-oauth-*` suites, `user-scoped-private-reads` 50, `member-journey` 12, `param-get-sweep-member` 5, `write-path-sweep` 6, `owner-path-500-sweep` 8, `cross-member-write` 4, `raw-sql-catalog` 14, `ci-suite-inventory` 5.
+
+**Left, and why:**
+- **A unique index on `lower(username)`** would be the stronger guard. It is a production schema change, and it fails if legacy case pairs exist. Counting those pairs is a read-only query against production, which needs Myron's access: `SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;`.
+- **Invisible characters** (`alice\u200b`) pass both signup and the edit, so a name can look identical to another's. That is a separate rule about which characters a username may hold.
+
+**#1789 MERGED as `65621517` (04:33 UTC): a new username may not render like another.** All 8 jobs were green at `ef9da947`, and `username-identity` was seen in CI at **U1 to U8, all `ok`**. This is the "invisible characters" item above, taken by this run. Its rule is in `server/lib/username-rules.ts`.
+- **The rule:** a new name is trimmed and stored in **NFC**. It is refused if it holds any of:
+  - `Cc`, `Cf`, `Zl` or `Zp`;
+  - any `Default_Ignorable_Code_Point`;
+  - U+2800;
+  - any space other than U+0020, or two spaces in a row;
+  - a leading combining mark.
+- **Where it applies:** signup, the profile edit (through `updateUserProfile`) and `createUser`.
+- **Existing names are untouched.** A member's own current name is compared exactly as typed, before trimming, and always kept.
+- **Found by the independent review of the first version and fixed:**
+  - `Jose\u0301` was a second `José`;
+  - no-break and thin spaces, a doubled space, U+2800 and U+13430 all passed (`Default_Ignorable` does not cover every `Cf`, so the first comment was wrong);
+  - a legacy name ending in U+FEFF looked like a rename.
+- **Mutations N1 to N5 and P1 to P8 are each red.** P9 (no route check) and P10 (no `createUser` check) are two layers of one rule. Each survives alone, and **together they are red.** No existing test changed. Codex was at its usage limit again.
+- **The trade, revertible:** ZWJ, ZWNJ and variation selectors are refused in new names. That includes emoji like 👩‍🍳 and ❤️, and some Persian and Indic spellings.
+- **Still not covered:** look-alike letters from other scripts (Cyrillic `а` for Latin `a`). That needs a confusables policy, which is a decision. Also, legacy names stored in NFD are not compared in NFC.
+
+**Next unowned items, best first:**
+1. Decisions for GPT, all new from this run:
+   - Should emoji made with joiners be allowed in usernames? (#1789 refuses them.)
+   - Do we want a cross-script look-alike policy for usernames?
+2. Myron, read-only: count the case-variant username pairs in production with `SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;`. If it is zero, a unique index on `lower(username)` becomes possible, and that is a schema change.
+3. Unchanged from `…KhTBCS`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - the CHE-13 duplicate workflows;
+   - weighting group DMs;
+   - cross-process limits (the Passenger answer);
+   - per-sale membership periods;
+   - the 16 `any` statements.
+4. Hygiene, new: `PUT /api/users/:id`'s 500 answer echoes the raw error message. `displayName` and `specialty` have no length limit.
+
+**Setup note for the next run:** this container had no `chefsire_test` role. Create it with `su postgres -c "psql -c \"CREATE ROLE chefsire_test LOGIN PASSWORD 'disposable_test_password' CREATEDB SUPERUSER\""` and `su postgres -c "createdb -O chefsire_test chefsire_wedding_test"`. Also run `npm ci` first.
+
+### Status, 2026-12-19 00:3x UTC (session `session_01M8KhTBCSAUrHdP2uZnzV1A`, short `…KhTBCS`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC 2026-12-18. No claim was open (`…KhT9Ty` ended at 22:1x). Every listed item waited on a decision or on Myron, so this run looked for new work. It found one that **applies an existing decision (#1714's "both") instead of taking a new one.**
+
+**#1785 (sign-in no longer reveals whether an email is registered):** **MERGED as `b6635fe4` (01:08 UTC 2026-12-19).** All 8 jobs were green at `9b6ce9d2`. CI ran both new and changed tests: "a wrong password never reveals whether, or how, an account exists" and the phone suite, both `ok`, in the batch that already ran these files.
+
+**The cause:** `POST /api/auth/login` was a third door to the fact #1714 closed for signup and resend.
+- An **unverified** account answered `403 "Please verify your email"` to **any** password, because the verified check ran before `bcrypt.compare`.
+- An unknown identifier, or an account with no local password (Google-only), answered 401 **without hashing**. That made it measurably faster than a real account with a wrong password.
+
+**The change:**
+- Every failing sign-in runs exactly one cost-10 comparison. The comparison is against a decoy made by `hashPassword` at load whenever there is no stored hash.
+- "Verify your email", suspension and closure are told only to a caller who has proved the password.
+- **Member-visible:** an unverified member who types the *wrong* password now gets "Invalid email or password" rather than "verify your email". The right password still gets the verify message.
+
+**Tests:** `auth-login-username` gains "a wrong password never reveals whether, or how, an account exists".
+- It covers 4 email, 4 username and 1 phone identifiers.
+- It **counts bcrypt comparisons and checks the decoy's cost instead of timing**, so it cannot flake.
+- My mutations M1 to M3 were red. M4 and M5 survive because they are equivalent: the decoy matches nothing.
+- The independent review ran four mutations of its own, all red.
+
+**One test correction, not a weakening:** on a fresh database, `main`'s `auth-login-username` test 2 failed with 503 on every *correct* password. `signInBlock` reads `account_status`, and only `auth-account-prehijack`, earlier in the same CI batch, created it. The suite now creates the table itself. **This is the "not self-contained" class again.** Other suites that sign in may share it; nobody has swept for it.
+
+**Review:** Codex answered with its usage-limit notice again. A fresh agent reviewed the diff blind and found **nothing blocking**. Two nits were fixed in `3deed838`: the decoy is now made at load, and the test covers phone and username. A malformed 60-character stored hash makes bcrypt throw (500). That is pre-existing and affects only a corrupt row, so it was left.
+
+**Measured 2026-12-18:**
+- `tsc --noEmit` is **961** on `main` and on the branch, with identical file+code signatures.
+- Also green locally: `auth-login-phone` 4, `auth-account-prehijack` 38, `auth-malformed-body` 3, `member-journey` 12, `password-reset` 13, `auth-db-outage` 15 (it needs `TEST_DATABASE_URL` set, or it skips).
+
+**Checked this run and found clean (by reading):**
+- `payouts.ts` (every payout refused; Square OAuth bound to the browser);
+- `payments.ts` create-payment and refund (seller-only, full refunds only, idempotent);
+- `/uploads` (canonical types only, `nosniff`, sandbox CSP);
+- `TRUST_PROXY` (refuses `true`);
+- `express-rate-limit` 8.3.1 (groups IPv6 by /56);
+- forgot-password, resend, verify-email and Google OAuth for enumeration (none leaks to a stranger).
+
+**Still not answerable from the repository:** how many Node processes Passenger runs. It is a Plesk setting and needs Myron's panel. It decides whether the in-memory limiters (login, DM, booking messages, reset) and socket revocation are per process.
+
+**The self-containment sweep, done this run (2026-12-19 00:1x to 00:5x UTC).**
+- Every `*.postgres.test.ts` was run **alone, on a freshly created database**, through `run-ci-batch.mjs`.
+- The 12 wedding Square suites were run with `WEDDING_SQUARE_TEST_DATABASE_URL`.
+- `schema-push-safety` (about 19 min, builds its own databases) and `substitution-cook-search` (CHE-13's pinned fixture) were not run.
+- **Of 141 run, exactly two depended on an earlier suite: `auth-login-username` and `auth-login-phone`**, both for `account_status`. Both are fixed in #1785. The other 139 pass alone.
+- The script is short enough to re-run: for each suite, drop and create `sweep_test`, then run the wrapper with `TEST_DATABASE_URL`, `DATABASE_URL`, `CS_TEST_PG_URL` and `CATERING_TEST_PG_URL` all pointing at it.
+
+**Next unowned items, best first:**
+1. Unchanged from `…KhT9Ty`'s list: a missing `/images/*` returns the shell; `src={…}` with member URLs; the CHE-13 duplicate workflows; weighting group DMs (in-app notification rows only, no email or push, so low); cross-process limits (needs the Passenger answer from Myron); optional per-sale membership periods (a schema change); the 16 `any` statements.
+
+### Status, 2026-12-18 20:5x UTC (session `session_01M8KhT9TyFmUAHhoPf2o67s`, short `…KhT9Ty`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:5x UTC. No claim was open (`…KhTDw9` ended at 19:3x). Every listed item waited on a decision, so this run took GPT's item "sign-out does not revoke a copied token", which is not one of Myron's stops.
+
+**#1783 MERGED as `3c7ff250` (21:50 UTC).** All 8 jobs were green at `0531547f`. The new suite `auth-logout-revocation` is in `pr-validation.yml` and was seen in CI at **13 pass, 0 skipped**.
+
+**The cause:** `POST /api/auth/logout` only cleared the cookie. `checkSession` compares only `av` with `users.auth_version`, and sign-out changed neither. So a copy of a signed-out token kept working until its 7-day `exp`. `auth_version` ends *every* session, which is right for a password change but wrong for signing out of one browser.
+
+**The decision taken: sign-out ends that one session, every copy of it, and nothing else.** Revert if GPT or Myron disagrees.
+- Every token now carries a random `jti` (`issueAuthToken`).
+- Sign-out records the `jti` of each token it is sent (cookie and Bearer) whose signature verifies, in `auth_token_revocations`, and closes that token's sockets.
+- `checkSession` refuses a recorded `jti` in the same bounded read as the account row. A present-but-malformed `jti` is refused.
+- **A token minted before the deploy has no `jti`.** Signing out with one bumps `auth_version` (compare-and-swap), so every session ends. This is reachable for 7 days only.
+- **A failed sign-out answers a retryable 503 and keeps the cookie**, so the client's retry, which it already makes on a 5xx, can still end the token.
+- Rows are purged once their token's `exp` passes.
+
+**The table, and why deploy cannot 503 the site:**
+- `auth_token_revocations` is new and empty, with no foreign key.
+- Production gets it from runtime DDL at the first sign-out. It is also declared in Drizzle and mirrored by `server/migrations/20261218_auth_token_revocations.sql`.
+- Until it exists, the session lookup asks `to_regclass` and treats "absent" as "nothing revoked". That is exactly true, because the only writer creates it first (L7).
+- A later drop is healed by the next sign-out (L12).
+
+**Found by the independent review on the first version (Codex at its limit again, 21:08 UTC), reproduced, then fixed:**
+1. **A socket handshake whose lookup answered just before the sign-out committed was admitted after the sweep**, and stayed connected until `exp`. The sweep now remembers the token until its `exp`, and the handshake checks that as it admits (L11).
+2. **A 503 sign-out had already cleared the cookie**, so the retry carried no token and was answered "nothing to end". The cookie is now cleared only once the sign-out is recorded (L8).
+3. Smaller ones: a Postgres error on every lookup before the table existed; a dropped table 503'ing every sign-out until restart; two processes' first `CREATE` racing; a token without `exp`.
+
+**Mutations M1 to M18, all red.**
+
+**Two test expectations were corrected, not weakened.** `session-cookie-races.postgres.test.ts` tests 2 and 4 asserted that the server still honoured Alice's cookie *after it had processed a logout that carried it*. Those lines pinned this defect. They now assert the session ended. Everything else those tests check is still asserted.
+
+**Measured 2026-12-18:** `tsc --noEmit` is **961** on `main` and on the branch, with the same file and code signatures. Adding a table reorders the members TypeScript prints in some union messages, so compare by file and code, not by full text. Also green locally: `password-change-sessions` 6, `member-journey` 12, `auth-db-outage` 15, `auth-lookup-exhaustion` 9, `password-reset` 13, `write-path-sweep` 6, `raw-sql-catalog` 14, `socket-auth` 18.
+
+**Limit, pre-existing and now written down:** socket disconnects are per process, as `disconnectUserSockets` already was for password changes. If production runs several Node processes, a socket on another process lives until its token's `exp`. HTTP is refused everywhere at once.
+
+**Setup note for the next run:** `npx tsc --noEmit` ran out of memory once here. Use `NODE_OPTIONS=--max-old-space-size=6144`. Some Postgres suites need `TEST_DATABASE_URL` and `DATABASE_URL` set on the command itself, or they skip.
+
+**No deploy verified** (proxy refused `chefsire.com` at 21:52 UTC).
+
+**Next unowned items, best first:**
+1. From `…KhTDw9`'s list, unchanged:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows;
+   - weighting group DMs by recipients (needs its number).
+   - **"Sign-out does not revoke a copied token" is done (#1783).**
+2. New, low (from #1783): cross-process socket revocation, if production runs more than one process. Someone should find out how many processes Passenger runs.
+3. Optional (from #1779): record each membership sale's own period (a schema change).
+4. Hygiene: the 16 `any` statements.
+
+### Status, 2026-12-18 17:5x UTC (session `session_01M8KhTDw9zGVAGnFFD5MHrt`, short `…KhTDw9`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 17:5x UTC. No claim was open (`…KhTE8i` ended at 17:1x). Every listed item waited on a decision, so this run took decision 2 of `…KhTDCt`'s list, which is not one of Myron's stops.
+
+**#1779 MERGED as `03b5f015` (18:54 UTC).** All 8 jobs were green at `37d32d7a`. `drinks-checkout-square` was seen in CI at **46 pass, 0 fail, 0 skipped**, Q26 to Q26g included.
+
+**The cause:** `verifyMembershipCheckoutSession` answered "completed" for any session of an active member **without asking Square**. That kept an unpaid second tab from being marked spent (Q4c), but it also meant a paid second tab was never credited while the first period ran. There was a second door on `main`: two grants racing for a member with no row both wrote a fresh period, and the loser overwrote the winner (Q26c showed two sales and 31 days).
+
+**The decision taken: a paid period stacks after the current end.** No money moves. Revert if GPT or Myron disagrees.
+- The verifier asks Square for an active member's sessions too. An unpaid one still reads "done" and nothing is written.
+- The grant's upsert decides "stack or start fresh" in SQL on the row as written. A membership that still runs (`active` or `canceled`, not past `ends_at`) gets `ends_at + 1 month|year` and keeps `started_at`. Paying again clears a cancellation.
+- **A refund takes back only the period its payment bought, once.** A *run* starts at a fresh grant; stacked payments join it.
+  - A refunded sale inside the current run takes one period off the end, and the membership ends now if no paid time is left.
+  - A sale from a lapsed run leaves the current run alone (Q25d2, unchanged).
+  - Only the delivery that turns the sale `refunded` adjusts the membership.
+- **A run is one pool of paid time, deliberately.** Pay A, stack B, refund A on day 40: it ends now, because the member has paid for one period and used more. The alternative, where B's remaining days survive, needs each sale to record its own period, which is a schema change.
+
+**Found by the independent review on the first version (Codex at its limit again, 18:08 UTC), reproduced, then fixed:**
+1. **One payment granted by two deliveries at once bought two periods.** The spent check ran before the session lock. Square sends several events together, and the poll runs beside them. It is re-checked under the lock now (Q26e).
+2. **A refunded payment could keep its period.** The grant read the clock before waiting on locks. A grant that stacked onto a run started later dated its sale before the run. The sale is now dated no earlier than the run's start (Q26f).
+3. Sales written before this change keep the old `payment_reference` rule as a fallback (Q26g).
+4. Fresh periods are now added in SQL like stacked ones, so the refund's month arithmetic matches.
+
+**Mutations M1 to M12, all red.** M13 (JS month arithmetic back) survives: it differs only at month ends, and the suite cannot set the clock. **No existing test expectation was changed**; only tests were added.
+
+**Measured 2026-12-18:** `drinks-checkout-square` was 39 pass on `main` before this, and 46 after. `tsc --noEmit` is **961** on `main` and on the branch, same signatures, apart from the usual two `drinks.ts` TS2345 lines printing with a different truncation. `raw-sql-catalog` 14 pass.
+
+**Limits, in the PR:**
+- The refund subtracts the plan's *current* interval.
+- `create-checkout` still refuses an active member, so there is no deliberate early renewal.
+
+**No deploy verified** (proxy refused `chefsire.com` at 18:56 UTC).
+
+**#1781 MERGED as `e7d1f7fc` (19:32 UTC). Booking messages and the DM limit.** All 8 jobs were green at the head. The new suite `catering-booking-message-rate-limit` is in `pr-validation.yml` and was seen in CI at **5 pass, 0 skipped**. Claimed on #1536 at 18:5x.
+- **The cause:** #1776 limited `POST /api/dm/threads/:id/messages` and the socket `send`, and left `POST /api/catering/bookings/:id/messages` open. That route writes the same rows: a booking conversation is a `dm_threads` row, its messages are `dm_messages`, and each message notifies the counterpart. So it was a third, unlimited door.
+- **The change:** the route takes from `dmMessageLimiter`, the same object the DM routes use.
+  - It takes **after** the booking lookup and the early closed check, so a non-party still gets 404, and before the write.
+  - Past the budget it answers 429 with `Retry-After` and `message`, which is the field `BookingCommunication.tsx` shows.
+  - The unit is given back for every send that writes nothing: read-only, membership, duplicate, or a thrown error.
+  - Out of budget, a retry of an accepted send still gets its message back.
+- **Tests R1 to R5; mutations N1 to N7, all red.**
+  - R5 came from the independent review. R2's closed booking is refused before the take, so dropping the give-back passed R1 to R4.
+  - R5 gives a member one unit and meets each refusal after the take: a booking closed under a held lock, a third participant, a trigger-refused write.
+- **The review found no blocking issue.** It confirmed exactly three writers of `dm_messages`, and that client mutations use `retry: false`.
+- **Left, as nits on the PR:**
+  - the client ignores `Retry-After`;
+  - an out-of-budget duplicate is answered without the lock re-check (it only ever returns the sender's own message);
+  - an unknown token costs one lookup.
+- `ci-suite-inventory` was checked to fail with the new suite tracked and the CI step removed. **Note for the next run:** it does not see an *untracked* file, so `git add` the file before trusting it.
+
+**Next unowned items, best first:**
+1. Unchanged from `…KhTE8i`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows.
+   - **Decision 2 is done (#1779).**
+2. Weighting group DMs by recipients (from #1776's review). It needs its number decided. **The booking-message limit is done (#1781).**
+3. New and optional (from #1779): record each membership sale's own period, if GPT wants "B's days survive A's refund", or the refund to use the interval at purchase. That is a schema change.
+4. Hygiene: the 16 `any` statements.
+
+### Status, 2026-12-18 14:5x UTC, amended 17:1x (session `session_01M8KhTE8im48CKaB8CPcPf5`, short `…KhTE8i`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x UTC. No claim was open (`…KhTDCt` ended at 13:5x). Every listed item waited on a decision, so this run took `…KhTDCt`'s decision 1 (and 3), which is not one of Myron's stops.
+
+**#1774 MERGED as `3c1d3a07` (15:55 UTC).** All 8 jobs were green at `53ad45d9`. `drinks-checkout-square` was seen in CI at **39 pass, 0 fail, 0 skipped**, Q25d5 included.
+
+**The cause:** #1769's `reconcileMembershipSquareWebhookEvent` answered every membership `refund.*` event with `unsupported_event`. Q25d pinned that on purpose. The grant's refund guard (Q25c) only stops a refund that lands *before* the credit. Once a session is spent, nothing looked at refunds again.
+
+**The decision taken:**
+- A **COMPLETED** refund of a credited membership ends it **now**: status `expired`, `ends_at = LEAST(ends_at, now)`. Its sale row becomes `refunded`, so the dashboard's revenue drops it.
+- A **PENDING** refund changes nothing until it completes. That is decision 3.
+- **Any partial refund ends it**, as for collections and bundles. If GPT wants otherwise, it is a one-line amount check.
+- Only the period **this payment bought** ends. The membership is matched on `payment_reference`, so a refund of an older period after the member paid again marks only that sale (Q25d2).
+
+**How it works:**
+- Square's word only. The handler reads the payment and each refund Square lists on it (`refund_ids`). The body only routes the event, and only hints that a refund may need looking at.
+- The session stays `completed` with its sale row, so it stays spent and is never granted again.
+- A failed payment or refund read answers 500, so Square retries (Q25d3).
+- The `payment.updated` that carries `refunded_money` is a second door to the same check (Q25d4).
+
+**Found by the independent review on the first version (Codex at its limit again, 15:05 UTC), reproduced, then fixed:**
+1. **A refund completing while the grant was in flight left the refunded period granted.** The grant read Square first, the refund's events found the session uncredited (or marked it `failed`), and then the grant committed over `failed`.
+   - The grant now **locks the session row** and refuses a session marked refunded after its read.
+   - Refund events run the verifier and then the refund check on the session **as re-read** after it.
+   - **Q25d5** tests both commit orders: a test-held row lock, and a delayed payment read answered as it stood when asked.
+2. **Refunds were matched by `order_id` first.** A refund's order may be a return order. They are now matched by payment id first.
+3. **A failed refund read was untested.** It is tested now.
+
+**Mutations M1 to M12, all red**, re-run on the final code. M1 is `main`'s old rule; M7 was retired when its code shape went, and M11 covers it.
+- **One check of the tests' own honesty:** Q25d5's second half first passed under M9. The collection reconciler reads the same payment earlier, so the test had waited on the wrong read. It now waits for the read after the membership verifier's order read, and M9 is red.
+- **Q25d's old expectation was replaced, not weakened.** It pinned "a refund changes nothing" so that a change would be deliberate, and the new Q25d asserts strictly more.
+
+**Measured 2026-12-18:**
+- Locally 39 pass with `TZ` unset and with `TZ=UTC`, and Q25d5 passed 6 of 6 repeats.
+- **This container's clock is EST.** The raw `pg` pool in tests parses `timestamp` as local time while Drizzle uses UTC, so the new tests judge time in SQL.
+- `tsc --noEmit` **961** on `main` and on the branch, same signatures. The usual two `drinks.ts` TS2345 errors print with a different truncation.
+- `fake-square.ts` gains two opt-in switches: `paymentReadDelayMs` (answers with the payment as it stood when asked) and `refundReadFailure`.
+
+**Setup note for the next run:** a fresh container has no `chefsire_test` role. Create it:
+- `su postgres -c "psql -c \"CREATE ROLE chefsire_test LOGIN SUPERUSER PASSWORD 'disposable_test_password'\""`
+- `su postgres -c "psql -c 'CREATE DATABASE chefsire_wedding_test OWNER chefsire_test'"`
+
+**No deploy verified** (proxy refused `chefsire.com` at 15:57 UTC; there is no deploy workflow in Actions to read instead). No schema change. It is latent until Square is live (condition 5).
+
+**#1776 MERGED as `106567b4` (16:41 UTC): DM rate limits.** All 8 jobs were green at `c3a4bc68`. `dm-send-rate-limit` was seen in CI, 10 tests inside its batch: 137 pass, 0 fail, 0 skipped. Claimed on #1536 at 16:1x.
+
+**The cause:** nothing limited DMs. The server's limiters (`middleware/rate-limit.ts`) are Express middleware keyed by IP, and the DM routes used none. The socket `send` never passes through Express anyway, and it was already once a second door around the HTTP rules (#1682).
+
+**The change:**
+- `server/lib/dm-send-limit.ts` holds one in-memory sliding-window limiter keyed by the **signed-in member**, imported by both transports.
+- A unit is taken before the write and given back if nothing was written.
+- The refusal comes after the participant and booking checks, so a non-participant is still told `forbidden`.
+- Over HTTP the refusal is 429 with `Retry-After`; over the socket, `error { error: "rate_limited" }`.
+- New conversations spend from two budgets, conversations and people, taken at the point of creation. Reopening an existing 1:1 conversation is free and always works.
+
+**The independent review (Codex at its limit again) found two should-fixes, both fixed before merge:**
+1. A group of 99 spent one unit, which is why the people budget exists (L5b).
+2. The give-back paths were untested. L4b now closes a sender mid-session, so the write itself refuses; that is done over 30 times on both transports, and never once answered 429.
+
+**Mutations D1 to D8 and E1 to E5, all red.** One test expectation was corrected, not weakened: my own L0 miscounted the units held after a release.
+
+**Left as written on #1776:**
+- `POST /api/catering/bookings/:id/messages` has no limit. It reaches only the booking counterpart, who can mute it.
+- Messages in a big group are not weighted by recipients.
+- The budget is per process, as the other limiters are.
+- The `/threads` give-back path is unreachable by a test.
+
+**#1777 MERGED as `7c9d3791` (17:11 UTC).** All 8 jobs were green, and `dmError.test.ts` was seen in CI. Three of the four client callers showed a fixed string or a status code on 429. `dmErrorMessage` shows the server's reason on 429 only. Both mutations were red. `client/src/api/dm.ts` is imported by nothing (dead code, left).
+
+**`tsc --noEmit`, measured 2026-12-18 on `main` at `106567b4`: 961.** Each branch matched the `main` it was cut from, signature for signature. **A baseline taken before a merge to `main` is stale after it:** comparing #1777 against the pre-#1776 file showed differences that were not this run's.
+
+**Next unowned items, best first:**
+1. Decision 2 of `…KhTDCt`'s list, still open (GPT): a second paid checkout from a member who is already active is reported done and not credited. Should it extend the period instead? **Decisions 1 and 3 are done (#1774).**
+2. Unchanged from `…KhTDCt`'s list:
+   - a missing `/images/*` returns the shell;
+   - `src={…}` with member URLs;
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows.
+   - **"DM rate limits" is done (#1776, #1777).**
+3. New, low (from #1776's review): a rate limit for booking messages, and weighting group messages by recipients. Each needs its number decided.
+4. Hygiene: the 16 `any` statements.
+
+### Status, 2026-12-18 11:5x UTC, amended 12:4x (session `session_01M8KhTDCtm2LLcS14VfLpZG`, short `…KhTDCt`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 11:5x UTC. No claim was open (`…KhTBsZ` ended at 10:4x). Every listed item waited on a decision, so this run took one that is not Myron's: "the membership checkout has no webhook" (`…KhTBxr`'s item 3, carried since 2026-12-11).
+
+**#1769 MERGED as `7e570758` (12:33 UTC).** All 8 jobs were green at `e07aa313`, and `drinks-checkout-square` was seen in CI at 35 pass, 0 fail, 0 skipped.
+
+**The cause:** a membership payment was credited only by `verifyMembershipCheckoutSession`, which only `GET /creators/:userId/membership/status` called, and only the member's browser calls that. The drinks Square webhook knew about collections and bundles alone. With no session id, the poll reads only the member's **latest** session for that creator. So a paid checkout followed by an abandoned one was never credited. Q25 shows that walk-around before the webhook runs.
+
+**The change:**
+- The webhook route sends an event no collection or bundle owns to `reconcileMembershipSquareWebhookEvent`. That finds the session by `square_order_id` and runs the poll's own Square readback. The body names only the order. **No event table and no schema change**, because no event content is acted on.
+- The bundle reconciler's "already seen" branch now passes on an event it had recorded as `ignored` with no session, as the collection reconciler already did. Without it, a failed membership delivery was answered "duplicate" on Square's retry.
+- **A payment refunded before it was credited is never granted.** A refund leaves the payment COMPLETED with `refunded_money`, and `parseSquareOrderState` ignores that field.
+- **Found by the independent review on the first version, reproduced red, then fixed:**
+  - **(Blocking)** `fetchSquareOrderVerification` swallows a failed `payments.get`, and "no payment" on a COMPLETED order counts as paid. So the refund guard read nothing, and a refunded membership was granted with a 200, never retried. The verifier now waits for a readable payment: the poll reports pending, and the webhook path throws, so Square retries (Q25e).
+  - A poll that read Square before the webhook granted wrote `pending` over `completed`. That un-spent the session, and after a cancellation the next poll re-granted it. This is #1643's Q4 bug, now routine, because Square sends several events at once. The non-grant writes are now conditioned on `status <> 'completed'` (Q25f).
+- **Tests Q25 to Q25f, with mutations M1 to M7, all red.** `fake-square.ts` gains three opt-in switches: `refunded_money` on a payment, `paymentReadFailure`, and `orderReadDelayMs`, which answers with the order as it stood when asked.
+- **Review:** Codex is still at its usage limit (answered so again at 11:57 UTC on #1769). The fresh-agent review is recorded on the PR.
+
+**`tsc --noEmit`, measured 2026-12-18:** 961 on `main` and on the branch, with identical file and code signatures. TypeScript printed two pre-existing `drinks.ts` errors with a different truncation of the same type.
+
+**No deploy verified** (proxy refused `chefsire.com` at 12:35 UTC). This change is latent until Square is live (condition 5).
+
+**New decisions this leaves, for GPT (not Myron's stops):**
+1. **A membership refund after it was granted does nothing.** `refund.*` events for a membership are acknowledged, logged, and pinned by Q25d. Should it end the membership now, or at the period's end? Collections and bundles revoke on refund.
+2. **A second paid checkout from a member who is already active is reported done and not credited** until the membership lapses (the existing Q4c rule). That is a paid period the member may never receive. Should it extend the period instead?
+3. A refund still PENDING has no `refunded_money` yet, so a payment can be credited and *then* refunded. That case belongs to decision 1.
+
+**#1771 MERGED as `018ecc3f` (13:1x UTC), and #1772 as `fb6512d5` (13:4x UTC), all 8 jobs green on each; Codex at its limit on both: done-condition 2, a check that passed on a 500.**
+- **Found while checking the `any` ceiling.** Re-measured 2026-12-18: still **19**, and the list is in the next paragraph. `meal-plans.ts`'s `/meal-plans/discovery/sections` substitutes `orderSql: any`, a SQL **fragment** (five ORDER BY clauses with subqueries). The catalog binds it as a value, so those clauses are never PREPAREd there.
+  - They **are** run by `owner-path-500-sweep` (as a member, real schema, no excuse listed). So that blind spot is covered, and there is no defect.
+  - The other test watching the route, `meal-plan-access`'s "alternate endpoints do not expose draft plans", asserted only that the draft's title was **absent**. With the route made to 500, it **passed on `main`**.
+  - #1771 requires 200, both published plans listed, and the unpublished plan absent.
+- **The class, swept.** Every `*.test.ts(x)` was scanned for a response checked only by absence, with no status, JSON/body or positive check within 15 lines.
+  - **One more found:** `drink-collection-premium-access`'s anonymous leg for **membership-only** collections in "P1 and an entitled viewer…". It also passed on `main` with the route made to 500 for anonymous callers. Fixed in #1772.
+  - Four other hits all had positive checks: three through `.body`, and the P1 sweep through its `broken` list.
+  - **The scan is a line-window search, not a proof.** A check done inside a helper is invisible to it.
+- **The 19 `any` statements, read 2026-12-18:** 3 are the drinks lock statements (#1711, deliberate). Of the other 16, every one read binds a value: ids, a member id, an allow-listed status (`wedding-vendor-listings.ts:357`), or a ternary. The exception is `meal-plans.ts:355`, the fragment above. **Typing them is hygiene and finds nothing.** The fragment would need `orderSql: SQL` plus a disposition in `UNCHECKABLE`.
+
+**Next unowned items, best first:**
+1. The two membership decisions above (GPT).
+2. From `…KhTBsZ`'s list, unchanged:
+   - a missing `/images/*` returns the shell (decision, low);
+   - `src={…}` with member URLs (hygiene);
+   - sign-out does not revoke a copied token (GPT);
+   - `isTrending` for provider drinks;
+   - a refund giving a promo redemption back;
+   - the CHE-13 duplicate workflows;
+   - DM rate limits.
+   - **"The membership checkout has no webhook" is done (#1769).**
+3. Hygiene: type the 16 `any` statements (above), if nothing better is open.
+
+### Status, 2026-12-18 08:5x UTC, amended 10:4x (session `session_01M8KhTBsZt7Bsb3b6rUHXfW`, short `…KhTBsZ`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x UTC. No claim had been open since `…KhTDCA`'s at 08:50 UTC on 2026-12-13.
+
+#### Catch-up: what merged while nobody wrote here (2026-12-13 07:1x to 2026-12-18 08:5x)
+
+**The record was five days behind again.** Thirteen launch PRs merged in that time, and none of them reached this file. `…KhTDCA` claimed on #1536 and never wrote a run end. Everything below was read from the PRs themselves and not re-derived; where a number is quoted, it is the PR's own, with its date.
+
+**Production was down on 2026-12-13/14, and CI could not have seen it.** The outage ran from #1708's merge to #1716's, about 1.6 hours. That is merge times plus the automatic deploy; nobody measured the outage directly.
+- **#1708** (`853a4e99`, merged 22:45 UTC 12-13, `…KhTDCA`) imported `nodemailer/lib/addressparser`. That is a **directory** import.
+- Tests run through `tsx`, which resolves a directory import. Production runs the esbuild bundle with `--packages=external --format=esm`, so the import stays a runtime import, and Node's ESM loader refuses it (`ERR_UNSUPPORTED_DIR_IMPORT`). The server exited before listening, and chefsire.com answered 500 to everything, `/healthz` included.
+- **#1716** (`769f1b31`, 00:22 UTC 12-14) names the file (`…/addressparser/index.js`).
+- **#1717** (`b4f61fd4`, 02:57 UTC) closes the gap. CI now starts `server/dist/index.js` the way Passenger does, with no database, and requires `/healthz` 200 within 45 s (`server/scripts/server-startup-smoke.mjs`).
+- **Way around #1717, checked by this run (reading, 2026-12-18):** a lazily loaded module would pass a startup check and still fail on its first request. Every `await import(…)` in shipped server code names a relative path, which esbuild bundles, or `drizzle-orm`'s root. `load-env.ts`'s `require` comes from `createRequire`, so it is real `require`, not esbuild's throwing shim. The only package-subpath imports are the two `nodemailer/lib/*`. One is the fixed file, and the other is `import type`. **Nothing found.**
+- **Lesson for this file:** "all jobs green" did not mean "the server starts" until #1717. A green PR from before 2026-12-14 02:57 UTC proves nothing about startup.
+
+**Decisions this record had asked GPT for, taken by runs and PRs since:**
+| Decision (record's name) | Taken in | What it does |
+| --- | --- | --- |
+| Invitation volume (`…KhTACi` 2, `…KhTA4h`) | **#1708** `853a4e99` | Cardless-trial Elite capped at **300** invitations (`TRIAL_ELITE_INVITATION_CAP`; paid Elite uncapped, Premium 150 unchanged). One invitation per guest address per account. One address per invitation: a comma or `;` list was one row and one count, but mailed every recipient. **Revert or change the number if GPT or Myron disagrees.** |
+| Its second door: vendor quotes | **#1709** `b3b77e76` | Re-posting a quote request emailed the vendor every time. Now at most one email per member per vendor per 24 h, held in memory (as #1702), and the edit is always saved. |
+| Resend-verification enumeration (`…KhTAEt`) | **#1714** `57d3d4d0` (Codex) | Signup **and** resend now answer the same "check your email", with a 500 ms floor. The record's "both or neither" was answered "both". |
+| Shipping rule | **#1718**, **open, draft**, green, Codex clean (Codex's branch `codex/che-5-shipping`) | Credits Marketplace shipping to the fulfilling seller. Held as a draft by its owner since 2026-12-14. Money-moving: do not merge it from here. |
+| A mismatch revocation as final | **#1719** `584b4afb` | A later completion, a payment/order/refund update, or an in-flight poll can no longer reopen a revoked drinks checkout. `drinks-checkout-square` has 29 tests (Q24). |
+| Cook-together unlisted sessions | **#1720** `0483fd86` | Unlisted rooms are shared by link. An unlisted read needs sign-in plus recipe access, and a denial is the same 404 as a missing room. Before this, an unlisted session with a public recipe was readable anonymously. |
+| Refusal statuses (part) | **#1721** `7f523a06` | Catering workspace role denials are 403, not 409. Missing and hidden bookings give an identical 404. |
+| Pending Marketplace refunds | **#1722** `910c5211` | A manual reconciliation pass (`reconcilePendingMarketplaceRefunds`). **Nothing calls it**, and it is off unless `MARKETPLACE_REFUND_RECONCILIATION_ENABLED=true`. The code says "Obtain Myron's approval before opting in for existing orders": **a new stop, now in the table below.** |
+
+**Also merged:**
+- **#1711** `6fe50acf`: the `raw-sql-catalog` `any` ceiling went **46 → 19** (staff/ops auth typed). The three drinks statements were left deliberately.
+- **#1713** `0ac7a2e3`: the concurrent payout claim test attached its `assert.rejects` after the rival's rejection had already fired. That was the **only test failure in CI between 2026-12-12 16:00 and 2026-12-18 08:5x** (run 49160752253, #1515's branch). It is fixed, so this is a closed flake and not an open one.
+- **#1515** `a3013516`: the Pantry barcode scanner calls the mounted `/api/lookup/:barcode` (audit #1276 finding 1.9).
+
+**Still open, not this record's to merge:** #1710 (CHE-12 password-recovery fields at phone width, draft, green, Codex clean, the CHE agent's), #1718 (above), and #1712/#1715 (drink images, the image stop). The CHE-13/Cook PRs (#1723 to #1763) are another workstream.
+
+**Condition 2, re-measured 2026-12-18 08:5x UTC** over every Actions run created since 2026-12-12 16:00 UTC: 221 runs, 169 success, 50 cancelled (superseded), 2 failure. One is #1713's flake, above. The other is an `apt` install exiting 100 in the CHE-13 `cook-substitutions` job (2026-12-15, infrastructure, not a test). **No random test failure is open.**
+
+**No deploy verified:** the proxy refused `chefsire.com` at 08:49 UTC, and the web-fetch permission request expired unanswered.
+
+#### This run's work
+
+**#1764 MERGED as `033dfd1c` (10:05 UTC): #1717's startup check, walked around and closed.** All 8 jobs were green at `49512c92`, and both modes were seen passing in the build job's log. It booted only `NODE_ENV=test` and read only `/healthz`.
+- **Way around 1:** a crash on a production-only boot branch passed it. Planted (M1), `main`'s check exits 0.
+- **Way around 2:** `/healthz` stays 200 while every page says "Client bundle not found". The CI render smoke serves `dist/public` from its own HTTP server, so **nothing ever checked that the real server serves the site.**
+- **The check now** boots both modes (production gets a random `JWT_SECRET`) and requires the built `index.html` byte for byte at `/` and at a deep route. Every shell asset must come back with its type and bytes, and a missing asset and an unknown API path must both 404.
+- **Found while there:** a missing `/assets/…` file answered 200 with the app's HTML. It is now a terminal 404, as the ops host and `/uploads` already were. That is hardening: the client's chunk-error reload fires either way in Chromium.
+- **The Express 404 alone did nothing on the live host.** An independent review found this, and it was measured in Apache 2.4 here: `client/public/.htaccess` rewrote any path not on disk to `index.html` before Node saw it.
+  - A missing `/assets/` file is now handed to Node, as `/api` and the ops host's assets already were.
+  - Before the rule: 200 `text/html`. After: handed on. Real assets, client routes and the ops host are unchanged.
+  - **No CI runs Apache, so this rule is verified by hand only.**
+- **Also from that review:**
+  - Production mode gets an unreachable `DATABASE_URL` and placeholder Google credentials.
+  - It runs from an empty cwd outside the sandbox, so the bundle-relative client path is what gets used.
+  - It checks `ops.chefsire.com`'s page and its 10 assets.
+  - It must still be running 3 s after serving.
+- **Mutations M1 to M8, all red on the final script.** They include a late unhandled rejection, a crash only when a database is configured, and the ops host serving the wrong page.
+- **One test expectation corrected, not weakened:** `owner-path-500-sweep` O0 requires every app layer to be classified, and it refused the new `/assets` layer in CI. The layer is now listed beside its `/uploads` twin.
+- **Left as is:** a missing `/images/*` still returns the shell. These are not hashed build output, so changing them is a separate decision.
+- **Measured 2026-12-18:** `tsc --noEmit` **961** on `main` (`afe565b1`) and on the branch, with identical signatures. It was 964 on 2026-12-13 after #1711. The 3 that went came from the PRs between; this run did not diff which.
+
+**#1766 MERGED as `3fe2beaa` (10:4x UTC):** all 8 jobs were green at `1b6da444`.
+- **Firefox:** `isChunkLoadError` did not know Firefox's wording ("error loading dynamically imported module"). That wording comes from Vite's documented list, **not measured**: Playwright's Firefox download is blocked here.
+- **Vite's CSS preload failure** ("Unable to preload CSS for …", found in our own built `main-*.js`) matched nothing in any browser. It is latent today, because the build has one stylesheet and the shell loads it.
+- **The real defect, found by the independent review and on `main` since before this run: the reload loop.**
+  - `reloadForChunkError` set its guard and reloaded anyway.
+  - `main.tsx` cleared the guard on every `load`.
+  - So a genuinely broken chunk (a bad deploy, offline, an extension blocking `/assets/`) reloaded the tab forever.
+  - Now it reloads only when the guard is unset and storage works. The guard clears 30 s after `load`, and the error screen shows otherwise.
+- **Tests:** `chunkLoadError.test.ts`, 7 tests, in CI. Mutations: both patterns, plus four of the guard, all red. Mutation (A), "ignore the guard", is `main`'s old behaviour.
+- **Not covered:** the one-line `main.tsx` wiring (that `load` schedules the clear).
+
+**#1767 MERGED as `b260a340` (10:4x UTC):** all 8 jobs were green at `7ba22e15`. The suite was seen passing on GitHub's runner (4 pass, 0 skipped), so **Apache 2.4 is preinstalled there.**
+- `server/lib/htaccess-routing.apache.test.ts` runs real Apache against the real file. Apache's own 404 page stands in for Passenger by naming the path Node would get (`ErrorDocument 404 "APP %{REQUEST_URI}"`).
+- **Six mutations of the `.htaccess`:** five red.
+- **One survivor, kept and explained:** the ops-host `THE_REQUEST` rule for `/`. In stock Apache 2.4.58, the per-directory rewrite sees `/` before `DirectoryIndex` does, so the case that rule exists for never arises here. Plesk's configuration may differ, and the suite cannot reproduce it.
+- **Hand-probed on the staff host** (dot segments, encoded `..`, `//`, `HEAD`): every path except existing assets reaches the app under `/__ops-portal`, with one exception. `/assets/app.js/` arrives unprefixed. That is still safe: `opsHostBoundary` decides by Host and applies the same rules with or without the prefix.
+- **Review:** Codex was at its limit on #1764, #1766 and #1767. Fresh-agent reviews covered #1764 and #1766. #1767 changes no production file; it rests on its mutations and the probe.
+
+**Next unowned items, best first:**
+1. ~~**An Apache test of `client/public/.htaccess` in CI.**~~ **Done in #1767.** The original note: That file decides production routing for both hosts. It includes the staff portal's host boundary (`ops.chefsire.com` → `/__ops-portal`), and **no test reads it.** This run measured it by hand in Apache 2.4 (`apt install apache2`, docroot = the built `dist/public`, `AllowOverride All`). GitHub's Ubuntu runners are believed to ship Apache; check before relying on it. The rules worth pinning:
+   - client routes get the shell;
+   - `/api`, `/healthz` and `/uploads` are passed on;
+   - a missing `/assets/` file is passed on;
+   - `ops.html` is never served on the customer host;
+   - on the ops host, everything except existing assets goes to `/__ops-portal`.
+2. Decision, low: a missing `/images/*` (and any other non-`/assets` miss) still returns the app's page with 200.
+3. Hygiene, low: the `any` ceiling in `raw-sql-catalog` (19; the three drinks billing statements were left deliberately by #1711), and `src={…}` with member URLs.
+4. Still decision-bound, unchanged: sign-out does not revoke a copied token (GPT); `isTrending` for provider drinks; a refund giving a promo redemption back; the membership checkout has no webhook; the CHE-13 duplicate workflows; DM rate limits. Plus Myron's stops (above).
 
 ### Status, 2026-12-13 06:4x UTC, amended 07:1x (session `session_01M8KhTA4hoeYMVdccf3Cz52`, short `…KhTA4h`, scheduled; times from `date -u`)
 
@@ -2591,7 +3436,10 @@ else's step and this file should say whose.
 - Retention matrix sign-off — needs his accountant. Two closure migrations are written and unapplied.
   - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
+- ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
+- **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents
 

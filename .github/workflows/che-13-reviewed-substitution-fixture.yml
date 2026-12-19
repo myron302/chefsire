@@ -22,14 +22,14 @@ jobs:
           POSTGRES_USER: che13_fixture
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55434:5432
+          - 15434:5432
         options: >-
           --health-cmd "pg_isready -U che13_fixture -d chefsire_che13_fixture"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
     env:
-      CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:55434/chefsire_che13_fixture
+      CHE13_FIXTURE_DATABASE_URL: postgresql://che13_fixture:fixture-only@127.0.0.1:15434/chefsire_che13_fixture
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

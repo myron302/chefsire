@@ -6,9 +6,9 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { findCookSwaps } from "../routes/substitutions.ts";
 import { operate, readConfig } from "./che-13-amount-only.mjs";
 
-const fixture = "postgresql://che13_amount_ci:fixture-only@127.0.0.1:55437/chefsire_che13_amount_ci";
+const fixture = "postgresql://che13_amount_ci:fixture-only@127.0.0.1:15437/chefsire_che13_amount_ci";
 const env = { CHE13_AMOUNT_DATABASE_URL: fixture, CHE13_AMOUNT_WRITE_OPT_IN: "che13-two-amounts-v1",
-  CHE13_AMOUNT_CONFIRM_TARGET: "127.0.0.1:55437/chefsire_che13_amount_ci@che13_amount_ci" };
+  CHE13_AMOUNT_CONFIRM_TARGET: "127.0.0.1:15437/chefsire_che13_amount_ci@che13_amount_ci" };
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 
 test("operator defaults to plan and fails closed on missing or mismatching explicit write gates", async () => {

@@ -11,7 +11,7 @@ This stacks on the reviewed pilot. The command has **no production mode**. It re
 A fresh disposable service can run the same test locally:
 
 ```sh
-CHE13_FIXTURE_DATABASE_URL='postgresql://che13_fixture:fixture-only@127.0.0.1:55434/chefsire_che13_fixture' \
+CHE13_FIXTURE_DATABASE_URL='postgresql://che13_fixture:fixture-only@127.0.0.1:15434/chefsire_che13_fixture' \
   node --test server/scripts/apply-reviewed-substitutions.fixture.test.mjs
 ```
 

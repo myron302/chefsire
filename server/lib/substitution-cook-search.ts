@@ -13,6 +13,16 @@ export function normalizeCookIngredient(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+const reviewedMolassesDisplay = new Map([
+  ["molass", "Molasses"],
+  ["blackstrap molass", "Blackstrap molasses"],
+  ["pomegranate molass", "Pomegranate molasses"],
+  ["sorghum molass", "Sorghum molasses"],
+]);
+export function reviewedCookDisplayLabel(name?: string): string | null {
+  return name ? reviewedMolassesDisplay.get(name) ?? null : null;
+}
+
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
@@ -22,6 +32,11 @@ const COOK_INPUT_ALIASES = new Map([
   ["all-purpose flour", "all purpose flour"],
   ["chicken breasts", "chicken breast"],
   ["tomatoes", "tomato"],
+  ["tomatillos", "tomatillo"],
+  ["jute leaves", "jute leaf"],
+  ["amaranth leaves", "amaranth leaf"],
+  ["dried apples", "dried apple"],
+  ["tortilla chips", "tortilla chip"],
   ["scallions", "scallion"],
   ["scallops", "scallop"],
   ["anaheim chile", "anaheim chili"],
@@ -72,6 +87,9 @@ const COOK_INPUT_ALIASES = new Map([
   ["shrimp chips", "shrimp chip"],
   ["shropshire blue", "shropshire blue cheese"],
   ["silverwasser", "silberwasser"],
+  ["molasses", "molass"],
+  ["blackstrap molasses", "blackstrap molass"],
+  ["pomegranate molasses", "pomegranate molass"],
   ["sorghum molasses", "sorghum molass"],
   ["sorghum syrup", "sorghum molass"],
   ["strawberries", "strawberry"],
@@ -84,11 +102,17 @@ const COOK_INPUT_ALIASES = new Map([
   ["sun-dried tomatoes", "sun dried tomato"],
   ["sundried tomatoes", "sun dried tomato"],
   ["sweet-and-sour sauce", "sweet and sour sauce"],
+  ["tomme crayeuse", "tomme crayeuse cheese"],
+  ["tomme de savoie", "tomme de savoie cheese"],
+  ["corn tortillas", "corn tortilla"],
+  ["flour tortillas", "flour tortilla"],
+  ["turnip greens", "turnip green"],
   ["crackers", "cracker"],
   ["cranberries", "cranberry"],
   ["dragees", "dragee"],
   ["dried cranberries", "dried cranberry"],
   ["dublin bay prawns", "dublin bay prawn"],
+  ["dandelion greens", "dandelion"],
   ["frankfurters", "frankfurter"],
   ["mahi-mahi", "mahi mahi"],
   ["maroilles", "maroille"],
@@ -99,10 +123,28 @@ const COOK_INPUT_ALIASES = new Map([
   ["periwinkles", "periwinkle"],
   ["pilchards", "pilchard"],
   ["raisins", "raisin"],
+  ["double acting baking powder", "baking powder double acting"],
+  ["sweet onions", "sweet onion"],
+  ["dried currants", "dried currant"],
+  ["rice crackers", "rice cracker"],
+  ["potato chips", "potato chip"],
+  ["sesame seeds", "sesame seed"],
+  ["longans", "longan"],
+  ["rambutans", "rambutan"],
+  ["kiwi berries", "baby kiwifruit"],
+  ["kiwiberries", "baby kiwifruit"],
+  ["kiwiberry", "baby kiwifruit"],
+  ["kiwi berry", "baby kiwifruit"],
   ["sardines", "sardine"],
+  ["frisée", "frisee"],
+  ["macaroons", "macaroon"],
 ]);
 
+const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);
+
 export function cookIngredientFallback(normalizedQuery: string): string {
+  // Compose Unicode only for this reviewed phrase; exact labels still use the original query.
+  if (CREME_FRAICHE_ALTERNATE_SPELLINGS.has(normalizedQuery.normalize("NFC"))) return "creme fraiche";
   // Bound punctuation folding to reviewed aliases; exact catalog lookup uses the original query.
   const spelling = normalizedQuery.replace(/[\u2010\u2011]/g, "-").replace(/\u2019/g, "'");
   return COOK_INPUT_ALIASES.get(spelling) ?? normalizedQuery;

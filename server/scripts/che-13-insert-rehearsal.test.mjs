@@ -6,7 +6,7 @@ import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 
 // Test-only. No exported mutation primitive, app DB, live IDs, or caller-provided write payload.
-const FIXTURE = "postgresql://che13_insert_ci:fixture-only@127.0.0.1:55438/chefsire_che13_insert_ci";
+const FIXTURE = "postgresql://che13_insert_ci:fixture-only@127.0.0.1:15438/chefsire_che13_insert_ci";
 const IDENTITY = { db: "chefsire_che13_insert_ci", role: "che13_insert_ci" };
 const rows = [
   { id: "qa-lemon-lime", source: "qa-meyer-lemon", target: "qa-lime", from: "Meyer lemon", to: "lime",

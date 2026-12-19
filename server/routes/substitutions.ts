@@ -17,7 +17,7 @@ import {
 
 import {
   COOK_DIET_TAGS, COOK_QUERY_MAX, COOK_SUGGESTION_CANDIDATES,
-  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows,
+  parseCookDietTags, normalizeCookIngredient, cookIngredientFallback, escapeCookLike, suggestCookIngredient, dedupeCookRows, reviewedCookDisplayLabel,
 } from "../lib/substitution-cook-search.js";
 
 const router = Router();
@@ -53,6 +53,17 @@ const HIDDEN_RECOMMENDATION_IDS = [
   // https://extension.usu.edu/preserve-the-harvest/research/preserving-the-harvest-how-to-preserve-chokecherries
   "7f2bf818-059d-446f-b4d2-fad148660c11", // hazelnut to beechnut
   "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", // sour cherry to chokecherry
+  // Withhold reviewed direct recommendations for bitter seed/kernel material.
+  // This does not hide unrelated rows or commercially formulated extracts.
+  // https://www.fda.gov/food/chemical-contaminants-pesticides/natural-toxins-food
+  "1eb841a6-0fc0-4ccb-947f-991cc6f1939f", // almond extract to bitter almond
+  "76f8344b-b761-403d-8d51-7769c1b00e00", // bitter almond to Chinese almond
+  "d1829df3-b4e7-478b-9dab-d61a147a67bd", // apricot kernel preparation card
+  "865a09b0-3311-4671-8a45-d5b4e5262d78", // apricot kernel to bitter almond
+  "17b01595-7921-4b47-b2e6-2878a0e85c16", // mahlab to ground Chinese almond
+  // An unidentified essential oil is not a food flavoring recommendation.
+  // https://www.poison.org/articles/essential-oils
+  "a7748863-ac2f-423e-8e0b-424c69c1b722", // orange extract to generic essential oil
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,
@@ -86,6 +97,16 @@ const REVIEWED_NON_SUBSTITUTE_IMPORTS = [
   {"id":"aea2b219-5ac0-467c-b1e7-2ef4539fd7b3","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"chicken broth (general)","signature":"shallot => chicken broth | context:general","context":"general","components":[{"item":"chicken broth"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"987f0de0","substitution_processed_id":"456ff9ab"}]},
   {"id":"c86b8a44-e0f8-4493-865d-a8c2cf0c14e7","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"parmigiano (general)","signature":"shallot => parmigiano | context:general","context":"general","components":[{"item":"parmigiano"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"cc05b7fe","substitution_processed_id":"c0d5570d"}]},
   {"id":"d3f20584-1fff-4892-91c1-603c5ed209f9","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"toast (general)","signature":"shallot => toast | context:general","context":"general","components":[{"item":"toast"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"00307402","substitution_processed_id":"ea1ec411"}]},
+  // Containers, bare recipe ingredients, and a wax are not these directional replacements.
+  {"id":"7ba164e9-729c-4b21-8473-087534f35fdb","ingredientId":"1551196b-2e98-4c1a-ab72-a4d78a447b8d","text":"jar (general)","signature":"dried navy bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"84720025","ingredient_processed_id":"d9ee7339","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
+  {"id":"0996fe82-1a92-4f32-baa2-62f8828a5290","ingredientId":"127da04d-8965-4adf-b217-d2c2120f7500","text":"garlic powder (general)","signature":"trout => garlic powder | context:general","context":"general","components":[{"item":"garlic powder"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3fe21b06","ingredient_processed_id":"d1cbab17","substitution_original_id":"c4973ff6","substitution_processed_id":"9c32c00e"}]},
+  {"id":"f135999e-5591-4e4c-a9a8-a86e21bf5361","ingredientId":"3af54328-768e-4910-9406-f17da98f0783","text":"garlic powder (general)","signature":"trout => garlic powder | context:general","context":"general","components":[{"item":"garlic powder"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3fe21b06","ingredient_processed_id":"d1cbab17","substitution_original_id":"c4973ff6","substitution_processed_id":"9c32c00e"}]},
+  {"id":"780eda8b-8d31-4f91-9308-0a17edafbc55","ingredientId":"0ff53b66-b0fc-4d8f-975d-4722a3509179","text":"paraffin wax (baking)","signature":"vegetable shortening => paraffin wax | context:baking","context":"baking","components":[{"item":"paraffin wax"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"8b299dd2","substitution_processed_id":"852199b8"}]},
+  {"id":"b42aedfb-b131-4b75-a292-8cd16b6d2eb5","ingredientId":"0ff53b66-b0fc-4d8f-975d-4722a3509179","text":"cookie (baking)","signature":"vegetable shortening => cookie | context:baking","context":"baking","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},
+  {"id":"24c4f8e7-1deb-4c53-9ba0-ae8bb46fb9c9","ingredientId":"3a235cab-fdb8-4db9-88c3-57f804eeaee4","text":"paraffin wax (baking)","signature":"vegetable shortening => paraffin wax | context:baking","context":"baking","components":[{"item":"paraffin wax"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"8b299dd2","substitution_processed_id":"852199b8"}]},
+  {"id":"54dc4782-1e30-4e01-971c-486317bd9f44","ingredientId":"3a235cab-fdb8-4db9-88c3-57f804eeaee4","text":"cookie (baking)","signature":"vegetable shortening => cookie | context:baking","context":"baking","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ca354395","ingredient_processed_id":"09298f5a","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},
+  {"id":"919ae892-a2e3-4b74-b018-51b8adde97f9","ingredientId":"b07bdd0a-d554-41d7-a143-437a6fe7ad39","text":"jar (general)","signature":"white kidney bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fe1fda16","ingredient_processed_id":"1d8676a4","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
+  {"id":"b9c4b9b9-a7cb-4548-9cd1-3838b64dd527","ingredientId":"f01912c2-3017-49bb-90d5-5392eb30710c","text":"jar (general)","signature":"white kidney bean => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fe1fda16","ingredient_processed_id":"1d8676a4","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
   // A container and the food being seasoned are not replacements for these taco ingredients.
   {"id":"3c8212ba-4645-43b0-9cbc-bdd97cc3bc39","ingredientId":"4050bbac-3eae-442c-8c4a-97ec5c4c8366","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
   {"id":"bece881a-2307-4e9c-938a-f7399bf1cd26","ingredientId":"c90d9e03-e26e-42de-b4b8-26f860dbfcb4","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
@@ -251,6 +272,7 @@ async function resolveIngredientLookup(
 const COOK_SECTION_LIMIT = 24;
 const COOK_SOURCE_WINDOW = 100;
 const COOK_PAGED_SOURCE_CAP = 1024;
+const COOK_RELATED_SOURCE_CAP = 240;
 const COOK_CURSOR = /^([1-9][0-9]{0,3})\.([a-f0-9]{64})$/;
 
 function cookPageDigest(query: string, diet: string[], displayed: unknown[]) {
@@ -309,6 +331,18 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
     offset = Number(cursor[1]);
     previousDigest = cursor[2];
+  }
+  const relatedPaged = req.query.relatedPages === "1";
+  let relatedOffset = 0;
+  let relatedPreviousDigest: string | undefined;
+  if (req.query.relatedCursor !== undefined) {
+    const value = req.query.relatedCursor;
+    const cursor = relatedPaged && typeof value === "string" && value.startsWith("r.") && COOK_CURSOR.exec(value.slice(2));
+    if (previousDigest || !cursor || Number(cursor[1]) >= COOK_RELATED_SOURCE_CAP || Number(cursor[1]) % COOK_SECTION_LIMIT !== 0) {
+      return res.status(400).json({ error: "Invalid related swap page." });
+    }
+    relatedOffset = Number(cursor[1]);
+    relatedPreviousDigest = cursor[2];
   }
   const needle = "%" + escapeCookLike(query) + "%";
   const baseName = sql`regexp_replace(lower(btrim(${substitutionIngredients.ingredient})), '[[:space:]]+', ' ', 'g')`;
@@ -405,18 +439,49 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     }
   }
 
+  const displayLabel = reviewedCookDisplayLabel(group?.normalized);
+  const displayPage = (p: NonNullable<Awaited<ReturnType<typeof loadDirectPage>>>) => displayLabel
+    ? { ...p, direct: p.direct.map(row => ({ ...row, ingredient: displayLabel })) } : p;
+
+  const relatedFilter = and(sql`NOT (${sameSource})`, directOrRelated, tagged);
+  async function loadRelatedPage() {
+    const digest = (rows: unknown[]) => cookPageDigest("related:" + query, diet, rows);
+    let limit = relatedPaged
+      ? Math.min(COOK_RELATED_SOURCE_CAP + 1, Math.max(COOK_SOURCE_WINDOW, relatedOffset + COOK_SECTION_LIMIT + 1))
+      : COOK_SOURCE_WINDOW;
+    while (true) {
+      const rows = await loadRows(relatedFilter, limit);
+      const capped = rows.length > COOK_RELATED_SOURCE_CAP;
+      const distinct = dedupeCookRows(capped ? rows.slice(0, COOK_RELATED_SOURCE_CAP) : rows);
+      const end = relatedOffset + COOK_SECTION_LIMIT;
+      if (!relatedPaged || rows.length < limit || distinct.length > end || limit > COOK_RELATED_SOURCE_CAP) {
+        if (relatedPreviousDigest && (distinct.length < relatedOffset || relatedPreviousDigest !== digest(distinct.slice(0, relatedOffset)))) return null;
+        const nextCursor = relatedPaged && distinct.length > end ? `r.${end}.${digest(distinct.slice(0, end))}` : null;
+        return {
+          related: distinct.slice(relatedOffset, end),
+          relatedPage: { nextCursor, limited: capped && !nextCursor },
+        };
+      }
+      limit = Math.min(COOK_RELATED_SOURCE_CAP + 1, limit * 2);
+    }
+  }
+  if (relatedPreviousDigest) {
+    const page = await loadRelatedPage();
+    if (!page) return res.status(409).json({ error: "Related matches changed. Restart the search." });
+    return res.json(page);
+  }
   if (previousDigest) {
     const page = await loadDirectPage();
     if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
-    return res.json(page);
+    return res.json(displayPage(page));
   }
 
-  const [page, relatedRows, supportedDietTags] = await Promise.all([
+  const [page, relatedPage, supportedDietTags] = await Promise.all([
     loadDirectPage(),
-    loadRows(and(sql`NOT (${sameSource})`, directOrRelated, tagged)),
+    loadRelatedPage(),
     getCookDietOptions(dbClient),
   ]);
-  if (!page) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
+  if (!page || !relatedPage) return res.status(409).json({ error: "Direct swaps changed. Restart the search." });
 
   let suggestion: string | null = null;
   if (!group && /^[a-z][a-z ]{4,39}$/.test(query)) {
@@ -432,10 +497,11 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   }
 
   return res.json({
-    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : group?.ingredient ?? null,
-    direct: page.direct,
+    ingredient: reviewedRipeFallback ? "Ripe bael fruit" : displayLabel ?? group?.ingredient ?? null,
+    direct: displayPage(page).direct,
     ...(paged ? { directPage: page.directPage } : {}),
-    related: dedupeCookRows(relatedRows).slice(0, COOK_SECTION_LIMIT),
+    related: relatedPage.related,
+    ...(relatedPaged ? { relatedPage: relatedPage.relatedPage } : {}),
     suggestion,
     supportedDietTags,
   });

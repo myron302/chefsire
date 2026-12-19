@@ -5,10 +5,12 @@ import { verificationCheckoutReturn } from "../../shared/verification-checkout-r
 import { withNutritionEntitlement } from "../lib/nutrition-entitlement";
 import { signInBlock } from "../lib/account-status";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
 import passport from "passport";
 import multer from "multer";
-import { storage } from "../storage";
+import { storage, UsernameInvalidError } from "../storage";
+import { newUsernameProblem, prepareNewUsername } from "../lib/username-rules";
 import { AuthService, MIN_PASSWORD_LENGTH } from "../services/auth.service";
 import {
   loginLimiter,
@@ -30,7 +32,8 @@ import { issueAuthToken, checkSession } from "../lib/auth-session";
 import { replacePasswordEndingSessions } from "../lib/password-change";
 import { looksLikeResetToken, redeemResetToken, resolveResetToken, startPasswordResetRequest } from "../lib/password-reset";
 import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
-import { disconnectUserSockets } from "../realtime/socket-auth";
+import { disconnectTokenSockets, disconnectUserSockets } from "../realtime/socket-auth";
+import { endSessionsAtVersion, revokeAuthToken } from "../lib/auth-token-revocation";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
@@ -161,9 +164,12 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
       return res.status(400).json({ error: "First and last name are required" });
     }
 
-    if (!filled(username)) {
+    // Checked after trimming, because the trimmed name is what is stored: "   " used to pass and save an empty username.
+    if (!filled(username) || !username.trim()) {
       return res.status(400).json({ error: "Username is required" });
     }
+    const usernameProblem = newUsernameProblem(prepareNewUsername(username));
+    if (usernameProblem) return res.status(400).json({ error: usernameProblem });
 
     if (selectedTitle !== undefined && selectedTitle !== null && typeof selectedTitle !== "string") {
       return res.status(400).json({ error: "Title must be text" });
@@ -178,7 +184,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     if (!validEmail(email)) return res.status(400).json({ error: "Email is not valid" });
 
     // Use the username EXACTLY as the user typed it!
-    const finalUsername = username.trim();
+    const finalUsername = prepareNewUsername(username);
     const displayName = finalUsername; // Display the username they chose
 
     // Public username conflicts must behave identically even when the email or phone also conflicts.
@@ -230,6 +236,7 @@ router.post("/auth/signup", signupLimiter, avatarUpload, async (req, res) => {
     if ((error as { code?: string })?.code === "23505" && /email|phone/i.test((error as { constraint?: string }).constraint ?? "")) {
       return verificationResponse(res, started);
     }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ error: error.message });
     if ((error as { code?: string })?.code === "23505" && /username/i.test((error as { constraint?: string }).constraint ?? "")) {
       return res.status(400).json({ error: "That username is taken. Try another" });
     }
@@ -262,6 +269,22 @@ async function findLoginAccount(identifier: string) {
 /**
  * POST /auth/login
  */
+/**
+ * A hash no password matches, made once with the same function (and so the same cost) as every stored password. Sign-in
+ * compares against it when the identifier names no account, or an account with no local password, so those answers
+ * take as long as a wrong password for a real one.
+ */
+let loginDecoy: Promise<string> | undefined;
+function loginDecoyHash(): Promise<string> {
+  loginDecoy ??= hashPassword(randomBytes(32).toString("hex")).catch((error) => {
+    loginDecoy = undefined;
+    throw error;
+  });
+  return loginDecoy;
+}
+// Made at load, so the first unknown identifier after a restart does not also pay for making it (twice a wrong password).
+void loginDecoyHash().catch(() => {});
+
 router.post("/auth/login", loginLimiter, async (req, res) => {
   try {
     // The "email" field holds an email address, a username or a phone number (older clients only ever send an email).
@@ -274,24 +297,21 @@ router.post("/auth/login", loginLimiter, async (req, res) => {
     }
 
     const user = await findLoginAccount(identifier);
-    if (!user) {
+
+    // Signup and resend never say whether an email is registered (#1714); a wrong password here must not either. So
+    // every path runs exactly one bcrypt comparison -- against a decoy hash of the production cost when there is no
+    // account or no local password (OAuth-only, credential-cleared) -- and "verify your email" is said only to the
+    // caller who has just proved the password. Before this, an unverified account answered 403 to ANY password, and
+    // an unknown identifier answered 401 without hashing, measurably faster than a real account.
+    const storedHash = user?.password || await loginDecoyHash();
+    const isValid = await bcrypt.compare(password, storedHash);
+    if (!user || !user.password || !isValid) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
     // Check if email verified
     if (!user.emailVerifiedAt) {
       return res.status(403).json({ error: "Please verify your email to log in." });
-    }
-
-    // OAuth-only (or credential-cleared) accounts have no local password: never a valid login.
-    if (!user.password) {
-      return res.status(401).json({ error: "Invalid email or password" });
-    }
-
-    // Verify password
-    const isValid = await bcrypt.compare(password, user.password);
-    if (!isValid) {
-      return res.status(401).json({ error: "Invalid email or password" });
     }
 
     // Suspended accounts can't sign in by any method.
@@ -401,21 +421,55 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
 
 /**
  * POST /auth/logout
+ *
+ * Ends the session that signs out, not just this browser's copy of it (auth-token-revocation.ts). Before this, signing out only cleared
+ * the cookie, and a copy of the token kept working for up to seven days.
+ *  - Every token the request carries (the cookie, and a Bearer header) whose signature verifies is ended: one minted with a `jti` is
+ *    recorded as revoked, and its sockets are closed; one minted before `jti` existed ends every session of the account (its version is
+ *    bumped, compare-and-swap), as a password change does. The account's OTHER sessions survive a normal sign-out.
+ *  - A token that does not verify (expired, forged, malformed) is already worthless, so there is nothing to end. Signing out needs no live
+ *    session and stays idempotent: a second sign-out with the same token is a 200 that changes nothing.
+ *  - The cookie is cleared once the sign-out is recorded. If the database could not record it, the answer is a retryable 503 that
+ *    KEEPS the cookie: the client keeps its sign-out intent (it shows nobody and restores nothing from the cookie) and asks again, and
+ *    that retry must still carry the token, or it could only ever be answered "nothing to end" while a copy kept working. Never a 200
+ *    that claims a copy was ended when it was not.
  */
 router.post("/auth/logout", async (req, res) => {
-  try {
-    // Clear the auth cookie
-    res.clearCookie("auth_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
+  const presented = new Set<string>();
+  if (typeof req.cookies?.auth_token === "string" && req.cookies.auth_token) presented.add(req.cookies.auth_token);
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.startsWith("Bearer ") && header.length > 7) presented.add(header.slice(7));
 
-    res.json({ success: true, message: "Logged out successfully" });
+  try {
+    for (const token of presented) {
+      let claims: ReturnType<typeof verifyAuthToken>;
+      try {
+        claims = verifyAuthToken(token);
+      } catch {
+        continue; // expired, forged or malformed: no session to end
+      }
+      const userId = typeof claims?.id === "string" ? claims.id.trim() : "";
+      if (!userId) continue;
+      const jti = (claims as { jti?: unknown }).jti;
+      // Every token this server mints has an `exp`. One without would outlive its purged row, so it is ended the legacy way instead.
+      if (typeof jti === "string" && jti && typeof claims.exp === "number" && Number.isFinite(claims.exp)) {
+        await revokeAuthToken(jti, userId, claims.exp * 1000);
+        disconnectTokenSockets(jti, claims.exp * 1000);
+      } else if (typeof claims.av === "number" && Number.isInteger(claims.av)) {
+        if (await endSessionsAtVersion(userId, claims.av)) disconnectUserSockets(userId);
+      }
+    }
   } catch (error) {
-    console.error("Error during logout:", error);
-    res.status(500).json({ error: "Logout failed" });
+    console.error("[auth] sign-out could not be recorded; the cookie is kept so the client's retry can end it:", (error as Error)?.message);
+    return sendServiceUnavailable(res);
   }
+
+  res.clearCookie("auth_token", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+  });
+  res.json({ success: true, message: "Logged out successfully" });
 });
 
 /**

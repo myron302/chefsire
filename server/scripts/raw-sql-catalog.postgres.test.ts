@@ -61,9 +61,11 @@ const KNOWN: Record<string, { count: number; why: string }> = {
 /**
  * The known blind spot, ratcheted: statements with a substitution typed `any`/`unknown` that cannot be resolved. Each is bound as a
  * value; nearly all are (`req.user.id`), but a fragment typed `any` would hide its SQL. Measured 2026-12-12 at 99; 46 on 2026-12-13 after typing member IDs;
- * 19 on 2026-12-13 after typing staff and ops auth substitutions. Lower it as code is typed.
+ * 19 on 2026-12-13 after typing staff and ops auth substitutions. 0 on 2026-12-19 (#1800), each typed where its value comes from (a JSON body
+ * checked with typeof, a zod parse, a database row); one of the 19 was a real fragment, meal-plans' ORDER BY, now chosen inside the template.
+ * Keep it at 0: type a new substitution at its source rather than raising this, and never with `as string`, which a SQL object survives.
  */
-const MAX_ANY_TYPED_STATEMENTS = 19;
+const MAX_ANY_TYPED_STATEMENTS = 0;
 
 /** Below this many PREPAREd statements the suite has stopped checking what it claims to; measured 461 on 2026-12-12, after incomplete renderings stopped counting. */
 /**
@@ -224,6 +226,19 @@ if (!PG_URL) {
     assert.deepEqual(findings.map((f) => f.key).sort(), ["paren.ts :: column \"expiry_date\" does not exist", "wrapped.ts :: column \"expiry_date\" does not exist"]);
     assert.deepEqual(uncheckable.map((u) => u.at), ["join.ts:2"]);
     assert.equal(checked, 3, "paren, the wrapped inner statement, and the wrapped outer one (whose substitution is a plain value)");
+  });
+
+  test("a conditional between SQL literals renders every branch, however deeply nested (#1800)", () => {
+    const st = tpl("nested.ts", 'import { sql } from "drizzle-orm";\n' +
+      'declare const order: "a" | "b" | "c"; declare const id: string;\n' +
+      "const q = sql`SELECT id FROM users WHERE id = ${id} ORDER BY ${order === 'a' ? sql`id` : order === 'b' ? sql`username DESC` : sql`nonexistent_col`}`;")
+      .filter((t) => isStatement(t.text));
+    assert.deepEqual(st.map((t) => [t.text, t.unresolved, t.anyTyped]), [
+      ["SELECT id FROM users WHERE id = $1 ORDER BY id", false, 0],
+      ["SELECT id FROM users WHERE id = $1 ORDER BY username DESC", false, 0],
+      // The innermost branch is rendered too, so a column that does not exist there is found by the PREPARE check.
+      ["SELECT id FROM users WHERE id = $1 ORDER BY nonexistent_col", false, 0],
+    ]);
   });
 
   test("a SQL-valued helper is inlined with its arguments, and an untyped substitution is counted (Codex on #1686)", async () => {

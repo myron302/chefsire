@@ -7,6 +7,7 @@ import { optionalAuth, requireAuth } from "../middleware/auth";
 import { UnsupportedDataUriError, persistDataUri } from "../lib/data-uri";
 import { followOrRequest, followRelationship, unfollowOrCancelRequest } from "../lib/social-follow";
 import { serializePublicUser } from "../serializers/public-user";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
 import {
   canViewUserContent,
   getVisibleCommentContext,
@@ -148,12 +149,22 @@ r.post("/", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "Recipe details are required for recipe posts" });
     }
 
+    // Outside image links are refused before anything is stored, so a refused post leaves no orphaned upload.
+    const inlineOrAllowed = (value: string | undefined) => value === undefined || value.startsWith("data:") || memberMediaUrlAllowed(value);
+    if (!inlineOrAllowed(body.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+    if (!body.additionalImages.every(inlineOrAllowed)) return res.status(400).json(memberMediaUrlRefusal("additionalImages"));
+    if (!inlineOrAllowed(body.recipe?.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("recipe.imageUrl"));
+
     // Safety net: persist any stray data URIs to disk
     body.imageUrl = await persistDataUri(body.imageUrl);
     body.additionalImages = await Promise.all(body.additionalImages.map(persistDataUri));
     if (body.recipe?.imageUrl) {
       body.recipe.imageUrl = await persistDataUri(body.recipe.imageUrl);
     }
+    // Again after persistDataUri: a `data:` value it could not parse comes back unchanged and is not an upload.
+    if (!memberMediaUrlAllowed(body.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+    if (!memberMediaUrlsAllowed(body.additionalImages)) return res.status(400).json(memberMediaUrlRefusal("additionalImages"));
+    if (!memberMediaUrlAllowed(body.recipe?.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("recipe.imageUrl"));
 
     const created = await storage.createPost({
       userId: authorId,

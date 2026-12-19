@@ -14,7 +14,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { directionalHash, fingerprint } from "../scripts/che-13-grouped-insert-preview.mjs";
 import { matchesInsertTransport, operateGroupedInsert } from "./che-13-grouped-insert-release.mjs";
 
-const FIXTURE = "postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci";
+const FIXTURE = "postgresql://che13_grouped_ci:fixture-only@127.0.0.1:15439/chefsire_che13_grouped_ci";
 const ENV = { CHE13_GROUPED_RELEASE_DATABASE_URL: FIXTURE };
 const OPT = "seven-reviewed-directions-insert-only";
 const ROW = "id, ingredient_id, text, signature, signature_hash, ratio, context, components, method, provenance, diet_tags, allergen_flags, variants";
@@ -63,7 +63,7 @@ test("insert transport binds the actual authenticated client TLS socket to the p
 test("release refuses the wrong host, URL query overrides, wrong manifest size and apply without opt-in", async () => {
   const manifest = { version: "chef13-grouped-insert-preview-v1", mode: "review-only", entries: Array(7).fill({}) };
   await assert.rejects(operateGroupedInsert({ manifest, env: { CHE13_GROUPED_RELEASE_DATABASE_URL:
-    "postgresql://fixture:only@127.0.0.1:55439/not_the_fixture" } }), /pinned direct catalog endpoint/);
+    "postgresql://fixture:only@127.0.0.1:15439/not_the_fixture" } }), /pinned direct catalog endpoint/);
   await assert.rejects(operateGroupedInsert({ manifest, env: { CHE13_GROUPED_RELEASE_DATABASE_URL:
     FIXTURE + "?sslmode=disable" } }), /parameters/);
   await assert.rejects(operateGroupedInsert({ manifest, mode: "apply", env: ENV }), /apply disabled/);
