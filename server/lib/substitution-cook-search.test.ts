@@ -115,6 +115,21 @@ test("reviewed cook-input variants are bounded, and protected qualifiers are not
 });
 
 test("verified catalog spellings return a bounded fallback without stripping qualifiers", () => {
+  for (const input of ["kiwi berries", "kiwi", "single acting baking powder", "raw sesame seeds", "black sesame seeds", "fresh currants", "sweet red onions", "sour cream potato chips", "dried longans", "canned rambutans"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+  for (const [input, canonical] of [
+      ["double acting baking powder", "baking powder double acting"],
+      ["sweet onions", "sweet onion"],
+      ["dried currants", "dried currant"],
+      ["rice crackers", "rice cracker"],
+      ["potato chips", "potato chip"],
+      ["sesame seeds", "sesame seed"],
+      ["longans", "longan"],
+      ["rambutans", "rambutan"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(input.toUpperCase())), canonical);
+  }
   const verified = [
     ["clams", "clam"],
     ["cockles", "cockle"],

@@ -123,6 +123,14 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   };
 
   const reviewedFoodLabels = [
+    ["double acting baking powder", "baking powder double acting"],
+    ["sweet onions", "sweet onion"],
+    ["dried currants", "dried currant"],
+    ["rice crackers", "rice cracker"],
+    ["potato chips", "potato chip"],
+    ["sesame seeds", "sesame seed"],
+    ["longans", "longan"],
+    ["rambutans", "rambutan"],
     ["blueberries", "blueberry"],
     ["blackberries", "blackberry"],
     ["boysenberries", "boysenberry"],
