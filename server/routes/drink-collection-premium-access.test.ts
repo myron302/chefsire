@@ -2574,4 +2574,39 @@ if (!PG_URL) {
       await local.query(`DELETE FROM drink_collections WHERE id = $1`, [colId]);
     }
   });
+
+  // C7: a drop whose link does not hold is the creator's own mistake. POST /drops and PATCH /drops/:id answered it with 500
+  // "Failed to create creator drop", so the creator never learned what to fix; now it is a 400 with the reason, and nothing is written.
+  test("C7 a drop linking another creator's collection is a 400 with the reason, on create and on edit", async () => {
+    const foreign = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c7 foreign', 'x', true, 'public', false, 0) RETURNING id`, [ids.buyer],
+    )).rows[0].id;
+    const own = (await local.query(
+      `INSERT INTO drink_collections (user_id, name, description, is_public, access_type, is_premium, price_cents)
+       VALUES ($1, 'c7 own', 'x', true, 'public', false, 0) RETURNING id`, [ids.creator],
+    )).rows[0].id;
+    const drops = async () => (await local.query(`SELECT id, linked_collection_id FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c7 drop%'`, [ids.creator])).rows;
+    const when = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    try {
+      const refused = await sendAs("POST", "/drops", "creator", { title: "c7 drop", dropType: "collection_launch", scheduledFor: when, linkedCollectionId: foreign });
+      assert.equal(refused.status, 400, refused.text);
+      assert.equal(refused.json?.code, "DROP_LINK_REFUSED");
+      assert.match(refused.json?.error ?? "", /Linked collection must belong to the creator/);
+      assert.deepEqual(await drops(), [], "a refused drop must not be written");
+
+      const created = await sendAs("POST", "/drops", "creator", { title: "c7 drop", dropType: "collection_launch", scheduledFor: when, linkedCollectionId: own });
+      assert.ok(created.status >= 200 && created.status < 300, `create: ${created.status} ${created.text}`);
+      const [row] = await drops();
+      assert.ok(row, "the valid drop was not written");
+
+      const edit = await sendAs("PATCH", `/drops/${row.id}`, "creator", { linkedCollectionId: foreign });
+      assert.equal(edit.status, 400, edit.text);
+      assert.equal(edit.json?.code, "DROP_LINK_REFUSED");
+      assert.equal((await drops())[0].linked_collection_id, own, "a refused edit must not move the link");
+    } finally {
+      await local.query(`DELETE FROM creator_drops WHERE creator_user_id = $1 AND title LIKE 'c7 drop%'`, [ids.creator]);
+      await local.query(`DELETE FROM drink_collections WHERE id IN ($1, $2)`, [foreign, own]);
+    }
+  });
 }

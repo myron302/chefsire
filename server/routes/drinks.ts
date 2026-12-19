@@ -22546,6 +22546,8 @@ r.post("/drops", requireAuth, async (req, res) => {
       }),
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to create".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to create creator drop"));
   }
@@ -22645,6 +22647,8 @@ r.patch("/drops/:id", requireAuth, async (req, res) => {
       }) : null,
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to update".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops/:id", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to update creator drop"));
   }
