@@ -117,6 +117,37 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
 
   {
+    const reviewed = [["refried beans", "refried bean"], ["black beans", "black bean"], ["pinto beans", "pinto bean"], ["navy beans", "navy bean"], ["chickpeas", "chickpea"], ["mung beans", "mung bean"], ["green lentils", "green lentil"], ["adzuki beans", "adzuki bean"]];
+    for (const [i,[plural,canonical]] of reviewed.entries()) {
+      const owner = "fixture-legume-" + i, swap = owner + "-swap";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner,canonical]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES($1,$2,'Fixture reviewed swap',$3::jsonb)", [swap,owner,JSON.stringify(['vegan'])]);
+      for (const word of [plural,canonical]) {
+        assert.deepEqual((await lookup(word)).direct.map(r=>r.id),[swap]);
+        assert.deepEqual((await lookup(word,"vegan")).direct.map(r=>r.id),[swap]);
+        assert.deepEqual((await lookup(word,"dairy-free")).direct,[]);
+      }
+    }
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES
+        ('fixture-legume-exact','Black beans'),('fixture-legume-qualified','Canned chickpeas');
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('fixture-legume-exact-swap','fixture-legume-exact','Curated exact swap'),
+        ('fixture-legume-qualified-swap','fixture-legume-qualified','Curated canned swap');
+    `);
+    assert.deepEqual((await lookup("black beans")).direct.map(r=>r.id),["fixture-legume-exact-swap"]);
+    assert.deepEqual((await lookup("black beans","vegan")).direct,[], "filters cannot redirect to the singular");
+    assert.deepEqual((await lookup("canned chickpeas")).direct.map(r=>r.id),["fixture-legume-qualified-swap"]);
+    assert.deepEqual((await lookup("refried black beans")).direct,[]);
+    assert.deepEqual((await lookup("split peas")).direct,[]);
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-legume-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-legume-%';
+    `);
+  }
+
+
+  {
     await client.query(`
       INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-donut','Donut'), ('fixture-doughnut-holes','Doughnut holes');
       INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES
