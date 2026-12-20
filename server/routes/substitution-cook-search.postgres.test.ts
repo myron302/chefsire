@@ -478,6 +478,35 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    for (const singular of ["collard green", "breadcrumb", "bread crumb", "dry breadcrumb", "plain breadcrumb", "panko"]) {
+      const owner = "fixture-collards-crumb-" + singular.replaceAll(" ", "-");
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Fixture swap name','["vegetarian"]')`,
+        [owner + "-swap", owner]);
+    }
+    for (const [q, singular] of [["collards", "collard green"], ["breadcrumbs", "breadcrumb"], ["bread crumbs", "bread crumb"], ["dry breadcrumbs", "dry breadcrumb"], ["plain breadcrumbs", "plain breadcrumb"]] as const) {
+      const owner = "fixture-collards-crumb-" + singular.replaceAll(" ", "-");
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), [owner + "-swap"]);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct.map(r => r.id), [owner + "-swap"]);
+      assert.deepEqual((await lookup(q, "vegan")).direct, []);
+      const exact = "fixture-collards-crumb-exact-" + q.replaceAll(" ", "-");
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, q]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), [exact + "-swap"]);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(singular, "vegetarian")).direct.map(r => r.id), [owner + "-swap"]);
+    }
+    assert.deepEqual((await lookup("panko")).direct.map(r => r.id), ["fixture-collards-crumb-panko-swap"]);
+    for (const q of ["fresh collards", "plain dry bread crumbs", "seasoned breadcrumbs", "panko breadcrumbs", "fresh breadcrumbs", "dried breadcrumbs", "dried apricots"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-collards-crumb-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-collards-crumb-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
