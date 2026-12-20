@@ -8,9 +8,9 @@ const observedTimestamp = "2099-01-01T00:00:00.051Z";
 const digest = value => createHash("sha256").update(value).digest("hex");
 const relation = () => ({ kind: "ordinary", rls: false, forceRls: false,
   triggers: [], rules: [], parents: [], children: [] });
-const row = (id, owner, label) => ({ id: `fixture-${id}`, ingredient_id: owner, display_name: label,
+const row = (id, owner, label) => ({ id: `fixture-${id}`, ingredient_id: owner, text: label,
   signature: label, signature_hash: digest(label), ratio: "", context: "", components: [],
-  method: {}, diet_tags: [], allergen_warnings: [], created_at: timestamp });
+  method: {}, diet_tags: [], allergen_flags: [], variants: [], provenance: [], created_at: timestamp });
 const pins = (fixture, packet) => ({ beforeSha: fingerprint(fixture), packetSha: fingerprint(packet) });
 function inputs(scale = false) {
   const buckets = [], changes = [];
@@ -22,14 +22,14 @@ function inputs(scale = false) {
   const existing = buckets.flatMap(bucket => bucket.rows.slice(0, 2)).slice(0, scale ? 109 : 2);
   for (const [i, r] of existing.entries()) changes.push({ kind: "enrich", ownerId: r.ingredient_id,
     rowId: r.id, beforeRowSha: fingerprint(r), ratio: "1 fixture unit",
-    note: i < (scale ? 54 : 1) ? null : "Synthetic note" });
+    componentNote: i < (scale ? 54 : 1) ? null : { item: r.text, note: "Synthetic note" } });
   for (let i = 0; i < (scale ? 12 : 1); i++) {
     const { created_at: _ignored, ...insert } = row(`new-${i}`, buckets[i].owner.id, "synthetic new option");
-    changes.push({ kind: "insert", row: { ...insert, ratio: "2 fixture units", components: ["synthetic component"] } });
+    changes.push({ kind: "insert", row: { ...insert, ratio: "2 fixture units", components: [{ item: "synthetic component", note: "" }] } });
   }
   return { fixture: { mode: "synthetic-only", session: { database: "fixture-che13", role: "fixture-reviewer",
-    transport: "in-memory", isolation: "read-committed" }, relations: { ingredients: relation(),
-    ingredient_substitutions: relation() }, buckets }, packet: { version: "che13-synthetic-mixed-v1", changes } };
+    transport: "in-memory", isolation: "read-committed" }, relations: { substitution_ingredients: relation(),
+    substitutions: relation() }, buckets }, packet: { version: "che13-synthetic-mixed-v1", changes } };
 }
 function materialize(projected) {
   const result = structuredClone(projected);
@@ -60,11 +60,11 @@ for (const [name, change, error] of [
   ["wrong role", f => f.session.role = "owner", /session/],
   ["wrong transport", f => f.session.transport = "tcp", /session/],
   ["wrong isolation", f => f.session.isolation = "serializable", /session/],
-  ["RLS", f => f.relations.ingredients.rls = true, /relation/],
-  ["force RLS", f => f.relations.ingredients.forceRls = true, /relation/],
-  ["partition", f => f.relations.ingredients.children.push("fixture-child"), /relation/],
-  ["rule", f => f.relations.ingredients.rules.push("fixture-rule"), /relation/],
-  ["trigger", f => f.relations.ingredients.triggers.push("fixture-trigger"), /relation/],
+  ["RLS", f => f.relations.substitution_ingredients.rls = true, /relation/],
+  ["force RLS", f => f.relations.substitution_ingredients.forceRls = true, /relation/],
+  ["partition", f => f.relations.substitution_ingredients.children.push("fixture-child"), /relation/],
+  ["rule", f => f.relations.substitution_ingredients.rules.push("fixture-rule"), /relation/],
+  ["trigger", f => f.relations.substitution_ingredients.triggers.push("fixture-trigger"), /relation/],
   ["normalized alias collision", f => f.buckets[0].owner.aliases.push("  SYNTHETIC alias 1"), /Ambiguous/],
   ["duplicate row ID", f => f.buckets[1].rows[0].id = f.buckets[0].rows[0].id, /Duplicate/],
   ["unknown columns", f => f.buckets[0].rows[0].unmodeled = 4, /fields/],
@@ -84,7 +84,7 @@ for (const [name, change, error] of [
   ["asserted generated timestamp", p => p.changes.at(-1).row.created_at = timestamp, /fields/],
   ["dialed-up dietary assertion", p => p.changes.at(-1).row.diet_tags = ["vegan"], /unsupported/],
   ["existing signature insert collision", p => Object.assign(p.changes.at(-1).row, {
-    display_name: "synthetic option 0", signature: "synthetic option 0", signature_hash: digest("synthetic option 0"),
+    text: "synthetic option 0", signature: "synthetic option 0", signature_hash: digest("synthetic option 0"),
   }), /Colliding/],
 ]) test(`packet rejects ${name} even when repinned`, () => {
   const { fixture, packet } = inputs();
@@ -110,4 +110,20 @@ test("a partial after image, missing timestamp, or changed neighbor never passes
   assert.throws(() => verifyFixtureObservation(fixture, packet, pin, partial), /exact projection/);
   observed.buckets[1].rows[0].context = "changed";
   assert.throws(() => verifyFixtureObservation(fixture, packet, pin, observed), /exact projection/);
+});
+
+test("an exact component note populates only a blank note on the same item and preserves method", () => {
+  const { fixture, packet } = inputs();
+  const r = fixture.buckets[0].rows[1];
+  r.components = [{ item: r.text, note: "" }];
+  r.method = { note: "Already verified preparation" };
+  packet.changes[1].beforeRowSha = fingerprint(r);
+  const after = planMixedFixture(fixture, packet, pins(fixture, packet)).projected.buckets[0].rows[1];
+  assert.deepEqual(after.method, r.method);
+  assert.deepEqual(after.components, [{ item: r.text, note: "Synthetic note" }]);
+  for (const components of [[{ item: "different", note: "" }], [{ item: r.text, note: "Preserve me" }]]) {
+    r.components = components;
+    packet.changes[1].beforeRowSha = fingerprint(r);
+    assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /existing component evidence/);
+  }
 });

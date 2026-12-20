@@ -20,7 +20,7 @@ const string = (value, limit) => typeof value === "string" && !value.includes("\
 const norm = s => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const DATE = /^2099-01-01T00:00:00\.\d{3}Z$/;
-const TABLES = ["ingredients", "ingredient_substitutions"];
+const TABLES = ["substitution_ingredients", "substitutions"];
 const SESSION = { database: "fixture-che13", role: "fixture-reviewer", transport: "in-memory",
   isolation: "read-committed" };
 const RELATION = { kind: "ordinary", rls: false, forceRls: false,
@@ -35,17 +35,23 @@ function checkMetadata(fixture) {
   ensure(TABLES.every(name => same(fixture.relations[name], RELATION)),
     "Unexpected synthetic relation characteristics");
 }
-const ROW = ["id", "ingredient_id", "display_name", "signature", "signature_hash",
-  "ratio", "context", "components", "method", "diet_tags", "allergen_warnings", "created_at"];
+const ROW = ["id", "ingredient_id", "text", "signature", "signature_hash",
+  "ratio", "context", "components", "method", "diet_tags", "allergen_flags", "variants", "provenance", "created_at"];
 function checkRow(row, owner, needsTimestamp) {
   shape(row, needsTimestamp ? ROW : ROW.filter(key => key !== "created_at"), "row");
-  ensure(uriFreeId(row.id) && row.ingredient_id === owner && string(row.display_name, 256) &&
-    norm(row.display_name) && string(row.signature, 256) && norm(row.signature) &&
+  ensure(uriFreeId(row.id) && row.ingredient_id === owner && string(row.text, 256) &&
+    norm(row.text) && string(row.signature, 256) && norm(row.signature) &&
     row.signature_hash === sha(row.signature) && string(row.ratio, 160) && string(row.context, 80),
   "Invalid row identity or text values");
-  for (const key of ["components", "diet_tags", "allergen_warnings"]) {
+  for (const key of ["diet_tags", "allergen_flags", "variants", "provenance"]) {
     ensure(Array.isArray(row[key]) && row[key].length <= 24 &&
       row[key].every(entry => string(entry, 256) && norm(entry)), "Invalid fixture list");
+  }
+  ensure(Array.isArray(row.components) && row.components.length <= 24, "Invalid fixture components");
+  for (const component of row.components) {
+    shape(component, ["item", "note"], "component");
+    ensure(string(component.item, 256) && norm(component.item) &&
+      string(component.note, 1024), "Invalid fixture component");
   }
   shape(row.method, Object.hasOwn(row.method ?? {}, "note") ? ["note"] : [], "method");
   if (Object.hasOwn(row.method, "note"))
@@ -99,29 +105,36 @@ export function planMixedFixture(fixture, packet, pins) {
   let enriched = 0, withNote = 0;
   for (const entry of packet.changes) {
     if (entry?.kind === "enrich") {
-      shape(entry, ["kind", "ownerId", "rowId", "beforeRowSha", "ratio", "note"], "enrichment");
+      shape(entry, ["kind", "ownerId", "rowId", "beforeRowSha", "ratio", "componentNote"], "enrichment");
       const bucket = buckets.get(entry.ownerId), row = rows.get(entry.rowId);
       ensure(bucket && row?.ingredient_id === entry.ownerId && row.ratio === "" &&
-        same(row.method, {}) && fingerprint(row) === entry.beforeRowSha &&
-        !touched.has(row.id) && string(entry.ratio, 160) && norm(entry.ratio) &&
-        (entry.note === null || (string(entry.note, 1024) && norm(entry.note))),
+        fingerprint(row) === entry.beforeRowSha &&
+        !touched.has(row.id) && string(entry.ratio, 160) && norm(entry.ratio),
       "Wrong, repeated, stale, or nonblank enrichment target");
       const index = bucket.rows.findIndex(candidate => candidate.id === row.id);
-      bucket.rows[index] = { ...bucket.rows[index], ratio: entry.ratio,
-        method: entry.note === null ? {} : { note: entry.note } };
+      if (entry.componentNote !== null) {
+        const note = entry.componentNote;
+        shape(note, ["item", "note"], "component note");
+        ensure(string(note.item, 256) && norm(note.item) && string(note.note, 1024) &&
+          norm(note.note) && (row.components.length === 0 ||
+          (row.components.length === 1 && row.components[0].item === note.item && row.components[0].note === "")),
+        "Component note would alter existing component evidence");
+        bucket.rows[index].components = [structuredClone(note)];
+        withNote++;
+      }
+      bucket.rows[index].ratio = entry.ratio;
       touched.add(row.id);
       enriched++;
-      if (entry.note !== null) withNote++;
     } else {
       shape(entry, ["kind", "row"], "insertion");
       ensure(entry.kind === "insert", "Unknown fixture change");
       const row = entry.row, bucket = buckets.get(row?.ingredient_id);
       ensure(bucket, "Unknown fixture insert owner");
       checkRow(row, bucket.owner.id, false);
-      const expected = norm(row.display_name) + (row.context ? ` | ${norm(row.context)}` : "");
+      const expected = norm(row.text) + (row.context ? ` | ${norm(row.context)}` : "");
       ensure(!rows.has(row.id) && !inserted.has(row.id) && norm(row.ratio) &&
         row.signature === expected && row.components.length > 0 &&
-        row.diet_tags.length === 0 && row.allergen_warnings.length === 0 &&
+        row.diet_tags.length === 0 && row.allergen_flags.length === 0 &&
         bucket.rows.every(candidate => candidate.signature_hash !== row.signature_hash),
       "Colliding or unsupported fixture insert");
       inserted.add(row.id);
