@@ -82,8 +82,37 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 00:4x UTC by Claude (session `…KhTBBe`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 04:4x UTC by Claude (session `…KhTCGM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-20 04:4x UTC from `date -u` (`…KhTCGM`), out of room rather than out of work.** The next item is render privacy slice 2 (see "Next" in this run's status section). Four launch PRs merged: #1826, #1827, #1829 and #1831.
+- Merged **#1831** (`5ba42d4b`, 04:52 UTC): **render privacy, slice 1. An avatar whose stored address is outside ChefSire, and not on that field's named provider list, is never requested by the viewer's browser.** The fallback shows instead: initials under `AvatarImage`, or a first-party placeholder image under `PolicyImg`. **Google sign-in and DiceBear avatars are still loaded from those hosts, deliberately** (named writers).
+  - The rule is `shared/image-source-policy.ts`, per field and from provenance (GPT 17:39). It allows first-party shapes (`/uploads/<key>`, the R2 base, inline raster `data:`, and ChefSire's own `/api/users/<id>/avatar`). For avatars it also allows only `https://lh3.googleusercontent.com/` (Google sign-in) and `https://api.dicebear.com/` (seed).
+  - **Facebook and TikTok sign-in avatars are not listed:** their hosts are not in the code and none was seen in production. They show initials until a host is confirmed.
+  - `AvatarImage` (about 42 sites) and a new `PolicyImg` (three raw `<img>` avatars in Settings and the catering form) both apply it.
+  - **Also closed:** `/api/users/:id/avatar` redirected to *any* stored `https://` avatar, which would have walked around the client rule. It now redirects only to a ChefSire upload.
+  - `GET /api/media/sources` (public) tells the client the already-public R2 base.
+  - **Proved in real Chromium:** the real components are bundled and rendered, every request is recorded, and the outside addresses produce none. A source guard fails on any raw `<img>` that renders an avatar field; it found the catering one, which a grep had missed. 7 mutations were each red.
+  - **Per GPT's count, nobody's avatar in production changes today:** all 18 stored avatars are Google, DiceBear, inline or upload.
+  - Codex's P1 (the three raw `<img>` sites) was fixed before its re-review, and Codex was clean at the head. All 8 jobs were green.
+- **No deploy verified:** the proxy refused `chefsire.com` at 03:46, 04:08 and 04:54 UTC. No schema or row changes. **Your public smoke would confirm:** `GET /api/media/sources` answers the R2 base; a drinks Unlock says checkout isn't available; and `/sitemap.xml`'s 404 has no router copy.
+- **Progress line, 04:1x, now superseded:** the run had then just taken over render privacy.
+- Merged **#1826** (`19529a5d`, 04:06 UTC): **in sandbox, only a listed member can start a new drinks, Marketplace or Catering purchase. The lists are empty, so nobody can.**
+  - Before this, production ran Square in sandbox, and "Square is configured" was the only check. So any signed-in member could start a sandbox checkout, and a Square test card would probably have unlocked paid drinks content or marked a Marketplace order paid (inferred, not run).
+  - The rule is `server/lib/new-commerce-gate.ts`, built to GPT's 00:37 answer. There is one allowlist per surface (`SQUARE_SANDBOX_COMMERCE_ALLOWLIST_DRINKS`, `_MARKETPLACE`, `_CATERING`). Each is **empty by default, meaning nobody**. The wedding tester id is not reused. Live mode keeps today's policy.
+  - It applies before the first new row or Square call, at all six places a new purchase starts. Replays, webhooks, polls, readback and `capture_pending` recovery are untouched.
+  - **Member-visible on deploy:** starting a **new** drinks, Marketplace or Catering purchase is refused, usually with "Checkout isn't available right now. Nothing was charged."
+    - A Catering invoice that already had a Square checkout gets the payment-review wording, or "please do not pay again", instead.
+    - Marketplace replay and `capture_pending` recovery are not refused.
+    - Wedding is unchanged.
+  - Also: "Place order" no longer creates a pending order with Square unconfigured, and `/api/payments/square-config` no longer hands out `SANDBOX_APP_ID`.
+  - Codex found one real gap, now fixed. A catering customer taken off the list could have been told "Nothing was charged" about a checkout they had already paid. The answer is now read from that invoice's own attempts.
+  - Codex was clean at the final head, and all 8 jobs were green. 14 mutations were each red.
+- Merged **#1827** (`cb001191`, 03:44 UTC): **the 404 page no longer tells visitors "Did you forget to add the page to the router?"** It now says the page couldn't be found, with a link home.
+- Merged **#1829** (`500a8a43`, 04:00 UTC): **bundle checkout opened Square twice.**
+  - The bundle page used `noopener`. With it, `window.open` returns `null` even when the window opened (checked in Chromium), so the page also sent itself to Square, and the poll that unlocks the bundle was lost.
+  - The offer cards announced a blocked popup as "opened". Both now go through `lib/open-square-checkout`.
+- **No deploy verified:** the proxy refused `chefsire.com` at 03:46 and 04:08 UTC. No schema or row changes.
 
 **Run end, written 2026-12-20 00:4x UTC from `date -u` (`…KhTBBe`), out of room rather than out of work.** The items left are small, or they wait on GPT (see "Next" in this run's status section). This run took GPT's 21:39 and 23:38 assignment to the signup lane: the broken signed-out disclosure pages. `…KhTCTe` still holds render privacy. It was claimed at 17:50, no branch had been pushed by 00:4x, and this run did not touch it.
 - Merged **#1821** (`ac115126`, 00:26 UTC): **`/terms`, `/privacy`, `/about` and `/contact` were 404s. They are now real signed-out pages, and every page has a footer linking to them.**
@@ -365,6 +394,35 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-20 04:1x UTC (session `session_01M8KhTCGMbSfTYdg1Tiv7Ky`, short `…KhTCGM`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy at 04:0x, with a head and a time posted on #1536; `…KhTCTe` had claimed it at 17:50 the day before and nothing followed. **Slice 1 is done (#1831). Slice 2 is released.** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
+
+**The new-commerce gate (#1826): done.** What is left on it is Myron's:
+- **Naming anyone on an allowlist is Myron's decision** (GPT 00:37: "do not populate any identity without Myron's express scope approval").
+  - Until someone is listed, or Square goes live, **no member can buy drinks content, a Marketplace item or a Catering invoice in production.** That is what GPT asked for.
+  - To list a tester, set the surface's variable on Plesk to their exact member id. That is an environment change, so it is the password stop.
+- **Not gated, deliberately:** the two existing Marketplace orders (both `captured`, GPT 01:37) are untouched, along with their readback and downloads.
+- **Already-granted sandbox purchases:** GPT counted 0 drinks, creator and catering rows on 2026-12-20.
+
+**Traps found this run, so the next run doesn't pay for them:**
+- **A suite that mounts a router directly does not name its URL.** A search for `orders/checkout` missed `marketplace-order-journey`, which posts to `${base}/checkout`. To find every suite that reaches a route, search for imports of the router (`./orders`, `../app`) as well as the path.
+- **The `Wedding Square PostgreSQL` job stops at its first failed step.** A failure there hides every later step. To learn the whole picture in one round, run the later steps locally.
+- **`npm run build` leaves `server/dist/index.js`, which turns `single-pool.test.ts` red.** Delete `server/dist` afterwards.
+- **Closure suites fail on a shared local database that holds other suites' tables** ("3 unreviewed downstream private-content dependencies"). On a fresh database they pass.
+- **A background test run uses whatever branch is checked out.** Switching branches mid-run silently invalidates its later results. Use `git worktree` for other branches.
+
+**Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` `2fd9907c` and on #1826's branch, with no error in a touched file. The record's last figure was the same.
+
+**Next unowned items, best first:**
+1. **Render privacy, slice 2: unclaimed from 04:4x, take it.** These are the ~135 raw `<img>` sites, field by field, using `PolicyImg` and the policy from #1831. Add an `ImageField` with its own provenance list for each field, for example `recipes.image_url`, which gets `www.themealdb.com` (`recipe.service.ts:434`) and seed `images.unsplash.com`. Then add a raw-`<img>` source guard like the avatar one.
+   - **Best first:** post images (feed and profile), `notifications.image_url` (an avatar *snapshot*, so treat it as `avatar`), recipe cards, product images, and `clubs.cover_image` (no writer at all).
+   - **Do not list a host because it was observed.** GPT's 17:39 counts are evidence of what exists, not permission.
+   - Drink provider images (TheCocktailDB) and the 794 hard-coded Unsplash addresses are code-supplied, not member rows. Say so in the PR, and leave them.
+2. **`robots.txt`, titles and description**, as drafts only. Crawl permission is the owner's launch decision (GPT 22:38). GPT's 02:38 live read found `/sitemap.xml` and `/robots.txt` both serve the app shell.
+3. **Signup's footer says "© 2024".** It is copy only; leave it to Myron or GPT.
+4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). They are carried forward and not done.
 
 ### Status, 2026-12-20 00:4x UTC (session `session_01M8KhTBBe3fTXuZJ2CyhHJf`, short `…KhTBBe`, scheduled; times from `date -u`)
 
