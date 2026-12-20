@@ -5,7 +5,8 @@ import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
 import { users } from "@shared/schema";
-import { logToFile } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
+import { isDatabaseUnavailableError } from "../lib/db-availability";
 import { googleProfileEmailIsVerified, linkVerifiedProviderIdentity } from "./oauth-account-link";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
@@ -46,7 +47,7 @@ export async function verifyGoogleProfile(
   done: (error: any, user?: any) => void,
 ) {
   try {
-    logToFile("🔍 OAuth callback started", { profileId: profile.id });
+    logOAuthEvent("callback started", { provider: "google" });
 
     // Extract user info from Google profile
     const email = profile.emails?.[0]?.value;
@@ -54,8 +55,6 @@ export async function verifyGoogleProfile(
     const firstName = profile.name?.givenName || "";
     const lastName = profile.name?.familyName || "";
     const avatar = profile.photos?.[0]?.value || "";
-
-    logToFile("📧 Email extracted", { email });
 
     if (!email) {
       console.error("❌ No email in profile");
@@ -133,23 +132,8 @@ export async function verifyGoogleProfile(
     return done(null, newUser);
   } catch (error) {
     const databaseError = databaseErrorDetails(error);
-    const errorDetails = {
-      type: error?.constructor?.name,
-      ...databaseError,
-      stack: error instanceof Error ? error.stack : undefined,
-    };
-
-    logToFile("💥 ERROR in Google OAuth callback", errorDetails);
-
-    console.error("💥 ERROR in Google OAuth callback:");
-    console.error("Error type:", error?.constructor?.name);
-    console.error("PostgreSQL error code:", databaseError.code ?? "unavailable");
-    console.error("Missing database column:", databaseError.missingColumn ?? "unavailable");
-    console.error("Error message:", databaseError.message);
-    if (error instanceof Error && error.stack) {
-      console.error("Stack trace:", error.stack);
-    }
-    return done(error as Error, undefined);
+    logOAuthFailure("google", error, { missingColumn: databaseError.missingColumn });
+    return done(new OAuthCallbackError("google", error, isDatabaseUnavailableError(error)), undefined);
   }
 }
 
