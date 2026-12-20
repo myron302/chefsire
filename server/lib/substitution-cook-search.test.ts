@@ -249,3 +249,12 @@ test("Cook recognizes the three reviewed donut spellings without folding product
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+
+test("Cook recognizes only reviewed legume plurals without stripping preparation qualifiers", () => {
+  const reviewed = [["refried beans", "refried bean"], ["black beans", "black bean"], ["pinto beans", "pinto bean"], ["navy beans", "navy bean"], ["chickpeas", "chickpea"], ["mung beans", "mung bean"], ["green lentils", "green lentil"], ["adzuki beans", "adzuki bean"]];
+  for (const [query, canonical] of reviewed) assert.equal(cookIngredientFallback(query), canonical);
+  for (const q of ["split peas", "canned chickpeas", "dried navy beans", "black bean sauce", "refried black beans", "green lentil flour", "mung bean sprouts"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
