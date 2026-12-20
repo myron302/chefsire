@@ -507,6 +507,42 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES
+        ('fixture-mahon-owner','mahon'), ('fixture-mahon-beaufort','beaufort'),
+        ('fixture-mahon-beaufort-cheese','beaufort cheese'), ('fixture-mahon-chevre','bleu de chevre'),
+        ('fixture-mahon-accent-chevre','bleu de chèvre');
+      INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES
+        ('fixture-mahon-swap','fixture-mahon-owner','Fixture canonical swap','["vegetarian"]'),
+        ('fixture-mahon-b','fixture-mahon-beaufort','Fixture Beaufort swap','[]'),
+        ('fixture-mahon-bc','fixture-mahon-beaufort-cheese','Fixture Beaufort cheese swap','[]'),
+        ('fixture-mahon-ch','fixture-mahon-chevre','Fixture unaccented owner swap','[]'),
+        ('fixture-mahon-ach','fixture-mahon-accent-chevre','Fixture accented owner swap','[]');
+    `);
+    for (const [i, q] of ["mahón", "mahon cheese", "mahón cheese"].entries()) {
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), ["fixture-mahon-swap"]);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct.map(r => r.id), ["fixture-mahon-swap"]);
+      assert.deepEqual((await lookup(q, "vegan")).direct, []);
+      const exactId = "fixture-mahon-exact-" + i;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exactId, q]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exactId + "-swap", exactId]);
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), [exactId + "-swap"]);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup("mahon", "vegetarian")).direct.map(r => r.id), ["fixture-mahon-swap"]);
+    }
+    for (const [q, id] of [["beaufort", "b"], ["beaufort cheese", "bc"], ["bleu de chevre", "ch"], ["bleu de chèvre", "ach"]]) {
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), ["fixture-mahon-" + id]);
+    }
+    for (const q of ["mahón-menorca", "mahon menorca", "mahón artesano", "aged mahón", "mature mahón cheese"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-mahon-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-mahon-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],

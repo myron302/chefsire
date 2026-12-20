@@ -346,3 +346,10 @@ test("Cook keeps collards and literal breadcrumb labels scoped", () => {
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook accepts only three reviewed Mahon query spellings", () => {
+  for (const q of ["MAHÓN", "mahon cheese", "  MaHóN   Cheese "]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "mahon", q);
+  }
+  for (const q of ["mahón-menorca", "mahon menorca", "mahón artesano", "aged mahón", "mature mahón cheese", "beaufort cheese", "bleu de chèvre"]) assert.equal(cookIngredientFallback(q), q, q);
+});
