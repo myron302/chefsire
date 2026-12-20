@@ -428,6 +428,10 @@ Claimed on #1536 at 05:5x UTC: render privacy slice 2, posts and notification sn
 **Where render privacy stands after #1836.** Covered: `users.avatar` (#1831); `posts.image_url` and `additional_images`, `club_posts.image_url` and `notifications.image_url` (#1834); `recipes.image_url` and the planner's `source_recipe_image_url` (#1836). **Not covered yet**, from the 2026-12-20 source scan (149 `src={…}` sites on `<img>`, `<video>` and `<source>`):
 - `products.images`: `NotifyFollowersDialog`, store product pages. GPT counted 1, on `chefsire.com` (`normalizeMediaUrl` turns that into `/uploads/…`).
 - `clubs.cover_image` (`clubs/[id].tsx:633`): no writer at all, and GPT counted 3 empty. First-party only.
+- **Bites and duet media**, which members write, are rendered raw (Codex on #1835):
+  - `stories.image_url`: `server/routes/bites.ts` returns it, and `BitesRow.tsx` aliases it to `content.url` and renders it as a raw `<img>`/`<video>`.
+  - `recipe_duets.duet_image_url`/`duet_video_url`: `server/routes/duets.ts` writes them, and `RecipeDuets.tsx:190/196` renders them raw. #1836 covered only the original recipe's picture in that component.
+  - `recipe_review_photos.photo_url`: `RecipeReviews.tsx:403`.
 - Others with member writers, not counted by GPT: store `banner_url`/`logo_url` (`StoreHeader`), catering `PackageGallery`/`PortfolioGallery` (`coverImage`, `image`), competitions `finalDishPhotoUrl`, nutrition campaign `coverImageUrl`, drinks `collection.coverImage`, wedding vendor `image`. Each needs its writers read before a rule.
 - **Code-supplied, leave alone:** drink provider images (TheCocktailDB), the hard-coded Unsplash addresses, guest demo posts and Explore samples.
 
