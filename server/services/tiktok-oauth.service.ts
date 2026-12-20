@@ -6,7 +6,7 @@ import { randomBytes } from "crypto";
 import { db } from "../db";
 import { eq } from "drizzle-orm";
 import { users } from "@shared/schema";
-import { logToFile } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure } from "../lib/logger";
 
 const TIKTOK_CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY || "";
 const TIKTOK_CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET || "";
@@ -39,7 +39,7 @@ export function setupTikTokOAuth() {
         },
         async (accessToken: string, refreshToken: string, profile: any, done: any) => {
           try {
-            logToFile("🔍 TikTok OAuth callback started", { profileId: profile.id });
+            logOAuthEvent("callback started", { provider: "tiktok" });
 
             // Extract user info from TikTok profile
             const tiktokId = profile.id;
@@ -51,7 +51,7 @@ export function setupTikTokOAuth() {
             const email = profile.emails?.[0]?.value || `tiktok_${tiktokId}@chefsire.placeholder`;
             const isPlaceholderEmail = !profile.emails?.[0]?.value;
 
-            logToFile("📧 Email extracted", { email, isPlaceholder: isPlaceholderEmail });
+            logOAuthEvent("profile read", { provider: "tiktok", isPlaceholder: isPlaceholderEmail });
 
             // Check if user exists with this TikTok ID
             const existingUser = await db.query.users.findFirst({
@@ -100,22 +100,7 @@ export function setupTikTokOAuth() {
 
             return done(null, newUser);
           } catch (error) {
-            const errorDetails = {
-              type: error?.constructor?.name,
-              message: error instanceof Error ? error.message : String(error),
-              stack: error instanceof Error ? error.stack : undefined,
-              fullError: error
-            };
-
-            logToFile("💥 ERROR in TikTok OAuth callback", errorDetails);
-
-            console.error("💥 ERROR in TikTok OAuth callback:");
-            console.error("Error type:", error?.constructor?.name);
-            console.error("Error message:", error instanceof Error ? error.message : String(error));
-            console.error("Full error:", error);
-            if (error instanceof Error && error.stack) {
-              console.error("Stack trace:", error.stack);
-            }
+            logOAuthFailure("tiktok", error);
             return done(error as Error, undefined);
           }
         }

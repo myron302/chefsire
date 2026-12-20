@@ -5,7 +5,7 @@ import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
 import { users } from "@shared/schema";
-import { logToFile } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure } from "../lib/logger";
 
 const FACEBOOK_CLIENT_ID = process.env.FACEBOOK_CLIENT_ID || "";
 const FACEBOOK_CLIENT_SECRET = process.env.FACEBOOK_CLIENT_SECRET || "";
@@ -27,7 +27,7 @@ export async function verifyFacebookProfile(
   done: (error: any, user?: any) => void,
 ) {
   try {
-    logToFile("🔍 Facebook OAuth callback started", { profileId: profile.id });
+    logOAuthEvent("callback started", { provider: "facebook" });
 
     // Extract user info from Facebook profile
     const email = profile.emails?.[0]?.value;
@@ -36,8 +36,6 @@ export async function verifyFacebookProfile(
     const lastName = profile.name?.familyName || "";
     const avatar = profile.photos?.[0]?.value || "";
     const displayName = profile.displayName || `${firstName} ${lastName}`.trim();
-
-    logToFile("📧 Email extracted", { email });
 
     if (!email) {
       console.error("❌ No email in Facebook profile");
@@ -81,22 +79,7 @@ export async function verifyFacebookProfile(
 
     return done(null, newUser);
   } catch (error) {
-    const errorDetails = {
-      type: error?.constructor?.name,
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
-      fullError: error
-    };
-
-    logToFile("💥 ERROR in Facebook OAuth callback", errorDetails);
-
-    console.error("💥 ERROR in Facebook OAuth callback:");
-    console.error("Error type:", error?.constructor?.name);
-    console.error("Error message:", error instanceof Error ? error.message : String(error));
-    console.error("Full error:", error);
-    if (error instanceof Error && error.stack) {
-      console.error("Stack trace:", error.stack);
-    }
+    logOAuthFailure("facebook", error);
     return done(error as Error, undefined);
   }
 }
