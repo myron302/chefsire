@@ -759,6 +759,40 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
   {
+    const fragments = [{"id":"a47e0f83-ab7c-44d9-adab-25f1050c2ea5","ingredientId":"49504164-ec1d-4017-805b-a16ecf41d48a","text":"jar (general)","signature":"fresh ginger => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5df549b7","ingredient_processed_id":"2151e4e0","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"e67e5a11-781c-47ee-9893-ed14cb209c21","ingredientId":"743e0a57-78d0-4955-af65-6e6ce4f3589a","text":"jar (general)","signature":"gingerroot => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a2d20f3e","ingredient_processed_id":"ccee1df5","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]}];
+    const words = ["fresh ginger", "gingerroot"];
+    const ids = fragments.map(f => f.id);
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$3),($2,$4),('ginger-packaging-control','fixture packaging control')", [...fragments.map(f => f.ingredientId), ...words]);
+    for (const [idx,f] of fragments.entries()) {
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [f.id,f.ingredientId,f.text,f.signature,f.context,JSON.stringify(f.components),JSON.stringify(f.provenance)]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,'Sliced galangal','general')", ["ginger-packaging-keep-" + idx,f.ingredientId]);
+    }
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES('ginger-jar-unrelated','ginger-packaging-control','jar (general)','general')");
+    const read = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id",[ids])).rows;
+    const before = await read();
+    assert.equal(before.length,2);
+    for (const [idx,word] of words.entries()) {
+      assert.deepEqual((await lookup(word)).direct.map(r=>r.id),["ginger-packaging-keep-" + idx]);
+      for (const key of ["ingredient","q"]) {
+        const res=await fetch(legacyUrl+"?"+new URLSearchParams({[key]:word,limit:"50"}));
+        assert.equal(res.status,200);
+        const data=await res.json() as {items: Row[]};
+        assert.ok(data.items.some(r=>r.id==="ginger-packaging-keep-" + idx));
+        assert.ok(!data.items.some(r=>ids.includes(r.id)));
+      }
+    }
+    assert.deepEqual((await lookup("fixture packaging control")).direct.map(r=>r.id),["ginger-jar-unrelated"]);
+    assert.ok(!(await lookup("jar")).related.some(r=>ids.includes(r.id)));
+    for (const [idx,f] of fragments.entries()) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[f.id,JSON.stringify({action:"Fixture reviewed method"})]);
+      assert.ok((await lookup(words[idx])).direct.some(r=>r.id===f.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[f.id]);
+    }
+    assert.deepEqual(await read(),before);
+  }
+
+  {
     // Reviewed bare recipe companions are suppressed for this exact source only.
     const fragments = [{"id":"036e921f-5c15-40b8-964b-3343f9036140","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"steak (general)","signature":"shallot => steak | context:general","context":"general","components":[{"item":"steak"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"dfe98a6a","substitution_processed_id":"7f79c335"}]},{"id":"0d434825-f9ad-4ea9-b642-e601bc9e4750","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"marinated artichoke heart (general)","signature":"shallot => marinated artichoke heart | context:general","context":"general","components":[{"item":"marinated artichoke heart"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"0163237f","substitution_processed_id":"fe0bde27"}]},{"id":"72f0abbe-82a9-46a9-9269-aff86b460736","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"frozen spinach (general)","signature":"shallot => frozen spinach | context:general","context":"general","components":[{"item":"frozen spinach"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"4212813e","substitution_processed_id":"d833bd6a"}]},{"id":"958b2022-5a20-4f60-9639-1cf40761df21","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"button mushroom (general)","signature":"shallot => button mushroom | context:general","context":"general","components":[{"item":"button mushroom"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"a027af5f","substitution_processed_id":"65f935b6"}]},{"id":"a0c9f8bc-b63e-42e7-b392-652d1826d774","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"green capsicum (general)","signature":"shallot => green capsicum | context:general","context":"general","components":[{"item":"green capsicum"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"a10b4292","substitution_processed_id":"b669513b"}]},{"id":"a22c0473-1f80-4804-a4d4-42cd79970dd1","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"chicken breast (general)","signature":"shallot => chicken breast | context:general","context":"general","components":[{"item":"chicken breast"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"664be391","substitution_processed_id":"2e1472fb"}]},{"id":"aea2b219-5ac0-467c-b1e7-2ef4539fd7b3","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"chicken broth (general)","signature":"shallot => chicken broth | context:general","context":"general","components":[{"item":"chicken broth"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"987f0de0","substitution_processed_id":"456ff9ab"}]},{"id":"c86b8a44-e0f8-4493-865d-a8c2cf0c14e7","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"parmigiano (general)","signature":"shallot => parmigiano | context:general","context":"general","components":[{"item":"parmigiano"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"cc05b7fe","substitution_processed_id":"c0d5570d"}]},{"id":"d3f20584-1fff-4892-91c1-603c5ed209f9","ingredientId":"97023fda-80ce-43ab-96bb-8fb387f0f93a","text":"toast (general)","signature":"shallot => toast | context:general","context":"general","components":[{"item":"toast"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3749318c","ingredient_processed_id":"9546733c","substitution_original_id":"00307402","substitution_processed_id":"ea1ec411"}]}];
     const sourceId = fragments[0].ingredientId;
