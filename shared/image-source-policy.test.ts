@@ -74,19 +74,39 @@ test("notifications: a snapshot gets exactly the avatar rule (the actor's avatar
   }
 });
 
+test("recipes: first-party, TheMealDB's exact thumbnail shape and the seed Unsplash shape render; nothing else does", () => {
+  for (const ok of [
+    "/uploads/recipes/a.webp", `${R2}/recipes/a.jpg`, PNG,
+    "https://www.themealdb.com/images/media/meals/llcbn01574260722.jpg", "https://www.themealdb.com/images/media/meals/x_y-z.png",
+    "https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&h=600&fit=crop&auto=format",
+  ]) assert.equal(renderableImageSrc(ok, "recipe", R2), ok, ok);
+  for (const denied of [
+    "https://evil.example/r.jpg", "https://www.themealdb.com/meal/52772", "https://www.themealdb.com/images/media/meals/a.svg",
+    "https://www.themealdb.com/images/media/meals/a.jpg/preview", "https://www.themealdb.com/images/ingredients/Lime.png",
+    "https://themealdb.com/images/media/meals/a.jpg", "http://www.themealdb.com/images/media/meals/a.jpg",
+    "https://www.themealdb.com.evil.example/images/media/meals/a.jpg", "https://www.themealdb.com/images/media/meals/../../x.jpg",
+    "https://www.themealdb.com:444/images/media/meals/a.jpg", "https://images.unsplash.com/evil/x.png",
+    "https://lh3.googleusercontent.com/a/x", "https://img.spoonacular.com/recipes/1-312x231.jpg", "/api/users/u1/avatar",
+  ]) assert.equal(renderableImageSrc(denied, "recipe", R2), null, denied);
+  // TheMealDB is a recipe writer only: no other field accepts it.
+  for (const field of ["avatar", "notification", "post", "clubPost"] as const) {
+    assert.equal(renderableImageSrc("https://www.themealdb.com/images/media/meals/a.jpg", field, R2), null, field);
+  }
+});
+
 test("a field the policy does not know renders nothing (no prototype key is a field)", () => {
-  for (const field of ["__proto__", "constructor", "toString", "recipe"]) {
+  for (const field of ["__proto__", "constructor", "toString", "product"]) {
     assert.equal(renderableImageSrc("https://images.unsplash.com/photo-1", field as never, R2), null, field);
   }
 });
 
-test("no client page renders a stored avatar, post or notification picture through a raw <img>/<video>/<source>", async () => {
+test("no client page renders a stored avatar, post, notification or recipe picture through a raw <img>/<video>/<source>", async () => {
   const { readdirSync, readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = new URL("../client/src/", import.meta.url).pathname;
   // Expressions that name a stored field this slice covers. Post media go through MediaCarousel, PolicyImg or PolicyVideo; notification
   // snapshots through NotificationThumb; avatars through AvatarImage or PolicyImg.
-  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)/i;
+  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl/i;
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
@@ -94,8 +114,12 @@ test("no client page renders a stored avatar, post or notification picture throu
       if (statSync(path).isDirectory()) walk(path);
       else if (/\.tsx$/.test(name) && !/\.test\.tsx$/.test(name)) {
         // An <img>, <video> or <source> element (possibly over several lines) whose src expression names a covered field.
-        for (const match of readFileSync(path, "utf8").matchAll(/<(?:img|video|source)\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
-          if (COVERED.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
+        const text = readFileSync(path, "utf8");
+        // A variable holding a recipe list image (`const img = getImage(r)`) counts as that field too.
+        const viaGetImage = new Set([...text.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*getImage\(/g)].map((m) => m[1]));
+        for (const match of text.matchAll(/<(?:img|video|source)\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
+          if (viaGetImage.has(match[1].trim()) || /getImage\(/.test(match[1])) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
+          else if (COVERED.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
         }
       }
     }

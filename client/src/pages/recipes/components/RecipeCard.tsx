@@ -5,13 +5,17 @@ import { SpoonRating } from "@/components/SpoonRating";
 import { Clock, Users } from "lucide-react";
 import type { RecipeItem } from "../lib/recipeList.types";
 import { getImage, getInstructionPreview, getSourceLabel } from "../lib/recipeDisplay";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 export function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (recipe: RecipeItem) => void }) {
   const img = getImage(r);
   const preview = getInstructionPreview(r);
   const ImageEl = img ? (
-    <img
+    <PolicyImg
+      field="recipe"
       src={img}
+      fallbackSrc={MEDIA_PLACEHOLDER}
       alt={r.title}
       className="w-full h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
       loading="lazy"

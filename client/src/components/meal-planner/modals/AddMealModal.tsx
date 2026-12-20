@@ -3,6 +3,8 @@ import { ChefHat, CheckCircle2, Image as ImageIcon, Plus, Search, Sparkles, Tras
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { clientSideNutritionLookup, FOOD_SUGGESTIONS } from '@/components/meal-planner/nutritionMealPlannerUtils';
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 export type MealItemFormRow = {
   id: string;
@@ -550,7 +552,7 @@ const AddMealModal = ({
                     onClick={() => setSelectedRecipe(recipe)}
                   >
                     {getRecipeImageUrl(recipe) ? (
-                      <img src={getRecipeImageUrl(recipe)} alt="" className="w-10 h-10 rounded object-cover border" />
+                      <PolicyImg field="recipe" src={getRecipeImageUrl(recipe)} fallbackSrc={MEDIA_PLACEHOLDER} alt="" className="w-10 h-10 rounded object-cover border" />
                     ) : (
                       <div className="w-10 h-10 rounded border bg-gray-50 flex items-center justify-center"><ImageIcon className="w-4 h-4 text-gray-300" /></div>
                     )}
@@ -568,7 +570,7 @@ const AddMealModal = ({
             {selectedRecipe && (
               <div className="mt-3 rounded-lg border bg-white p-3 flex gap-3">
                 {selectedRecipeImageUrl ? (
-                  <img src={selectedRecipeImageUrl} alt="" className="w-20 h-20 rounded-lg object-cover border shrink-0" />
+                  <PolicyImg field="recipe" src={selectedRecipeImageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt="" className="w-20 h-20 rounded-lg object-cover border shrink-0" />
                 ) : (
                   <div className="w-20 h-20 rounded-lg border bg-gray-50 flex items-center justify-center shrink-0"><ImageIcon className="w-6 h-6 text-gray-300" /></div>
                 )}

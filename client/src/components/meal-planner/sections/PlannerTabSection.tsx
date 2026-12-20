@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress';
 import { type PlannerMealRef, type PlannerSlotRef } from '@/components/meal-planner/nutritionMealPlannerUtils';
 import SmartAutoPlannerPanel from '@/components/meal-planner/auto-planner/SmartAutoPlannerPanel';
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type ViewMode = 'day' | 'week' | 'month';
 
@@ -314,7 +316,7 @@ const PlannerTabSection = ({
             <GripVertical className="mt-0.5 h-4 w-4 shrink-0 cursor-grab text-gray-300 group-hover:text-gray-500" />
             <div className="min-w-0 flex-1">
               <div className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-gray-900 flex items-center gap-1`}>
-                {item.sourceRecipeImageUrl && <img src={item.sourceRecipeImageUrl} alt="" className={`${compact ? 'h-5 w-5' : 'h-7 w-7'} shrink-0 rounded border object-cover`} />}
+                {item.sourceRecipeImageUrl && <PolicyImg field="recipe" src={item.sourceRecipeImageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt="" className={`${compact ? 'h-5 w-5' : 'h-7 w-7'} shrink-0 rounded border object-cover`} />}
                 <span className="truncate">{item.name}</span>
                 {(item.source === 'recipe' || item.sourceRecipeId) && <Badge variant="outline" className="shrink-0 border-orange-200 px-1 py-0 text-[9px] leading-3 text-orange-600"><ChefHat className="mr-0.5 h-2.5 w-2.5" />Recipe</Badge>}
                 {!compact && <span className={`rounded px-1.5 py-0.5 text-[10px] ${gradeClass(getNutritionGrade(item, calorieGoal))}`}>{getNutritionGrade(item, calorieGoal)}</span>}
