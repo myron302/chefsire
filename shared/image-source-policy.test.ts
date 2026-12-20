@@ -45,19 +45,57 @@ test("the R2 base is normalised as the server's publicUrl uses it, and refused w
   }
 });
 
-test("no client page renders a stored avatar through a raw <img>: avatars go through AvatarImage or PolicyImg", async () => {
+test("posts: first-party shapes and only the seed's exact Unsplash photo path render; club posts are first-party only", () => {
+  const seed = "https://images.unsplash.com/photo-1621996346565-e3dbc353d2e5?w=400&h=400&fit=crop&auto=format";
+  for (const ok of ["/uploads/posts/a.webp", "/uploads/posts/clip.mp4", `${R2}/posts/2026/a.jpg`, PNG, seed]) {
+    assert.equal(renderableImageSrc(ok, "post", R2), ok, ok);
+  }
+  for (const ok of ["/uploads/posts/a.webp", "/uploads/posts/clip.mp4", `${R2}/posts/2026/a.jpg`, PNG]) {
+    assert.equal(renderableImageSrc(ok, "clubPost", R2), ok, ok);
+  }
+  for (const denied of [
+    "https://evil.example/p.jpg", "https://images.unsplash.com/evil/x.png", "https://images.unsplash.com/", "https://images.unsplash.com/photo-",
+    "https://images.unsplash.com/photo-1/../x", "https://images.unsplash.com/photo-1%2F..%2Fx", "http://images.unsplash.com/photo-1",
+    "https://images.unsplash.com.evil.example/photo-1", "https://plus.unsplash.com/premium_photo-1", "https://source.unsplash.com/photo-1",
+    "https://lh3.googleusercontent.com/a/x", "https://api.dicebear.com/7.x/x/svg", "/api/users/u1/avatar",
+    "data:video/mp4;base64,AAAA", "/uploads/../x",
+  ]) assert.equal(renderableImageSrc(denied, "post", R2), null, denied);
+  for (const denied of [seed, "https://evil.example/c.mp4", "https://lh3.googleusercontent.com/a/x", "/api/users/u1/avatar"]) {
+    assert.equal(renderableImageSrc(denied, "clubPost", R2), null, denied);
+  }
+});
+
+test("notifications: a snapshot gets exactly the avatar rule (the actor's avatar) and nothing more", () => {
+  for (const ok of ["/uploads/avatars/a.png", "/uploads/products/p.png", `${R2}/a.png`, PNG, "https://lh3.googleusercontent.com/a/x", "https://api.dicebear.com/7.x/a/svg?seed=1", "/api/users/u1/avatar?v=2"]) {
+    assert.equal(renderableImageSrc(ok, "notification", R2), ok, ok);
+  }
+  for (const denied of ["https://evil.example/a.png", "https://graph.facebook.com/1/picture", "https://images.unsplash.com/photo-1"]) {
+    assert.equal(renderableImageSrc(denied, "notification", R2), null, denied);
+  }
+});
+
+test("a field the policy does not know renders nothing (no prototype key is a field)", () => {
+  for (const field of ["__proto__", "constructor", "toString", "recipe"]) {
+    assert.equal(renderableImageSrc("https://images.unsplash.com/photo-1", field as never, R2), null, field);
+  }
+});
+
+test("no client page renders a stored avatar, post or notification picture through a raw <img>/<video>/<source>", async () => {
   const { readdirSync, readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = new URL("../client/src/", import.meta.url).pathname;
+  // Expressions that name a stored field this slice covers. Post media go through MediaCarousel, PolicyImg or PolicyVideo; notification
+  // snapshots through NotificationThumb; avatars through AvatarImage or PolicyImg.
+  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)/i;
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
       else if (/\.tsx$/.test(name) && !/\.test\.tsx$/.test(name)) {
-        // An <img ...> element (possibly over several lines) whose src expression mentions an avatar field.
-        for (const match of readFileSync(path, "utf8").matchAll(/<img\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
-          if (/avatar/i.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
+        // An <img>, <video> or <source> element (possibly over several lines) whose src expression names a covered field.
+        for (const match of readFileSync(path, "utf8").matchAll(/<(?:img|video|source)\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
+          if (COVERED.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
         }
       }
     }

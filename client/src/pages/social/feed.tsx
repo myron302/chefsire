@@ -1,4 +1,5 @@
 // client/src/pages/social/feed.tsx
+import { PolicyImg } from "@/components/ui/policy-img";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { useUser } from "@/contexts/UserContext";
 import { Link } from "wouter";
 import MediaCarousel from "@/components/posts/MediaCarousel";
-import { onMediaImageError } from "@/lib/image-fallback";
+import { MEDIA_PLACEHOLDER, onMediaImageError } from "@/lib/image-fallback";
 
 // ─── Demo data — shown to guests when the DB has no real posts yet ───────────
 // These make the site feel alive for new visitors before the community grows. Like and comment counts are 0:
@@ -216,7 +217,7 @@ function SimpleRecipeCard({
     <Card className="overflow-hidden">
       <div className="relative cursor-pointer" onClick={() => onCardClick?.(post)}>
         {post.imageUrl ? (
-          <img src={post.imageUrl} alt={post.caption || "Recipe"} className="w-full h-64 object-cover" loading="lazy" decoding="async" onError={onMediaImageError} />
+          <PolicyImg field="post" src={post.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt={post.caption || "Recipe"} className="w-full h-64 object-cover" loading="lazy" decoding="async" onError={onMediaImageError} />
         ) : (
           <div className="w-full h-64 bg-gray-200 flex items-center justify-center">
             <Heart className="w-8 h-8 text-gray-400" />
@@ -478,7 +479,7 @@ export default function Feed() {
                   className="flex space-x-3 cursor-pointer hover:bg-muted/50 p-2 rounded-lg transition-colors"
                   data-testid={`trending-recipe-${recipe.id}`}
                 >
-                  <img src={recipe.post.imageUrl} alt={recipe.title} className="w-12 h-12 rounded-lg object-cover flex-shrink-0" loading="lazy" decoding="async" onError={onMediaImageError} />
+                  <PolicyImg field="post" src={recipe.post.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt={recipe.title} className="w-12 h-12 rounded-lg object-cover flex-shrink-0" loading="lazy" decoding="async" onError={onMediaImageError} />
                   <div className="flex-1">
                     <p className="text-sm font-medium">{recipe.title}</p>
                     <p className="text-xs text-muted-foreground">
