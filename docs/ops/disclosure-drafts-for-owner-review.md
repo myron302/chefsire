@@ -41,6 +41,9 @@ These come first, because the wording depends on them. None of them can be answe
 
 ## Facts the Privacy Policy would have to cover
 
+**This list is not complete, and it must not be treated as complete.** Each review round of this file found more
+places that hold personal data. Before the notice is final, someone has to go through the code again, store by store.
+
 Every line below is something the code does. "Optional" means a member can leave it out.
 
 ### What members give us
@@ -66,11 +69,20 @@ Every line below is something the code does. "Optional" means a member can leave
   - allergen profiles, including who diagnosed an allergy and when;
   - family members, with names and **dates of birth**, which can be children's (`shared/schema/domains/pantry-allergens-community.ts:109-138`).
   - **This is the most sensitive data ChefSire holds, and the lawyer should see this list.**
+- **Inferred, not entered:** the smart meal planner works out a "nutrition personality" and adherence notes from a
+  member's planning history, and keeps them in that browser
+  (`client/src/components/meal-planner/planner-adaptation/adaptivePlanningProfiles.ts:10-33`,
+  `adaptivePersistenceAdapter.ts:63-66`). This is profiling, and the notice should describe it separately from what
+  members type in.
 - **Pantry:** items, quantities, storage place and expiry dates.
 - **Wedding planning:** the couple enters guests' names and email addresses, and ChefSire emails those guests an
   invitation (`server/utils/mailer.ts:228`). **The guests are not members and never agreed to anything.**
 - **Catering:** inquiries (event date, guest count, budget, the customer's email and phone), venue contact details,
   and a caterer's location, which is turned into map coordinates (`server/routes/catering.ts:92,170`).
+  - The booking workspace also keeps crew records: workers' names, contact notes and arrival and departure times. The
+    workers need not be members (`server/routes/catering-booking-execution.ts:516-521`).
+  - It also keeps uploaded booking documents, including PDFs, in private storage: R2, or the server's own disk,
+    depending on configuration (`server/routes/catering-booking-files.ts:238`, `server/lib/private-storage.ts:141-148`).
 - **Sellers who connect Square:** ChefSire stores the seller's Square merchant id, business name, location, account
   email, granted scopes, and encrypted access and refresh tokens (`server/lib/square-connection-service.ts:633-652`,
   `payment_methods` in `shared/schema/domains/ops-wedding.ts:62-85`).
@@ -86,7 +98,13 @@ Every line below is something the code does. "Optional" means a member can leave
 - ChefSire keeps Square's one-time payment token, the buyer's email, and, for wedding billing, Square's id for the
   saved card (`server/routes/payments.ts:143-147`, `server/lib/wedding-square-billing.ts`).
 
-### Who else receives data (service providers)
+### Who else receives data
+
+**Other members.** A seller sees each buyer's name, username, avatar and **shipping address** for their orders
+(`server/routes/orders.ts:308-346`). Public posts, recipes and profiles are visible to everyone, including people who
+are not signed in.
+
+**Service providers:**
 
 | Provider | What it receives | Where in the code |
 | --- | --- | --- |
