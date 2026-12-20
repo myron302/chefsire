@@ -322,7 +322,114 @@ if (!PG_URL) {
           probe: () => rows(`SELECT recording_url FROM cook_together_sessions WHERE id = $1`, session.id) };
       },
     },
+    "POST /api/competitions/:id/submit finalDishPhotoUrl": {
+      async setup() {
+        await competitionTables();
+        const host = await member("comphost");
+        const me = await member("competitor");
+        const comp = await insert("competitions", { creator_id: host, title: "Pasta night", status: "live", is_private: false });
+        await insert("competition_participants", { competition_id: comp.id, user_id: host, role: "host" });
+        // An entry already holding an upload, so a refused resubmission that overwrote it would show in the probe.
+        await insert("competition_participants", {
+          competition_id: comp.id, user_id: me, role: "competitor", dish_title: "Draft", final_dish_photo_url: "/uploads/earlier-draft.png",
+        });
+        return { as: me, method: "POST", path: `/api/competitions/${comp.id}/submit`, ok: [200],
+          body: (url) => ({ dishTitle: "Carbonara", finalDishPhotoUrl: url }),
+          probe: () => rows(
+            `SELECT user_id, role, dish_title, dish_description, final_dish_photo_url, updated_at FROM competition_participants
+              WHERE competition_id = $1 ORDER BY user_id`, comp.id) };
+      },
+    },
   };
+
+  /**
+   * The two competition tables, in the shape the route's Drizzle declaration (server/db/competitions.ts) selects and writes.
+   *
+   * WHY HERE AND NOT IN production-shaped-database.ts. That file is not in the drizzle push (drizzle.config.ts pushes only
+   * shared/schema.ts and shared/schema.dm.ts), so the production-shaped clone has server/drizzle/0002's older `competitions`
+   * (no `creator_id`) and no `competition_participants` at all. Production differs: GPT's read-only metadata read on
+   * 2026-12-19 16:36 UTC (#1536) found `competitions.creator_id` varchar NOT NULL and
+   * `competition_participants.final_dish_photo_url` text nullable. That is two columns, not the whole table, so this is a
+   * scoped fixture rather than a claim in the shared builder about every competition column production has.
+   *
+   * Replacing 0002's table drops the foreign keys 0002's competition_entries and competition_votes hold on it, in this
+   * suite's scratch database only. Nothing here reads those tables.
+   */
+  let competitionTablesBuilt: Promise<void> | undefined;
+  function competitionTables() {
+    return (competitionTablesBuilt ??= (async () => {
+      await local.query(`
+        DROP TABLE IF EXISTS competitions CASCADE;
+        CREATE TABLE competitions (
+          id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          creator_id varchar NOT NULL,
+          title text,
+          theme_name text,
+          recipe_id varchar,
+          status text NOT NULL DEFAULT 'upcoming',
+          is_private boolean NOT NULL DEFAULT false,
+          time_limit_minutes integer NOT NULL DEFAULT 60,
+          min_official_voters integer NOT NULL DEFAULT 3,
+          start_time timestamp,
+          end_time timestamp,
+          judging_closes_at timestamp,
+          video_recording_url text,
+          winner_participant_id varchar,
+          is_official boolean NOT NULL DEFAULT false,
+          created_at timestamp NOT NULL DEFAULT now(),
+          updated_at timestamp NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS competition_participants (
+          id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+          competition_id varchar NOT NULL,
+          user_id varchar NOT NULL,
+          role text NOT NULL DEFAULT 'competitor',
+          dish_title text,
+          dish_description text,
+          final_dish_photo_url text,
+          total_score integer,
+          placement integer,
+          created_at timestamp NOT NULL DEFAULT now(),
+          updated_at timestamp NOT NULL DEFAULT now()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uniq_competition_user ON competition_participants (competition_id, user_id);
+      `);
+      // The hand-written DDL above must be exactly the declaration, or this fixture has drifted from what the route reads and
+      // writes, and the 200s below would be about a different table. Compared: each column's SQL type, nullability and default
+      // (the submit insert omits `id`, `created_at` and `updated_at`), the primary key, and every unique index (the upsert's
+      // ON CONFLICT target needs one). Non-unique indexes change no answer, so they are not compared. Codex on #1848: the first
+      // version compared names and nullability only, and dropping `uniqCompUser` from the declaration left this suite green.
+      const { getTableConfig, PgDialect } = await import("drizzle-orm/pg-core");
+      const { is, SQL } = await import("drizzle-orm");
+      const dialect = new PgDialect();
+      const { competitions, competitionParticipants } = await import("../db/competitions");
+      const udt: Record<string, string> = { varchar: "varchar", text: "text", integer: "int4", boolean: "bool", timestamp: "timestamp" };
+      const bareDefault = (value: string | null) => (value == null ? "none" : value.replace(/::[a-z ]+$/i, "").replace(/^'(.*)'$/, "$1"));
+      for (const table of [competitions, competitionParticipants]) {
+        const config = getTableConfig(table);
+        const declared = config.columns.map((c) => {
+          const def = c.default === undefined ? "none" : is(c.default, SQL) ? dialect.sqlToQuery(c.default).sql : String(c.default);
+          return `${c.name}:${udt[c.getSQLType()] ?? c.getSQLType()}:${c.notNull ? "NO" : "YES"}:${def}${c.primary ? ":pk" : ""}`;
+        }).sort();
+        const built = (await local.query(
+          `SELECT c.column_name, c.udt_name, c.is_nullable, c.column_default,
+                  EXISTS (SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+                           WHERE i.indrelid = $2::regclass AND i.indisprimary AND a.attname = c.column_name) AS pk
+             FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = $1`, [config.name, `public.${config.name}`],
+        )).rows.map((r) => `${r.column_name}:${r.udt_name}:${r.is_nullable}:${bareDefault(r.column_default)}${r.pk ? ":pk" : ""}`).sort();
+        assert.deepEqual(built, declared, `${config.name}: the fixture's columns differ from server/db/competitions.ts`);
+        const declaredUnique = config.indexes.filter((i) => i.config.unique)
+          .map((i) => i.config.columns.map((col: any) => col.name).join(",")).sort();
+        const builtUnique = (await local.query(
+          `SELECT string_agg(a.attname, ',' ORDER BY k.ord) AS cols
+             FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+             JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+            WHERE i.indrelid = $1::regclass AND i.indisunique AND NOT i.indisprimary GROUP BY i.indexrelid`, [`public.${config.name}`],
+        )).rows.map((r) => r.cols).sort();
+        assert.deepEqual(builtUnique, declaredUnique, `${config.name}: the fixture's unique indexes differ from server/db/competitions.ts`);
+      }
+    })());
+  }
 
   for (const [name, c] of Object.entries(CASES)) {
     test(name, async () => {
@@ -356,21 +463,15 @@ if (!PG_URL) {
     });
   }
 
-  // POST /api/competitions/:id/submit: the production-shaped `competitions` table (server/drizzle/0002) has no `creator_id`,
-  // which the route's Drizzle table selects, so the route cannot be driven over HTTP on this database. Its body schema is
-  // the whole of the check, so the schema is exercised directly.
-  test("POST /api/competitions/:id/submit finalDishPhotoUrl (body schema)", async () => {
-    const { submitCompetitionEntryBody } = await import("../lib/competition-requests");
-    for (const outside of OUTSIDE) {
-      const parsed = submitCompetitionEntryBody.safeParse({ dishTitle: "Carbonara", finalDishPhotoUrl: outside });
-      assert.equal(parsed.success, false, outside);
-      assert.match(JSON.stringify(parsed.error?.issues), /uploaded to ChefSire/, outside);
+  // A cleared dish photo is accepted and stored as null over HTTP, so the refusal above is not "every photo value fails".
+  test("POST /api/competitions/:id/submit accepts a cleared dish photo", async () => {
+    const g = await CASES["POST /api/competitions/:id/submit finalDishPhotoUrl"].setup();
+    for (const cleared of [null, ""]) {
+      const res = await call(g.method, g.path, g.as, { dishTitle: "Carbonara", finalDishPhotoUrl: cleared });
+      assert.equal(res.status, 200, `${String(cleared)}: ${res.status} ${res.text}`);
+      const [row] = (await local.query(`SELECT final_dish_photo_url FROM competition_participants WHERE user_id = $1`, [g.as])).rows;
+      assert.equal(row.final_dish_photo_url, null, `${String(cleared)} did not clear the stored photo`);
     }
-    for (const upload of ["/uploads/dish.png", `${R2_BASE}/posts/dish.png`]) {
-      const parsed = submitCompetitionEntryBody.safeParse({ dishTitle: "Carbonara", finalDishPhotoUrl: upload });
-      assert.equal(parsed.success && parsed.data.finalDishPhotoUrl, upload);
-    }
-    for (const cleared of [null, undefined, ""]) assert.equal(submitCompetitionEntryBody.safeParse({ finalDishPhotoUrl: cleared }).success, true, String(cleared));
   });
 
   // The post and bite routes persist an inline (`data:`) image to storage. An outside link in the same body must be refused
