@@ -543,6 +543,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+
+  {
+    for (const [index, [q, canonical]] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]].entries()) {
+      const owner = "fixture-four-exact-plurals-" + index;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, canonical]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Canonical fixture swap','["vegetarian"]')`, [owner + "-swap", owner]);
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), [owner + "-swap"], q);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct.map(r => r.id), [owner + "-swap"], q);
+      assert.deepEqual((await lookup(q, "vegan")).direct, [], q);
+      const exact = owner + "-exact";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, q]);
+      assert.deepEqual((await lookup(q)).direct, [], "an empty exact owner must have precedence");
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(q)).direct.map(r => r.id), [exact + "-swap"], q);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct, [], q);
+      assert.deepEqual((await lookup(canonical, "vegetarian")).direct.map(r => r.id), [owner + "-swap"], q);
+    }
+    for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) {
+      assert.deepEqual((await lookup(q)).direct, [], q);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-four-exact-plurals-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-four-exact-plurals-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
