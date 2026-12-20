@@ -222,6 +222,9 @@ jobs:
       # Signup's required Terms/Privacy links, About, Contact and the site footer all fell to NotFound until 2026-12-19.
       - name: Terms, Privacy, About and Contact are reachable from signup, verify-email and home, desktop and phone
         run: node server/scripts/run-ci-batch.mjs client/src/pages/site-info/site-info-links.browser.test.ts
+      # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
+      - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
