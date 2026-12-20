@@ -241,3 +241,11 @@ test("Cook restores four reviewed missing-accent spellings without blanket foldi
     assert.equal(cookIngredientFallback(separate), separate, separate);
   }
 });
+
+
+test("Cook recognizes the three reviewed donut spellings without folding product forms", () => {
+  for (const q of ["donuts", "doughnut", "doughnuts"]) assert.equal(cookIngredientFallback(q), "donut");
+  for (const q of ["donut hole", "doughnut holes", "cake doughnut", "donut batter", "glazed doughnut"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});

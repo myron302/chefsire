@@ -115,6 +115,33 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return params;
   };
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
+
+  {
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-donut','Donut'), ('fixture-doughnut-holes','Doughnut holes');
+      INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES
+        ('fixture-donut-swap','fixture-donut','Muffin','["vegetarian"]'),
+        ('fixture-hole-swap','fixture-doughnut-holes','Small fritter','[]');
+    `);
+    for (const q of ["donut", "donuts", "doughnut", "doughnuts"]) {
+      assert.deepEqual((await lookup(q)).direct.map(row=>row.id), ["fixture-donut-swap"]);
+      assert.deepEqual((await lookup(q,"vegetarian")).direct.map(row=>row.id), ["fixture-donut-swap"]);
+      assert.deepEqual((await lookup(q,"vegan")).direct, []);
+    }
+    assert.deepEqual((await lookup("doughnut holes")).direct.map(row=>row.id), ["fixture-hole-swap"]);
+    assert.deepEqual((await lookup("cake doughnut")).direct, []);
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-exact-doughnut','Doughnut');
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES ('fixture-exact-doughnut-swap','fixture-exact-doughnut','Curated exact swap');
+    `);
+    assert.deepEqual((await lookup("doughnut")).direct.map(row=>row.id), ["fixture-exact-doughnut-swap"]);
+    assert.deepEqual((await lookup("doughnut","vegetarian")).direct, [], "diet filters must not fall through an exact label");
+    assert.deepEqual((await lookup("donuts")).direct.map(row=>row.id), ["fixture-donut-swap"]);
+    await client.query(`
+      DELETE FROM substitutions WHERE id IN ('fixture-donut-swap','fixture-hole-swap','fixture-exact-doughnut-swap');
+      DELETE FROM substitution_ingredients WHERE id IN ('fixture-donut','fixture-doughnut-holes','fixture-exact-doughnut');
+    `);
+  }
   const pageParams = (q: string, cursor?: string, diet?: string) => {
     const params = paramsFor(q, diet);
     params.set("directPages", "1");
