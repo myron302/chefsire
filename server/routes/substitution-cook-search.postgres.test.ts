@@ -328,6 +328,56 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    for (const [singular, plural, limit] of [
+      ["parsnip", "parsnips", 3], ["potato", "potatoes", 30],
+      ["sweet potato", "sweet potatoes", 26], ["poppy seed", "poppy seeds", 4],
+    ] as const) {
+      const owner = "fixture-veg-spelling-" + singular.replaceAll(" ", "-");
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
+      await client.query(`
+        INSERT INTO substitutions(id,ingredient_id,text,diet_tags)
+        SELECT $1 || '-swap-' || n, $1, 'Fixture vegetable swap ' || n,
+          CASE WHEN n = 1 THEN '["vegan"]'::jsonb ELSE '[]'::jsonb END
+        FROM generate_series(1, $2::int) n
+      `, [owner, limit]);
+      const ordered = async (q: string) => {
+        const first = await search(pageParams(q));
+        const rows = first.direct.map(r => r.id);
+        assert.equal(first.ingredient, singular);
+        assert.equal(first.directPage?.limited, false);
+        if (limit > 24) {
+          assert.equal(rows.length, 24);
+          assert.ok(first.directPage?.nextCursor);
+          const second = await search(pageParams(q, first.directPage.nextCursor));
+          assert.equal(second.directPage?.nextCursor, null);
+          rows.push(...second.direct.map(r => r.id));
+        } else {
+          assert.equal(first.directPage?.nextCursor, null);
+        }
+        assert.equal(new Set(rows).size, limit);
+        return rows;
+      };
+      assert.deepEqual(await ordered(plural), await ordered(singular));
+      assert.deepEqual((await lookup(plural, "vegan")).direct.map(r => r.id), [owner + "-swap-1"]);
+      assert.deepEqual((await lookup(plural, "gluten-free")).direct, []);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner + "-exact", plural]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')",
+        [owner + "-exact-swap", owner + "-exact"]);
+      assert.deepEqual((await lookup(plural)).direct.map(r => r.id), [owner + "-exact-swap"]);
+      assert.deepEqual((await lookup(plural, "vegan")).direct, []);
+      assert.deepEqual((await lookup(singular, "vegan")).direct.map(r => r.id), [owner + "-swap-1"]);
+    }
+    for (const q of ["potato flour", "potato chips", "mashed potatoes", "sweet potato flour",
+      "candied sweet potatoes", "white poppy seeds", "pickled parsnips"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-veg-spelling-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-veg-spelling-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
