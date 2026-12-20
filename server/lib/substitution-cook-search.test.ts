@@ -295,3 +295,15 @@ test("Cook resolves four reviewed plurals without folding other fruit or alliums
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook accepts four exact vegetable and pantry plurals without folding qualifiers", () => {
+  for (const [q, owner] of [["parsnips", "parsnip"], ["potatoes", "potato"],
+    ["sweet potatoes", "sweet potato"], ["poppy seeds", "poppy seed"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner);
+  }
+  assert.equal(cookIngredientFallback("potato chips"), "potato chip");
+  for (const q of ["potato flour", "mashed potatoes", "sweet potato flour",
+    "candied sweet potatoes", "white poppy seeds", "pickled parsnips"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
