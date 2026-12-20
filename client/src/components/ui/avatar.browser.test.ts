@@ -22,17 +22,20 @@ const CASES = [
   { id: "google", src: "https://lh3.googleusercontent.com/a/me", loads: true },
 ] as const;
 
-test("an avatar with an outside address makes no request and shows its fallback; allowed shapes still load", async () => {
+test("an avatar (AvatarImage or PolicyImg) with an outside address makes no request and shows its fallback; allowed shapes still load", async () => {
   const esbuild = await import("esbuild");
   const entry = `
     import React from "react";
     import { createRoot } from "react-dom/client";
     import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+    import { PolicyImg } from "@/components/ui/policy-img";
     const cases = ${JSON.stringify(CASES)};
     createRoot(document.getElementById("root")).render(
       React.createElement("div", null, cases.map((c) => React.createElement(Avatar, { key: c.id, "data-case": c.id },
         React.createElement(AvatarImage, { src: c.src, alt: c.id }),
-        React.createElement(AvatarFallback, null, "fallback-" + c.id)))));
+        React.createElement(AvatarFallback, null, "fallback-" + c.id))),
+        React.createElement(PolicyImg, { field: "avatar", src: "https://img-tracker.evil.example/p.png", fallbackSrc: "/images/placeholder-avatar.svg", "data-case": "policy-img-outside" }),
+        React.createElement(PolicyImg, { field: "avatar", src: "/uploads/avatars/requester.png", "data-case": "policy-img-upload" })));
   `;
   const built = await esbuild.build({
     stdin: { contents: entry, resolveDir: path.join(ROOT, "client/src"), loader: "tsx" },
@@ -68,6 +71,10 @@ test("an avatar with an outside address makes no request and shows its fallback;
       const fallback = await page.locator(`[data-case="${c.id}"]`).innerText();
       assert.equal(fallback.includes(`fallback-${c.id}`), !c.loads, `${c.id}: fallback ${c.loads ? "hidden" : "shown"}`);
     }
+    // PolicyImg (raw <img> sites): the outside address is never requested; the code-supplied fallback and a real upload are.
+    assert.equal(await page.getAttribute('[data-case="policy-img-outside"]', "src"), "/images/placeholder-avatar.svg");
+    assert.equal(requested.includes(`${ORIGIN}/images/placeholder-avatar.svg`), true);
+    assert.equal(requested.includes(`${ORIGIN}/uploads/avatars/requester.png`), true);
     assert.equal(requested.some((url) => /evil\.example|facebook\.com/.test(url)), false, `no outside request at all: ${requested.join(", ")}`);
   } finally {
     await browser.close();

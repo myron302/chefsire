@@ -44,3 +44,24 @@ test("the R2 base is normalised as the server's publicUrl uses it, and refused w
     assert.equal(normalizeR2PublicBase(bad), null, String(bad));
   }
 });
+
+test("no client page renders a stored avatar through a raw <img>: avatars go through AvatarImage or PolicyImg", async () => {
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = new URL("../client/src/", import.meta.url).pathname;
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/\.tsx$/.test(name) && !/\.test\.tsx$/.test(name)) {
+        // An <img ...> element (possibly over several lines) whose src expression mentions an avatar field.
+        for (const match of readFileSync(path, "utf8").matchAll(/<img\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
+          if (/avatar/i.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
+        }
+      }
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
+});
