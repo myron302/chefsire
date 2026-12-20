@@ -89,7 +89,7 @@ test("recipes: first-party, TheMealDB's exact thumbnail shape and the seed Unspl
     "https://lh3.googleusercontent.com/a/x", "https://img.spoonacular.com/recipes/1-312x231.jpg", "/api/users/u1/avatar",
   ]) assert.equal(renderableImageSrc(denied, "recipe", R2), null, denied);
   // TheMealDB is a recipe writer only: no other field accepts it.
-  for (const field of ["avatar", "notification", "post", "clubPost", "product", "clubCover", "story", "duet", "reviewPhoto"] as const) {
+  for (const field of ["avatar", "notification", "post", "clubPost", "product", "clubCover", "story", "duet", "reviewPhoto", "storeMedia"] as const) {
     assert.equal(renderableImageSrc("https://www.themealdb.com/images/media/meals/a.jpg", field, R2), null, field);
   }
 });
@@ -136,19 +136,27 @@ test("duet media and review photos: first-party only, because every writer is up
   }
 });
 
+test("store logos and banners: first-party only, because the one writer is upload-only", () => {
+  for (const ok of ["/uploads/stores/logo.png", `${R2}/stores/banner.jpg`, PNG]) assert.equal(renderableImageSrc(ok, "storeMedia", R2), ok, ok);
+  for (const denied of [
+    "https://evil.example/logo.png", "https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400", "https://lh3.googleusercontent.com/a/x",
+    "/api/users/u1/avatar", "/uploads/../x", `${R2}.evil.example/x`, "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "",
+  ]) assert.equal(renderableImageSrc(denied, "storeMedia", R2), null, denied);
+});
+
 test("a field the policy does not know renders nothing (no prototype key is a field)", () => {
   for (const field of ["__proto__", "constructor", "toString", "products", "club"]) {
     assert.equal(renderableImageSrc("https://images.unsplash.com/photo-1", field as never, R2), null, field);
   }
 });
 
-test("no client page renders a stored avatar, post, notification, recipe, product picture, club cover, Bite, duet or review photo through a raw <img>/<video>/<source>", async () => {
+test("no client page renders a stored avatar, post, notification, recipe, product picture, club cover, Bite, duet, review photo or store logo or banner through a raw <img>/<video>/<source>", async () => {
   const { readdirSync, readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = new URL("../client/src/", import.meta.url).pathname;
   // Expressions that name a stored field this slice covers. Post media go through MediaCarousel, PolicyImg or PolicyVideo; notification
   // snapshots through NotificationThumb; avatars through AvatarImage or PolicyImg.
-  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl|(?:^|[^A-Za-z0-9_])(?:product|p)\??\.(?:images|image_url)(?![A-Za-z0-9_])|productImages|primaryImage|club\??\.coverImage|content\??\.url|duet(?:Image|Video)Url|photo\??\.photoUrl/i;
+  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl|(?:^|[^A-Za-z0-9_])(?:product|p)\??\.(?:images|image_url)(?![A-Za-z0-9_])|productImages|primaryImage|club\??\.coverImage|content\??\.url|duet(?:Image|Video)Url|photo\??\.photoUrl|banner_url|logo_url|bannerImage|(?:config|c)\.logo(?![A-Za-z0-9_])/i;
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

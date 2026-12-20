@@ -4,6 +4,7 @@
  */
 
 import type { StoreThemeTokens } from "./storeLayout";
+import { isCssColour } from "./css-colour";
 
 export const STORE_THEME_PRESETS: Record<string, StoreThemeTokens> = {
   // ── 4 originals (colors preserved from before Step 3) ──────────────────────
@@ -195,11 +196,22 @@ export const STORE_THEME_LIST: { id: string; name: string }[] = [
  * Returns a fully resolved token set by applying overrides on top of the
  * chosen preset. Falls back to the `modern` preset for unknown themeIds.
  */
+/** The token keys that hold a colour. */
+export const STORE_THEME_COLOUR_TOKENS = ["primary", "secondary", "accent", "surface", "text"] as const;
+
 export function resolveThemeTokens(
   themeId: string | null | undefined,
   overrides?: Partial<StoreThemeTokens>,
 ): StoreThemeTokens {
-  const base = STORE_THEME_PRESETS[themeId ?? "modern"] ?? STORE_THEME_PRESETS.modern;
-  if (!overrides || Object.keys(overrides).length === 0) return base;
-  return { ...base, ...overrides } as StoreThemeTokens;
+  const id = typeof themeId === "string" && Object.prototype.hasOwnProperty.call(STORE_THEME_PRESETS, themeId) ? themeId : "modern";
+  const base = STORE_THEME_PRESETS[id];
+  if (!overrides || typeof overrides !== "object" || Object.keys(overrides).length === 0) return base;
+  // A colour override reaches inline CSS (the storefront's `--store-*` variables and StoreHeader's banner gradient). A store saved
+  // before the server checked colours (#1807) can hold `transparent), url(https://tracker…), linear-gradient(transparent`, which would
+  // make every visitor's browser fetch that address; such a value falls back to the preset's colour here.
+  const merged = { ...base, ...overrides } as StoreThemeTokens;
+  for (const key of STORE_THEME_COLOUR_TOKENS) {
+    if (!isCssColour(merged[key])) merged[key] = base[key];
+  }
+  return merged;
 }

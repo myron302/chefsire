@@ -34,6 +34,8 @@
  *        remediation (rewrites to R2). No seed. First-party only.
  *      reviewPhoto (`recipe_review_photos.photo_url`): only the review photo upload (`storeVerifiedImage`, folder `reviews`) and the
  *        remediation. First-party only.
+ *      storeMedia (a store's `layout.customization.logo` and `bannerImage`): only `PUT /api/stores/:id` (upload-only since #1807; it
+ *        keeps the store's current logo and banner as they are), and no seed or template sets either. First-party only.
  *      clubCover (`clubs.cover_image`): no route writes it (club create takes no picture, and nothing updates a club), and the legacy
  *        media remediation rewrites to R2. First-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
@@ -47,7 +49,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story" | "duet" | "reviewPhoto";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story" | "duet" | "reviewPhoto" | "storeMedia";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -74,6 +76,7 @@ export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly Provider
   story: Object.freeze([SEED_UNSPLASH]),
   duet: Object.freeze([]),
   reviewPhoto: Object.freeze([]),
+  storeMedia: Object.freeze([]),
 });
 
 /**
