@@ -5,7 +5,7 @@ import { Router, Request, Response } from "express";
 
 import type { drizzle } from "drizzle-orm/neon-serverless";
 import { db as sharedDb } from "../db";
-import { and, eq, ilike, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, ilike, notInArray, or, sql } from "drizzle-orm";
 import {
   substitutionIngredients,
   substitutions,
@@ -87,6 +87,8 @@ const REVIEWED_NON_SUBSTITUTE_IMPORTS = [
   {"id":"a2fd7e0a-bc69-4f7d-b40b-d0c84a7953a9","text":"stick (general)","signature":"dark sesame oil => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"d88de27f","ingredient_processed_id":"662384d3","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"ingredientId":"4a7c53df-eed2-4830-9eb7-ecc7984c5ceb"},
   {"id":"85cea361-3957-49a1-8a9a-0cada17d5f37","text":"jar (general)","signature":"scallion => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"65f5c446","ingredient_processed_id":"9c72e8ae","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"3e7183bc-ad8e-4e44-b718-945d82def80b"},
   {"id":"0bc77c73-c667-404a-b885-6523675843ad","text":"jar (general)","signature":"summer savory => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4c26702a","ingredient_processed_id":"c3b91428","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"fd114417-e0e3-425c-bbf6-67ffabd2839d"},
+  // This exact courgette import is a color fragment, not a swap.
+  {"id":"f0e6729c-21b7-4663-bf4a-d2474c2a0981","ingredientId":"0d7d908a-43f3-460c-bc30-d902c91e2fcf","text":"green (general)","signature":"courgette => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"6ba6e787","ingredient_processed_id":"fcd22d52","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]},
   // Exact packaging fragments from the fresh-ginger and gingerroot import owners.
   {"id":"a47e0f83-ab7c-44d9-adab-25f1050c2ea5","ingredientId":"49504164-ec1d-4017-805b-a16ecf41d48a","text":"jar (general)","signature":"fresh ginger => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5df549b7","ingredient_processed_id":"2151e4e0","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
   {"id":"e67e5a11-781c-47ee-9893-ed14cb209c21","ingredientId":"743e0a57-78d0-4955-af65-6e6ce4f3589a","text":"jar (general)","signature":"gingerroot => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a2d20f3e","ingredient_processed_id":"ccee1df5","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
@@ -360,10 +362,20 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
   const hasAmount = sql`(NULLIF(btrim(${substitutions.ratio}), '') IS NOT NULL OR jsonb_path_exists(${substitutions.components}, '$[*] ? (@.amount != null && exists(@.amount))'))`;
   const hasMethod = sql`${substitutions.method} <> '{}'::jsonb`;
   const imported = sql`${substitutions.provenance} @> '[{"source":"substitution_pairs.json"}]'::jsonb`;
+  // Courgette's old owner has only a withheld color fragment. Match zucchini
+  // when there is no visible exact swap, but keep real exact swaps in charge
+  // even when the current dietary filter happens to exclude all of them.
+  const useVisibleAliasOwner = fallback === "zucchini" && (query === "courgette" || query === "courgettes");
+  const aliasOwnerEligibility = useVisibleAliasOwner
+    ? or(sql`${baseName} <> ${query}`, exists(
+      dbClient.select({ id: substitutions.id }).from(substitutions)
+        .where(and(eq(substitutions.ingredientId, substitutionIngredients.id), visibleRecommendation())),
+    ))
+    : undefined;
   const group = (await dbClient
     .select({ ingredient: substitutionIngredients.ingredient, normalized: sql<string>`${baseName}` })
     .from(substitutionIngredients)
-    .where(sql`${baseName} IN (${query}, ${fallback})`)
+    .where(and(sql`${baseName} IN (${query}, ${fallback})`, aliasOwnerEligibility))
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
   const sameSource = sql`${baseName} = ${group?.normalized ?? query}`;

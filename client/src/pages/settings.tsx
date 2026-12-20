@@ -1,5 +1,6 @@
 import type { WeddingSubscription } from "./services/wedding-planning/weddingSubscription";
 import { WeddingSquareSandboxCheckout } from "@/components/wedding/WeddingSquareSandboxCheckout";
+import { PolicyImg } from "@/components/ui/policy-img";
 import { WeddingSquarePaymentMethod } from "@/components/wedding/WeddingSquarePaymentMethod";
 import React, { useRef, useState } from "react";
 import { Link } from "wouter";
@@ -2771,8 +2772,10 @@ export default function SettingsPage() {
               {requests.map((r) => (
                 <div key={r.id} className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <img
-                      src={r.requester?.avatar || "/images/placeholder-avatar.svg"}
+                    <PolicyImg
+                      field="avatar"
+                      src={r.requester?.avatar}
+                      fallbackSrc="/images/placeholder-avatar.svg"
                       alt=""
                       className="w-9 h-9 rounded-full object-cover border"
                     />
@@ -3053,7 +3056,11 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-4 mt-2">
                     <div className="w-20 h-20 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden">
                       {avatarPreview || profile.avatar ? (
-                        <img src={avatarPreview || profile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                        // A data: preview is the member's own picked file, read locally: no request leaves. Anything else is a stored
+                        // address and goes through the image-source policy (an older outside avatar shows the placeholder).
+                        avatarPreview?.startsWith("data:")
+                          ? <img src={avatarPreview} alt="Avatar" className="w-full h-full object-cover" />
+                          : <PolicyImg field="avatar" src={avatarPreview || profile.avatar} fallbackSrc="/images/placeholder-avatar.svg" alt="Avatar" className="w-full h-full object-cover" />
                       ) : (
                         <User size={32} className="text-gray-400" />
                       )}

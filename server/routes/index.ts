@@ -5,6 +5,7 @@ import recipesRouter from "./recipes";
 import reviewsRouter from "./reviews";
 import bitesRouter from "./bites";
 import usersRouter from "./users";
+import mediaSourcesRouter from "./media-sources";
 import followsRouter from "./follows";
 import postsRouter from "./posts";
 import pantryRouter from "./pantry";
@@ -129,6 +130,9 @@ r.use("/bites", bitesRouter);
 
 // Users - prefixed
 r.use("/users", usersRouter);
+
+// The R2 public base for the client's image-source policy (shared/image-source-policy.ts) - public, prefixed
+r.use("/media", mediaSourcesRouter);
 
 // Posts - prefixed
 r.use("/posts", postsRouter);
