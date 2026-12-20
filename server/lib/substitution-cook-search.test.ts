@@ -353,3 +353,8 @@ test("Cook accepts only three reviewed Mahon query spellings", () => {
   }
   for (const q of ["mahón-menorca", "mahon menorca", "mahón artesano", "aged mahón", "mature mahón cheese", "beaufort cheese", "bleu de chèvre"]) assert.equal(cookIngredientFallback(q), q, q);
 });
+
+test("Cook accepts four verified produce and pantry plurals without removing qualifiers", () => {
+  for (const [q, owner] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
+  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+});
