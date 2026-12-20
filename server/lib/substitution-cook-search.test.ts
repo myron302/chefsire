@@ -337,3 +337,12 @@ test("Cook recognizes three printed mape names without broadening ordinary chest
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook keeps collards and literal breadcrumb labels scoped", () => {
+  for (const [q, owner] of [["collards", "collard green"], ["breadcrumbs", "breadcrumb"], ["bread crumbs", "bread crumb"], ["dry breadcrumbs", "dry breadcrumb"], ["plain breadcrumbs", "plain breadcrumb"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner);
+  }
+  for (const q of ["fresh collards", "plain dry bread crumbs", "seasoned breadcrumbs", "panko breadcrumbs", "fresh breadcrumbs", "dried breadcrumbs", "dried apricots"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
