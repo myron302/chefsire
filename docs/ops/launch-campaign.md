@@ -86,7 +86,7 @@ Updated 2026-12-20 04:4x UTC by Claude (session `…KhTCGM`); the run-end lines 
 that section before trusting any **MET** here.
 
 **Run end, written 2026-12-20 04:4x UTC from `date -u` (`…KhTCGM`), out of room rather than out of work.** The next item is render privacy slice 2 (see "Next" in this run's status section). Four launch PRs merged: #1826, #1827, #1829 and #1831.
-- Merged **#1831** (`5ba42d4b`, 04:52 UTC): **render privacy, slice 1. An avatar whose stored address is outside ChefSire is never requested by the viewer's browser.** The member's initials show instead.
+- Merged **#1831** (`5ba42d4b`, 04:52 UTC): **render privacy, slice 1. An avatar whose stored address is outside ChefSire, and not on that field's named provider list, is never requested by the viewer's browser.** The fallback shows instead: initials under `AvatarImage`, or a first-party placeholder image under `PolicyImg`. **Google sign-in and DiceBear avatars are still loaded from those hosts, deliberately** (named writers).
   - The rule is `shared/image-source-policy.ts`, per field and from provenance (GPT 17:39). It allows first-party shapes (`/uploads/<key>`, the R2 base, inline raster `data:`, and ChefSire's own `/api/users/<id>/avatar`). For avatars it also allows only `https://lh3.googleusercontent.com/` (Google sign-in) and `https://api.dicebear.com/` (seed).
   - **Facebook and TikTok sign-in avatars are not listed:** their hosts are not in the code and none was seen in production. They show initials until a host is confirmed.
   - `AvatarImage` (about 42 sites) and a new `PolicyImg` (three raw `<img>` avatars in Settings and the catering form) both apply it.
@@ -101,7 +101,10 @@ that section before trusting any **MET** here.
   - Before this, production ran Square in sandbox, and "Square is configured" was the only check. So any signed-in member could start a sandbox checkout, and a Square test card would probably have unlocked paid drinks content or marked a Marketplace order paid (inferred, not run).
   - The rule is `server/lib/new-commerce-gate.ts`, built to GPT's 00:37 answer. There is one allowlist per surface (`SQUARE_SANDBOX_COMMERCE_ALLOWLIST_DRINKS`, `_MARKETPLACE`, `_CATERING`). Each is **empty by default, meaning nobody**. The wedding tester id is not reused. Live mode keeps today's policy.
   - It applies before the first new row or Square call, at all six places a new purchase starts. Replays, webhooks, polls, readback and `capture_pending` recovery are untouched.
-  - **Member-visible on deploy:** every drinks, Marketplace and Catering checkout now says "Checkout isn't available right now. Nothing was charged." Wedding is unchanged.
+  - **Member-visible on deploy:** starting a **new** drinks, Marketplace or Catering purchase is refused, usually with "Checkout isn't available right now. Nothing was charged."
+    - A Catering invoice that already had a Square checkout gets the payment-review wording, or "please do not pay again", instead.
+    - Marketplace replay and `capture_pending` recovery are not refused.
+    - Wedding is unchanged.
   - Also: "Place order" no longer creates a pending order with Square unconfigured, and `/api/payments/square-config` no longer hands out `SANDBOX_APP_ID`.
   - Codex found one real gap, now fixed. A catering customer taken off the list could have been told "Nothing was charged" about a checkout they had already paid. The answer is now read from that invoice's own attempts.
   - Codex was clean at the final head, and all 8 jobs were green. 14 mutations were each red.
