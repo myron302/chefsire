@@ -276,3 +276,12 @@ test("Cook accepts four exact plain cheese name variants without stripping quali
     assert.equal(cookIngredientFallback(q), q, q);
   }
 });
+
+test("Cook accepts two exact half-and-half spellings without folding cream or fat-free forms", () => {
+  for (const q of ["  Half   AND   half ", "Half & half"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "half-and-half");
+  }
+  for (const q of ["half and half cream", "fat-free half and half", "fat-free half & half", "double cream"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});

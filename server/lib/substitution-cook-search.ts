@@ -142,6 +142,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["adzuki beans", "adzuki bean"],
   // Exact plain names only; never strip cheese or preparation qualifiers globally.
   ["sbrinz cheese", "sbrinz"],
+  ["half and half", "half-and-half"],
+  ["half & half", "half-and-half"],
   ["saanen cheese", "saanen"],
   ["emmental cheese", "emmental"],
   ["grana padano cheese", "grana padano"],
