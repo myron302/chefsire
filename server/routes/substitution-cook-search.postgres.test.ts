@@ -569,6 +569,28 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    const owner = "fixture-literal-bilberry";
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'bilberry')", [owner]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Bilberry fixture swap',$3::jsonb)", [owner + "-swap", owner, JSON.stringify(["vegetarian"])]);
+    const ids = async (q: string, diet?: string) => (await lookup(q, diet)).direct.map(r => r.id);
+    assert.deepEqual(await ids("bilberries"), [owner + "-swap"]);
+    assert.deepEqual(await ids("bilberries", "vegetarian"), [owner + "-swap"]);
+    assert.deepEqual(await ids("bilberries", "vegan"), []);
+    for (const q of ["wild bilberry", "dried bilberry", "frozen bilberries", "whortleberry", "huckleberry", "blueberry"]) {
+      assert.ok(!(await ids(q)).includes(owner + "-swap"), q);
+    }
+    const exact = owner + "-exact";
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'bilberries')", [exact]);
+    assert.deepEqual(await ids("bilberries"), []);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Different exact swap')", [exact + "-swap", exact]);
+    assert.deepEqual(await ids("bilberries"), [exact + "-swap"]);
+    assert.deepEqual(await ids("bilberries", "vegetarian"), []);
+    assert.deepEqual(await ids("bilberry", "vegetarian"), [owner + "-swap"]);
+    await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2)", [owner, exact]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2)", [owner, exact]);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
