@@ -267,3 +267,12 @@ test("Cook recognizes only the reviewed Landjäger, aioli and crêpe spellings",
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook accepts four exact plain cheese name variants without stripping qualifiers", () => {
+  for (const name of ["sbrinz", "saanen", "emmental", "grana padano"]) {
+    assert.equal(cookIngredientFallback(name + " cheese"), name);
+  }
+  for (const q of ["aged sbrinz cheese", "grated grana padano cheese", "taleggio cheese", "gouda cheese"]) {
+    assert.equal(cookIngredientFallback(q), q, q);
+  }
+});

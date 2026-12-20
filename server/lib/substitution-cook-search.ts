@@ -140,6 +140,11 @@ const COOK_INPUT_ALIASES = new Map([
   ["mung beans", "mung bean"],
   ["green lentils", "green lentil"],
   ["adzuki beans", "adzuki bean"],
+  // Exact plain names only; never strip cheese or preparation qualifiers globally.
+  ["sbrinz cheese", "sbrinz"],
+  ["saanen cheese", "saanen"],
+  ["emmental cheese", "emmental"],
+  ["grana padano cheese", "grana padano"],
   ["aïoli", "aioli"],
   ["crêpe", "crepe"],
   ["crêpes", "crepe"],
