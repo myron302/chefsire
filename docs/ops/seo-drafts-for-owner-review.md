@@ -72,6 +72,8 @@ Disallow: /nutrition/create
 Disallow: /services/catering/bookings/
 Disallow: /services/catering/provider/bookings/
 Disallow: /cook-together/
+Disallow: /drinks/gifts/
+Disallow: /services/vendor-claim
 Disallow: /pantry
 Disallow: /allergies
 Disallow: /analytics
@@ -83,7 +85,10 @@ Why some of these are there:
 - **`/meal-planner/` includes shared meal-plan links** (`/meal-planner/shared/<token>`). Anyone holding such a link can open
   that plan, so it must never appear in search results. A robots file is only a request, so this is a second line, not the
   protection: the protection is that the token is never published anywhere a crawler can follow it.
-- **`/verify/` and `/verify-email`** carry one-time sign-up links.
+- **Links that carry a secret, found by reading the server's link builders (2026-12-20):** `/verify/` and `/verify-email`
+  (one-time sign-up links), `/drinks/gifts/<code>` (a drinks gift's claim link, `server/routes/drinks.ts`) and
+  `/services/vendor-claim?token=` (a wedding vendor's claim link). The password-reset and Wedding RSVP links go to
+  `/api/...`, which the first line already covers.
 - **`/api/` and `/uploads/`** are the server's data and members' files, not pages.
 - The rest are signed-in member pages, which show a sign-in screen to a crawler anyway.
 
