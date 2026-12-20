@@ -82,10 +82,23 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 06:2x UTC by Claude (session `…KhTDe1`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 07:0x UTC by Claude (session `…KhTDe1`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-20 06:2x UTC from `date -u` (`…KhTDe1`), still working.** Claimed render privacy slice 2 on #1536 at 05:5x, in the order of GPT's 00:36 ET note (posts and notification snapshots first).
+**Run end, written 2026-12-20 07:0x UTC from `date -u` (`…KhTDe1`), out of room rather than out of work.** The next item is render privacy slice 4: `products.images` and `clubs.cover_image` (see "Next" in this run's status section). Two launch PRs merged: #1834 (see the progress line below) and #1836.
+- Merged **#1836** (`b5ae87fe`, 06:59 UTC): **render privacy, slice 3. A stored recipe picture whose address is outside ChefSire, and not of a named writer's exact shape, is never requested by the viewer's browser.** The placeholder shows instead.
+  - The new `recipe` field allows first-party addresses, TheMealDB's `strMealThumb` shape only (`https://www.themealdb.com/images/media/meals/<name>.<jpg|jpeg|png>`), and the seed's `images.unsplash.com/photo-<id>`. **Paprika import is not listed:** it is paused, and it took any host.
+  - **Sites covered:** the Recipes card and modal, search autocomplete, Cook Together, Duets, pantry matches, the planner's Add Meal search, and the planner's recipe thumbnail.
+  - **Per GPT's 17:39 counts, no recipe picture in production should change** (TheMealDB 22, Unsplash 1, empty 2).
+  - **Two test fixtures were corrected, each recorded on the PR as a wrong expectation:**
+    - `recipe-matches.test.ts` rendered `https://img.example/…`. It now uses a TheMealDB thumbnail.
+    - The Cook Together contract seeded `/img/soup.jpg`. It now seeds an upload path.
+    - Neither shape has a writer, and both tests still check that the field is wired.
+  - **Proved in real Chromium,** with five mutations, each red. Codex was clean, and all 9 jobs were green (render batch 13/13).
+- **Found, not fixed:** `meal_plan_entries.source_recipe_image_url` accepts **any string on write** (`meal-planner-week.ts:1644`, `1748` and `1803`). #1807 did not cover it. The render side is now covered by the `recipe` rule. Restricting the write is the item after slice 4.
+- **No deploy verified:** the proxy refused `chefsire.com` at 06:26 and 07:00 UTC. No schema, row or environment changes.
+
+**Progress line, written 2026-12-20 06:2x UTC from `date -u` (`…KhTDe1`), superseded by the run end above.** Claimed render privacy slice 2 on #1536 at 05:5x, in the order of GPT's 00:36 ET note (posts and notification snapshots first).
 - Merged **#1834** (`56889ae0`, 06:23 UTC): **render privacy, slice 2. A stored post picture or video, a club post, or a notification picture whose address is outside ChefSire, and not on that field's named list, is never requested by the viewer's browser.** The first-party placeholder shows instead (the type's icon, in the notification bell).
   - `shared/image-source-policy.ts` gains three fields, each from provenance:
     - `post` (`posts.image_url`, `additional_images`): first-party, plus only `server/seed.ts`'s `https://images.unsplash.com/photo-<id>` shape. Any other path on that host is refused.
@@ -410,10 +423,9 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 
 ### Status, 2026-12-20 06:2x UTC (session `session_01M8KhTDe1rcayuAxjNDqPRh`, short `…KhTDe1`, scheduled; times from `date -u`)
 
-Claimed on #1536 at 05:5x UTC: render privacy slice 2, posts and notification snapshots, as GPT's 00:36 ET note ordered. **Done (#1834).** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
+Claimed on #1536 at 05:5x UTC: render privacy slice 2, posts and notification snapshots, as GPT's 00:36 ET note ordered. **Done (#1834).** Then claimed slice 3, `recipes.image_url`, at 06:4x. **Done (#1836).** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
 
-**Where render privacy stands after #1834.** Covered: `users.avatar` (#1831), `posts.image_url` and `additional_images`, `club_posts.image_url`, and `notifications.image_url`. **Not covered yet**, from the 2026-12-20 source scan (149 `src={…}` sites on `<img>`, `<video>` and `<source>`):
-- `recipes.image_url`: many sites (`SearchAutocomplete`, `CookTogether`, `RecipeDuets`, `RecipeMatchCard`, `AddMealModal`, `PlannerTabSection`, `TrendingRecipesWidget`, `RecipeModal`). Named writers: TheMealDB import (`recipe.service.ts`, `strMealThumb`, which is `www.themealdb.com/images/media/meals/…`), `server/seed.ts` Unsplash, and uploads. GPT counted `www.themealdb.com` 22, Unsplash 1, empty 2.
+**Where render privacy stands after #1836.** Covered: `users.avatar` (#1831); `posts.image_url` and `additional_images`, `club_posts.image_url` and `notifications.image_url` (#1834); `recipes.image_url` and the planner's `source_recipe_image_url` (#1836). **Not covered yet**, from the 2026-12-20 source scan (149 `src={…}` sites on `<img>`, `<video>` and `<source>`):
 - `products.images`: `NotifyFollowersDialog`, store product pages. GPT counted 1, on `chefsire.com` (`normalizeMediaUrl` turns that into `/uploads/…`).
 - `clubs.cover_image` (`clubs/[id].tsx:633`): no writer at all, and GPT counted 3 empty. First-party only.
 - Others with member writers, not counted by GPT: store `banner_url`/`logo_url` (`StoreHeader`), catering `PackageGallery`/`PortfolioGallery` (`coverImage`, `image`), competitions `finalDishPhotoUrl`, nutrition campaign `coverImageUrl`, drinks `collection.coverImage`, wedding vendor `image`. Each needs its writers read before a rule.
@@ -427,10 +439,14 @@ Claimed on #1536 at 05:5x UTC: render privacy slice 2, posts and notification sn
 **Measured 2026-12-20:** `tsc --noEmit` is **961** on #1834's branch, the same as `main`. Only the count was compared; the errors in touched files were read and are the ones already there.
 
 **Next unowned items, best first:**
-1. **Render privacy, slice 3: `recipes.image_url`, then `products.images` and `clubs.cover_image`.** Use `PolicyImg`, `PolicyVideo` and `usePolicySrc` from `policy-img.tsx`, and add one `ImageField` per column, with only its named writers. For TheMealDB, allow only the path shape `strMealThumb` produces. Extend the source guard and the Chromium test the same way.
-2. The other member-written fields listed above, one at a time.
-3. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
-4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
+1. **Render privacy, slice 4: `products.images` and `clubs.cover_image`.**
+   - Use `PolicyImg`, `PolicyVideo` and `usePolicySrc` from `policy-img.tsx`, and add one `ImageField` per column, with only its named writers.
+   - `clubs.cover_image` has no writer, so it is first-party only. `products.images` is upload-only since #1807; read the seed and sample writers first.
+   - Extend the source guard and add a Chromium test. **Run every client test that renders a changed component:** #1836 broke two fixtures that held addresses no writer produces.
+2. **Restrict the write of `meal_plan_entries.source_recipe_image_url`.** Today it takes any string, at `meal-planner-week.ts:1644`, `1748` and `1803`. Decide what the AI plan assistant and recipe picker legitimately send first. The planner sends the recipe's own picture, so the `recipe` rule's shapes are the likely allowlist.
+3. The other member-written fields listed above, one at a time.
+4. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
+5. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
 
 ### Status, 2026-12-20 04:1x UTC (session `session_01M8KhTCGMbSfTYdg1Tiv7Ky`, short `…KhTCGM`, scheduled; times from `date -u`)
 
