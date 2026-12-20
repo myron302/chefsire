@@ -5,10 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { usePolicySrc } from "@/components/ui/policy-img";
 
 function PackageCover({ item, detail = false }: { item: CateringPackage; detail?: boolean }) {
-  if (item.coverImage) {
-    return <img src={item.coverImage} alt={`${item.title} cover`} loading="lazy" className={detail ? "max-h-72 w-full rounded-lg object-cover" : "h-44 w-full object-cover"} />;
+  // A cover the image-source policy refuses (`catering`: ChefSire uploads only) shows as "No cover image", and is never requested.
+  const cover = usePolicySrc(item.coverImage, "catering");
+  if (cover) {
+    return <img src={cover} alt={`${item.title} cover`} loading="lazy" className={detail ? "max-h-72 w-full rounded-lg object-cover" : "h-44 w-full object-cover"} />;
   }
   return (
     <div
