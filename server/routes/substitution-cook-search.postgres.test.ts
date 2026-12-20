@@ -145,6 +145,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
 
 
   {
+    for (const canonical of ["sbrinz", "saanen", "emmental", "grana padano"]) {
+      const owner = "fixture-cheese-name-" + canonical.replaceAll(" ", "-");
+      const row = owner + "-swap";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner,canonical]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Review fixture swap','["vegetarian"]')`, [row,owner]);
+      for (const q of [canonical,canonical+" cheese"]) {
+        assert.deepEqual((await lookup(q)).direct.map(r=>r.id),[row]);
+        assert.deepEqual((await lookup(q,"vegetarian")).direct.map(r=>r.id),[row]);
+        assert.deepEqual((await lookup(q,"vegan")).direct,[]);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner+"-exact",canonical+" cheese"]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct labelled swap')", [row+"-exact",owner+"-exact"]);
+      assert.deepEqual((await lookup(canonical+" cheese")).direct.map(r=>r.id),[row+"-exact"]);
+      assert.deepEqual((await lookup(canonical+" cheese","vegetarian")).direct,[]);
+      assert.deepEqual((await lookup(canonical)).direct.map(r=>r.id),[row]);
+    }
+    for (const q of ["aged sbrinz cheese", "grated grana padano cheese", "taleggio cheese", "gouda cheese"]) {
+      assert.deepEqual((await lookup(q)).direct,[]);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-cheese-name-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-cheese-name-%';
+    `);
+  }
+
+  {
     for (const [canonical, words] of [["aioli", ["aïoli"]], ["crepe", ["crêpe", "crêpes", "crepes"]]] as const) {
       const owner = "fixture-accent-" + canonical;
       const row = owner + "-swap";
