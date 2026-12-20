@@ -673,12 +673,12 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   // bare color is not a food. Neither the green plantain source nor any
   // edited same-ID row is excluded. No authoring or ratio change occurs.
   const plantainFragment = {"id":"a250d6ec-134d-4c1e-8000-218b40152ff8","ingredientId":"f60ae7f3-af8e-4ab7-8504-cf566ec5e6ac","text":"green (general)","signature":"plantain => green | context:general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f56e42c2","ingredient_processed_id":"51b3c194","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]};
-  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'plantain'),('fixture-green-plantain-source','green plantain'),('fixture-edible-greens','greens')",[plantainFragment.ingredientId]);
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'plantain'),('96bb4157-9f74-4fc3-a7bd-e9db72555a69','green plantain'),('fixture-edible-greens','greens')",[plantainFragment.ingredientId]);
   await client.query(
     "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
     [plantainFragment.id,plantainFragment.ingredientId,plantainFragment.text,plantainFragment.signature,JSON.stringify(plantainFragment.components),JSON.stringify(plantainFragment.provenance)]);
   await client.query(
-    "INSERT INTO substitutions(id,ingredient_id,text,context) VALUES('plantain-food-control',$1,'potato','cooking'),('green-plantain-qualified','fixture-green-plantain-source','yellow plantain','cooking'),('edible-greens-control','fixture-edible-greens','kale','cooking')",
+    "INSERT INTO substitutions(id,ingredient_id,text,context) VALUES('plantain-food-control',$1,'potato','cooking'),('green-plantain-qualified','96bb4157-9f74-4fc3-a7bd-e9db72555a69','yellow plantain','cooking'),('edible-greens-control','fixture-edible-greens','kale','cooking')",
     [plantainFragment.ingredientId]);
   const readPlantainFragment = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1",[plantainFragment.id])).rows;
   const initialPlantainFragment = await readPlantainFragment();
@@ -705,6 +705,40 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("plantain")).direct.map(r=>r.id),["plantain-food-control"]);
   assert.deepEqual(await readPlantainFragment(),initialPlantainFragment);
 
+
+  {
+    // Only the raw green-plantain import is hidden; salt and other plantain rows stay visible.
+    const pin = {"id":"a04048d4-b32c-4f3d-94c4-23ff2d7c08f5","ingredientId":"96bb4157-9f74-4fc3-a7bd-e9db72555a69","text":"salt (general)","signature":"green plantain => salt | context:general","context":"general","components":[{"item":"salt"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"57cc410d","ingredient_processed_id":"4f148925","substitution_original_id":"305e275e","substitution_processed_id":"31c14cda"}]};
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-plantain-salt','fixture salted dish')");
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+      [pin.id,pin.ingredientId,pin.text,pin.signature,pin.context,JSON.stringify(pin.components),JSON.stringify(pin.provenance)]);
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text,components,diet_tags) VALUES
+        ('plantain-salt-control','fixture-plantain-salt','Rehearsal salt','[{"item":"salt"}]','[]');
+    `);
+    const readPin=async()=> (await client.query("SELECT * FROM substitutions WHERE id=$1",[pin.id])).rows;
+    const original=await readPin();
+    assert.deepEqual((await lookup("green plantain")).direct.map(r=>r.id),["green-plantain-qualified"]);
+    assert.deepEqual((await lookup("green plantain","vegan")).direct,[]);
+    assert.deepEqual((await lookup("plantain")).direct.map(r=>r.id),["plantain-food-control"]);
+    assert.deepEqual((await lookup("fixture salted dish")).direct.map(r=>r.id),["plantain-salt-control"]);
+    const salt=await lookup("salt");
+    assert.ok(!salt.related.some(r=>r.id===pin.id));
+    assert.ok(salt.related.some(r=>r.id==="plantain-salt-control"));
+    for (const q of ["green plantain","salt"]) {
+      const response=await fetch(legacyUrl+"?"+new URLSearchParams({q,limit:"80"}));
+      assert.equal(response.status,200);
+      const legacy=await response.json() as {items:Row[]};
+      assert.ok(!legacy.items.some(r=>r.id===pin.id));
+    }
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[pin.id,JSON.stringify({action:"Curated detail to preserve"})]);
+    assert.deepEqual(new Set((await lookup("green plantain")).direct.map(r=>r.id)),new Set([pin.id,"green-plantain-qualified"]));
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[pin.id]);
+    assert.deepEqual(await readPin(),original);
+    assert.deepEqual((await lookup("green plantain")).direct.map(r=>r.id),["green-plantain-qualified"]);
+    await client.query(`DELETE FROM substitutions WHERE id IN ('plantain-salt-control',$1)`,[pin.id]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id='fixture-plantain-salt'");
+  }
 
   // P403 has no standalone Green or Stick option for fresh parsley.
   // The exact legacy import is hidden, not edited or deleted.
