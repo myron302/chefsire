@@ -5,6 +5,7 @@ import { eq, count, sum, sql, and } from "drizzle-orm";
 import { SUBSCRIPTION_TIERS } from "./subscriptions";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { normalizeStoreLayout } from "../../shared/store/storeLayout.js";
+import { isCssColour } from "../../shared/store/css-colour.js";
 import { competitions, competitionParticipants } from "../db/competitions.js";
 import type { StoreSocialProof } from "../../shared/store/storeSocialProof.js";
 import { verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
@@ -15,17 +16,7 @@ import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal 
 const STORE_TOKEN_COLOUR_KEYS = ["primary", "secondary", "accent", "surface", "text"] as const;
 const STORE_LEGACY_COLOUR_KEYS = ["primary", "secondary", "accent"] as const;
 
-/**
- * A CSS colour and nothing else: `#rgb` to `#rrggbbaa`, `rgb()/rgba()/hsl()/hsla()` with numeric arguments only, or a bare
- * colour keyword. No quote, semicolon, nested parenthesis or second function can appear, so the value cannot close the
- * declaration it is interpolated into or add a `url()`.
- */
-export function isCssColour(value: unknown): boolean {
-  if (typeof value !== "string" || value.length > 64) return false;
-  return /^#[0-9a-fA-F]{3,8}$/.test(value)
-    || /^(?:rgba?|hsla?)\([0-9.%\s,/+\-deg]*\)$/.test(value)
-    || /^[a-zA-Z]{1,30}$/.test(value);
-}
+export { isCssColour };
 
 const router = Router();
 
