@@ -573,6 +573,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-square-journey.postgres.test.ts
+      - name: The new-commerce gate -- in sandbox, only a member on a surface's allowlist may start a new drinks, Marketplace or Catering purchase, refused before any row or Square call; replay and recovery of what already exists are untouched
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/new-commerce-gate.postgres.test.ts server/lib/new-commerce-gate.test.ts
       - name: A new member's journey through the whole app with a real cookie session -- sign up, verify, sign in, browse and save a recipe while the recipe provider is down, plan a meal, sign out, and deactivate (signed out everywhere) and come back
         env:
           # Builds its own production-shaped database, like the sweeps above.

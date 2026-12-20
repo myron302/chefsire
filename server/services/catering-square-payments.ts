@@ -49,6 +49,7 @@ import {
 import { ownedCateringBooking } from "./catering-booking-access";
 import { cateringBillingFacts, cateringBillingDay, cateringInvoiceFactOf } from "./catering-booking-billing-policy";
 import { loadLedgerRows, lockCateringBilling } from "./catering-booking-adjustments";
+import { NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
 import {
   cateringAttemptMatches,
   decideCateringSettlement,
@@ -227,6 +228,11 @@ export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
     const [invoiceOnBooking] = await db.select({ id: cateringBookingInvoices.id }).from(cateringBookingInvoices)
       .where(and(eq(cateringBookingInvoices.id, input.invoiceId), eq(cateringBookingInvoices.bookingId, booking.id))).limit(1);
     if (!invoiceOnBooking) return { kind: "not_found" };
+    // The new-commerce gate (lib/new-commerce-gate), before the credential lookup (it may call Square), any retirement, attempt row or
+    // checkout. Catering is sandbox-only, so this admits only a customer on the Catering sandbox allowlist. Not injectable on purpose.
+    if (!newCommerceAllowed(input.userId, "catering")) {
+      return { kind: "refused", status: 503, code: NEW_COMMERCE_UNAVAILABLE_CODE, message: NEW_COMMERCE_UNAVAILABLE_MESSAGE };
+    }
 
     // The provider's CURRENT verified credential, merchant and card-capable location. Fetched before any lock: it may call Square.
     const credentials = await connections.getReadyConnectedCredentials(booking.providerId);

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import { PG_URL, connectLocalPg, ddl, makeCaller } from "../test-support/authz-pg-harness";
+import { allowSandboxCommerce, configureSandboxMarketplaceSettings } from "../test-support/sandbox-commerce-allowlist";
 
 if (!PG_URL) {
   test("Marketplace order detail access (requires CS_TEST_PG_URL)", { skip: true }, () => {});
@@ -37,6 +38,10 @@ if (!PG_URL) {
         VALUES ($1, 'cookies', 10.99, 'general', 10, false, true, false, false, 'private/secret-file-path')
         RETURNING id
       `, [ids.seller])).rows[0];
+      // Placing an order needs Square configured and the buyer named as a sandbox tester (lib/new-commerce-gate); the gate's refusal
+      // of an unlisted member is new-commerce-gate.postgres.test.ts's job, not this suite's.
+      configureSandboxMarketplaceSettings();
+      allowSandboxCommerce("marketplace", ids.buyer);
       const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who]);
       const order = (await call("POST", "/api/orders/checkout", "buyer", {
         productId: product.id, quantity: 1, fulfillmentMethod: "local_pickup", checkoutIdempotencyKey: randomUUID(),
