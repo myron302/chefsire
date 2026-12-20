@@ -317,3 +317,13 @@ test("Cook resolves seven exact pantry and produce plurals without conflating va
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook accepts twelve exact vegetable plurals and leaves prepared forms separate", () => {
+  for (const [q, owner] of [["turnips", "turnip"], ["rutabagas", "rutabaga"], ["beets", "beet"], ["beetroots", "beetroot"], ["daikon radishes", "daikon radish"], ["radishes", "radish"], ["celery roots", "celery root"], ["collard greens", "collard green"], ["mustard greens", "mustard green"], ["water chestnuts", "water chestnut"], ["cucumbers", "cucumber"], ["pickling cucumbers", "pickling cucumber"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  assert.equal(cookIngredientFallback("turnip greens"), "turnip green");
+  for (const q of ["pickled beets", "beet greens", "daikon powder", "canned water chestnuts", "water chestnut flour", "english cucumber", "pickled cucumbers"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});

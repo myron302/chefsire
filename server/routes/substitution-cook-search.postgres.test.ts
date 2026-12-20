@@ -403,6 +403,52 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    const rowsByQuery = new Map<string, string[]>();
+    for (const [plural, singular] of [["turnips", "turnip"], ["rutabagas", "rutabaga"], ["beets", "beet"], ["beetroots", "beetroot"], ["daikon radishes", "daikon radish"], ["radishes", "radish"], ["celery roots", "celery root"], ["collard greens", "collard green"], ["mustard greens", "mustard green"], ["water chestnuts", "water chestnut"], ["cucumbers", "cucumber"], ["pickling cucumbers", "pickling cucumber"]] as const) {
+      const owner = "fixture-garden-spelling-" + singular.replaceAll(" ", "-");
+      const count = singular === "cucumber" ? 27 : 2;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
+      await client.query(`
+        INSERT INTO substitutions(id,ingredient_id,text,diet_tags)
+        SELECT $1 || '-swap-' || n, $1, 'Fixture ' || $1 || ' swap ' || n,
+          CASE WHEN n = 1 THEN '["vegetarian"]'::jsonb ELSE '[]'::jsonb END
+        FROM generate_series(1, $2::int) n
+      `, [owner, count]);
+      rowsByQuery.set(plural, [owner + "-swap-1"]);
+    }
+    for (const [plural, singular] of [["turnips", "turnip"], ["rutabagas", "rutabaga"], ["beets", "beet"], ["beetroots", "beetroot"], ["daikon radishes", "daikon radish"], ["radishes", "radish"], ["celery roots", "celery root"], ["collard greens", "collard green"], ["mustard greens", "mustard green"], ["water chestnuts", "water chestnut"], ["cucumbers", "cucumber"], ["pickling cucumbers", "pickling cucumber"]] as const) {
+      const first = await search(pageParams(singular));
+      assert.equal(first.ingredient, singular);
+      const alternate = await search(pageParams(plural));
+      assert.equal(alternate.ingredient, singular);
+      assert.deepEqual(alternate.direct, first.direct);
+      assert.deepEqual((await lookup(plural, "vegetarian")).direct.map(r => r.id), rowsByQuery.get(plural));
+      assert.deepEqual((await lookup(plural, "vegan")).direct, []);
+      if (singular === "cucumber") {
+        assert.ok(first.directPage?.nextCursor);
+        assert.ok(alternate.directPage?.nextCursor);
+        const p2 = await search(pageParams(plural, alternate.directPage.nextCursor));
+        assert.deepEqual(p2.direct, (await search(pageParams(singular, first.directPage.nextCursor))).direct);
+        assert.equal(p2.directPage?.nextCursor, null);
+        assert.equal(new Set([...alternate.direct, ...p2.direct].map(r => r.id)).size, 27);
+      }
+      const exact = "fixture-garden-spelling-exact-" + singular.replaceAll(" ", "-");
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, plural]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(plural)).direct.map(r => r.id), [exact + "-swap"]);
+      assert.deepEqual((await lookup(plural, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(singular, "vegetarian")).direct.map(r => r.id), rowsByQuery.get(plural));
+    }
+    for (const q of ["pickled beets", "turnip greens", "beet greens", "daikon powder", "canned water chestnuts", "water chestnut flour", "english cucumber", "pickled cucumbers"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-garden-spelling-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-garden-spelling-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
