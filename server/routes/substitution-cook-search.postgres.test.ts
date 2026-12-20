@@ -740,6 +740,36 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     await client.query("DELETE FROM substitution_ingredients WHERE id='fixture-plantain-salt'");
   }
 
+  {
+    // Hide only the pinned raw fragment, including reverse and legacy views.
+    const pin = {"id":"bf59de04-d12f-4a12-8b02-f3c7b8d11840","ingredientId":"6074e1eb-3869-4339-ac9a-ce722002647f","text":"chip (general)","signature":"dried currant => chip | context:general","components":[{"item":"chip"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"58356d69","ingredient_processed_id":"0daff422","substitution_original_id":"f066e462","substitution_processed_id":"25122e83"}]};
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'dried currant'), ('currant-chip-food','fixture cookie filling')",[pin.ingredientId]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+      [pin.id,pin.ingredientId,pin.text,pin.signature,JSON.stringify(pin.components),JSON.stringify(pin.provenance)]);
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text,components,diet_tags) VALUES
+        ('currant-dried-raisin',$1,'Raisin','[{"item":"raisin"}]','["vegan"]'),
+        ('currant-chip-control','currant-chip-food','Chip','[{"item":"chip"}]','[]');
+    `, [pin.ingredientId]);
+    const readPin = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1",[pin.id])).rows;
+    const original = await readPin();
+    assert.deepEqual((await lookup("dried currant")).direct.map(r=>r.id),["currant-dried-raisin"]);
+    assert.deepEqual((await lookup("dried currant","vegan")).direct.map(r=>r.id),["currant-dried-raisin"]);
+    const reverse = (await lookup("chip")).related.map(r=>r.id);
+    assert.ok(!reverse.includes(pin.id));
+    assert.ok(reverse.includes("currant-chip-control"));
+    const response = await fetch(legacyUrl+"?"+new URLSearchParams({q:"dried currant",limit:"80"}));
+    assert.equal(response.status,200);
+    const legacy = await response.json() as {items:Row[]};
+    assert.deepEqual(legacy.items.map(r=>r.id),["currant-dried-raisin"]);
+    await client.query("UPDATE substitutions SET ratio='1:1' WHERE id=$1",[pin.id]);
+    assert.deepEqual(new Set((await lookup("dried currant")).direct.map(r=>r.id)),new Set([pin.id,"currant-dried-raisin"]));
+    await client.query("UPDATE substitutions SET ratio='' WHERE id=$1",[pin.id]);
+    assert.deepEqual(await readPin(),original);
+    await client.query("DELETE FROM substitutions WHERE id IN ('currant-dried-raisin','currant-chip-control',$1)",[pin.id]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ('currant-chip-food',$1)",[pin.ingredientId]);
+  }
+
   // P403 has no standalone Green or Stick option for fresh parsley.
   // The exact legacy import is hidden, not edited or deleted.
   const parsleyFragments = [{"id":"69ec5eae-710d-487f-9e5d-1cef6985997d","ingredientId":"a456488f-7973-4f24-9ed1-731bca070bdb","text":"stick (seasoning)","signature":"fresh parsley => stick | context:seasoning","context":"seasoning","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"05ce0b22","ingredient_processed_id":"1faff5d2","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}]},{"id":"971208cc-95b4-4707-87af-3b27c5255898","ingredientId":"a456488f-7973-4f24-9ed1-731bca070bdb","text":"green (seasoning)","signature":"fresh parsley => green | context:seasoning","context":"seasoning","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"05ce0b22","ingredient_processed_id":"1faff5d2","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]}];
