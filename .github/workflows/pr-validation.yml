@@ -222,6 +222,9 @@ jobs:
       # Signup's required Terms/Privacy links, About, Contact and the site footer all fell to NotFound until 2026-12-19.
       - name: Terms, Privacy, About and Contact are reachable from signup, verify-email and home, desktop and phone
         run: node server/scripts/run-ci-batch.mjs client/src/pages/site-info/site-info-links.browser.test.ts
+      # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
+      - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
@@ -573,6 +576,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-square-journey.postgres.test.ts
+      - name: The new-commerce gate -- in sandbox, only a member on a surface's allowlist may start a new drinks, Marketplace or Catering purchase, refused before any row or Square call; replay and recovery of what already exists are untouched
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/new-commerce-gate.postgres.test.ts server/lib/new-commerce-gate.test.ts
       - name: A new member's journey through the whole app with a real cookie session -- sign up, verify, sign in, browse and save a recipe while the recipe provider is down, plan a meal, sign out, and deactivate (signed out everywhere) and come back
         env:
           # Builds its own production-shaped database, like the sweeps above.
