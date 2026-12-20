@@ -9,6 +9,8 @@ import { Badge } from "./ui/badge";
 import { ThumbsUp, Camera, X, Loader2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 interface ReviewPhoto {
   id: string;
@@ -400,8 +402,10 @@ Check browser console (F12) for full details.`;
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mt-3">
                         {review.photos.map((photo) => (
                           <div key={photo.id} className="relative aspect-square">
-                            <img
+                            <PolicyImg
+                              field="reviewPhoto"
                               src={photo.photoUrl}
+                              fallbackSrc={MEDIA_PLACEHOLDER}
                               alt={photo.caption || "Review photo"}
                               className="w-full h-full object-cover rounded-lg"
                             />

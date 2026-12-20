@@ -226,8 +226,8 @@ jobs:
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
       # Rows written before #1807 can hold an outside image address; rendering it tells that host every viewer's IP and browser.
-      - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover or Bite with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
-        run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts
+      - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover, Bite, duet or review photo with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
+        run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts client/src/components/duet-review-media.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
