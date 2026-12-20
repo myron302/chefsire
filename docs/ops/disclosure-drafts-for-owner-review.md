@@ -54,9 +54,12 @@ Every line below is something the code does. "Optional" means a member can leave
   stored.
 - **Profile:** bio, specialty, a private-profile switch, photo and phone (`server/routes/users.ts:132-148`).
 - **What members post:** recipes, posts, comments, reviews, photos and videos, and direct messages with
-  attachments (`shared/schema/messaging/dm.ts`). Uploaded images are re-encoded, and their camera metadata (EXIF,
-  which can include GPS) is not kept (`server/services/image-upload.ts:77-84`). **GIFs are the exception:** they
-  are stored as uploaded, so their metadata is kept (`image-upload.ts:61-70`).
+  attachments (`shared/schema/messaging/dm.ts`).
+- **Photo metadata (EXIF, which can include GPS location) is NOT removed from every upload.**
+  - Post images are re-encoded to WebP, and their metadata is not kept (`server/services/image-upload.ts:77-84`).
+  - GIFs are stored exactly as uploaded (`image-upload.ts:61-70`).
+  - Signup avatars (`server/routes/auth.ts:208`) and review photos (`server/routes/reviews.ts:743`) are stored as the original file, so a phone photo's location can travel with them (`image-upload.ts:127-139`).
+  - Other upload routes were not checked one by one. **The notice must not promise that metadata is removed.**
 - **Food and health-adjacent data, only if the member enters it:**
   - calorie and macro goals, dietary restrictions, and nutrition logs;
   - body measurements: weight, body fat, waist and hip (`shared/schema/domains/meal-planning.ts:47-56`);
@@ -68,6 +71,9 @@ Every line below is something the code does. "Optional" means a member can leave
   invitation (`server/utils/mailer.ts:228`). **The guests are not members and never agreed to anything.**
 - **Catering:** inquiries (event date, guest count, budget, the customer's email and phone), venue contact details,
   and a caterer's location, which is turned into map coordinates (`server/routes/catering.ts:92,170`).
+- **Sellers who connect Square:** ChefSire stores the seller's Square merchant id, business name, location, account
+  email, granted scopes, and encrypted access and refresh tokens (`server/lib/square-connection-service.ts:633-652`,
+  `payment_methods` in `shared/schema/domains/ops-wedding.ts:62-85`).
 - **Marketplace orders:** the shipping address and tracking number (`shared/schema/domains/commerce-billing.ts:89-104`).
 - **Location:** BiteMap and catering search ask the browser for the visitor's location. When they allow it, the
   coordinates go to ChefSire's server and from there to Google to find nearby places (`client/src/hooks/useNearbyBites.ts`,
@@ -96,7 +102,11 @@ Every line below is something the code does. "Optional" means a member can leave
 | Sentry (error reports) | browser error reports, **only if** `VITE_SENTRY_DSN` is set. Whether it is set on production is unknown | `client/src/main.tsx:9-16` |
 
 **There are no advertising or third-party analytics trackers** (no Google Analytics, Tag Manager, PostHog or Segment).
-ChefSire records some meal-planner usage events in its own database (`server/routes/meal-planner-events.ts`).
+ChefSire does keep its own usage records:
+- meal-planner usage events, with the member's id (`server/routes/meal-planner-events.ts`);
+- drinks campaign analytics, for example a drop RSVP from a campaign. These store the member's id and a key built
+  from the visitor's **IP address and browser user agent** (`server/routes/drinks.ts:4105-4111`, written to
+  `creator_campaign_variant_events` and `creator_campaign_surface_events` at `drinks.ts:4132-4148,4178-4194`).
 
 ### Cookies and browser storage
 
@@ -104,8 +114,11 @@ ChefSire records some meal-planner usage events in its own database (`server/rou
   `server/lib/jwt-config.ts:37`).
 - Two short cookies, each lasting 10 minutes, used only during Google sign-in.
 - The drinks age check: `cs_age_verified` (a cookie, 7 days) and a timestamp in browser storage (30 days).
-- The browser keeps a copy of the signed-in member's own profile in local storage, including email, phone and catering
-  location (`client/src/lib/session-controller.ts`). This is on the member's own device only.
+- The browser keeps copies of some of the member's own data on their device. Nothing here is sent anywhere by being stored:
+  - the signed-in member's profile, including email, phone and catering location (`client/src/lib/session-controller.ts`);
+  - saved meal-plan templates, with the whole week's meals (`meal-template-<name>`, `client/src/components/meal-planner/hooks/usePlannerTemplateActions.ts:106-112`);
+  - drink favourites, progress and recently viewed drinks (`client/src/contexts/DrinksContext.tsx:253-261`);
+  - the email just used to sign up, in session storage, until the tab closes (`client/src/pages/auth/signup.tsx:278`).
 - **No advertising cookies.**
 
 ### What members can do themselves today
