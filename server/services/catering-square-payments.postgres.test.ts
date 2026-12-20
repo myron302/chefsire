@@ -46,7 +46,7 @@ if (!URL_ENV) {
    * Authorization
    * ----------------------------------------------------------------------------------------------------------- */
 
-  test("new-commerce gate: a customer not on the Catering sandbox allowlist is refused before any credential read, attempt row or Square call; an open attempt is not reused for them", async () => {
+  test("new-commerce gate: a customer not on the Catering sandbox allowlist is refused before any credential read, attempt row or Square call; an open attempt is not reused for them, and an earlier checkout is never denied", async () => {
     await run(async (h) => {
       const providerId = await h.user("provider");
       const customerId = await h.user("customer", { sandboxTester: false });
@@ -70,9 +70,19 @@ if (!URL_ENV) {
       const after = h.fake.requests.length;
       const again = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
       assert.equal(again.kind, "refused");
-      assert.equal(again.kind === "refused" && again.code, "CHECKOUT_NOT_AVAILABLE");
+      if (again.kind !== "refused") throw new Error("not refused");
+      assert.equal(again.code, "CHECKOUT_NOT_AVAILABLE");
+      // That earlier checkout may already have been paid, so the refusal must not say nothing was charged (Codex on #1826).
+      assert.equal(again.message, "A new Square checkout isn't available right now. If you already paid on an earlier checkout, it will be applied once it can be confirmed. Please do not pay again.");
+      assert.doesNotMatch(again.message, /nothing was charged/i);
       assert.equal((await h.q(`SELECT count(*)::int n FROM catering_booking_payment_attempts WHERE booking_id = $1`, [bookingId]))[0].n, 1, "still the one attempt");
       assert.equal(h.fake.requests.length, after, "and no further Square call");
+
+      // An earlier payment already in review keeps the existing review answer: do not pay again until it is resolved.
+      await h.q(`UPDATE catering_booking_payment_attempts SET state = 'reconciliation_required', processor_payment_count = 2, reconciliation_reason = 'multiple_payments' WHERE booking_id = $1`, [bookingId]);
+      const inReview = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
+      assert.deepEqual(inReview, { kind: "refused", status: 409, code: "catering_square_payment_review", message: CATERING_SQUARE_COPY.paymentReview });
+      assert.equal(h.fake.requests.length, after, "still no Square call");
     });
   });
 
