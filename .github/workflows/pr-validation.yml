@@ -219,6 +219,9 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs client/src/render-smoke.browser.test.ts
       - name: Substitutions page and recipe search replacement at phone width, on the built client
         run: node server/scripts/run-ci-batch.mjs client/src/pages/substitutions/SubstitutionsPage.browser.test.ts scripts/recipe-search-replacement.browser.test.mjs
+      # Signup's required Terms/Privacy links, About, Contact and the site footer all fell to NotFound until 2026-12-19.
+      - name: Terms, Privacy, About and Contact are reachable from signup, verify-email and home, desktop and phone
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/site-info/site-info-links.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
