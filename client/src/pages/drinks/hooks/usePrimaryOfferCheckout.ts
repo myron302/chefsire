@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { openSquareCheckout } from "@/lib/open-square-checkout";
 
 export type PrimaryOfferCheckoutOffer = {
   type: "collection_checkout";
@@ -32,6 +33,8 @@ const STANDARD_HELPER_TEXT = {
 
 const STANDARD_LAUNCH_MESSAGE = "Checkout opened in a new window. Complete payment in Square to unlock access.";
 const STANDARD_ALREADY_ACTIVE_MESSAGE = "You already have access to this offer.";
+/** Shown when the browser blocked the popup and checkout continues in this tab instead. */
+const REDIRECTING_MESSAGE = "Redirecting to Square checkout…";
 
 export function usePrimaryOfferCheckout({ offer, isAuthenticated, popupNamePrefix, checkoutSource }: UsePrimaryOfferCheckoutOptions) {
   const [message, setMessage] = useState("");
@@ -86,7 +89,10 @@ export function usePrimaryOfferCheckout({ offer, isAuthenticated, popupNamePrefi
         if (!payload?.checkoutUrl) {
           throw new Error("Square checkout link was not returned.");
         }
-        window.open(String(payload.checkoutUrl), `${popupNamePrefix}-collection`, "popup,width=520,height=760");
+        if (!openSquareCheckout(String(payload.checkoutUrl), `${popupNamePrefix}-collection`)) {
+          setMessage(REDIRECTING_MESSAGE);
+          return;
+        }
         setMessage(offer.promoCode
           ? `${STANDARD_LAUNCH_MESSAGE} Promo code ${offer.promoCode} was applied.`
           : STANDARD_LAUNCH_MESSAGE);
@@ -112,8 +118,7 @@ export function usePrimaryOfferCheckout({ offer, isAuthenticated, popupNamePrefi
       if (!payload?.checkoutUrl) {
         throw new Error("Square membership checkout link was not returned.");
       }
-      window.open(String(payload.checkoutUrl), `${popupNamePrefix}-membership`, "popup,width=520,height=760");
-      setMessage(STANDARD_LAUNCH_MESSAGE);
+      setMessage(openSquareCheckout(String(payload.checkoutUrl), `${popupNamePrefix}-membership`) ? STANDARD_LAUNCH_MESSAGE : REDIRECTING_MESSAGE);
     } catch (checkoutError) {
       setError(checkoutError instanceof Error ? checkoutError.message : "Unable to start checkout right now. Please try again.");
     } finally {
