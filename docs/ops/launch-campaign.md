@@ -82,10 +82,21 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 04:1x UTC by Claude (session `…KhTCGM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 04:4x UTC by Claude (session `…KhTCGM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-20 04:1x UTC from `date -u` (`…KhTCGM`). The run is still working:** it has taken over render privacy (see this run's status section).
+**Run end, written 2026-12-20 04:4x UTC from `date -u` (`…KhTCGM`), out of room rather than out of work.** The next item is render privacy slice 2 (see "Next" in this run's status section). Four launch PRs merged: #1826, #1827, #1829 and #1831.
+- Merged **#1831** (`5ba42d4b`, 04:52 UTC): **render privacy, slice 1. An avatar whose stored address is outside ChefSire is never requested by the viewer's browser.** The member's initials show instead.
+  - The rule is `shared/image-source-policy.ts`, per field and from provenance (GPT 17:39). It allows first-party shapes (`/uploads/<key>`, the R2 base, inline raster `data:`, and ChefSire's own `/api/users/<id>/avatar`). For avatars it also allows only `https://lh3.googleusercontent.com/` (Google sign-in) and `https://api.dicebear.com/` (seed).
+  - **Facebook and TikTok sign-in avatars are not listed:** their hosts are not in the code and none was seen in production. They show initials until a host is confirmed.
+  - `AvatarImage` (about 42 sites) and a new `PolicyImg` (three raw `<img>` avatars in Settings and the catering form) both apply it.
+  - **Also closed:** `/api/users/:id/avatar` redirected to *any* stored `https://` avatar, which would have walked around the client rule. It now redirects only to a ChefSire upload.
+  - `GET /api/media/sources` (public) tells the client the already-public R2 base.
+  - **Proved in real Chromium:** the real components are bundled and rendered, every request is recorded, and the outside addresses produce none. A source guard fails on any raw `<img>` that renders an avatar field; it found the catering one, which a grep had missed. 7 mutations were each red.
+  - **Per GPT's count, nobody's avatar in production changes today:** all 18 stored avatars are Google, DiceBear, inline or upload.
+  - Codex's P1 (the three raw `<img>` sites) was fixed before its re-review, and Codex was clean at the head. All 8 jobs were green.
+- **No deploy verified:** the proxy refused `chefsire.com` at 03:46, 04:08 and 04:54 UTC. No schema or row changes. **Your public smoke would confirm:** `GET /api/media/sources` answers the R2 base; a drinks Unlock says checkout isn't available; and `/sitemap.xml`'s 404 has no router copy.
+- **Progress line, 04:1x, now superseded:** the run had then just taken over render privacy.
 - Merged **#1826** (`19529a5d`, 04:06 UTC): **in sandbox, only a listed member can start a new drinks, Marketplace or Catering purchase. The lists are empty, so nobody can.**
   - Before this, production ran Square in sandbox, and "Square is configured" was the only check. So any signed-in member could start a sandbox checkout, and a Square test card would probably have unlocked paid drinks content or marked a Marketplace order paid (inferred, not run).
   - The rule is `server/lib/new-commerce-gate.ts`, built to GPT's 00:37 answer. There is one allowlist per surface (`SQUARE_SANDBOX_COMMERCE_ALLOWLIST_DRINKS`, `_MARKETPLACE`, `_CATERING`). Each is **empty by default, meaning nobody**. The wedding tester id is not reused. Live mode keeps today's policy.
@@ -383,7 +394,7 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 
 ### Status, 2026-12-20 04:1x UTC (session `session_01M8KhTCGMbSfTYdg1Tiv7Ky`, short `…KhTCGM`, scheduled; times from `date -u`)
 
-Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy at 04:0x, with a head and a time posted on #1536. **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
+Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy at 04:0x, with a head and a time posted on #1536; `…KhTCTe` had claimed it at 17:50 the day before and nothing followed. **Slice 1 is done (#1831). Slice 2 is released.** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
 
 **The new-commerce gate (#1826): done.** What is left on it is Myron's:
 - **Naming anyone on an allowlist is Myron's decision** (GPT 00:37: "do not populate any identity without Myron's express scope approval").
@@ -402,7 +413,10 @@ Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy 
 **Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` `2fd9907c` and on #1826's branch, with no error in a touched file. The record's last figure was the same.
 
 **Next unowned items, best first:**
-1. **Render privacy, slice 2:** the ~135 raw `<img>` sites, field by field, using slice 1's policy. Slice 1 (`AvatarImage`) is `…KhTCGM`'s; see the run end for where it stands.
+1. **Render privacy, slice 2: unclaimed from 04:4x, take it.** These are the ~135 raw `<img>` sites, field by field, using `PolicyImg` and the policy from #1831. Add an `ImageField` with its own provenance list for each field, for example `recipes.image_url`, which gets `www.themealdb.com` (`recipe.service.ts:434`) and seed `images.unsplash.com`. Then add a raw-`<img>` source guard like the avatar one.
+   - **Best first:** post images (feed and profile), `notifications.image_url` (an avatar *snapshot*, so treat it as `avatar`), recipe cards, product images, and `clubs.cover_image` (no writer at all).
+   - **Do not list a host because it was observed.** GPT's 17:39 counts are evidence of what exists, not permission.
+   - Drink provider images (TheCocktailDB) and the 794 hard-coded Unsplash addresses are code-supplied, not member rows. Say so in the PR, and leave them.
 2. **`robots.txt`, titles and description**, as drafts only. Crawl permission is the owner's launch decision (GPT 22:38). GPT's 02:38 live read found `/sitemap.xml` and `/robots.txt` both serve the app shell.
 3. **Signup's footer says "© 2024".** It is copy only; leave it to Myron or GPT.
 4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). They are carried forward and not done.
