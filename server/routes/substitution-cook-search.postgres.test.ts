@@ -298,6 +298,36 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    for (const [singular, plural] of [
+      ["quince", "quinces"], ["granny smith apple", "granny smith apples"],
+      ["pippin apple", "pippin apples"], ["ramp", "ramps"],
+    ]) {
+      const owner = "fixture-fruit-ramp-" + singular.replaceAll(" ", "-");
+      const row = owner + "-swap";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Fixture swap','["vegan"]')`, [row, owner]);
+      for (const q of [singular, plural]) {
+        assert.deepEqual((await lookup(q)).direct.map(r => r.id), [row]);
+        assert.deepEqual((await lookup(q, "vegan")).direct.map(r => r.id), [row]);
+        assert.deepEqual((await lookup(q, "gluten-free")).direct, []);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner + "-exact", plural]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')",
+        [row + "-exact", owner + "-exact"]);
+      assert.deepEqual((await lookup(plural)).direct.map(r => r.id), [row + "-exact"]);
+      assert.deepEqual((await lookup(plural, "vegan")).direct, []);
+      assert.deepEqual((await lookup(singular, "vegan")).direct.map(r => r.id), [row]);
+    }
+    for (const q of ["quince paste", "cooked quinces", "green apples", "pickled ramps", "wild leeks"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-fruit-ramp-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-fruit-ramp-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],

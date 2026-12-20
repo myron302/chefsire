@@ -285,3 +285,13 @@ test("Cook accepts two exact half-and-half spellings without folding cream or fa
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook resolves four reviewed plurals without folding other fruit or alliums", () => {
+  for (const [q, owner] of [["quinces", "quince"], ["granny smith apples", "granny smith apple"],
+    ["pippin apples", "pippin apple"], ["ramps", "ramp"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  for (const q of ["quince paste", "cooked quinces", "green apples", "pickled ramps", "wild leeks"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
