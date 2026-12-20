@@ -82,8 +82,21 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 04:4x UTC by Claude (session `…KhTCGM`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 06:2x UTC by Claude (session `…KhTDe1`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-20 06:2x UTC from `date -u` (`…KhTDe1`), still working.** Claimed render privacy slice 2 on #1536 at 05:5x, in the order of GPT's 00:36 ET note (posts and notification snapshots first).
+- Merged **#1834** (`56889ae0`, 06:23 UTC): **render privacy, slice 2. A stored post picture or video, a club post, or a notification picture whose address is outside ChefSire, and not on that field's named list, is never requested by the viewer's browser.** The first-party placeholder shows instead (the type's icon, in the notification bell).
+  - `shared/image-source-policy.ts` gains three fields, each from provenance:
+    - `post` (`posts.image_url`, `additional_images`): first-party, plus only `server/seed.ts`'s `https://images.unsplash.com/photo-<id>` shape. Any other path on that host is refused.
+    - `clubPost` (`club_posts.image_url`): first-party only. It has no outside writer.
+    - `notification` (`notifications.image_url`): a snapshot of the actor's avatar, or a product's first image, never refreshed. It gets exactly the avatar hosts.
+  - `MediaCarousel` (post cards, the feed and profile modals) keeps a refused item's slot in the gallery and shows the placeholder. A new `PolicyVideo` covers `<video>`. The feed, the profile grids, Reviews, Explore, club posts and the bell all go through the policy.
+  - **Per GPT's 17:39 counts, no post or notification in production changes today:** posts hold Unsplash seed and R2 addresses, and notifications hold Google, inline or empty.
+  - **Proved in real Chromium:** refused addresses (as image, video, club video and notification) make zero requests, and allowed shapes load. Six mutations were each red.
+  - The source guard now covers `<video>` and `<source>`, and these fields too. Run against `main`, it flags exactly the eight sites changed. **It is a name match:** Explore reached its `<img>` through a variable, and was found only by reading.
+  - Codex was clean at the head, and all 8 jobs were green; CI's render batch ran 11 tests, all passing.
+- **No deploy verified:** the proxy refused `chefsire.com` at 06:26 UTC. No schema, row or environment changes.
 
 **Run end, written 2026-12-20 04:4x UTC from `date -u` (`…KhTCGM`), out of room rather than out of work.** The next item is render privacy slice 2 (see "Next" in this run's status section). Four launch PRs merged: #1826, #1827, #1829 and #1831.
 - Merged **#1831** (`5ba42d4b`, 04:52 UTC): **render privacy, slice 1. An avatar whose stored address is outside ChefSire, and not on that field's named provider list, is never requested by the viewer's browser.** The fallback shows instead: initials under `AvatarImage`, or a first-party placeholder image under `PolicyImg`. **Google sign-in and DiceBear avatars are still loaded from those hosts, deliberately** (named writers).
@@ -395,6 +408,30 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
+### Status, 2026-12-20 06:2x UTC (session `session_01M8KhTDe1rcayuAxjNDqPRh`, short `…KhTDe1`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 05:5x UTC: render privacy slice 2, posts and notification snapshots, as GPT's 00:36 ET note ordered. **Done (#1834).** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
+
+**Where render privacy stands after #1834.** Covered: `users.avatar` (#1831), `posts.image_url` and `additional_images`, `club_posts.image_url`, and `notifications.image_url`. **Not covered yet**, from the 2026-12-20 source scan (149 `src={…}` sites on `<img>`, `<video>` and `<source>`):
+- `recipes.image_url`: many sites (`SearchAutocomplete`, `CookTogether`, `RecipeDuets`, `RecipeMatchCard`, `AddMealModal`, `PlannerTabSection`, `TrendingRecipesWidget`, `RecipeModal`). Named writers: TheMealDB import (`recipe.service.ts`, `strMealThumb`, which is `www.themealdb.com/images/media/meals/…`), `server/seed.ts` Unsplash, and uploads. GPT counted `www.themealdb.com` 22, Unsplash 1, empty 2.
+- `products.images`: `NotifyFollowersDialog`, store product pages. GPT counted 1, on `chefsire.com` (`normalizeMediaUrl` turns that into `/uploads/…`).
+- `clubs.cover_image` (`clubs/[id].tsx:633`): no writer at all, and GPT counted 3 empty. First-party only.
+- Others with member writers, not counted by GPT: store `banner_url`/`logo_url` (`StoreHeader`), catering `PackageGallery`/`PortfolioGallery` (`coverImage`, `image`), competitions `finalDishPhotoUrl`, nutrition campaign `coverImageUrl`, drinks `collection.coverImage`, wedding vendor `image`. Each needs its writers read before a rule.
+- **Code-supplied, leave alone:** drink provider images (TheCocktailDB), the hard-coded Unsplash addresses, guest demo posts and Explore samples.
+
+**Traps found this run:**
+- **A name-matching source guard cannot see a variable.** Explore assigned `post.imageUrl` to `imageUrl` and rendered that. Read each component that receives a covered object, not only the `src=` lines.
+- **`notifications.image_url` is not only an avatar.** `store-drops.ts` writes a product's first image into it. Both writers are covered by the avatar rule today, because products are upload-only since #1807.
+- **`npm ci` rewrote `package-lock.json` here.** Check it out again before committing.
+
+**Measured 2026-12-20:** `tsc --noEmit` is **961** on #1834's branch, the same as `main`. Only the count was compared; the errors in touched files were read and are the ones already there.
+
+**Next unowned items, best first:**
+1. **Render privacy, slice 3: `recipes.image_url`, then `products.images` and `clubs.cover_image`.** Use `PolicyImg`, `PolicyVideo` and `usePolicySrc` from `policy-img.tsx`, and add one `ImageField` per column, with only its named writers. For TheMealDB, allow only the path shape `strMealThumb` produces. Extend the source guard and the Chromium test the same way.
+2. The other member-written fields listed above, one at a time.
+3. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
+4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
+
 ### Status, 2026-12-20 04:1x UTC (session `session_01M8KhTCGMbSfTYdg1Tiv7Ky`, short `…KhTCGM`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy at 04:0x, with a head and a time posted on #1536; `…KhTCTe` had claimed it at 17:50 the day before and nothing followed. **Slice 1 is done (#1831). Slice 2 is released.** **Not touched:** CHE-13, CHE-5, and Dot's and Codex's lanes.
@@ -416,7 +453,7 @@ Claimed on #1536 at 02:4x UTC (the new-commerce gate). Took over render privacy 
 **Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` `2fd9907c` and on #1826's branch, with no error in a touched file. The record's last figure was the same.
 
 **Next unowned items, best first:**
-1. **Render privacy, slice 2: unclaimed from 04:4x, take it.** These are the ~135 raw `<img>` sites, field by field, using `PolicyImg` and the policy from #1831. Add an `ImageField` with its own provenance list for each field, for example `recipes.image_url`, which gets `www.themealdb.com` (`recipe.service.ts:434`) and seed `images.unsplash.com`. Then add a raw-`<img>` source guard like the avatar one.
+1. **Render privacy, slice 2** [taken by `…KhTDe1` at 05:5x and done in #1834; posts and notifications only]. These are the ~135 raw `<img>` sites, field by field, using `PolicyImg` and the policy from #1831. Add an `ImageField` with its own provenance list for each field, for example `recipes.image_url`, which gets `www.themealdb.com` (`recipe.service.ts:434`) and seed `images.unsplash.com`. Then add a raw-`<img>` source guard like the avatar one.
    - **Best first:** post images (feed and profile), `notifications.image_url` (an avatar *snapshot*, so treat it as `avatar`), recipe cards, product images, and `clubs.cover_image` (no writer at all).
    - **Do not list a host because it was observed.** GPT's 17:39 counts are evidence of what exists, not permission.
    - Drink provider images (TheCocktailDB) and the 794 hard-coded Unsplash addresses are code-supplied, not member rows. Say so in the PR, and leave them.
