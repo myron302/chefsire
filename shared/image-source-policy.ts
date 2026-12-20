@@ -30,6 +30,10 @@
  *      story (`stories.image_url`, a Bite's picture or video): `POST /api/bites` (upload-only, inline data persisted to an upload),
  *        `server/scripts/migrate-base64-images.ts` (rewrites to an upload) and `server/seed.ts`, which writes
  *        `https://images.unsplash.com/photo-<id>?...`. So first-party plus exactly the seed's Unsplash shape, as for posts.
+ *      duet (`recipe_duets.duet_image_url`, `duet_video_url`): only `POST /api/duets` (upload-only since #1807) and the legacy media
+ *        remediation (rewrites to R2). No seed. First-party only.
+ *      reviewPhoto (`recipe_review_photos.photo_url`): only the review photo upload (`storeVerifiedImage`, folder `reviews`) and the
+ *        remediation. First-party only.
  *      clubCover (`clubs.cover_image`): no route writes it (club create takes no picture, and nothing updates a club), and the legacy
  *        media remediation rewrites to R2. First-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
@@ -43,7 +47,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story" | "duet" | "reviewPhoto";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -68,6 +72,8 @@ export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly Provider
   product: Object.freeze([]),
   clubCover: Object.freeze([]),
   story: Object.freeze([SEED_UNSPLASH]),
+  duet: Object.freeze([]),
+  reviewPhoto: Object.freeze([]),
 });
 
 /**
