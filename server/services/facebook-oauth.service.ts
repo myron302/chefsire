@@ -5,7 +5,8 @@ import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
 import { users } from "@shared/schema";
-import { logOAuthEvent, logOAuthFailure } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
+import { isDatabaseUnavailableError } from "../lib/db-availability";
 
 const FACEBOOK_CLIENT_ID = process.env.FACEBOOK_CLIENT_ID || "";
 const FACEBOOK_CLIENT_SECRET = process.env.FACEBOOK_CLIENT_SECRET || "";
@@ -80,7 +81,7 @@ export async function verifyFacebookProfile(
     return done(null, newUser);
   } catch (error) {
     logOAuthFailure("facebook", error);
-    return done(error as Error, undefined);
+    return done(new OAuthCallbackError("facebook", error, isDatabaseUnavailableError(error)), undefined);
   }
 }
 

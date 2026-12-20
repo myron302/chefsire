@@ -5,7 +5,8 @@ import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
 import { users } from "@shared/schema";
-import { logOAuthEvent, logOAuthFailure } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
+import { isDatabaseUnavailableError } from "../lib/db-availability";
 import { googleProfileEmailIsVerified, linkVerifiedProviderIdentity } from "./oauth-account-link";
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
@@ -132,7 +133,7 @@ export async function verifyGoogleProfile(
   } catch (error) {
     const databaseError = databaseErrorDetails(error);
     logOAuthFailure("google", error, { missingColumn: databaseError.missingColumn });
-    return done(error as Error, undefined);
+    return done(new OAuthCallbackError("google", error, isDatabaseUnavailableError(error)), undefined);
   }
 }
 

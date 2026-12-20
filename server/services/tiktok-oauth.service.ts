@@ -6,7 +6,8 @@ import { randomBytes } from "crypto";
 import { db } from "../db";
 import { eq } from "drizzle-orm";
 import { users } from "@shared/schema";
-import { logOAuthEvent, logOAuthFailure } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
+import { isDatabaseUnavailableError } from "../lib/db-availability";
 
 const TIKTOK_CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY || "";
 const TIKTOK_CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET || "";
@@ -101,7 +102,7 @@ export function setupTikTokOAuth() {
             return done(null, newUser);
           } catch (error) {
             logOAuthFailure("tiktok", error);
-            return done(error as Error, undefined);
+            return done(new OAuthCallbackError("tiktok", error, isDatabaseUnavailableError(error)), undefined);
           }
         }
       )

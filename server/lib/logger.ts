@@ -40,9 +40,42 @@ export function logOAuthFailure(provider: string, error: unknown, extra?: OAuthL
     code,
     ...extra,
   });
-  // Stack frames only: the first line of a stack is the error's message.
-  if (error instanceof Error && error.stack) {
-    const frames = error.stack.split("\n").filter((line) => /^\s+at /.test(line)).slice(0, 8).join("\n");
-    if (frames) console.error(`[oauth] ${provider} callback failure frames:\n${frames}`);
+  const frames = safeStackFrames(error);
+  if (frames) console.error(`[oauth] ${provider} callback failure frames:\n${frames}`);
+}
+
+/**
+ * Stack frames only, never the message. A stack starts with "Name: message", and a message can span lines, including
+ * lines that look like frames ("failed\n    at member@example.test"). So the exact header is cut off first, and a
+ * stack whose header is not exactly that is not logged at all. What remains must look like a frame and carry no "@".
+ */
+export function safeStackFrames(error: unknown): string {
+  if (!(error instanceof Error) || typeof error.stack !== "string") return "";
+  const header = error.message ? `${error.name}: ${error.message}` : error.name;
+  if (!error.stack.startsWith(header)) return "";
+  return error.stack
+    .slice(header.length)
+    .split("\n")
+    .filter((line) => /^\s+at [^\s@]+( \([^\s@()]+\))?$|^\s+at [^\s@()]+$/.test(line))
+    .slice(0, 8)
+    .join("\n");
+}
+
+/**
+ * What a sign-in callback hands to passport instead of the original failure. Passport passes a verify error on to the
+ * route (Google) or to Express's error handler (Facebook, TikTok), and both log what they are given, so the original,
+ * whose message and `detail` can repeat the member's email, must not travel. It keeps only what the route needs to
+ * choose a redirect: a short SQLSTATE-like code, and whether the database was unreachable.
+ */
+export class OAuthCallbackError extends Error {
+  readonly code?: string;
+  readonly status?: number;
+  constructor(provider: string, original: unknown, databaseUnavailable: boolean) {
+    // The 503-plus-"database" shape is one isDatabaseUnavailableError already recognises.
+    super(databaseUnavailable ? `${provider} sign-in failed: database unavailable` : `${provider} sign-in failed`);
+    this.name = "OAuthCallbackError";
+    const code = (original as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && /^[A-Za-z0-9_]{1,32}$/.test(code)) this.code = code;
+    if (databaseUnavailable) this.status = 503;
   }
 }
