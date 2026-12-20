@@ -358,3 +358,10 @@ test("Cook accepts four verified produce and pantry plurals without removing qua
   for (const [q, owner] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
   for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
 });
+
+test("Cook accepts literal bilberries without replacing other berry names or qualifiers", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("Bilberries")), "bilberry");
+  for (const q of ["blaeberry", "whinberry", "whortleberry", "wild bilberry", "dried bilberry", "frozen bilberries", "huckleberry", "blueberry"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});

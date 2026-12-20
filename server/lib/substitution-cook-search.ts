@@ -69,6 +69,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["black eyed peas", "black eyed pea"],
   ["black-eyed peas", "black eyed pea"],
   ["blueberries", "blueberry"],
+  ["bilberries", "bilberry"],
   ["blackberries", "blackberry"],
   ["boysenberries", "boysenberry"],
   ["cape gooseberries", "cape gooseberry"],
