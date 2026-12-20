@@ -3,6 +3,7 @@ import { formatDistanceToNow } from "date-fns";
 import { Megaphone, Users, MousePointerClick, TrendingUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PolicyImg } from "@/components/ui/policy-img";
 
 interface Drop {
   id: string;
@@ -126,17 +127,17 @@ export default function StoreDropsTab({ storeId }: StoreDropsTabProps) {
               <Card key={drop.id}>
                 <CardContent className="pt-4 pb-4">
                   <div className="flex items-start gap-4">
-                    {image ? (
-                      <img
-                        src={image}
-                        alt={drop.productName ?? ""}
-                        className="w-14 h-14 rounded-md object-cover flex-shrink-0"
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-md bg-muted flex items-center justify-center flex-shrink-0">
-                        <span className="text-2xl">📦</span>
-                      </div>
-                    )}
+                    <PolicyImg
+                      field="product"
+                      src={image}
+                      alt={drop.productName ?? ""}
+                      className="w-14 h-14 rounded-md object-cover flex-shrink-0"
+                      fallback={
+                        <div className="w-14 h-14 rounded-md bg-muted flex items-center justify-center flex-shrink-0">
+                          <span className="text-2xl">📦</span>
+                        </div>
+                      }
+                    />
 
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">

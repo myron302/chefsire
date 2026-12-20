@@ -89,24 +89,42 @@ test("recipes: first-party, TheMealDB's exact thumbnail shape and the seed Unspl
     "https://lh3.googleusercontent.com/a/x", "https://img.spoonacular.com/recipes/1-312x231.jpg", "/api/users/u1/avatar",
   ]) assert.equal(renderableImageSrc(denied, "recipe", R2), null, denied);
   // TheMealDB is a recipe writer only: no other field accepts it.
-  for (const field of ["avatar", "notification", "post", "clubPost"] as const) {
+  for (const field of ["avatar", "notification", "post", "clubPost", "product", "clubCover"] as const) {
     assert.equal(renderableImageSrc("https://www.themealdb.com/images/media/meals/a.jpg", field, R2), null, field);
   }
 });
 
+test("product pictures and club covers: first-party shapes only, because every writer is upload-only or writes nothing", () => {
+  for (const field of ["product", "clubCover"] as const) {
+    for (const ok of ["/uploads/products/a.webp", "/uploads/products/2026/a-b_c.png", `${R2}/products/a.jpg`, PNG]) {
+      assert.equal(renderableImageSrc(ok, field, R2), ok, `${field} ${ok}`);
+    }
+    for (const denied of [
+      "https://evil.example/p.jpg", "http://evil.example/p.jpg", "//evil.example/p.jpg",
+      // The seed sample products name Unsplash in a key that is not a column, so no product row can hold it from the seed.
+      "https://images.unsplash.com/photo-1621996346565-e3dbc353d2e5?w=400&h=400&fit=crop&auto=format",
+      "https://www.themealdb.com/images/media/meals/a.jpg", "https://lh3.googleusercontent.com/a/x", "https://api.dicebear.com/7.x/a/svg",
+      "/api/users/u1/avatar", "/api/users/u1/avatar?v=2", "/uploads/../x", "/uploads/", `${R2}.evil.example/x`, `${R2}/../x`,
+      "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "javascript:alert(1)", "", undefined, null,
+    ]) assert.equal(renderableImageSrc(denied, field, R2), null, `${field} ${String(denied)}`);
+    // The R2 base is unknown until /api/media/sources answers: an R2 address waits rather than loading from a guessed host.
+    assert.equal(renderableImageSrc(`${R2}/products/a.jpg`, field, null), null, field);
+  }
+});
+
 test("a field the policy does not know renders nothing (no prototype key is a field)", () => {
-  for (const field of ["__proto__", "constructor", "toString", "product"]) {
+  for (const field of ["__proto__", "constructor", "toString", "products", "club"]) {
     assert.equal(renderableImageSrc("https://images.unsplash.com/photo-1", field as never, R2), null, field);
   }
 });
 
-test("no client page renders a stored avatar, post, notification or recipe picture through a raw <img>/<video>/<source>", async () => {
+test("no client page renders a stored avatar, post, notification, recipe, product picture or club cover through a raw <img>/<video>/<source>", async () => {
   const { readdirSync, readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = new URL("../client/src/", import.meta.url).pathname;
   // Expressions that name a stored field this slice covers. Post media go through MediaCarousel, PolicyImg or PolicyVideo; notification
   // snapshots through NotificationThumb; avatars through AvatarImage or PolicyImg.
-  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl/i;
+  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl|(?:^|[^A-Za-z0-9_])(?:product|p)\??\.(?:images|image_url)(?![A-Za-z0-9_])|productImages|primaryImage|club\??\.coverImage/i;
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
@@ -117,6 +135,11 @@ test("no client page renders a stored avatar, post, notification or recipe pictu
         const text = readFileSync(path, "utf8");
         // A variable holding a recipe list image (`const img = getImage(r)`) counts as that field too.
         const viaGetImage = new Set([...text.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*getImage\(/g)].map((m) => m[1]));
+        // So does a variable that takes a product picture list or one of its entries: `const image = drop.productImages?.[0]`, or the
+        // parameter of `formData.images.map((imageUrl, i) => ...)` / `product.images.map((image, index) => ...)`. A name match cannot
+        // see any other indirection; read each component that receives a product or club object.
+        for (const m of text.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]*(?:productImages|\b(?:product|p|formData)\??\.images\b)/g)) viaGetImage.add(m[1]);
+        for (const m of text.matchAll(/\b(?:product|p|formData)\??\.images\??\.map\(\s*\(?\s*([A-Za-z_$][\w$]*)/g)) viaGetImage.add(m[1]);
         for (const match of text.matchAll(/<(?:img|video|source)\b[^>]*?\bsrc=\{([^}]*)\}/gs)) {
           if (viaGetImage.has(match[1].trim()) || /getImage\(/.test(match[1])) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);
           else if (COVERED.test(match[1]) && !/^avatarPreview$/.test(match[1].trim())) offenders.push(`${path.slice(root.length)}: ${match[1].trim()}`);

@@ -3,6 +3,7 @@ import { Edit, Trash, Image as ImageIcon, Package } from 'lucide-react';
 import { Link } from 'wouter';
 import { Product } from '../../types/store';
 import { getStoreProducts, deleteProduct } from '../../lib/store/products';
+import { PolicyImg } from '@/components/ui/policy-img';
 
 interface ProductManagerProps {
   sellerId: string | number;
@@ -54,15 +55,13 @@ export const ProductManager: React.FC<ProductManagerProps> = ({ sellerId }) => {
         {products.map((product) => (
           <div key={product.id} className="border rounded-lg overflow-hidden hover:shadow-lg transition-shadow">
             <div className="aspect-square bg-gray-100 flex items-center justify-center">
-              {product.images && product.images.length > 0 ? (
-                <img 
-                  src={product.images[0]} 
-                  alt={product.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <ImageIcon className="w-12 h-12 text-gray-400" />
-              )}
+              <PolicyImg
+                field="product"
+                src={product.images?.[0]}
+                alt={product.name}
+                className="w-full h-full object-cover"
+                fallback={<ImageIcon className="w-12 h-12 text-gray-400" />}
+              />
             </div>
             
             <div className="p-4">

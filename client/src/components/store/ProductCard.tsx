@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { isSampleProduct } from "@shared/marketplace-sample";
+import { PolicyImg } from '@/components/ui/policy-img';
 
 export interface ProductCardProps {
   product: {
@@ -41,17 +42,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     <Card className="overflow-hidden hover:shadow-lg transition-shadow duration-300">
       {/* Product Image */}
       <div className="relative h-48 bg-gray-200">
-        {(product.image_url || (product as any).images?.[0]) ? (
-          <img
-            src={product.image_url || (product as any).images?.[0]}
-            alt={product.name}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-gray-400">
-            <ShoppingCart size={48} />
-          </div>
-        )}
+        <PolicyImg
+          field="product"
+          src={product.image_url || (product as any).images?.[0]}
+          alt={product.name}
+          className="w-full h-full object-cover"
+          fallback={
+            <div className="w-full h-full flex items-center justify-center text-gray-400">
+              <ShoppingCart size={48} />
+            </div>
+          }
+        />
 
         {/* Status Badges */}
         <div className="absolute top-2 right-2 flex flex-col gap-1">

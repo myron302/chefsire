@@ -1,4 +1,4 @@
-import type { ImgHTMLAttributes, VideoHTMLAttributes } from "react";
+import type { ImgHTMLAttributes, ReactNode, VideoHTMLAttributes } from "react";
 import { renderableImageSrc, type ImageField } from "@shared/image-source-policy";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { useR2PublicBase } from "@/lib/media-sources";
@@ -17,17 +17,19 @@ type PolicyImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
   field: ImageField;
   /** The stored address, exactly as the API returned it. */
   src: string | null | undefined;
-  /** A first-party static image to show instead (code-supplied, never member data). Without one, nothing renders. */
+  /** A first-party static image to show instead (code-supplied, never member data). */
   fallbackSrc?: string;
+  /** What to render instead when there is no `fallbackSrc` (an icon, say). Without either, nothing renders. */
+  fallback?: ReactNode;
 };
 
 /**
  * An `<img>` for an address that came from a member's row. It renders the address only when the image-source policy allows it for
  * `field`; otherwise it renders `fallbackSrc` or nothing, and no request is made for the stored address.
  */
-export function PolicyImg({ field, src, fallbackSrc, ...rest }: PolicyImgProps) {
+export function PolicyImg({ field, src, fallbackSrc, fallback, ...rest }: PolicyImgProps) {
   const shown = usePolicySrc(src, field) ?? fallbackSrc;
-  return shown ? <img {...rest} src={shown} /> : null;
+  return shown ? <img {...rest} src={shown} /> : <>{fallback ?? null}</>;
 }
 
 type PolicyVideoProps = Omit<VideoHTMLAttributes<HTMLVideoElement>, "src"> & {
