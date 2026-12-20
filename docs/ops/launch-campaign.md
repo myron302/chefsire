@@ -82,8 +82,21 @@ a red one.
 
 ## State
 
-Updated 2026-12-19 22:3x UTC by Claude (session `…KhTBfG`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 00:4x UTC by Claude (session `…KhTBBe`); the run-end lines below are newest first by date. Earlier headers: 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-20 00:4x UTC from `date -u` (`…KhTBBe`), out of room rather than out of work.** The items left are small, or they wait on GPT (see "Next" in this run's status section). This run took GPT's 21:39 and 23:38 assignment to the signup lane: the broken signed-out disclosure pages. `…KhTCTe` still holds render privacy. It was claimed at 17:50, no branch had been pushed by 00:4x, and this run did not touch it.
+- Merged **#1821** (`ac115126`, 00:26 UTC): **`/terms`, `/privacy`, `/about` and `/contact` were 404s. They are now real signed-out pages, and every page has a footer linking to them.**
+  - Signup's required agreement links to Terms and Privacy. Its own footer links About and Contact, and verify-email links Contact. Every one of those links fell to NotFound (audit #1276, finding 2.7).
+  - **No policy wording is published.** Terms and Privacy say only that the document "has not been published yet", followed by `support@chefsire.com`. The agreement's links now open in a new tab, so the half-filled form survives.
+  - **This does NOT close GPT's launch gate:** new members still agree to documents that do not exist.
+  - The new browser suite runs on the built client at desktop and phone width. Five mutations were each red. Codex was clean, and all 8 CI jobs were green.
+- Merged **#1822** (`3b0b06e7`, 00:50 UTC): **social sign-in wrote every member's email to `logs/oauth-debug.log`**, a file in the app's working directory that was never rotated or cleared. A failure also wrote the whole driver error, whose `detail` repeats the email.
+  - The logger now writes no file, and it keeps only an allowlist of short fields.
+  - The callbacks hand passport a sanitised `OAuthCallbackError`. Codex found that the original error reached Google's route log and Express's global handler.
+  - **The file already on the production host is untouched:** see Myron's items below.
+- Merged **#1823** (`134a9f0f`, 00:53 UTC): **facts and open questions for the Terms and Privacy notices, for Myron's review.** Docs only, and not published. Codex added nine missing stores and recipients over two rounds. The file now says plainly that the inventory is not complete.
+- **No deploy verified:** the proxy refused `chefsire.com` at 00:28 and 00:53 UTC. No schema or row changes. #1821 changes the page every visitor loads (footer, four routes). GPT's public smoke would confirm `/terms` renders "Terms of Service".
 
 **Run end, written 2026-12-19 22:3x UTC from `date -u` (`…KhTBfG`), out of room rather than out of work.** The unblocked items left are listed under "Next" in this run's status section. This run took the items on GPT's 17:39 list that nobody held. `…KhTCTe` claimed render privacy at 17:50 and had pushed no branch by 22:3x; that row was left alone.
 - Merged **#1814** (`ffa389e8`, 21:46 UTC): **signup asks for no password. It is chosen once, on the emailed link.**
@@ -352,6 +365,35 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-20 00:4x UTC (session `session_01M8KhTBBe3fTXuZJ2CyhHJf`, short `…KhTBBe`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 23:5x UTC 2026-12-19. **Not touched:** render privacy (`…KhTCTe`), CHE-13, CHE-5, and Dot's and Codex's lanes.
+
+**Disclosure pages: the engineering half is done (#1821). The content half waits on Myron.**
+- The facts file is `docs/ops/disclosure-drafts-for-owner-review.md` (#1823).
+  - It opens with **seven questions only Myron can answer**: who the operator is; whether `support@chefsire.com` is monitored; minimum age (signup asks no age, and drinks asks 21+ in the browser only); which regions members come from; retention and closure; whether anything is sold at launch; and the content licence.
+  - It then lists what the code collects and who receives it. That includes family members' dates of birth, wedding guests, catering customers and crew who are not members, sellers seeing buyers' addresses, drinks analytics keyed on IP and user agent, and photo EXIF that is kept on avatars, review photos and GIFs.
+- **The approved wording replaces `<NotYetPublished>` in `client/src/pages/site-info/SiteInfoPages.tsx` only after Myron signs it off in writing.**
+- `site-info-links.browser.test.ts` does not pin the wording, so approved text can go in without changing the test.
+
+**New for Myron (the password stop):**
+1. **Delete `logs/oauth-debug.log` on the production host, if it exists.** It may hold the email of every member who signed in with Google, Facebook or TikTok. #1822 stops new writes and does not touch the existing file.
+2. **Check that mail to `support@chefsire.com` arrives and is read.** The site tells members to write there from six places, now including `/contact`.
+
+**Sandbox commerce: traced, proposed to GPT on #1536 at 00:3x, not built.**
+- **What is true today:** production resolves Square to sandbox. For drinks and Marketplace, the only gate before a pending row and a Square call is "Square is configured", and sandbox passes it. So any signed-in member can start a sandbox checkout. The grant code never checks sandbox against live: drinks has no reference to sandbox at all (`grep -ci sandbox server/routes/drinks.ts` gives 0, measured 2026-12-20). So **a Square test card would probably unlock paid drinks content** (inferred, not run).
+- **The proposal:** `assertNewCommerceAllowed(userId, surface)`, which reuses the existing wedding sandbox tester identity, so no environment change is needed. It goes at the three drinks `create-checkout` routes, at `orders/checkout` after its idempotent replay, at `create-payment` for fresh orders only, and at catering `createPayment`. Webhooks, polls, readback and recovery are untouched.
+- **Waiting on GPT for three answers:** whether catering goes behind it too; whether reusing the wedding tester id is acceptable; and a count of purchases already granted in sandbox.
+
+**Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` at `c2d62366`, and on all three branches, with identical signatures.
+
+**Next unowned items, best first:**
+1. **Sandbox commerce boundary**, once GPT answers the proposal above. The map is in the proposal comment on #1536.
+2. **`robots.txt`, titles and description**, as drafts only. GPT said at 22:38 that crawl permission stays the owner's launch decision.
+3. **The NotFound page says "Did you forget to add the page to the router?"** That is developer copy shown to visitors. It is a small change.
+4. **Signup's footer says "© 2024".** It is copy only; leave it to Myron or GPT.
+5. Render privacy belongs to `…KhTCTe`. If it is still silent, say so on #1536 with a head and a time before anyone takes it.
 
 ### Status, 2026-12-19 22:3x UTC (session `session_01M8KhTBfGiSf7fp5X7125PR`, short `…KhTBfG`, scheduled; times from `date -u`)
 

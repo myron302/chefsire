@@ -35,6 +35,7 @@ import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
 import { disconnectTokenSockets, disconnectUserSockets } from "../realtime/socket-auth";
 import { endSessionsAtVersion, revokeAuthToken } from "../lib/auth-token-revocation";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
+import { logOAuthFailure } from "../lib/logger";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
 const router = Router();
@@ -795,18 +796,9 @@ router.get("/auth/google/callback", oauthCallbackLimiter, (req, res, next) => {
   passport.authenticate("google", { session: false }, async (error, user) => {
     if (!settle()) return;
     if (error) {
-      const postgresError = error as Error & { code?: string; column?: string };
-      const message = error instanceof Error ? error.message : String(error);
-      const missingColumn = postgresError.column ?? message.match(/column ["']([^"']+)["'] does not exist/i)?.[1];
-
-      // Preserve the database diagnostics in server logs only. The browser gets
-      // a generic failure redirect below and never receives these details.
-      console.error("💥 Google OAuth authentication failed", {
-        errorType: error?.constructor?.name,
-        postgresCode: postgresError.code,
-        missingColumn,
-        message,
-      });
+      // Class and SQLSTATE only: a verify error's message can repeat the member's email (the verify callback has
+      // already logged its own diagnosis, including any missing column). The browser gets a generic redirect below.
+      logOAuthFailure("google", error);
       // A database that could not be reached is not a failed Google sign-in; no session is issued either way.
       return res.redirect(isDatabaseUnavailableError(error) ? "/login?error=service-unavailable" : "/login?error=google-auth-failed");
     }
