@@ -1,0 +1,148 @@
+import { createHash } from "node:crypto";
+
+const ensure = (condition, message) => { if (!condition) throw new Error(message); };
+const shape = (value, keys, label) => ensure(
+  value && Object.getPrototypeOf(value) === Object.prototype &&
+  Object.keys(value).sort().join("|") === [...keys].sort().join("|"),
+  `Unexpected ${label} fields`,
+);
+const canonical = (value) => Array.isArray(value)
+  ? `[${value.map(canonical).join(",")}]`
+  : value !== null && typeof value === "object"
+    ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`
+    : JSON.stringify(value);
+const sha = value => createHash("sha256").update(value).digest("hex");
+export const fingerprint = value => sha(canonical(value));
+const same = (a, b) => canonical(a) === canonical(b);
+const uriFreeId = value => typeof value === "string" && /^fixture-[a-z0-9-]{1,64}$/.test(value);
+const string = (value, limit) => typeof value === "string" && !value.includes("\0") &&
+  [...value].length <= limit;
+const norm = s => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const DATE = /^2099-01-01T00:00:00\.\d{3}Z$/;
+const TABLES = ["ingredients", "ingredient_substitutions"];
+const SESSION = { database: "fixture-che13", role: "fixture-reviewer", transport: "in-memory",
+  isolation: "read-committed" };
+const RELATION = { kind: "ordinary", rls: false, forceRls: false,
+  triggers: [], rules: [], parents: [], children: [] };
+const MAX = 2000;
+
+function checkMetadata(fixture) {
+  shape(fixture, ["mode", "session", "relations", "buckets"], "fixture");
+  ensure(fixture.mode === "synthetic-only" && same(fixture.session, SESSION),
+    "Expected synthetic session identity and transport");
+  shape(fixture.relations, TABLES, "relation set");
+  ensure(TABLES.every(name => same(fixture.relations[name], RELATION)),
+    "Unexpected synthetic relation characteristics");
+}
+const ROW = ["id", "ingredient_id", "display_name", "signature", "signature_hash",
+  "ratio", "context", "components", "method", "diet_tags", "allergen_warnings", "created_at"];
+function checkRow(row, owner, needsTimestamp) {
+  shape(row, needsTimestamp ? ROW : ROW.filter(key => key !== "created_at"), "row");
+  ensure(uriFreeId(row.id) && row.ingredient_id === owner && string(row.display_name, 256) &&
+    norm(row.display_name) && string(row.signature, 256) && norm(row.signature) &&
+    row.signature_hash === sha(row.signature) && string(row.ratio, 160) && string(row.context, 80),
+  "Invalid row identity or text values");
+  for (const key of ["components", "diet_tags", "allergen_warnings"]) {
+    ensure(Array.isArray(row[key]) && row[key].length <= 24 &&
+      row[key].every(entry => string(entry, 256) && norm(entry)), "Invalid fixture list");
+  }
+  shape(row.method, Object.hasOwn(row.method ?? {}, "note") ? ["note"] : [], "method");
+  if (Object.hasOwn(row.method, "note"))
+    ensure(string(row.method.note, 1024) && norm(row.method.note), "Invalid fixture note");
+  if (needsTimestamp)
+    ensure(typeof row.created_at === "string" && DATE.test(row.created_at), "Missing fixture creation timestamp");
+}
+function checkFixture(fixture) {
+  checkMetadata(fixture);
+  ensure(Array.isArray(fixture.buckets) && fixture.buckets.length > 0 &&
+    fixture.buckets.length <= MAX, "Invalid fixture bucket set");
+  const rows = new Set(), names = new Set(), owners = new Set();
+  for (const bucket of fixture.buckets) {
+    shape(bucket, ["owner", "rows"], "bucket");
+    shape(bucket.owner, ["id", "name", "aliases"], "owner");
+    const { id, name, aliases } = bucket.owner;
+    ensure(uriFreeId(id) && !owners.has(id) && string(name, 256) && norm(name) &&
+      Array.isArray(aliases) && aliases.length <= 24 &&
+      aliases.every(alias => string(alias, 256) && norm(alias)), "Invalid fixture owner");
+    owners.add(id);
+    for (const label of [name, ...aliases].map(norm)) {
+      ensure(!names.has(label), "Ambiguous fixture owner label");
+      names.add(label);
+    }
+    ensure(Array.isArray(bucket.rows) && bucket.rows.length <= MAX, "Invalid fixture rows");
+    const signatures = new Set();
+    for (const row of bucket.rows) {
+      checkRow(row, id, true);
+      ensure(!rows.has(row.id) && !signatures.has(row.signature_hash), "Duplicate fixture row identity");
+      rows.add(row.id);
+      signatures.add(row.signature_hash);
+    }
+    ensure(rows.size <= MAX, "Too many fixture rows");
+  }
+}
+
+/** Synthetic review only. No connectors, files, SQL, live attestations, or apply mode. */
+export function planMixedFixture(fixture, packet, pins) {
+  checkFixture(fixture);
+  shape(packet, ["version", "changes"], "packet");
+  shape(pins, ["packetSha", "beforeSha"], "pins");
+  ensure(digest(pins.packetSha) && digest(pins.beforeSha) &&
+    fingerprint(fixture) === pins.beforeSha && fingerprint(packet) === pins.packetSha,
+  "Exact fixture or packet fingerprint differs");
+  ensure(packet.version === "che13-synthetic-mixed-v1" && Array.isArray(packet.changes) &&
+    packet.changes.length > 0 && packet.changes.length <= MAX, "Invalid fixture packet");
+  const next = structuredClone(fixture);
+  const buckets = new Map(next.buckets.map(bucket => [bucket.owner.id, bucket]));
+  const rows = new Map(fixture.buckets.flatMap(bucket => bucket.rows.map(row => [row.id, row])));
+  const touched = new Set(), inserted = new Set();
+  let enriched = 0, withNote = 0;
+  for (const entry of packet.changes) {
+    if (entry?.kind === "enrich") {
+      shape(entry, ["kind", "ownerId", "rowId", "beforeRowSha", "ratio", "note"], "enrichment");
+      const bucket = buckets.get(entry.ownerId), row = rows.get(entry.rowId);
+      ensure(bucket && row?.ingredient_id === entry.ownerId && row.ratio === "" &&
+        same(row.method, {}) && fingerprint(row) === entry.beforeRowSha &&
+        !touched.has(row.id) && string(entry.ratio, 160) && norm(entry.ratio) &&
+        (entry.note === null || (string(entry.note, 1024) && norm(entry.note))),
+      "Wrong, repeated, stale, or nonblank enrichment target");
+      const index = bucket.rows.findIndex(candidate => candidate.id === row.id);
+      bucket.rows[index] = { ...bucket.rows[index], ratio: entry.ratio,
+        method: entry.note === null ? {} : { note: entry.note } };
+      touched.add(row.id);
+      enriched++;
+      if (entry.note !== null) withNote++;
+    } else {
+      shape(entry, ["kind", "row"], "insertion");
+      ensure(entry.kind === "insert", "Unknown fixture change");
+      const row = entry.row, bucket = buckets.get(row?.ingredient_id);
+      ensure(bucket, "Unknown fixture insert owner");
+      checkRow(row, bucket.owner.id, false);
+      const expected = norm(row.display_name) + (row.context ? ` | ${norm(row.context)}` : "");
+      ensure(!rows.has(row.id) && !inserted.has(row.id) && norm(row.ratio) &&
+        row.signature === expected && row.components.length > 0 &&
+        row.diet_tags.length === 0 && row.allergen_warnings.length === 0 &&
+        bucket.rows.every(candidate => candidate.signature_hash !== row.signature_hash),
+      "Colliding or unsupported fixture insert");
+      inserted.add(row.id);
+      bucket.rows.push(structuredClone(row));
+    }
+  }
+  const proof = { version: "che13-synthetic-mixed-proof-v1", ...pins, enriched, withNote,
+    inserted: inserted.size, projectedSha: fingerprint(next), writes: 0,
+    productionAuthority: false, liveAttestation: false };
+  return { proof: { ...proof, receiptSha: fingerprint(proof) }, projected: next };
+}
+
+/** Verify a separately supplied synthetic postimage. Never treats the plan as execution. */
+export function verifyFixtureObservation(fixture, packet, pins, observed) {
+  const { proof, projected } = planMixedFixture(fixture, packet, pins);
+  checkFixture(observed);
+  const sanitized = structuredClone(observed);
+  const inserted = new Set(packet.changes.filter(change => change.kind === "insert").map(change => change.row.id));
+  for (const bucket of sanitized.buckets) for (const row of bucket.rows)
+    if (inserted.has(row.id)) delete row.created_at;
+  ensure(same(sanitized, projected), "Fixture observation differs from exact projection");
+  return { planReceiptSha: proof.receiptSha, observedSha: fingerprint(observed),
+    syntheticMatch: true, liveAttestation: false, productionAuthority: false };
+}

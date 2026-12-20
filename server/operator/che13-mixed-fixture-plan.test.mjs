@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { fingerprint, planMixedFixture, verifyFixtureObservation } from "./che13-mixed-fixture-plan.mjs";
+
+const timestamp = "2099-01-01T00:00:00.000Z";
+const observedTimestamp = "2099-01-01T00:00:00.051Z";
+const digest = value => createHash("sha256").update(value).digest("hex");
+const relation = () => ({ kind: "ordinary", rls: false, forceRls: false,
+  triggers: [], rules: [], parents: [], children: [] });
+const row = (id, owner, label) => ({ id: `fixture-${id}`, ingredient_id: owner, display_name: label,
+  signature: label, signature_hash: digest(label), ratio: "", context: "", components: [],
+  method: {}, diet_tags: [], allergen_warnings: [], created_at: timestamp });
+const pins = (fixture, packet) => ({ beforeSha: fingerprint(fixture), packetSha: fingerprint(packet) });
+function inputs(scale = false) {
+  const buckets = [], changes = [];
+  for (let i = 0; i < (scale ? 62 : 2); i++) {
+    const id = `fixture-owner-${i}`;
+    buckets.push({ owner: { id, name: `Synthetic source ${i}`, aliases: [`Synthetic alias ${i}`] },
+      rows: Array.from({ length: i < 40 ? 8 : 7 }, (_, j) => row(`row-${i}-${j}`, id, `synthetic option ${j}`)) });
+  }
+  const existing = buckets.flatMap(bucket => bucket.rows.slice(0, 2)).slice(0, scale ? 109 : 2);
+  for (const [i, r] of existing.entries()) changes.push({ kind: "enrich", ownerId: r.ingredient_id,
+    rowId: r.id, beforeRowSha: fingerprint(r), ratio: "1 fixture unit",
+    note: i < (scale ? 54 : 1) ? null : "Synthetic note" });
+  for (let i = 0; i < (scale ? 12 : 1); i++) {
+    const { created_at: _ignored, ...insert } = row(`new-${i}`, buckets[i].owner.id, "synthetic new option");
+    changes.push({ kind: "insert", row: { ...insert, ratio: "2 fixture units", components: ["synthetic component"] } });
+  }
+  return { fixture: { mode: "synthetic-only", session: { database: "fixture-che13", role: "fixture-reviewer",
+    transport: "in-memory", isolation: "read-committed" }, relations: { ingredients: relation(),
+    ingredient_substitutions: relation() }, buckets }, packet: { version: "che13-synthetic-mixed-v1", changes } };
+}
+function materialize(projected) {
+  const result = structuredClone(projected);
+  for (const bucket of result.buckets) for (const entry of bucket.rows)
+    if (!Object.hasOwn(entry, "created_at")) entry.created_at = observedTimestamp;
+  return result;
+}
+test("full-size 121 synthetic scope preserves all 365 neighbor rows", () => {
+  const { fixture, packet } = inputs(true);
+  const pin = pins(fixture, packet);
+  const result = planMixedFixture(fixture, packet, pin);
+  assert.equal(fixture.buckets.flatMap(bucket => bucket.rows).length, 474);
+  assert.equal(fingerprint(fixture), pin.beforeSha);
+  assert.deepEqual([result.proof.enriched, result.proof.withNote, result.proof.inserted], [109, 55, 12]);
+  assert.equal(result.proof.writes, 0);
+  assert.equal(result.proof.productionAuthority, false);
+  const rows = new Map(result.projected.buckets.flatMap(bucket => bucket.rows).map(row => [row.id, row]));
+  const untouched = fixture.buckets.flatMap(bucket => bucket.rows).filter(row =>
+    !packet.changes.some(change => change.rowId === row.id));
+  assert.equal(untouched.length, 365);
+  for (const row of untouched) assert.deepEqual(rows.get(row.id), row);
+  assert.deepEqual(planMixedFixture(fixture, packet, pin), result);
+  assert.equal(verifyFixtureObservation(fixture, packet, pin, materialize(result.projected)).syntheticMatch, true);
+});
+for (const [name, change, error] of [
+  ["unapproved mode", f => f.mode = "production", /session/],
+  ["wrong database", f => f.session.database = "another", /session/],
+  ["wrong role", f => f.session.role = "owner", /session/],
+  ["wrong transport", f => f.session.transport = "tcp", /session/],
+  ["wrong isolation", f => f.session.isolation = "serializable", /session/],
+  ["RLS", f => f.relations.ingredients.rls = true, /relation/],
+  ["force RLS", f => f.relations.ingredients.forceRls = true, /relation/],
+  ["partition", f => f.relations.ingredients.children.push("fixture-child"), /relation/],
+  ["rule", f => f.relations.ingredients.rules.push("fixture-rule"), /relation/],
+  ["trigger", f => f.relations.ingredients.triggers.push("fixture-trigger"), /relation/],
+  ["normalized alias collision", f => f.buckets[0].owner.aliases.push("  SYNTHETIC alias 1"), /Ambiguous/],
+  ["duplicate row ID", f => f.buckets[1].rows[0].id = f.buckets[0].rows[0].id, /Duplicate/],
+  ["unknown columns", f => f.buckets[0].rows[0].unmodeled = 4, /fields/],
+]) test(`fixture rejects ${name} even when repinned`, () => {
+  const { fixture, packet } = inputs();
+  change(fixture);
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), error);
+});
+for (const [name, change, error] of [
+  ["forged authority", p => p.productionAuthority = true, /fields/],
+  ["scope-changing diet field", p => p.changes[0].diet_tags = [], /fields/],
+  ["repeat target", p => p.changes.push(p.changes[0]), /repeated/],
+  ["wrong row hash", p => p.changes[0].beforeRowSha = "a".repeat(64), /stale/],
+  ["stale owner", p => p.changes[0].ownerId = "fixture-owner-1", /Wrong/],
+  ["ratio beyond width", p => p.changes[0].ratio = "x".repeat(161), /Wrong/],
+  ["repeat insertion", p => p.changes.push(p.changes.at(-1)), /Colliding/],
+  ["asserted generated timestamp", p => p.changes.at(-1).row.created_at = timestamp, /fields/],
+  ["dialed-up dietary assertion", p => p.changes.at(-1).row.diet_tags = ["vegan"], /unsupported/],
+  ["existing signature insert collision", p => Object.assign(p.changes.at(-1).row, {
+    display_name: "synthetic option 0", signature: "synthetic option 0", signature_hash: digest("synthetic option 0"),
+  }), /Colliding/],
+]) test(`packet rejects ${name} even when repinned`, () => {
+  const { fixture, packet } = inputs();
+  change(packet);
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), error);
+});
+test("before pin guards untouched neighbors, and expected observation cannot replay as preimage", () => {
+  const { fixture, packet } = inputs();
+  const pin = pins(fixture, packet);
+  const after = materialize(planMixedFixture(fixture, packet, pin).projected);
+  assert.throws(() => planMixedFixture(after, packet, pin), /fingerprint/);
+  fixture.buckets[1].rows[0].context = "changed";
+  assert.throws(() => planMixedFixture(fixture, packet, pin), /fingerprint/);
+});
+test("a partial after image, missing timestamp, or changed neighbor never passes verification", () => {
+  const { fixture, packet } = inputs();
+  const pin = pins(fixture, packet);
+  const { projected } = planMixedFixture(fixture, packet, pin);
+  assert.throws(() => verifyFixtureObservation(fixture, packet, pin, projected), /fields/);
+  const observed = materialize(projected);
+  const partial = structuredClone(observed);
+  partial.buckets[0].rows.pop();
+  assert.throws(() => verifyFixtureObservation(fixture, packet, pin, partial), /exact projection/);
+  observed.buckets[1].rows[0].context = "changed";
+  assert.throws(() => verifyFixtureObservation(fixture, packet, pin, observed), /exact projection/);
+});
