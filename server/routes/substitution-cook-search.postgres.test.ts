@@ -117,6 +117,50 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
 
   {
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-landjager','landjager');
+      INSERT INTO substitutions(id,ingredient_id,text,diet_tags)
+        VALUES ('fixture-landjager-swap','fixture-landjager','Fixture swap','["vegetarian"]');
+    `);
+    for (const q of ["landjager", "landjäger", "landjaeger"]) {
+      assert.deepEqual((await lookup(q)).direct.map(r=>r.id),["fixture-landjager-swap"]);
+      assert.deepEqual((await lookup(q,"vegetarian")).direct.map(r=>r.id),["fixture-landjager-swap"]);
+      assert.deepEqual((await lookup(q,"vegan")).direct,[]);
+    }
+    assert.deepEqual((await lookup("smoked landjäger")).direct,[]);
+    assert.deepEqual((await lookup("thüringer")).direct,[]);
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-landjager-exact','Landjäger');
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('fixture-landjager-exact-swap','fixture-landjager-exact','Curated exact swap');
+    `);
+    assert.deepEqual((await lookup("landjäger")).direct.map(r=>r.id),["fixture-landjager-exact-swap"]);
+    assert.deepEqual((await lookup("landjäger","vegetarian")).direct,[]);
+    assert.deepEqual((await lookup("landjaeger")).direct.map(r=>r.id),["fixture-landjager-swap"]);
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-landjager-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-landjager%';
+    `);
+  }
+
+
+  {
+    for (const [canonical, words] of [["aioli", ["aïoli"]], ["crepe", ["crêpe", "crêpes", "crepes"]]] as const) {
+      const owner = "fixture-accent-" + canonical;
+      const row = owner + "-swap";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner,canonical]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Fixture swap')", [row,owner]);
+      for (const q of [canonical,...words]) assert.deepEqual((await lookup(q)).direct.map(r=>r.id),[row]);
+    }
+    assert.deepEqual((await lookup("garlic aïoli")).direct,[]);
+    assert.deepEqual((await lookup("buckwheat crêpes")).direct,[]);
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-accent-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-accent-%';
+    `);
+  }
+
+  {
     const reviewed = [["refried beans", "refried bean"], ["black beans", "black bean"], ["pinto beans", "pinto bean"], ["navy beans", "navy bean"], ["chickpeas", "chickpea"], ["mung beans", "mung bean"], ["green lentils", "green lentil"], ["adzuki beans", "adzuki bean"]];
     for (const [i,[plural,canonical]] of reviewed.entries()) {
       const owner = "fixture-legume-" + i, swap = owner + "-swap";

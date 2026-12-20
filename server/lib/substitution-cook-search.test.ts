@@ -258,3 +258,12 @@ test("Cook recognizes only reviewed legume plurals without stripping preparation
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook recognizes only the reviewed Landjäger, aioli and crêpe spellings", () => {
+  assert.equal(cookIngredientFallback("aïoli"), "aioli");
+  for (const q of ["crêpe", "crêpes", "crepes"]) assert.equal(cookIngredientFallback(q), "crepe");
+  for (const q of ["landjäger", "landjaeger", "landjager"]) assert.equal(cookIngredientFallback(q), "landjager");
+  for (const q of ["smoked landjäger", "fresh landjaeger", "thüringer", "länderjäger", "garlic aïoli", "buckwheat crêpes"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
