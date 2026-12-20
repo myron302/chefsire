@@ -5,6 +5,8 @@ import { RecipeReviews } from "@/components/RecipeReviews";
 import { Clock, ExternalLink, Users } from "lucide-react";
 import type { RecipeItem } from "../lib/recipeList.types";
 import { extractInstructions, getImage, getSourceLabel, getSourceUrl } from "../lib/recipeDisplay";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 export function RecipeModal({ r, isOpen, onClose }: { r: RecipeItem | null; isOpen: boolean; onClose: () => void }) {
   if (!isOpen || !r) return null;
@@ -22,7 +24,7 @@ export function RecipeModal({ r, isOpen, onClose }: { r: RecipeItem | null; isOp
               ✕
             </Button>
           </div>
-          {img && <img src={img} alt={r.title} className="w-full h-64 object-cover rounded-lg mb-4" />}
+          {img && <PolicyImg field="recipe" src={img} fallbackSrc={MEDIA_PLACEHOLDER} alt={r.title} className="w-full h-64 object-cover rounded-lg mb-4" />}
           <div className="flex items-center gap-4 mb-4">
             <SpoonRating value={r.averageRating ?? r.ratingSpoons ?? null} />
             {r.cookTime && (

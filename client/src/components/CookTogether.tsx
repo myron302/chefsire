@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { Link } from "wouter";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type CookTogetherSession = {
   id: string;
@@ -231,8 +233,10 @@ function SessionCard({ session, isLive }: { session: CookTogetherSession; isLive
         {/* Recipe Image */}
         <div className="relative h-48 overflow-hidden">
           {session.recipe.imageUrl ? (
-            <img
+            <PolicyImg
+              field="recipe"
               src={session.recipe.imageUrl}
+              fallbackSrc={MEDIA_PLACEHOLDER}
               alt={session.recipe.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
             />

@@ -62,7 +62,7 @@ if (!PG_URL) {
     for (const [name, display] of [["host", "Host Display"], ["other", "Other Display"], ["guest", "Guest Display"]] as const) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1::text, $1::text || '@example.test', $2, 'x') RETURNING id`, [name, display])).rows[0].id;
     }
-    f.recipe = (await local.query(`INSERT INTO recipes (title, ingredients, instructions, image_url, cook_time) VALUES ('Contract Soup', '["x"]'::jsonb, '["y"]'::jsonb, '/img/soup.jpg', 25) RETURNING id`)).rows[0].id;
+    f.recipe = (await local.query(`INSERT INTO recipes (title, ingredients, instructions, image_url, cook_time) VALUES ('Contract Soup', '["x"]'::jsonb, '["y"]'::jsonb, '/uploads/recipes/soup.jpg', 25) RETURNING id`)).rows[0].id;
     f.active = (await local.query(
       `INSERT INTO cook_together_sessions (recipe_id, host_user_id, title, status, started_at, max_participants, is_public, room_code) VALUES ($1, $2, 'Live Session', 'active', now(), 6, true, 'LIVE0001') RETURNING id`,
       [f.recipe, ids.host])).rows[0].id;
@@ -103,7 +103,7 @@ if (!PG_URL) {
     assert.equal(active.sessions.length, 1);
     assert.equal(scheduled.sessions.length, 1);
     const html = render([[["/api/cook-together/active"], active], [["/api/cook-together/scheduled"], scheduled]], React.createElement(CookTogetherList));
-    for (const expected of ["Live Session", "Later Session", "LIVE0001", "LATER001", "Host Display", "Other Display", "2/6", "/img/soup.jpg"]) {
+    for (const expected of ["Live Session", "Later Session", "LIVE0001", "LATER001", "Host Display", "Other Display", "2/6", "/uploads/recipes/soup.jpg"]) {
       assert.ok(html.includes(expected), `the rendered list does not show ${expected}`);
     }
   });
