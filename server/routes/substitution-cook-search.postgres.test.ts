@@ -378,6 +378,31 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     `);
   }
 
+  {
+    for (const [plural, singular] of [["pawpaws", "pawpaw"], ["papayas", "papaya"], ["pine nuts", "pine nut"], ["pumpkin seeds", "pumpkin seed"], ["lupini beans", "lupini bean"], ["cannellini beans", "cannellini bean"], ["pork rinds", "pork rind"]] as const) {
+      const owner = "fixture-produce-pantry-" + singular.replaceAll(" ", "-");
+      const row = owner + "-swap";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Fixture swap','["vegetarian"]')`,[row,owner]);
+      assert.deepEqual((await lookup(plural)).direct.map(r => r.id), [row]);
+      assert.deepEqual((await lookup(plural, "vegetarian")).direct.map(r => r.id), [row]);
+      assert.deepEqual((await lookup(plural, "vegan")).direct, []);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner + "-exact", plural]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Curated exact swap')", [row + "-exact", owner + "-exact"]);
+      assert.deepEqual((await lookup(plural)).direct.map(r => r.id), [row + "-exact"]);
+      assert.deepEqual((await lookup(plural, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(singular, "vegetarian")).direct.map(r => r.id), [row]);
+    }
+    for (const q of ["papaw", "papaws", "dried lupini beans", "salted pumpkin seeds", "toasted pine nuts",
+      "fried pork rinds", "papaya purée"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-produce-pantry-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-produce-pantry-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],

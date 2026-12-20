@@ -307,3 +307,13 @@ test("Cook accepts four exact vegetable and pantry plurals without folding quali
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook resolves seven exact pantry and produce plurals without conflating variant forms", () => {
+  for (const [q, owner] of [["pawpaws", "pawpaw"], ["papayas", "papaya"], ["pine nuts", "pine nut"], ["pumpkin seeds", "pumpkin seed"], ["lupini beans", "lupini bean"], ["cannellini beans", "cannellini bean"], ["pork rinds", "pork rind"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  for (const q of ["papaw", "papaws", "dried lupini beans", "salted pumpkin seeds", "toasted pine nuts",
+    "fried pork rinds", "papaya purée"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
