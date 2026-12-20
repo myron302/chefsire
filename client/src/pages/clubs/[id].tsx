@@ -630,13 +630,15 @@ export default function ClubPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <Card className="overflow-hidden">
-          {club.coverImage ? (
-            <div className="h-44 w-full">
-              <img src={club.coverImage} alt={club.name} className="w-full h-full object-cover" />
-            </div>
-          ) : (
-            <div className="h-44 w-full bg-slate-200" />
-          )}
+          <div className="h-44 w-full">
+            <PolicyImg
+              field="clubCover"
+              src={club.coverImage}
+              alt={club.name}
+              className="w-full h-full object-cover"
+              fallback={<div className="h-full w-full bg-slate-200" />}
+            />
+          </div>
 
           <CardContent className="py-6">
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">

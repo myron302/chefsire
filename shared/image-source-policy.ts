@@ -22,6 +22,13 @@
  *        it is paused (#1795) and took any host. The planner snapshot accepts any string on write, so the render rule is what holds.
  *      clubPost (`club_posts.image_url`, picture or video): no outside writer at all (the club post route, and the legacy media
  *        remediation, which rewrites to R2), so first-party only.
+ *      product (`products.images`, every entry, and its snapshots: the drops list's `productImages`, an order's `product.images`):
+ *        written only by the Marketplace create and update routes, upload-only since #1807 (an update keeps the entries the product
+ *        already had, so a pre-#1807 outside address can survive there), and by the legacy media remediation, which rewrites to R2.
+ *        `server/seed.ts`'s sample products set `imageUrl`, which is not a column of `products`, so the seed writes no product
+ *        picture. First-party only.
+ *      clubCover (`clubs.cover_image`): no route writes it (club create takes no picture, and nothing updates a club), and the legacy
+ *        media remediation rewrites to R2. First-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
  * fetched by the viewer's browser exactly like a picture.
  */
@@ -33,7 +40,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -55,6 +62,8 @@ export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly Provider
     SEED_UNSPLASH,
   ]),
   clubPost: Object.freeze([]),
+  product: Object.freeze([]),
+  clubCover: Object.freeze([]),
 });
 
 /**

@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MarketplaceProduct } from "@/lib/store/marketplaceTypes";
 import { PRODUCT_PLACEHOLDER, onProductImageError } from "@/lib/image-fallback";
 import { isSampleProduct } from "@shared/marketplace-sample";
+import { PolicyImg } from "@/components/ui/policy-img";
 
 interface MarketplaceProductCardProps {
   product: MarketplaceProduct;
@@ -23,8 +24,10 @@ export function MarketplaceProductCard({
       onClick={() => onSelect(product.id)}
     >
       <div className="relative">
-        <img
-          src={product.images?.[0] || PRODUCT_PLACEHOLDER}
+        <PolicyImg
+          field="product"
+          src={product.images?.[0]}
+          fallbackSrc={PRODUCT_PLACEHOLDER}
           onError={onProductImageError}
           alt={product.name}
           className="w-full h-48 object-cover rounded-t-lg"

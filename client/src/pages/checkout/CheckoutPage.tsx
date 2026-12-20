@@ -12,6 +12,7 @@ import SquarePaymentForm from "@/components/SquarePaymentForm";
 import { Package, MapPin, Truck, ShoppingBag, CheckCircle } from "lucide-react";
 import { isDigitalMarketplaceProduct, marketplaceCheckoutMethods, resolveMarketplaceShippingCost } from "@shared/marketplace-fulfillment";
 import { onProductImageError } from "@/lib/image-fallback";
+import { PolicyImg } from "@/components/ui/policy-img";
 import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
 
 export default function CheckoutPage() {
@@ -260,16 +261,14 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
               <CardContent className="space-y-4">
                 <div className="flex gap-4">
                   <div className="w-20 h-20 bg-gray-200 rounded flex items-center justify-center">
-                    {product.images?.[0] ? (
-                      <img
-                        src={product.images[0]}
-                        alt={product.name}
-                        className="w-full h-full object-cover rounded"
-                        onError={onProductImageError}
-                      />
-                    ) : (
-                      <Package className="h-8 w-8 text-gray-400" />
-                    )}
+                    <PolicyImg
+                      field="product"
+                      src={product.images?.[0]}
+                      alt={product.name}
+                      className="w-full h-full object-cover rounded"
+                      onError={onProductImageError}
+                      fallback={<Package className="h-8 w-8 text-gray-400" />}
+                    />
                   </div>
                   <div className="flex-1">
                     <h3 className="font-semibold">{product.name}</h3>
@@ -333,16 +332,14 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
               <CardContent>
                 <div className="flex gap-4">
                   <div className="w-24 h-24 bg-gray-200 rounded flex items-center justify-center">
-                    {product.images?.[0] ? (
-                      <img
-                        src={product.images[0]}
-                        alt={product.name}
-                        className="w-full h-full object-cover rounded"
-                        onError={onProductImageError}
-                      />
-                    ) : (
-                      <Package className="h-10 w-10 text-gray-400" />
-                    )}
+                    <PolicyImg
+                      field="product"
+                      src={product.images?.[0]}
+                      alt={product.name}
+                      className="w-full h-full object-cover rounded"
+                      onError={onProductImageError}
+                      fallback={<Package className="h-10 w-10 text-gray-400" />}
+                    />
                   </div>
                   <div>
                     <h3 className="font-semibold text-lg">{product.name}</h3>
