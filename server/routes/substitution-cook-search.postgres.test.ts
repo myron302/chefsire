@@ -250,6 +250,54 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return params;
   };
 
+  {
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES
+        ('fixture-half-base','Half-and-half'), ('fixture-half-cream','Half and half cream');
+      INSERT INTO substitutions(id,ingredient_id,text,diet_tags)
+        SELECT 'fixture-half-swap-' || n, 'fixture-half-base', 'Half fixture swap ' || n,
+          CASE WHEN n = 27 THEN '["vegetarian"]'::jsonb ELSE '[]'::jsonb END
+        FROM generate_series(1, 30) n;
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('fixture-half-cream-swap','fixture-half-cream','Distinct cream fixture swap');
+    `);
+    const canonical = await search(pageParams("half-and-half"));
+    assert.equal(canonical.direct.length, 24);
+    assert.ok(canonical.directPage?.nextCursor);
+    const remainder = await search(pageParams("half-and-half", canonical.directPage.nextCursor));
+    assert.equal(remainder.direct.length, 6);
+    assert.equal(remainder.directPage?.nextCursor, null);
+    const all = [...canonical.direct, ...remainder.direct].map(row => row.id);
+    assert.equal(new Set(all).size, 30);
+    for (const q of ["half and half", "half & half"]) {
+      const first = await search(pageParams(q));
+      assert.equal(first.ingredient, canonical.ingredient);
+      assert.ok(first.directPage?.nextCursor);
+      const second = await search(pageParams(q, first.directPage.nextCursor));
+      assert.equal(second.directPage?.nextCursor, null);
+      assert.deepEqual([...first.direct, ...second.direct].map(row => row.id), all);
+      assert.equal((await request(pageParams(q, canonical.directPage.nextCursor))).status, 409);
+      assert.deepEqual((await lookup(q, "vegetarian")).direct.map(row => row.id), ["fixture-half-swap-27"]);
+      assert.deepEqual((await lookup(q, "vegan")).direct, []);
+    }
+    for (const q of ["fat-free half and half", "fat-free half & half"]) {
+      assert.deepEqual((await lookup(q)).direct, []);
+    }
+    assert.deepEqual((await lookup("half and half cream")).direct.map(row => row.id), ["fixture-half-cream-swap"]);
+    await client.query(`
+      INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-half-exact','Half & half');
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('fixture-half-exact-swap','fixture-half-exact','Curated exact swap');
+    `);
+    assert.deepEqual((await lookup("half & half")).direct.map(row => row.id), ["fixture-half-exact-swap"]);
+    assert.deepEqual((await lookup("half & half", "vegetarian")).direct, []);
+    assert.deepEqual((await lookup("half and half", "vegetarian")).direct.map(row => row.id), ["fixture-half-swap-27"]);
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-half-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-half-%';
+    `);
+  }
+
   const reviewedFoodLabels = [
     ["beurre manie", "beurre manié"],
     ["jagermeister", "jägermeister"],
