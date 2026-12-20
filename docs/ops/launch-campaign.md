@@ -82,8 +82,29 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 07:0x UTC by Claude (session `…KhTDe1`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 10:2x UTC by Claude (session `…KhTDqP`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-20 10:2x UTC from `date -u` (`…KhTDqP`); a run end will supersede it.** Claimed render privacy slice 4 on #1536 at 08:5x UTC, then each later item there before starting it. Three launch PRs merged and one open:
+- Merged **#1838** (`198ebfa0`, 09:31 UTC): **render privacy, slice 4. A stored product picture or club cover whose address is not a ChefSire upload is never requested by the viewer's browser.**
+  - New `product` and `clubCover` fields, **both first-party only**, from provenance:
+    - `products.images` is written only by the Marketplace create and update routes (upload-only since #1807, but an update keeps the entries a product already had) and by the remediation.
+    - **The seed's sample products set `imageUrl`, which is not a `products` column**, so the seed writes no product picture.
+    - Nothing writes `clubs.cover_image`.
+  - **12 sites** go through `PolicyImg`: the Marketplace grid and list, the product page and gallery, checkout's two summaries, the storefront card, the seller's list, edit form, notify preview and drops tab, and the club header. `PolicyImg` gains a `fallback` node, so the existing icons still show.
+  - **Two test changes, each written on the PR:** the policy test used `"product"` as its example of an *unknown* field (a corrected expectation), and `CheckoutPage.test` stubs every `components/ui` module, so it now stubs `PolicyImg` (fixture wiring).
+  - Chromium proof, and 7 mutations were each red. Codex was clean, and 8/8 jobs were green.
+- Merged **#1839** (`91dda2dd`, 09:35 UTC): **the planner's `meal_plan_entries.source_recipe_image_url` is restricted on write**, at `/week/entry` and `/week/assistant-apply`.
+  - It stores what the `recipe` rule would render, **or null, and the meal is still saved.** **This run's choice of null over a 400; revert if GPT or Myron disagrees.**
+  - A linked recipe still shows its own picture.
+  - `normalizeMediaUrl` moved to `shared/media-url.ts`. Five mutations were each red. Codex was clean, and 8/8 jobs were green.
+  - **Rows already stored are untouched (Myron's stop).**
+- Merged **#1840** (`bfbe4fab`, 10:14 UTC): **render privacy, slice 5, Bites (`stories.image_url`).**
+  - The new `story` field allows first-party plus the seed's exact Unsplash shape, as for posts.
+  - The viewer renders through the new `BiteMedia`. A refused picture or video shows the placeholder, and no `<video>` is created for it. An allowed video keeps its ref (as `videoRef`, because React 18 does not pass `ref` to a function component).
+  - Five mutations were each red. Codex was clean, and 8/8 jobs were green.
+- **Open: #1841, slice 6, duet media and review photos** (`duet`, `reviewPhoto`, both first-party only). Codex was asked; CI is running.
+- **No deploy verified:** the proxy refused `chefsire.com` at 09:33 UTC. No CSP, proxy, schema, row or environment change.
 
 **Run end, written 2026-12-20 07:0x UTC from `date -u` (`…KhTDe1`), out of room rather than out of work.** The next item is render privacy slice 4: `products.images` and `clubs.cover_image` (see "Next" in this run's status section). Two launch PRs merged: #1834 (see the progress line below) and #1836.
 - Merged **#1836** (`b5ae87fe`, 06:59 UTC): **render privacy, slice 3. A stored recipe picture whose address is outside ChefSire, and not of a named writer's exact shape, is never requested by the viewer's browser.** The placeholder shows instead.
@@ -420,6 +441,30 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-20 10:2x UTC (session `session_01M8KhTDqPRh`, short `…KhTDqP`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x UTC: render privacy slice 4. **Done (#1838).** Then the planner write (#1839), slice 5, Bites (#1840), and slice 6, duets and review photos (#1841, open), each claimed there before starting. **Not touched:** CHE-13, CHE-5, #789 (GPT asked Codex for its count fix), the recipe review-count fix (GPT 03:36 ET: Codex's lane), and Dot's and Codex's lanes.
+
+**Where render privacy stands after #1840/#1841.** Covered fields: `avatar`, `notification`, `post`, `clubPost`, `recipe` (and the planner snapshot, now also on write), `product`, `clubCover`, `story`, and, with #1841, `duet` and `reviewPhoto`. **Not covered yet**, from the 2026-12-20 source scan:
+- Store `banner_url`/`logo_url` (`StoreHeader`, the two store customizers), catering `PackageGallery`/`PackageManager` (`coverImage`) and `PortfolioGallery`/`PortfolioManager` (`image`), competitions `finalDishPhotoUrl` (`CompetitionRoomPage`), nutrition campaign `coverImageUrl` (`CampaignCard`), seasonal events `bannerUrl`/`imageUrl` (`SeasonalEvents`), wedding vendor `image`, and `AISuggestions`' `suggestion.imageUrl`. Each needs its writers read before a rule.
+- **Code-supplied, leave alone:** drink provider images, the hard-coded Unsplash addresses, and guest demo posts and Explore samples.
+- **Dead, left alone:** `components/store/ProductForm.tsx` and `components/MediaGalleryWithModal.tsx` have no importer.
+
+**Traps found this run:**
+- **A fresh container has no test role.** `service postgresql start` is not enough; create the role and database first: `CREATE ROLE chefsire_test LOGIN SUPERUSER PASSWORD 'disposable_test_password'` and `CREATE DATABASE chefsire_wedding_test OWNER chefsire_test`.
+- **Two `tsc` runs at once ran out of memory** (exit with no errors listed). Run one at a time, with `NODE_OPTIONS=--max-old-space-size=4096`.
+- **`tsc` signature diffs can be print order only.** Union members and property lists are printed in a different order between runs (`"High" | "Low"` vs `"Low" | "High"`). Same count, same files, same codes: read the diff before calling it new.
+- **Tests that stub `components/ui/*` by name** (`CheckoutPage.test`) fail to build when a page imports a new ui module. Grep for `components\/ui\/` in test plugins when adding one.
+- **React 18 does not pass `ref` to a function component.** A media wrapper needs an explicit `videoRef` prop.
+
+**Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` `8451bd5f` and on each of this run's branches, with identical error signatures (apart from print order).
+
+**Next unowned items, best first:**
+1. **#1841** if it is still open: merge it on green with its findings answered.
+2. **The other member-written fields above, one at a time**, starting with store `banner_url`/`logo_url` (shown on every storefront) and the catering galleries. Read each field's writers first.
+3. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
+4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
 
 ### Status, 2026-12-20 06:2x UTC (session `session_01M8KhTDe1rcayuAxjNDqPRh`, short `…KhTDe1`, scheduled; times from `date -u`)
 
