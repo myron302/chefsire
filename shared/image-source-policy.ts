@@ -27,6 +27,9 @@
  *        already had, so a pre-#1807 outside address can survive there), and by the legacy media remediation, which rewrites to R2.
  *        `server/seed.ts`'s sample products set `imageUrl`, which is not a column of `products`, so the seed writes no product
  *        picture. First-party only.
+ *      story (`stories.image_url`, a Bite's picture or video): `POST /api/bites` (upload-only, inline data persisted to an upload),
+ *        `server/scripts/migrate-base64-images.ts` (rewrites to an upload) and `server/seed.ts`, which writes
+ *        `https://images.unsplash.com/photo-<id>?...`. So first-party plus exactly the seed's Unsplash shape, as for posts.
  *      clubCover (`clubs.cover_image`): no route writes it (club create takes no picture, and nothing updates a club), and the legacy
  *        media remediation rewrites to R2. First-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
@@ -40,7 +43,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -64,6 +67,7 @@ export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly Provider
   clubPost: Object.freeze([]),
   product: Object.freeze([]),
   clubCover: Object.freeze([]),
+  story: Object.freeze([SEED_UNSPLASH]),
 });
 
 /**
