@@ -148,6 +148,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["rondele", "rondelé"],
   ["frisée", "frisee"],
   ["macaroons", "macaroon"],
+  ["courgette", "zucchini"],
+  ["courgettes", "zucchini"],
 ]);
 
 const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);

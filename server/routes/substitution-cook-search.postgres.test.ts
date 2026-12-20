@@ -759,6 +759,60 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
   {
+    const pin = {"id":"f0e6729c-21b7-4663-bf4a-d2474c2a0981","ingredientId":"0d7d908a-43f3-460c-bc30-d902c91e2fcf","text":"green (general)","signature":"courgette => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"6ba6e787","ingredient_processed_id":"fcd22d52","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}]};
+    await client.query(`INSERT INTO substitution_ingredients(id,ingredient) VALUES
+      ($1,'courgette'),('courgette-extra','Courgette'),('courgette-plural','courgettes'),
+      ('zucchini-a','zucchini'),('zucchini-b','Zucchini'),('other-green','fixture other green')`, [pin.ingredientId]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+      [pin.id,pin.ingredientId,pin.text,pin.signature,pin.context,JSON.stringify(pin.components),JSON.stringify(pin.provenance)]);
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES
+      ('zucchini-tagged','zucchini-a','Yellow squash','["vegan"]'),
+      ('zucchini-other','zucchini-b','Pattypan','[]'),
+      ('other-green-row','other-green','green (general)','[]');
+      INSERT INTO substitutions(id,ingredient_id,text)
+        SELECT 'zucchini-page-' || n,'zucchini-a','Zucchini fixture ' || n FROM generate_series(1,25) n;
+    `);
+    const read = async () => (await client.query("SELECT * FROM substitutions WHERE id=$1",[pin.id])).rows;
+    const before = await read();
+    assert.equal(before.length,1);
+    const paged = async (q: string) => {
+      const p = paramsFor(q);
+      p.set("directPages", "1");
+      const first = await search(p);
+      assert.ok(first.directPage?.nextCursor);
+      p.set("directCursor", first.directPage.nextCursor);
+      const next = await search(p);
+      assert.equal(next.directPage?.nextCursor,null);
+      return [...first.direct,...next.direct].map(r=>r.id);
+    };
+    const canonical = await paged("zucchini");
+    assert.equal(canonical.length,27);
+    for (const q of ["courgette", "courgettes"]) {
+      assert.deepEqual(await paged(q),canonical);
+      assert.deepEqual((await lookup(q,"vegan")).direct.map(r=>r.id),["zucchini-tagged"]);
+      for (const key of ["ingredient","q"]) {
+        const res = await fetch(legacyUrl+"?"+new URLSearchParams({[key]:q,limit:"50"}));
+        assert.equal(res.status,200);
+        assert.ok(!((await res.json()) as {items: Row[]}).items.some(r=>r.id===pin.id));
+      }
+    }
+    const green = await lookup("green");
+    assert.ok(!green.related.some(r=>r.id===pin.id));
+    assert.deepEqual((await lookup("fixture other green")).direct.map(r=>r.id),["other-green-row"]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ('curated-courgette','courgette-extra','Curated exact swap'),('curated-courgettes','courgette-plural','Curated plural swap')");
+    for (const [q,id] of [["courgette","curated-courgette"],["courgettes","curated-courgettes"]]) {
+      assert.deepEqual((await lookup(q)).direct.map(r=>r.id),[id]);
+      assert.deepEqual((await lookup(q,"vegan")).direct,[], "filters must not cause alias fall-through");
+    }
+    await client.query("DELETE FROM substitutions WHERE id IN ('curated-courgette','curated-courgettes')");
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[pin.id,JSON.stringify({action:"Fixture reviewed method"})]);
+    assert.deepEqual((await lookup("courgette")).direct.map(r=>r.id),[pin.id]);
+    await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[pin.id]);
+    assert.deepEqual(await read(),before);
+  }
+
+  {
     const fragments = [{"id":"a47e0f83-ab7c-44d9-adab-25f1050c2ea5","ingredientId":"49504164-ec1d-4017-805b-a16ecf41d48a","text":"jar (general)","signature":"fresh ginger => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5df549b7","ingredient_processed_id":"2151e4e0","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"e67e5a11-781c-47ee-9893-ed14cb209c21","ingredientId":"743e0a57-78d0-4955-af65-6e6ce4f3589a","text":"jar (general)","signature":"gingerroot => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a2d20f3e","ingredient_processed_id":"ccee1df5","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]}];
     const words = ["fresh ginger", "gingerroot"];
     const ids = fragments.map(f => f.id);
