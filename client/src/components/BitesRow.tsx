@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/contexts/UserContext";
 import { useToast } from "@/hooks/use-toast";
 import CameraModal from "@/components/CameraModal";
+import { BiteMedia } from "@/components/bites/BiteMedia";
 import { uploadMediaUrl } from "@/lib/uploadMedia";
 import chefLogo from "../asset/logo.jpg"; // Add import to match layout
 import { MEDIA_UPLOAD_ACCEPT } from "@shared/media-types";
@@ -784,30 +785,34 @@ export function BitesRow({ className = "" }: BitesRowProps) {
               className="relative w-full min-h-[300px] aspect-[9/16] cursor-pointer touch-manipulation"
               onClick={handleViewerTap}
             >
-              {currentBite.content.type === "video" ? (
-                <video
-                  key={currentBite.id}
-                  src={currentBite.content.url}
-                  className="w-full h-full min-h-[300px] object-contain rounded-lg bg-black"
-                  ref={initializeBiteVideoAudio}
-                  autoPlay
-                  muted={isBiteMuted}
-                  playsInline
-                  preload="metadata"
-                  onLoadedMetadata={(event) => {
+              <BiteMedia
+                key={currentBite.id}
+                src={currentBite.content.url}
+                type={currentBite.content.type}
+                alt={currentBite.caption}
+                className={
+                  currentBite.content.type === "video"
+                    ? "w-full h-full min-h-[300px] object-contain rounded-lg bg-black"
+                    : "w-full h-full object-contain rounded-lg bg-black"
+                }
+                videoRef={initializeBiteVideoAudio}
+                videoProps={{
+                  autoPlay: true,
+                  muted: isBiteMuted,
+                  playsInline: true,
+                  preload: "metadata",
+                  onLoadedMetadata: (event) => {
                     logVideoLoadedMetadata("modal-viewer", event.currentTarget);
                     const duration = event.currentTarget.duration;
                     setProgress(
                       Number.isFinite(duration) && duration > 0 ? 0 : 100,
                     );
-                  }}
-                  onCanPlay={(event) =>
-                    logVideoCanPlay("modal-viewer", event.currentTarget)
-                  }
-                  onError={(event) =>
-                    logVideoError("modal-viewer", event.currentTarget)
-                  }
-                  onTimeUpdate={(event) => {
+                  },
+                  onCanPlay: (event) =>
+                    logVideoCanPlay("modal-viewer", event.currentTarget),
+                  onError: (event) =>
+                    logVideoError("modal-viewer", event.currentTarget),
+                  onTimeUpdate: (event) => {
                     const video = event.currentTarget;
                     setProgress(
                       Number.isFinite(video.duration) && video.duration > 0
@@ -817,20 +822,14 @@ export function BitesRow({ className = "" }: BitesRowProps) {
                           )
                         : 0,
                     );
-                  }}
-                  onEnded={handleNextBite}
-                  onVolumeChange={(event) => {
+                  },
+                  onEnded: handleNextBite,
+                  onVolumeChange: (event) => {
                     biteVideoMutedRef.current = event.currentTarget.muted;
                     setIsBiteMuted(event.currentTarget.muted);
-                  }}
-                />
-              ) : (
-                <img
-                  src={currentBite.content.url}
-                  alt={currentBite.caption}
-                  className="w-full h-full object-contain rounded-lg bg-black"
-                />
-              )}
+                  },
+                }}
+              />
 
               {currentBite.content.type === "video" && (
                 <Button
