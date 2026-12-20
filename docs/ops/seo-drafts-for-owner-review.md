@@ -1,0 +1,155 @@
+# Search engine drafts, for Myron's review
+
+**Status: draft. Nothing here is live, and nothing in this file changes what chefsire.com serves.** Whether search engines
+may crawl ChefSire, and what the site says about itself to them, is Myron's launch decision (GPT on #1536, 2026-12-19 22:38
+UTC: "prepare robots/sitemap/title/description as draft only, public crawl permission remains owner launch decision").
+
+Written 2026-12-20 by Claude (session `…KhT9WjT6`), from `main` at `90542a1e`.
+
+## Where the site is today
+
+Measured, with the date beside each:
+
+- **No `robots.txt`.** A request for `/robots.txt` gets the app's web page, not a robots file (GPT, live, 2026-12-20 02:38
+  UTC). Search engines treat a missing or unreadable robots file as "everything may be crawled". **So today, in effect,
+  everything may be crawled.** Nothing below would make that looser.
+- **No sitemap.** `/sitemap.xml` gets the app's "page not found" screen (same read).
+- **Every page is titled "ChefSire"**, with no description, no canonical address and no social-sharing (Open Graph) tags
+  (GPT, live, 2026-12-19 17:39 and 2026-12-20 02:38 UTC). `client/index.html` holds the one title.
+- **The staff site (`ops.chefsire.com`) already says "do not index"**, both in its page (`client/ops.html`) and in a header
+  (`server/lib/ops-host.ts`). It needs nothing from this file.
+- **The public home page still shows test posts and sample content** (GPT, 2026-12-20 02:38 UTC). Hiding them is a separate
+  owner decision about member data. It matters here because the home page is the first page a search engine would read.
+
+## Questions for Myron
+
+Plain answers are enough; "yes", "no" or "change X" to each.
+
+1. **Before launch, should search engines be told to stay away entirely?** (Draft A below.) Today nothing tells them to.
+   Telling them to stay away does not remove pages they have already seen, and it would have to be swapped for Draft B
+   on launch day.
+2. **At launch, is Draft B the right list of pages to keep out of search?** In particular:
+   - **Member profiles** (`/profile/...`): should a member's profile be findable on Google? Draft B keeps them out.
+   - **Member photos** (`/uploads/...`): should Google Images index them? Draft B keeps them out.
+3. **Is the description below right, or what should it say instead?** It is the line search results show under the name.
+4. **Are the page titles below right?**
+5. **Should Terms and Privacy be listed in the sitemap?** Draft C leaves them out until the real documents are published
+   (today they say "has not been published yet").
+
+## Draft A: before launch (only if the answer to question 1 is yes)
+
+```
+User-agent: *
+Disallow: /
+```
+
+## Draft B: at launch
+
+```
+User-agent: *
+Disallow: /api/
+Disallow: /uploads/
+Disallow: /login
+Disallow: /signup
+Disallow: /verify-email
+Disallow: /verify/
+Disallow: /settings
+Disallow: /messages
+Disallow: /notifications
+Disallow: /profile/
+Disallow: /post/new
+Disallow: /create
+Disallow: /checkout
+Disallow: /orders/
+Disallow: /store/create
+Disallow: /store/dashboard
+Disallow: /store/seller
+Disallow: /store/products/
+Disallow: /meal-planner/
+Disallow: /nutrition/my-purchases
+Disallow: /nutrition/analytics
+Disallow: /nutrition/create
+Disallow: /services/catering/bookings/
+Disallow: /services/catering/provider/bookings/
+Disallow: /cook-together/
+Disallow: /pantry
+Disallow: /allergies
+Disallow: /analytics
+
+Sitemap: https://chefsire.com/sitemap.xml
+```
+
+Why some of these are there:
+- **`/meal-planner/` includes shared meal-plan links** (`/meal-planner/shared/<token>`). Anyone holding such a link can open
+  that plan, so it must never appear in search results. A robots file is only a request, so this is a second line, not the
+  protection: the protection is that the token is never published anywhere a crawler can follow it.
+- **`/verify/` and `/verify-email`** carry one-time sign-up links.
+- **`/api/` and `/uploads/`** are the server's data and members' files, not pages.
+- The rest are signed-in member pages, which show a sign-in screen to a crawler anyway.
+
+## Draft C: the sitemap at launch
+
+Only pages that show real content to someone who is not signed in, and only fixed addresses. Individual recipes, products,
+stores and clubs are left out on purpose: they are member content, and the production data still holds test entries (see
+above). Adding them needs a sitemap built by the server from approved rows, which is a later step.
+
+**Not yet checked signed-out, one by one.** Each address must be opened signed-out, and shown to render real content,
+before it goes in the file.
+
+```
+https://chefsire.com/
+https://chefsire.com/recipes
+https://chefsire.com/recipes/baby-food
+https://chefsire.com/pet-food
+https://chefsire.com/pet-food/dogs
+https://chefsire.com/pet-food/cats
+https://chefsire.com/pet-food/birds
+https://chefsire.com/pet-food/small-pets
+https://chefsire.com/drinks
+https://chefsire.com/substitutions
+https://chefsire.com/store
+https://chefsire.com/clubs
+https://chefsire.com/competitions
+https://chefsire.com/services/catering
+https://chefsire.com/services/wedding-planning
+https://chefsire.com/about
+https://chefsire.com/contact
+```
+
+## Draft D: the description, and page titles
+
+**Description (one line, about 150 characters), for Myron to rewrite:**
+
+> ChefSire is a cooking community: share recipes, plan meals, find drinks and ingredient swaps, and book local food services.
+
+**Titles.** The pattern is "Page · ChefSire", with the home page as "ChefSire".
+
+| Address | Title |
+| --- | --- |
+| `/` | ChefSire |
+| `/recipes` | Recipes · ChefSire |
+| `/recipes/baby-food` | Baby Food · ChefSire |
+| `/pet-food` | Pet Food · ChefSire |
+| `/drinks` | Drinks · ChefSire |
+| `/substitutions` | Ingredient Substitutions · ChefSire |
+| `/store` | Marketplace · ChefSire |
+| `/clubs` | Clubs · ChefSire |
+| `/competitions` | Cooking Competitions · ChefSire |
+| `/services/catering` | Catering · ChefSire |
+| `/services/wedding-planning` | Wedding Planning · ChefSire |
+| `/about`, `/contact`, `/terms`, `/privacy` | About, Contact, Terms of Service, Privacy Policy · ChefSire |
+
+## What turning these on would involve, once approved
+
+This is the engineering side, for whichever run does it. None of it is done.
+
+- **`robots.txt` and `sitemap.xml` become two plain files in `client/public/`.** Apache serves a real file in that folder
+  as it is (`client/public/.htaccess`, "Serve real files and directories directly"), so the file arriving there **is** the
+  publishing step, and merging to `main` deploys it. That is why neither file exists yet.
+- The description goes into `client/index.html`. **That puts it on every page**, including member pages, so it must be
+  generic, as Draft D is.
+- Titles need a small per-page setting (`document.title`). It changes the browser tab and history too, which helps members
+  regardless of search.
+- Tests to add with it: the two files are served with `text/plain` and `application/xml`, not the app page; every sitemap
+  address renders real content signed-out; no address in the sitemap is matched by a `Disallow` line; and the staff host
+  still answers `noindex`.
