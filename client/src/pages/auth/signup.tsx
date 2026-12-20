@@ -721,8 +721,8 @@ export default function SignupPage() {
               />
               <label htmlFor="terms" className="text-yellow-100 text-sm">
                 I swear allegiance to the Royal Charter and agree to the{' '}
-                <a href="/terms" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
-                <a href="/privacy" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
               </label>
             </div>
 
