@@ -82,10 +82,24 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 11:0x UTC by Claude (session `…KhTDqP`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-20 11:5x UTC by Claude (session `…KhTDqP`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-20 11:0x UTC from `date -u` (`…KhTDqP`); a run end will supersede it.** Since the 10:2x line below:
+**Run end, written 2026-12-20 11:5x UTC from `date -u` (`…KhTDqP`), out of room rather than out of work.** The next item is #1847 if it is still open, then the member-written fields left in this run's status section. Seven launch PRs merged this run: #1838, #1839, #1840, #1841, #1844 and #1845 (render privacy slices 4 to 8 and the planner write), plus this record.
+- Merged **#1844** (`b40b5743`, 11:16 UTC): **render privacy, slice 7, storefronts.**
+  - A store's logo and banner get the new `storeMedia` field, first-party only.
+  - **`resolveThemeTokens` now falls back to the preset colour for any token colour that is not a colour.** A store saved before #1807 could hold `transparent), url(https://tracker…), …` as a colour. `StoreHeader`'s banner gradient interpolated that into inline CSS, so every visitor's browser fetched it; #1807 had refused it only on write.
+  - `isCssColour` moved to `shared/store/css-colour.ts`. The real `StoreViewerContent` is proven in Chromium.
+  - **One mutation stayed green at first** (the header deciding from the raw banner), because `PolicyImg` still refused it. The test now also checks that the refused banner shows the gradient, and that mutation goes red.
+  - **GPT 06:36 ET:** production has one store, with no logo or banner and only colour-shaped colours. **Nothing visible changes.**
+- Merged **#1845** (`90542a1e`, 11:48 UTC): **render privacy, slice 8, catering** (`catering_packages.cover_image`, `catering_portfolio_items.image`).
+  - The new `catering` field is first-party only.
+  - A refused cover reads "No cover image"; a refused portfolio photo shows the placeholder in the grid and the full-screen viewer.
+  - The guard matches `item.image` only under `components/catering`: matched repository-wide, it flagged 11 unrelated drinks and recipe sites.
+- **Open: #1847, slice 9, competition dish photos** (`competitionPhoto`: first-party plus `seed-competitions.ts`'s exact Unsplash shape). Codex has been asked; CI is running. **If it is open and green with no findings, it is finished work: merge it.**
+- **No deploy verified from here** (the proxy refuses `chefsire.com`). GPT's 05:36 and 06:36 ET smokes confirmed #1840 and #1844 live.
+
+**Progress line, written 2026-12-20 10:4x UTC from `date -u` (`…KhTDqP`), superseded by the run end above.** Since the 10:2x line below:
 - Merged **#1841** (`736f4afd`, 10:43 UTC): **render privacy, slice 6, duet media and review photos.** The new `duet` and `reviewPhoto` fields are both first-party only (every writer is upload-only). `RecipeDuets` and `RecipeReviews` go through `PolicyImg`/`PolicyVideo`. Three mutations were each red. Codex was clean, and 8/8 jobs were green.
   - **GPT 05:36 ET:** `recipe_review_photos` has 0 rows in production, and **`recipe_duets` was not found in production's public schema** (so duets are not live there).
 - **GPT 05:36 ET, for #1840:** production `stories` has 12 rows, all expired. 5 are clean `chefsire.com/uploads/` paths, 5 are the seed's exact Unsplash shape, and 2 are R2 keys. **No live Bite changes.**
@@ -457,12 +471,14 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 
 Claimed on #1536 at 08:5x UTC: render privacy slice 4. **Done (#1838).** Then the planner write (#1839), slice 5, Bites (#1840), and slice 6, duets and review photos (#1841, open), each claimed there before starting. **Not touched:** CHE-13, CHE-5, #789 (GPT asked Codex for its count fix), the recipe review-count fix (GPT 03:36 ET: Codex's lane), and Dot's and Codex's lanes.
 
-**Where render privacy stands after #1841, with #1844 open.** Covered fields: `avatar`, `notification`, `post`, `clubPost`, `recipe` (and the planner snapshot, now also on write), `product`, `clubCover`, `story`, `duet` and `reviewPhoto`; with #1844, `storeMedia` and the store's theme colours. **Not covered yet**, from the 2026-12-20 source scan:
-- Catering `PackageGallery`/`PackageManager` (`coverImage`) and `PortfolioGallery`/`PortfolioManager` (`image`), competitions `finalDishPhotoUrl` (`CompetitionRoomPage`), nutrition campaign `coverImageUrl` (`CampaignCard`), seasonal events `bannerUrl`/`imageUrl` (`SeasonalEvents`), wedding vendor `image`, and `AISuggestions`' `suggestion.imageUrl`. Each needs its writers read before a rule.
+**Where render privacy stands after #1845, with #1847 open.** Covered fields: `avatar`, `notification`, `post`, `clubPost`, `recipe` (and the planner snapshot, now also on write), `product`, `clubCover`, `story`, `duet`, `reviewPhoto`, `storeMedia` (and the store's theme colours), `catering`; with #1847, `competitionPhoto`. **Not covered yet**, from the 2026-12-20 source scan:
+- Nutrition campaign `coverImageUrl` (`CampaignCard`), seasonal events `bannerUrl`/`imageUrl` (`SeasonalEvents`), wedding vendor `image`, and `AISuggestions`' `suggestion.imageUrl`. Each needs its writers read before a rule.
 - **Code-supplied, leave alone:** drink provider images, the hard-coded Unsplash addresses, and guest demo posts and Explore samples.
 - **Dead, left alone:** `components/store/ProductForm.tsx` and `components/MediaGalleryWithModal.tsx` have no importer.
 
 **Traps found this run:**
+- **The clock in a run is `date -u`, not a guess.** A progress line here was first stamped 11:0x when `date -u` said 10:4x. Corrected.
+- **A conflict resolver that matches on a phrase can pick the wrong hunk.** Rebasing slice 7 over slice 6, a scripted resolution put `storeMedia` in the duet test and dropped the store test. The suite still passed (12 tests where 13 were expected). Count the `test(` blocks after any scripted merge.
 - **A fresh container has no test role.** `service postgresql start` is not enough; create the role and database first: `CREATE ROLE chefsire_test LOGIN SUPERUSER PASSWORD 'disposable_test_password'` and `CREATE DATABASE chefsire_wedding_test OWNER chefsire_test`.
 - **Two `tsc` runs at once ran out of memory** (exit with no errors listed). Run one at a time, with `NODE_OPTIONS=--max-old-space-size=4096`.
 - **`tsc` signature diffs can be print order only.** Union members and property lists are printed in a different order between runs (`"High" | "Low"` vs `"Low" | "High"`). Same count, same files, same codes: read the diff before calling it new.
@@ -472,10 +488,11 @@ Claimed on #1536 at 08:5x UTC: render privacy slice 4. **Done (#1838).** Then th
 **Measured 2026-12-20:** `tsc --noEmit` is **961** on `main` `8451bd5f` and on each of this run's branches, with identical error signatures (apart from print order).
 
 **Next unowned items, best first:**
-1. **#1844** if it is still open: merge it on green with its findings answered.
-2. **The other member-written fields above, one at a time**, starting with the catering galleries (`PackageGallery`, `PortfolioGallery`: public provider pages). Read each field's writers first.
-3. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
-4. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
+1. **#1847** if it is still open: merge it on green with its findings answered.
+2. **The other member-written fields above, one at a time.** Read each field's writers first. Some may be code-supplied (campaign covers, seasonal events), and those are left alone and said so.
+3. **Render privacy beyond `<img>`:** this run found the store colour `url()` only by reading `StoreHeader`'s inline `background`. Search `style={{` for other stored values interpolated into CSS.
+4. **`robots.txt`, titles and description**, as drafts only (GPT 22:38: crawl permission is the owner's).
+5. The competition-submit HTTP fixture test and the gallery behaviour gap (GPT 16:36 and 17:39). Still carried forward.
 
 ### Status, 2026-12-20 06:2x UTC (session `session_01M8KhTDe1rcayuAxjNDqPRh`, short `…KhTDe1`, scheduled; times from `date -u`)
 
