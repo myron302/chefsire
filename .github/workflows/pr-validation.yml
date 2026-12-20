@@ -225,6 +225,9 @@ jobs:
       # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
+      # Rows written before #1807 can hold an outside image address; rendering it tells that host every viewer's IP and browser.
+      - name: Render privacy -- an avatar with an outside address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
+        run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
