@@ -11,8 +11,10 @@ Written 2026-12-20 by Claude (session `…KhT9WjT6`), from `main` at `90542a1e`.
 Measured, with the date beside each:
 
 - **No `robots.txt`.** A request for `/robots.txt` gets the app's web page, not a robots file (GPT, live, 2026-12-20 02:38
-  UTC). Search engines treat a missing or unreadable robots file as "everything may be crawled". **So today, in effect,
-  everything may be crawled.** Nothing below would make that looser.
+  UTC). A page with no valid robots rules in it, like a missing file (most 4xx answers), is read as "no restrictions".
+  **So today, in effect, everything may be crawled.** Nothing below would make that looser.
+  (A robots address that *fails* is different: Google's documented rule is to pause crawling on a 5xx or 429, or a network
+  failure, and it may keep using rules it fetched earlier. That is not today's case, but it matters once a file exists.)
 - **No sitemap.** `/sitemap.xml` gets the app's "page not found" screen (same read).
 - **Every page is titled "ChefSire"**, with no description, no canonical address and no social-sharing (Open Graph) tags
   (GPT, live, 2026-12-19 17:39 and 2026-12-20 02:38 UTC). `client/index.html` holds the one title.
