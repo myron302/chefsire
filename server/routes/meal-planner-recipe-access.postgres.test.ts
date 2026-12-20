@@ -127,6 +127,45 @@ if (!PG_URL) {
     assert.equal((await call("POST", "/api/meal-planner/week/assistant-apply", "member", op({ recipeId: recipe.private }))).status, 200);
   });
 
+  test("the planner's copy of a recipe picture is stored only in a shape the recipe render rule allows; the meal is saved either way", async () => {
+    // Shared weeks show this picture to other viewers (anonymous ones too), so an outside address stored here would make their browsers
+    // contact that host. The client sends the picked recipe's own picture: TheMealDB's thumbnail, the seed's Unsplash photo, or an upload.
+    const MEALDB = "https://www.themealdb.com/images/media/meals/llcbn01574260722.jpg";
+    const SEED = "https://images.unsplash.com/photo-1551782450-a2132b4ba21d?w=400&h=600&fit=crop&auto=format";
+    const stored = async (name: string) =>
+      (await local.query(`SELECT source_recipe_image_url FROM meal_plan_entries WHERE custom_name = $1`, [name])).rows.map((r) => r.source_recipe_image_url);
+    const cases: Array<[string, unknown, string | null]> = [
+      ["mealdb", MEALDB, MEALDB],
+      ["seed", SEED, SEED],
+      ["upload", "/uploads/recipes/a.png", "/uploads/recipes/a.png"],
+      // An absolute ChefSire upload is stored as the path the client renders (normalizeMediaUrl), not dropped.
+      ["absolute-upload", "https://chefsire.com/uploads/recipes/b.png", "/uploads/recipes/b.png"],
+      ["outside", "https://tracker.evil.example/pixel.gif", null],
+      ["mealdb-other-path", "https://www.themealdb.com/images/ingredients/Lime.png", null],
+      ["http", "http://www.themealdb.com/images/media/meals/a.jpg", null],
+      ["script", "javascript:alert(1)", null],
+      ["svg", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", null],
+      ["non-string", { src: MEALDB }, null],
+    ];
+    for (const [name, value, want] of cases) {
+      const r = await addEntry("outsider", { name, sourceRecipeId: "mealdb_123", sourceRecipeImageUrl: value });
+      assert.equal(r.status, 201, `${name}: ${r.text}`);
+      assert.equal(r.json.entry.sourceRecipeImageUrl, want, `${name}: the answer echoes what was stored`);
+      assert.deepEqual(await stored(name), [want], name);
+    }
+    const op = (name: string, value: unknown) => ({ operations: [{ date: DAY, mealType: "lunch", meal: { name, sourceRecipeId: "mealdb_123", sourceRecipeImageUrl: value } }] });
+    for (const [name, value, want] of [["ai-mealdb", MEALDB, MEALDB], ["ai-outside", "https://tracker.evil.example/ai.gif", null]] as const) {
+      const r = await call("POST", "/api/meal-planner/week/assistant-apply", "outsider", op(name, value));
+      assert.equal(r.status, 200, `${name}: ${r.text}`);
+      assert.deepEqual(await stored(name), [want], name);
+    }
+    // The week read still shows a linked local recipe's own picture when the copy was dropped.
+    await local.query(`UPDATE recipes SET image_url = '/uploads/recipes/pancakes.png' WHERE id = $1`, [recipe.public]);
+    assert.equal((await addEntry("member", { name: "linked", mealType: "breakfast", recipeId: recipe.public, sourceRecipeImageUrl: "https://tracker.evil.example/x.gif" })).status, 201);
+    assert.equal((await week("member")).text.includes("/uploads/recipes/pancakes.png"), true);
+    assert.equal((await week("member")).text.includes("tracker.evil.example"), false);
+  });
+
   test("a member reads their private recipe in their own week; losing membership redacts it on the next read", async () => {
     await addEntry("member", { name: PRIVATE_TITLE, recipeId: recipe.private });
     const before = await week("member");

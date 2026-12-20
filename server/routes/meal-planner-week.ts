@@ -15,6 +15,8 @@ import {
 import { optionalAuth, requireAuth } from "../middleware";
 import { ensureMealPlannerWeekSchema, mealPlannerWeekSchemaInit } from "./meal-planner-week/schema.js";
 import { initGuard } from "../lib/retryable-init.js";
+import { normalizeR2PublicBase, renderableImageSrc } from "../../shared/image-source-policy.js";
+import { normalizeMediaUrl } from "../../shared/media-url.js";
 import { ensureMealSocialSchema, getSharedWeekSocialStats } from "./meal-social.js";
 import { recordMealPlannerEvent } from "./meal-planner-events.js";
 import { classifyLocalRecipeRefs, filterVisibleRecipeIds, recipeVisibleToViewer, redactUnavailableRecipes } from "../lib/recipe-visibility.js";
@@ -1561,6 +1563,19 @@ router.post("/week/generate", requireAuth, async (req: Request, res: Response) =
 });
 
 
+/**
+ * The planner's copy of a recipe picture (`meal_plan_entries.source_recipe_image_url`), as it may be stored: the address the client
+ * would render under the `recipe` rule (shared/image-source-policy.ts), or null. The client sends the picked recipe's own picture, so
+ * every legitimate value already fits that rule; anything else (an outside host, a script URL, a non-string) is stored as null and
+ * the meal is still saved. A shared week shows this picture to other viewers, anonymous ones included, so storing an outside address
+ * would let one member make every viewer's browser contact their server. A linked local recipe still shows its own picture: the
+ * week read falls back to `recipes.image_url` when the copy is null.
+ */
+function plannerSnapshotImage(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return renderableImageSrc(normalizeMediaUrl(value), "recipe", normalizeR2PublicBase(process.env.R2_PUBLIC_BASE_URL));
+}
+
 // ============================================================
 // POST /api/meal-planner/week/entry
 // Adds a custom meal entry for a specific day/meal type in the active week plan.
@@ -1641,7 +1656,7 @@ router.post("/week/entry", requireAuth, async (req: Request, res: Response) => {
         source: source || null,
         sourceRecipeId: sourceRecipeId ? String(sourceRecipeId) : null,
         sourceRecipeTitle: sourceRecipeTitle ? String(sourceRecipeTitle) : null,
-        sourceRecipeImageUrl: sourceRecipeImageUrl ? String(sourceRecipeImageUrl) : null,
+        sourceRecipeImageUrl: plannerSnapshotImage(sourceRecipeImageUrl),
         sourceRecipeServings: sourceRecipeServings ? toNonNegativeRoundedInt(sourceRecipeServings) : null,
         sourceRecipeUrl: sourceRecipeUrl ? String(sourceRecipeUrl) : null,
       })
@@ -1745,7 +1760,7 @@ router.post("/week/entry", requireAuth, async (req: Request, res: Response) => {
         source: source || null,
         sourceRecipeId: sourceRecipeId ? String(sourceRecipeId) : null,
         sourceRecipeTitle: sourceRecipeTitle ? String(sourceRecipeTitle) : null,
-        sourceRecipeImageUrl: sourceRecipeImageUrl ? String(sourceRecipeImageUrl) : null,
+        sourceRecipeImageUrl: entry.sourceRecipeImageUrl ?? null,
         sourceRecipeServings: sourceRecipeServings ? toNonNegativeRoundedInt(sourceRecipeServings) : null,
         sourceRecipeUrl: sourceRecipeUrl ? String(sourceRecipeUrl) : null,
       },
@@ -1800,7 +1815,7 @@ router.post("/week/assistant-apply", requireAuth, async (req: Request, res: Resp
           await tx.delete(mealPlanEntries).where(eq(mealPlanEntries.id, operation.currentMealId));
         }
         const meal = operation.meal;
-        await tx.insert(mealPlanEntries).values({ mealPlanId: plan.id, recipeId: localRecipeIdFor(meal), date: startOfDay(operation.date), mealType: operation.mealType, servings: 1, customName: String(meal.name).trim(), customCalories: toNonNegativeRoundedInt(meal.calories), customProtein: toNonNegativeRoundedInt(meal.protein), customCarbs: toNonNegativeRoundedInt(meal.carbs), customFat: toNonNegativeRoundedInt(meal.fat), mealItems: Array.isArray(meal.mealItems) ? meal.mealItems : null, source: "ai-plan-assistant", sourceRecipeId: meal.sourceRecipeId ? String(meal.sourceRecipeId) : null, sourceRecipeTitle: meal.sourceRecipeTitle ? String(meal.sourceRecipeTitle) : null, sourceRecipeImageUrl: meal.sourceRecipeImageUrl ? String(meal.sourceRecipeImageUrl) : null, sourceRecipeServings: meal.sourceRecipeServings ? toNonNegativeRoundedInt(meal.sourceRecipeServings) : null, sourceRecipeUrl: meal.sourceRecipeUrl ? String(meal.sourceRecipeUrl) : null });
+        await tx.insert(mealPlanEntries).values({ mealPlanId: plan.id, recipeId: localRecipeIdFor(meal), date: startOfDay(operation.date), mealType: operation.mealType, servings: 1, customName: String(meal.name).trim(), customCalories: toNonNegativeRoundedInt(meal.calories), customProtein: toNonNegativeRoundedInt(meal.protein), customCarbs: toNonNegativeRoundedInt(meal.carbs), customFat: toNonNegativeRoundedInt(meal.fat), mealItems: Array.isArray(meal.mealItems) ? meal.mealItems : null, source: "ai-plan-assistant", sourceRecipeId: meal.sourceRecipeId ? String(meal.sourceRecipeId) : null, sourceRecipeTitle: meal.sourceRecipeTitle ? String(meal.sourceRecipeTitle) : null, sourceRecipeImageUrl: plannerSnapshotImage(meal.sourceRecipeImageUrl), sourceRecipeServings: meal.sourceRecipeServings ? toNonNegativeRoundedInt(meal.sourceRecipeServings) : null, sourceRecipeUrl: meal.sourceRecipeUrl ? String(meal.sourceRecipeUrl) : null });
       }
       return plan;
     });
