@@ -327,3 +327,13 @@ test("Cook accepts twelve exact vegetable plurals and leaves prepared forms sepa
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook recognizes three printed mape names without broadening ordinary chestnuts", () => {
+  for (const [q, owner] of [["tahitian chestnut", "mape"], ["polynesian chestnut", "mape"], ["fiji chestnut", "mape"], ["chestnuts", "chestnut"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  assert.equal(cookIngredientFallback("water chestnuts"), "water chestnut");
+  for (const q of ["shelled mape", "italian chestnuts", "roasted chestnuts", "tahitian chestnut flour", "masticha"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
