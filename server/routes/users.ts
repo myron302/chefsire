@@ -1,6 +1,7 @@
 import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/users.ts
 import { Router } from "express";
+import { isFirstPartyUpload, normalizeR2PublicBase } from "@shared/image-source-policy";
 import { z } from "zod";
 import { storage, UsernameInvalidError } from "../storage";
 import { requireAuth, optionalAuth } from "../middleware";
@@ -70,9 +71,9 @@ r.get("/:id/avatar", async (req, res) => {
     const avatar = user?.avatar;
     if (!user || !avatar) return res.status(404).end();
     if (!isInlineImageDataUri(avatar)) {
-      // Already a real URL: send the browser there (only same-site paths or https).
-      if (avatar.startsWith("/") && !avatar.startsWith("//")) return res.redirect(302, avatar);
-      if (avatar.startsWith("https://")) return res.redirect(302, avatar);
+      // Already a real URL: redirect only to a ChefSire upload. Until 2026-12-20 this followed ANY https avatar, which let an outside
+      // address stored before #1807 reach a viewer's browser through a first-party path (shared/image-source-policy.ts).
+      if (isFirstPartyUpload(avatar, normalizeR2PublicBase(process.env.R2_PUBLIC_BASE_URL))) return res.redirect(302, avatar);
       return res.status(404).end();
     }
     const decoded = decodeInlineImage(avatar);
