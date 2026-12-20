@@ -16,6 +16,10 @@
  *        #1807), so it gets exactly the avatar hosts and no more.
  *      post (`posts.image_url`, `posts.additional_images`, picture or video): only `server/seed.ts`, which writes
  *        `https://images.unsplash.com/photo-<id>?...`. That exact path shape is allowed, nothing else on that host.
+ *      recipe (`recipes.image_url`, and the planner's `meal_plan_entries.source_recipe_image_url` snapshot of it): TheMealDB import
+ *        (`recipe.service.ts`, `recipes-service.ts`: `strMealThumb`, `https://www.themealdb.com/images/media/meals/<name>.<ext>`) and
+ *        `server/seed.ts` (`https://images.unsplash.com/photo-<id>`), each in exactly that path shape. Paprika import is not listed:
+ *        it is paused (#1795) and took any host. The planner snapshot accepts any string on write, so the render rule is what holds.
  *      clubPost (`club_posts.image_url`, picture or video): no outside writer at all (the club post route, and the legacy media
  *        remediation, which rewrites to R2), so first-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
@@ -29,7 +33,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -39,10 +43,17 @@ const AVATAR_PROVIDERS: readonly ProviderRule[] = Object.freeze([
   { host: "api.dicebear.com" },
 ]);
 
+/** `server/seed.ts` writes only `https://images.unsplash.com/photo-<id>?<sizing>`, so nothing else on that host is allowed. */
+const SEED_UNSPLASH: ProviderRule = Object.freeze({ host: "images.unsplash.com", path: /^\/photo-[A-Za-z0-9-]{1,100}$/ });
+
 export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly ProviderRule[]>> = Object.freeze({
   avatar: AVATAR_PROVIDERS,
   notification: AVATAR_PROVIDERS,
-  post: Object.freeze([{ host: "images.unsplash.com", path: /^\/photo-[A-Za-z0-9-]{1,100}$/ }]),
+  post: Object.freeze([SEED_UNSPLASH]),
+  recipe: Object.freeze([
+    { host: "www.themealdb.com", path: /^\/images\/media\/meals\/[A-Za-z0-9_-]{1,100}\.(?:jpg|jpeg|png)$/ },
+    SEED_UNSPLASH,
+  ]),
   clubPost: Object.freeze([]),
 });
 

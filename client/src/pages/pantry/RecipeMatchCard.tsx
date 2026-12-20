@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { matchColor, matchLabel, type RecipeMatch } from "./recipe-matches-model";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 export function RecipeMatchCard({ recipe }: { recipe: RecipeMatch }) {
   return (
@@ -13,8 +15,10 @@ export function RecipeMatchCard({ recipe }: { recipe: RecipeMatch }) {
         {/* Recipe Image */}
         {recipe.imageUrl && (
           <div className="relative h-48 bg-gray-100">
-            <img
+            <PolicyImg
+              field="recipe"
               src={recipe.imageUrl}
+              fallbackSrc={MEDIA_PLACEHOLDER}
               alt={recipe.title}
               className="w-full h-full object-cover"
             />

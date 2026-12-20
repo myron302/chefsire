@@ -8,6 +8,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/use-toast";
 import { resolveCanonicalPetFoodSlug } from "@/data/pet-food/canonical";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 interface AutocompleteResult {
   users: Array<{
@@ -441,8 +443,10 @@ export default function SearchAutocomplete() {
                         )}
                       >
                         {recipe.imageUrl && (
-                          <img
+                          <PolicyImg
+                            field="recipe"
                             src={recipe.imageUrl}
+                            fallbackSrc={MEDIA_PLACEHOLDER}
                             alt={recipe.title}
                             className="h-10 w-10 rounded object-cover flex-shrink-0"
                           />

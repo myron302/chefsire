@@ -7,6 +7,8 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Heart, Play, User2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type RecipeDuet = {
   id: string;
@@ -167,8 +169,10 @@ function DuetCard({ duet, onLike }: { duet: RecipeDuet; onLike: () => void }) {
         {/* Original Recipe Side */}
         <div className="relative aspect-video bg-muted">
           {duet.recipe?.imageUrl ? (
-            <img
+            <PolicyImg
+              field="recipe"
               src={duet.recipe.imageUrl}
+              fallbackSrc={MEDIA_PLACEHOLDER}
               alt="Original recipe"
               className="w-full h-full object-cover opacity-60"
             />
