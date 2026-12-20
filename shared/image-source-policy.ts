@@ -9,9 +9,17 @@
  *    own `/api/users/<id>/avatar?v=<version>`;
  *  - or an `https://` address on a provider host that has a NAMED writer for THIS field (provenance, not "whatever was observed"):
  *      avatar: `lh3.googleusercontent.com` (Google sign-in) and `api.dicebear.com` (seed data).
- *    Facebook and TikTok sign-in avatars are not listed: their hosts are not in the code and none was observed in production (GPT's
- *    count), so they render as the placeholder until a host is confirmed from provenance.
- * Anything else renders as the placeholder, and NO request is made for it.
+ *        Facebook and TikTok sign-in avatars are not listed: their hosts are not in the code and none was observed in production
+ *        (GPT's count), so they render as the placeholder until a host is confirmed from provenance.
+ *      notification (`notifications.image_url`): a snapshot taken when the notice was written, never refreshed. Its writers copy the
+ *        actor's `users.avatar` (notification-service.ts, drinks.ts) or a product's first image (store-drops.ts, first-party since
+ *        #1807), so it gets exactly the avatar hosts and no more.
+ *      post (`posts.image_url`, `posts.additional_images`, picture or video): only `server/seed.ts`, which writes
+ *        `https://images.unsplash.com/photo-<id>?...`. That exact path shape is allowed, nothing else on that host.
+ *      clubPost (`club_posts.image_url`, picture or video): no outside writer at all (the club post route, and the legacy media
+ *        remediation, which rewrites to R2), so first-party only.
+ * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
+ * fetched by the viewer's browser exactly like a picture.
  */
 
 /** One path segment of a generated media key: no leading dot, so `.` and `..` are impossible (the server's member-media rule). */
@@ -21,10 +29,21 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost";
 
-export const PROVIDER_IMAGE_HOSTS: Readonly<Record<ImageField, readonly string[]>> = Object.freeze({
-  avatar: Object.freeze(["lh3.googleusercontent.com", "api.dicebear.com"]),
+/** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
+type ProviderRule = { readonly host: string; readonly path?: RegExp };
+
+const AVATAR_PROVIDERS: readonly ProviderRule[] = Object.freeze([
+  { host: "lh3.googleusercontent.com" },
+  { host: "api.dicebear.com" },
+]);
+
+export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly ProviderRule[]>> = Object.freeze({
+  avatar: AVATAR_PROVIDERS,
+  notification: AVATAR_PROVIDERS,
+  post: Object.freeze([{ host: "images.unsplash.com", path: /^\/photo-[A-Za-z0-9-]{1,100}$/ }]),
+  clubPost: Object.freeze([]),
 });
 
 /**
@@ -56,7 +75,7 @@ export function isFirstPartyUpload(value: string, r2Base: string | null): boolea
 export function renderableImageSrc(value: unknown, field: ImageField, r2Base: string | null): string | null {
   if (typeof value !== "string" || value.length === 0) return null;
   if (isFirstPartyUpload(value, r2Base)) return value;
-  if (field === "avatar" && OWN_AVATAR_ROUTE.test(value)) return value;
+  if ((field === "avatar" || field === "notification") && OWN_AVATAR_ROUTE.test(value)) return value;
   if (value.startsWith("data:")) return value.length <= 4_000_000 && INLINE_RASTER.test(value) ? value : null;
   if (value.length > 2048) return null;
   let parsed: URL;
@@ -67,5 +86,12 @@ export function renderableImageSrc(value: unknown, field: ImageField, r2Base: st
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return null;
   // Exact spelling only: the string must itself begin `https://<listed host>/`, so no backslash, case or userinfo variant slips through.
-  return PROVIDER_IMAGE_HOSTS[field].some((host) => parsed.hostname === host && value.startsWith(`https://${host}/`)) ? value : null;
+  if (!Object.prototype.hasOwnProperty.call(PROVIDER_IMAGE_RULES, field)) return null;
+  const rules = PROVIDER_IMAGE_RULES[field];
+  return rules.some(
+    (rule) =>
+      parsed.hostname === rule.host && value.startsWith(`https://${rule.host}/`) && (!rule.path || rule.path.test(parsed.pathname)),
+  )
+    ? value
+    : null;
 }

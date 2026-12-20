@@ -40,6 +40,8 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MEDIA_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg, PolicyVideo } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type Club = {
   id: string;
@@ -1258,9 +1260,9 @@ export default function ClubPage() {
 
                       {p.imageUrl ? (
                         isVideoUrl(p.imageUrl) ? (
-                          <video src={p.imageUrl} controls className="w-full rounded-lg max-h-[520px] object-cover" />
+                          <PolicyVideo field="clubPost" src={p.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} controls className="w-full rounded-lg max-h-[520px] object-cover" />
                         ) : (
-                          <img src={p.imageUrl} alt="Post media" className="w-full rounded-lg max-h-[520px] object-cover" />
+                          <PolicyImg field="clubPost" src={p.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt="Post media" className="w-full rounded-lg max-h-[520px] object-cover" />
                         )
                       ) : null}
 
