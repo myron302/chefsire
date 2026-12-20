@@ -46,6 +46,46 @@ if (!URL_ENV) {
    * Authorization
    * ----------------------------------------------------------------------------------------------------------- */
 
+  test("new-commerce gate: a customer not on the Catering sandbox allowlist is refused before any credential read, attempt row or Square call; an open attempt is not reused for them, and an earlier checkout is never denied", async () => {
+    await run(async (h) => {
+      const providerId = await h.user("provider");
+      const customerId = await h.user("customer", { sandboxTester: false });
+      await h.connectProvider(providerId);
+      const { bookingId, invoiceIds } = await h.booking({ providerId, customerId, invoices: [{ kind: "deposit", amountCents: 40000 }] });
+      const requests = h.fake.requests.length;
+      const refused = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
+      assert.deepEqual(refused, { kind: "refused", status: 503, code: "CHECKOUT_NOT_AVAILABLE", message: "Checkout isn't available right now. Nothing was charged." });
+      assert.equal((await h.q(`SELECT count(*)::int n FROM catering_booking_payment_attempts WHERE booking_id = $1`, [bookingId]))[0].n, 0, "no attempt row");
+      // That the gate also runs before the credential read (which can refresh a token at Square) is pinned by order in new-commerce-gate.test.ts:
+      // here the read is served locally, so a gate placed after it would still pass this line.
+      assert.equal(h.fake.requests.length, requests, "Square was not asked anything");
+
+      // Listed, the same customer gets a checkout; taken off the list again, they are refused even though that open attempt exists.
+      const { allowSandboxCommerce } = await import("../test-support/sandbox-commerce-allowlist");
+      const previous = process.env.SQUARE_SANDBOX_COMMERCE_ALLOWLIST_CATERING;
+      allowSandboxCommerce("catering", customerId);
+      const listed = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
+      process.env.SQUARE_SANDBOX_COMMERCE_ALLOWLIST_CATERING = previous ?? "";
+      assert.equal(listed.kind, "ok");
+      const after = h.fake.requests.length;
+      const again = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
+      assert.equal(again.kind, "refused");
+      if (again.kind !== "refused") throw new Error("not refused");
+      assert.equal(again.code, "CHECKOUT_NOT_AVAILABLE");
+      // That earlier checkout may already have been paid, so the refusal must not say nothing was charged (Codex on #1826).
+      assert.equal(again.message, "A new Square checkout isn't available right now. If you already paid on an earlier checkout, it will be applied once it can be confirmed. Please do not pay again.");
+      assert.doesNotMatch(again.message, /nothing was charged/i);
+      assert.equal((await h.q(`SELECT count(*)::int n FROM catering_booking_payment_attempts WHERE booking_id = $1`, [bookingId]))[0].n, 1, "still the one attempt");
+      assert.equal(h.fake.requests.length, after, "and no further Square call");
+
+      // An earlier payment already in review keeps the existing review answer: do not pay again until it is resolved.
+      await h.q(`UPDATE catering_booking_payment_attempts SET state = 'reconciliation_required', processor_payment_count = 2, reconciliation_reason = 'multiple_payments' WHERE booking_id = $1`, [bookingId]);
+      const inReview = await h.payments.createPayment({ bookingId, invoiceId: invoiceIds[0], userId: customerId });
+      assert.deepEqual(inReview, { kind: "refused", status: 409, code: "catering_square_payment_review", message: CATERING_SQUARE_COPY.paymentReview });
+      assert.equal(h.fake.requests.length, after, "still no Square call");
+    });
+  });
+
   test("the booking's customer can create an attempt on the provider's own Square account, with the provider's verified merchant and location", async () => {
     await run(async (h) => {
       const s = await scene(h);

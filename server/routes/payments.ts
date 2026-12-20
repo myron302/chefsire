@@ -14,6 +14,7 @@ import { ProviderReconciliationRequiredError } from "../lib/provider-reconciliat
 import { getSquareClient } from "../lib/square-client";
 import { squareEnvironmentConfigured } from "../lib/square-integration";
 import { tryResolveSquareEnvironment } from "../lib/square-environment";
+import { isPlaceholderSetting, NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
 import {
   completeMarketplaceCapture,
   productionCheckoutDeps,
@@ -90,6 +91,11 @@ router.post("/create-payment", requireAuth, async (req, res) => {
     // checkout. Orders already mid-capture still reconcile normally.
     if (order.paymentStatus === "unverified" && isSampleProduct({ id: order.productId, sellerId: order.sellerId })) {
       return res.status(409).json({ ok: false, code: SAMPLE_LISTING_CODE, error: SAMPLE_LISTING_MESSAGE });
+    }
+    // A FRESH capture (an order Square has never been sent) needs the new-commerce gate (lib/new-commerce-gate), whenever the order was
+    // created. `capture_pending` and `capture_reconciliation` replay one persisted request under its one key: recovery, never a new charge.
+    if (order.paymentStatus === "unverified" && !newCommerceAllowed(buyerId, "marketplace")) {
+      return res.status(503).json({ ok: false, code: NEW_COMMERCE_UNAVAILABLE_CODE, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE });
     }
     if (order.paymentStatus !== "capture_reconciliation" && (!process.env.SQUARE_ACCESS_TOKEN || !process.env.SQUARE_LOCATION_ID || !squareEnvironmentConfigured())) {
       return res.status(503).json({
@@ -373,15 +379,14 @@ router.post("/refund", requireAuth, async (req, res) => {
 router.get("/square-config", (_req, res) => {
   // Same authoritative policy as every server-side Square call: never advertise an environment the server would refuse to use.
   const environment = tryResolveSquareEnvironment();
-  if (!environment) return res.status(503).json({ ok: false, error: "Square is not configured" });
-  res.json({
-    ok: true,
-    config: {
-      applicationId: process.env.SQUARE_APPLICATION_ID || "SANDBOX_APP_ID",
-      locationId: process.env.SQUARE_LOCATION_ID || "SANDBOX_LOCATION_ID",
-      environment,
-    },
-  });
+  // Never hand the card form a stand-in id: before 2026-12-20 a missing id was answered as `SANDBOX_APP_ID` / `SANDBOX_LOCATION_ID`,
+  // which Square's script then rejected with an unexplained "Failed to load payment form".
+  const applicationId = process.env.SQUARE_APPLICATION_ID?.trim();
+  const locationId = process.env.SQUARE_LOCATION_ID?.trim();
+  if (!environment || !applicationId || !locationId || isPlaceholderSetting(applicationId) || isPlaceholderSetting(locationId)) {
+    return res.status(503).json({ ok: false, error: "Square is not configured" });
+  }
+  res.json({ ok: true, config: { applicationId, locationId, environment } });
 });
 
 export default router;

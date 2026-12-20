@@ -16,6 +16,7 @@ import { isSampleProduct, SAMPLE_LISTING_CODE, SAMPLE_LISTING_MESSAGE } from "..
 import { canMarkShipped } from "../../shared/marketplace-order-status";
 import { isAccountHidden } from "../lib/account-status";
 import { CommerceAccountUnavailableError, lockActiveCommerceAccounts } from "../lib/commerce-account-lock";
+import { NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
 
 const router = Router();
 
@@ -74,6 +75,12 @@ router.post("/checkout", requireAuth, async (req, res) => {
         return res.status(409).json({ ok: false, code: "CHECKOUT_IDEMPOTENCY_CONFLICT", error: "Checkout identity was already used for different inputs" });
       }
       return res.json({ ok: true, message: "Order already created", order: toClientOrder(existingOrder) });
+    }
+
+    // A replay above returns an order that already exists. Anything past here creates a NEW one, so it needs the new-commerce gate
+    // (lib/new-commerce-gate) before the first read of the product and well before the insert.
+    if (!newCommerceAllowed(buyerId, "marketplace")) {
+      return res.status(503).json({ ok: false, code: NEW_COMMERCE_UNAVAILABLE_CODE, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE });
     }
 
     // Load every price, seller, availability and commission input from the DB.

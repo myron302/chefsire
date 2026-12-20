@@ -110,6 +110,7 @@ import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
+import { NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
 
 /**
  * What a visitor is told when drinks checkout cannot start because Square is not configured. It used to be the configuration
@@ -25019,6 +25020,10 @@ r.post("/creators/:userId/membership/create-checkout", requireAuth, async (req, 
         code: "SQUARE_NOT_CONFIGURED",
       });
     }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
+    }
 
     const plan = await loadCreatorMembershipPlanByCreatorId(req.params.userId);
     if (!plan || !plan.isActive) {
@@ -26290,6 +26295,10 @@ r.post("/bundles/:id/create-checkout", requireAuth, async (req, res) => {
         error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
+    }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
     }
 
     const parsedBody = createCheckoutBodySchema.safeParse(req.body ?? {});
@@ -29121,6 +29130,10 @@ r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimi
         error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
+    }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
     }
 
     const parsedBody = createCheckoutBodySchema.safeParse(req.body ?? {});

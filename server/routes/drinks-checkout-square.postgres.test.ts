@@ -48,6 +48,7 @@ import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
 import { startFakeSquare } from "../test-support/fake-square";
+import { allowSandboxCommerce } from "../test-support/sandbox-commerce-allowlist";
 import { createHmac } from "node:crypto";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
@@ -93,6 +94,9 @@ if (!PG_URL) {
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const tag = randomUUID().slice(0, 8);
   const U = { creator: `xq-creator-${tag}`, buyer: `xq-buyer-${tag}`, stranger: `xq-stranger-${tag}` } as const;
+  // Every member here who starts a checkout is a named sandbox tester, as an operator would list them. The gate's refusal of an
+  // unlisted member is new-commerce-gate.postgres.test.ts's job, not this suite's.
+  allowSandboxCommerce("drinks", ...Object.values(U));
   type Who = keyof typeof U;
 
   async function call(method: string, path: string, as: Who, body?: unknown) {

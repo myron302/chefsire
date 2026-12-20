@@ -180,6 +180,7 @@ if (!PG_URL) {
     "/api/google/search": { status: 500, why: "GOOGLE_MAPS_API_KEY unset" },
     // Deliberate fail-closed answers while a payment provider is not configured. 503 is the correct answer for these.
     "/api/payouts/connect-square": { status: 503, why: "Square not configured" },
+    "/api/payments/square-config": { status: 503, why: "Square application or location id not configured; no stand-in ids since #1826 (2026-12-20)" },
     "/api/payouts/pending-balance": { status: 503, why: "no verified transfer provider (PAYOUT_ELIGIBILITY_UNVERIFIABLE)" },
     "/api/square/locations": { status: 503, why: "subscription billing unavailable until entitlement is verifiable" },
     "/api/wedding/subscription/sandbox/card-config": { status: 503, why: "wedding Square sandbox switched off" },
