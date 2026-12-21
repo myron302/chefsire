@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtemp, rm, chmod, lstat } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { exactGroupedFixtureConfig, readGroupedPostgresFixture, rehearseGroupedPostgresFixture } from "./che13-grouped-postgres-rehearsal.mjs";
 import { groupedFingerprint as fp } from "./che13-grouped-release-plan.mjs";
@@ -76,6 +79,20 @@ test("real PostgreSQL fixture rehearsal", {skip:!env.CHE13_GROUPED_POSTGRES_FIXT
       const p=structuredClone(packet);
       p.changes.at(-1).text="Fixture forced late failure";
       await assert.rejects(rehearseGroupedPostgresFixture(p,buildPins(p),env),/check constraint/i);
+      assert.deepEqual(await readGroupedPostgresFixture(packet,env),initial);
+    });
+    await t.test("durable pending receipt stores actual PostgreSQL images without a commit path",async t=>{
+      const dir=await mkdtemp(join(tmpdir(),"che13-grouped-pg-"));
+      t.after(()=>rm(dir,{recursive:true,force:true}));
+      const r=await rehearseGroupedPostgresFixture(packet,buildPins(packet),env,dir);
+      assert.equal(r.pendingObservation.status,"exact-before");
+      assert.equal(r.pendingObservation.retry,false);
+      assert.equal(r.pendingObservation.productionAuthority,false);
+      assert.equal((await lstat(join(dir,r.pendingPins.id+".pending.json"))).mode&0o777,0o600);
+      await assert.rejects(rehearseGroupedPostgresFixture(packet,buildPins(packet),env,dir),{code:"EEXIST"});
+      assert.deepEqual(await readGroupedPostgresFixture(packet,env),initial);
+      await chmod(dir,0o755);
+      await assert.rejects(rehearseGroupedPostgresFixture(packet,buildPins(packet),env,dir),/owned and private/);
       assert.deepEqual(await readGroupedPostgresFixture(packet,env),initial);
     });
     await t.test("outside snapshot change and newly ambiguous owner refuse before activity",async()=>{
