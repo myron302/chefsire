@@ -375,3 +375,10 @@ test("ladyfinger spellings and the exact Licor 43 mark preserve product qualifie
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" Quick-Cooking Tapioca ")), "quick cooking tapioca");
+  for (const input of ["quick-cooking pearl tapioca", "quick-cooking tapioca flour", "instant tapioca", "tapioca pearls"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
