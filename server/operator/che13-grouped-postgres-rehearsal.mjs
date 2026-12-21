@@ -1,5 +1,12 @@
 import { groupedFingerprint as fp, plannedGroupedInsertIds, planGroupedRelease } from "./che13-grouped-release-plan.mjs";
 
+import { createHash } from "node:crypto";
+import { persistPendingReceipt } from "./durable-pending-receipt.mjs";
+import { observePendingFixture } from "./observe-pending-fixture.mjs";
+
+const shaBytes=bytes=>createHash("sha256").update(bytes).digest("hex");
+const exactImage=snap=>Buffer.from(JSON.stringify(snap));
+
 const EXACT = "postgresql://che13_grouped_guard_ci:fixture-only@127.0.0.1:15624/chefsire_che13_grouped_guard_ci";
 const MARKER = "che13-grouped-guard-postgres-disposable-v1";
 const check=(ok,m)=>{if(!ok)throw Error(m);};
@@ -77,10 +84,10 @@ export async function readGroupedPostgresFixture(packet, env) {
 }
 
 /** Real PostgreSQL fixture-only rehearsal. No commit path or non-fixture transport. */
-export async function rehearseGroupedPostgresFixture(packet,pins,env) {
+export async function rehearseGroupedPostgresFixture(packet,pins,env,receiptDirectory) {
   const {p,b,ids}=pinInputs(packet,pins);
   const c=await connect(env);
-  let before, projected;
+  let before, projected, pendingPins;
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     await c.query("SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='8s'; SET LOCAL search_path=pg_catalog; SET LOCAL TIME ZONE 'UTC'");
@@ -113,9 +120,28 @@ export async function rehearseGroupedPostgresFixture(packet,pins,env) {
     check(fp(observed)===fp([...expected.values()].sort(byId)) &&
       fp(after.owners)===fp(before.owners) && fp(after.plannedIdRows)===fp([...ids].sort()),
     "Full fixture after-image differs from exact projection");
+    if (receiptDirectory !== undefined) {
+      // Preserve the actual checked fixture rows, including generated timestamps.
+      const images={before:exactImage(before),after:exactImage(after)};
+      const id="grouped-fixture-"+b.packetSha.slice(0,40);
+      const targetSha=fp({fixture:MARKER,connection:EXACT});
+      const scopeSha=fp({packet:b.packetSha,projection:projected.receipt.changesSha});
+      const {pendingSha}=await persistPendingReceipt(receiptDirectory,{
+        id,status:"pending",applyAuthority:false,targetSha,scopeSha,
+        beforeSha:shaBytes(images.before),afterSha:shaBytes(images.after)
+      },images);
+      pendingPins={id,pendingSha,targetSha,scopeSha,schemaSha:fp({fixtureContract:MARKER})};
+    }
   } finally { try { await c.query("ROLLBACK"); } finally { await c.end(); } }
   const restored=await readGroupedPostgresFixture(p,env);
   check(fp(restored)===fp(before),"A separate read did not confirm exact fixture restoration");
-  return { ...projected.receipt,checkedExactPostimage:true,checkedExactRollback:true,
+  let pendingObservation;
+  if(pendingPins) {
+    pendingObservation=await observePendingFixture(receiptDirectory,pendingPins,async()=>({
+      image:exactImage(restored),targetSha:pendingPins.targetSha,scopeSha:pendingPins.scopeSha,schemaSha:pendingPins.schemaSha
+    }));
+    check(pendingObservation.status==="exact-before","Pending fixture receipt did not confirm the independent before-image");
+  }
+  return { ...projected.receipt,...(pendingPins?{pendingPins,pendingObservation}:{}),checkedExactPostimage:true,checkedExactRollback:true,
     fixtureOnly:true,commits:0 };
 }
