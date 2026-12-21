@@ -2,6 +2,7 @@ import { groupedFingerprint as fp, plannedGroupedInsertIds, planGroupedRelease }
 
 import { createHash } from "node:crypto";
 import { persistPendingReceipt } from "./durable-pending-receipt.mjs";
+import { previewGroupedInverse } from "./che13-grouped-inverse-plan.mjs";
 import { observePendingFixture } from "./observe-pending-fixture.mjs";
 
 const shaBytes=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -83,11 +84,21 @@ export async function readGroupedPostgresFixture(packet, env) {
   } finally { try { await c.query("ROLLBACK"); } finally { await c.end(); } }
 }
 
-/** Real PostgreSQL fixture-only rehearsal. No commit path or non-fixture transport. */
+/** Rollback-only entry point on the isolated fixture. */
 export async function rehearseGroupedPostgresFixture(packet,pins,env,receiptDirectory) {
+  return runDisposableGroupedTransaction(packet,pins,env,receiptDirectory,false);
+}
+
+/** CI fixture only. Withhold the result of COMMIT and recover by a separate read; never replay. */
+export async function exerciseGroupedFixtureCommitRecovery(packet,pins,env,receiptDirectory) {
+  check(typeof receiptDirectory==="string","A private pending receipt directory is required for the fixture commit");
+  return runDisposableGroupedTransaction(packet,pins,env,receiptDirectory,true);
+}
+
+async function runDisposableGroupedTransaction(packet,pins,env,receiptDirectory,commitFixture) {
   const {p,b,ids}=pinInputs(packet,pins);
   const c=await connect(env);
-  let before, projected, pendingPins;
+  let before, projected, pendingPins, after, commitAttempted=false;
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     await c.query("SET LOCAL lock_timeout='3s'; SET LOCAL statement_timeout='8s'; SET LOCAL search_path=pg_catalog; SET LOCAL TIME ZONE 'UTC'");
@@ -107,7 +118,7 @@ export async function rehearseGroupedPostgresFixture(packet,pins,env,receiptDire
             ...[a.components,a.method,a.diet_tags,a.allergen_flags,a.variants,a.provenance].map(v=>JSON.stringify(v))]);
       check(q.rowCount===1 && q.rows[0]?.id===a.id,"Fixture mutation did not return the exact planned ID");
     }
-    const after=await snapshot(c,p,ids);
+    after=await snapshot(c,p,ids);
     const expected=new Map(before.rows.map(r=>[r.id,r])), fresh=new Set(ids);
     for(const x of projected.changes) expected.set(x.after.id,x.after);
     const observed=after.rows.map(r=>{
@@ -132,7 +143,34 @@ export async function rehearseGroupedPostgresFixture(packet,pins,env,receiptDire
       },images);
       pendingPins={id,pendingSha,targetSha,scopeSha,schemaSha:fp({fixtureContract:MARKER})};
     }
-  } finally { try { await c.query("ROLLBACK"); } finally { await c.end(); } }
+    if(commitFixture) {
+      check(pendingPins,"Fixture commit requires a durable pending receipt");
+      commitAttempted=true;
+      // Intentionally ignore success and failure alike. This simulates an absent
+      // acknowledgement at the caller, not a forced network outage.
+      try { await c.query("COMMIT"); } catch { /* Resolve only by independent observation. */ }
+    }
+  } finally {
+    try { if(!commitAttempted)await c.query("ROLLBACK"); }
+    finally {
+      if(commitAttempted)await c.end().catch(()=>{});
+      else await c.end();
+    }
+  }
+  if(commitAttempted) {
+    let current;
+    const observation=await observePendingFixture(receiptDirectory,pendingPins,async()=>{
+      current=await readGroupedPostgresFixture(p,env);
+      return {image:exactImage(current),targetSha:pendingPins.targetSha,
+        scopeSha:pendingPins.scopeSha,schemaSha:pendingPins.schemaSha};
+    });
+    const inverse=observation.status==="exact-after"
+      ? previewGroupedInverse(p,before,after,current,{...b,afterSha:fp(after)})
+      : null;
+    return {fixtureOnly:true,productionAuthority:false,attemptedFixtureCommits:1,
+      acknowledgement:"withheld",observation,retry:false,
+      checkedOfflineInverse:inverse?.restoredSha===fp(before)};
+  }
   const restored=await readGroupedPostgresFixture(p,env);
   check(fp(restored)===fp(before),"A separate read did not confirm exact fixture restoration");
   let pendingObservation;
