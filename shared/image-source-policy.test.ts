@@ -89,7 +89,7 @@ test("recipes: first-party, TheMealDB's exact thumbnail shape and the seed Unspl
     "https://lh3.googleusercontent.com/a/x", "https://img.spoonacular.com/recipes/1-312x231.jpg", "/api/users/u1/avatar",
   ]) assert.equal(renderableImageSrc(denied, "recipe", R2), null, denied);
   // TheMealDB is a recipe writer only: no other field accepts it.
-  for (const field of ["avatar", "notification", "post", "clubPost", "product", "clubCover", "story", "duet", "reviewPhoto", "storeMedia", "catering"] as const) {
+  for (const field of ["avatar", "notification", "post", "clubPost", "product", "clubCover", "story", "duet", "reviewPhoto", "storeMedia", "catering", "competitionPhoto"] as const) {
     assert.equal(renderableImageSrc("https://www.themealdb.com/images/media/meals/a.jpg", field, R2), null, field);
   }
 });
@@ -152,19 +152,28 @@ test("catering package covers and gallery, and portfolio photos: first-party onl
   ]) assert.equal(renderableImageSrc(denied, "catering", R2), null, denied);
 });
 
+test("competition dish photos: first-party and only the competition seed's exact Unsplash shape", () => {
+  const seed = "https://images.unsplash.com/photo-1604908177524-402b5f37d1d2?w=800&h=600&fit=crop";
+  for (const ok of ["/uploads/competitions/d.jpg", `${R2}/competitions/d.png`, PNG, seed]) assert.equal(renderableImageSrc(ok, "competitionPhoto", R2), ok, ok);
+  for (const denied of [
+    "https://evil.example/d.jpg", "https://images.unsplash.com/evil/x.png", "http://images.unsplash.com/photo-1", "https://lh3.googleusercontent.com/a/x",
+    "/api/users/u1/avatar", "/uploads/../x", "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "",
+  ]) assert.equal(renderableImageSrc(denied, "competitionPhoto", R2), null, denied);
+});
+
 test("a field the policy does not know renders nothing (no prototype key is a field)", () => {
   for (const field of ["__proto__", "constructor", "toString", "products", "club"]) {
     assert.equal(renderableImageSrc("https://images.unsplash.com/photo-1", field as never, R2), null, field);
   }
 });
 
-test("no client page renders a stored avatar, post, notification, recipe, product picture, club cover, Bite, duet, review photo, store logo or banner, or catering picture through a raw <img>/<video>/<source>", async () => {
+test("no client page renders a stored avatar, post, notification, recipe, product picture, club cover, Bite, duet, review photo, store logo or banner, catering picture or competition dish photo through a raw <img>/<video>/<source>", async () => {
   const { readdirSync, readFileSync, statSync } = await import("node:fs");
   const { join } = await import("node:path");
   const root = new URL("../client/src/", import.meta.url).pathname;
   // Expressions that name a stored field this slice covers. Post media go through MediaCarousel, PolicyImg or PolicyVideo; notification
   // snapshots through NotificationThumb; avatars through AvatarImage or PolicyImg.
-  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl|(?:^|[^A-Za-z0-9_])(?:product|p)\??\.(?:images|image_url)(?![A-Za-z0-9_])|productImages|primaryImage|club\??\.coverImage|content\??\.url|duet(?:Image|Video)Url|photo\??\.photoUrl|banner_url|logo_url|bannerImage|(?:config|c)\.logo(?![A-Za-z0-9_])/i;
+  const COVERED = /avatar|(?:^|[^A-Za-z0-9_.])(?:[A-Za-z]*[pP]ost|p|n|notification)\.(?:imageUrl|additionalImages)(?![A-Za-z0-9_])|\.post\.(?:imageUrl|additionalImages)|(?:^|[^A-Za-z0-9_])recipe\??\.imageUrl|sourceRecipeImageUrl|getRecipeImageUrl\(|selectedRecipeImageUrl|(?:^|[^A-Za-z0-9_])(?:product|p)\??\.(?:images|image_url)(?![A-Za-z0-9_])|productImages|primaryImage|club\??\.coverImage|content\??\.url|duet(?:Image|Video)Url|photo\??\.photoUrl|banner_url|logo_url|bannerImage|(?:config|c)\.logo(?![A-Za-z0-9_])|finalDishPhotoUrl/i;
   // Catering package covers and portfolio photos are `item.coverImage` / `item.image` in components/catering; elsewhere those names
   // are drinks and recipes from code or other fields, so this one is matched by folder.
   const COVERED_IN_CATERING = /(?:^|[^A-Za-z0-9_])(?:item|items\[[^\]]*\])\??\.(?:coverImage|image|galleryImages)(?![A-Za-z0-9_])/;
