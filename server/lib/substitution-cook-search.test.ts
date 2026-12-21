@@ -365,3 +365,13 @@ test("Cook accepts literal bilberries without replacing other berry names or qua
     assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
   }
 });
+
+test("ladyfinger spellings and the exact Licor 43 mark preserve product qualifiers", () => {
+  for (const [query, expected] of [
+    ["Ladyfingers", "ladyfinger"], ["lady finger", "ladyfinger"],
+    ["lady fingers", "ladyfinger"], [" LICOR  43® ", "licor 43"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), expected, query);
+  for (const input of ["gluten-free ladyfingers", "savory lady fingers", "licor 43 horchata", "licor 43 horchata®", "licor 43 original"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
