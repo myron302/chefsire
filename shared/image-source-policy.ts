@@ -40,6 +40,9 @@
  *        (`coverImage`/`galleryImages` upload-only since #1807; the cover upload route stores an upload), the portfolio upload route
  *        (stores an upload; the portfolio PATCH cannot change the image), and the legacy media remediation (rewrites to R2). No seed.
  *        First-party only.
+ *      competitionPhoto (`competition_participants.final_dish_photo_url`): the competition submit route (upload-only since #1807,
+ *        `competition-requests.ts`) and `server/scripts/seed-competitions.ts`, which writes `https://images.unsplash.com/photo-<id>?...`.
+ *        So first-party plus exactly that seed shape.
  *      clubCover (`clubs.cover_image`): no route writes it (club create takes no picture, and nothing updates a club), and the legacy
  *        media remediation rewrites to R2. First-party only.
  * Anything else renders as the placeholder, and NO request is made for it. The rule is the same for `<video src>`: a video is
@@ -53,7 +56,7 @@ const UPLOADS = "/uploads/";
 const INLINE_RASTER = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const OWN_AVATAR_ROUTE = /^\/api\/users\/[A-Za-z0-9_-]{1,200}\/avatar(?:\?v=[A-Za-z0-9_-]{1,128})?$/;
 
-export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story" | "duet" | "reviewPhoto" | "storeMedia" | "catering";
+export type ImageField = "avatar" | "notification" | "post" | "clubPost" | "recipe" | "product" | "clubCover" | "story" | "duet" | "reviewPhoto" | "storeMedia" | "catering" | "competitionPhoto";
 
 /** A provider host with a named writer for a field, and (when the writer only ever produces one shape) the path it writes. */
 type ProviderRule = { readonly host: string; readonly path?: RegExp };
@@ -82,6 +85,7 @@ export const PROVIDER_IMAGE_RULES: Readonly<Record<ImageField, readonly Provider
   reviewPhoto: Object.freeze([]),
   storeMedia: Object.freeze([]),
   catering: Object.freeze([]),
+  competitionPhoto: Object.freeze([SEED_UNSPLASH]),
 });
 
 /**
