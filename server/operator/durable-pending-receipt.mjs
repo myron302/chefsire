@@ -9,11 +9,10 @@ const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 
 /** Persist a pending record before COMMIT. Result is never an applied attestation. */
 export async function persistPendingReceipt(directory, receipt, images, hooks = {}) {
-  if (typeof directory !== "string" || !isAbsolute(directory) || await realpath(directory) !== directory)
-    throw Error("Expected an exact private receipt directory");
-  const info = await lstat(directory);
-  if (!info.isDirectory() || (info.mode & 0o7777) !== 0o700 || info.uid !== process.getuid())
-    throw Error("Receipt directory must be owned and private");
+  // Capture inputs synchronously; use one validated value for the name and envelope.
+  receipt = receipt && {...receipt};
+  const beforeFileSync = hooks.beforeFileSync;
+  const beforeDirSync = hooks.beforeDirSync;
   if (receipt?.status !== "pending" || receipt?.applyAuthority !== false || !validId(receipt?.id) ||
       !digest(receipt?.targetSha) || !digest(receipt?.scopeSha) ||
       !digest(receipt?.beforeSha) || !digest(receipt?.afterSha) ||
@@ -30,6 +29,11 @@ export async function persistPendingReceipt(directory, receipt, images, hooks = 
   const bytes = Buffer.from(JSON.stringify({ receipt, images: {
     before: before.toString("base64"), after: after.toString("base64"),
   } })+"\n");
+  if (typeof directory !== "string" || !isAbsolute(directory) || await realpath(directory) !== directory)
+    throw Error("Expected an exact private receipt directory");
+  const info = await lstat(directory);
+  if (!info.isDirectory() || (info.mode & 0o7777) !== 0o700 || info.uid !== process.getuid())
+    throw Error("Receipt directory must be owned and private");
   const dir = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   const fdPath = "/proc/self/fd/"+dir.fd;
   const finalPath = join(fdPath, receipt.id+".pending.json");
@@ -48,7 +52,7 @@ export async function persistPendingReceipt(directory, receipt, images, hooks = 
     file = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
     created = true;
     await file.writeFile(bytes);
-    await hooks.beforeFileSync?.();
+    await beforeFileSync?.();
     await file.sync();
     await file.close(); file = undefined;
     await assertDestination();
@@ -56,7 +60,7 @@ export async function persistPendingReceipt(directory, receipt, images, hooks = 
     linked = true;
     await unlink(temp);
     created = false;
-    await hooks.beforeDirSync?.();
+    await beforeDirSync?.();
     await dir.sync();
     await assertDestination();
     durable = true;

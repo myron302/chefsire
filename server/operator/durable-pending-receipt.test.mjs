@@ -52,3 +52,16 @@ test("an image that differs from its pinned preimage is never persisted",()=>fix
  await assert.rejects(persistPendingReceipt(d,receipt("fixture-digest"),{...images,before:Buffer.from("changed")}),/image digest differs/);
  assert.deepEqual(await fs.readdir(d),[]);
 }));
+
+test("a started write owns a stable copy of its validated input",()=>fixture(async d=>{
+ const original=receipt("fixture-stable");
+ const source={...original};
+ const supplied={before:Buffer.from(images.before),after:Buffer.from(images.after)};
+ const writing=persistPendingReceipt(d,source,supplied);
+ source.id="fixture-next";
+ source.scopeSha="f".repeat(64);
+ supplied.after.fill(0);
+ await writing;
+ assert.deepEqual(await fs.readdir(d),["fixture-stable.pending.json"]);
+ assert.deepEqual(JSON.parse(await fs.readFile(join(d,"fixture-stable.pending.json"),"utf8")),envelope("fixture-stable"));
+}));
