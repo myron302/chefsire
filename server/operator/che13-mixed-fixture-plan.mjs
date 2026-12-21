@@ -137,6 +137,8 @@ export function planMixedFixture(fixture, packet, pins) {
         row.diet_tags.length === 0 && row.allergen_flags.length === 0 &&
         bucket.rows.every(candidate => candidate.signature_hash !== row.signature_hash),
       "Colliding or unsupported fixture insert");
+      ensure(bucket.rows.length < MAX && rows.size + inserted.size < MAX,
+        "Projected fixture row limit exceeded");
       inserted.add(row.id);
       bucket.rows.push(structuredClone(row));
     }

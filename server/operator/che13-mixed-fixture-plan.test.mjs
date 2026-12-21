@@ -127,3 +127,28 @@ test("an exact component note populates only a blank note on the same item and p
     assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /existing component evidence/);
   }
 });
+
+test("row ceiling permits an exact 2,000-row observation but rejects overflow across buckets", () => {
+  const { fixture, packet } = inputs();
+  const first = fixture.buckets[0], second = fixture.buckets[1];
+  first.rows = Array.from({ length: 1000 }, (_, i) => row(`row-0-${i}`, first.owner.id, `synthetic option ${i}`));
+  second.rows = Array.from({ length: 999 }, (_, i) => row(`row-1-${i}`, second.owner.id, `synthetic option ${i}`));
+  const pin = pins(fixture, packet);
+  const { projected } = planMixedFixture(fixture, packet, pin);
+  assert.equal(projected.buckets.flatMap(bucket => bucket.rows).length, 2000);
+  assert.equal(verifyFixtureObservation(fixture, packet, pin, materialize(projected)).syntheticMatch, true);
+  second.rows.push(row("row-1-999", second.owner.id, "synthetic option 999"));
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /Projected fixture row limit/);
+});
+
+test("row ceiling refuses a batch of two insertions that overflows a single bucket", () => {
+  const { fixture, packet } = inputs();
+  const first = fixture.buckets[0];
+  first.rows = Array.from({ length: 1999 }, (_, i) => row(`row-0-${i}`, first.owner.id, `synthetic option ${i}`));
+  fixture.buckets[1].rows = [];
+  const original = packet.changes.at(-1).row;
+  const label = "synthetic second option";
+  packet.changes.push({ kind: "insert", row: { ...original, id: "fixture-new-second",
+    text: label, signature: label, signature_hash: digest(label) } });
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /Projected fixture row limit/);
+});
