@@ -99,3 +99,49 @@ test("bound ratios, component counts and signatures before database work",()=>{
   const parts=sample();parts.packet.changes[1].components=Array(25).fill({item:"a"});
   assert.throws(()=>run(parts),/bad/i);
 });
+
+const inverseFixture=()=>{
+  const s=sample(), {changes}=run(s);
+  const [edit,insert]=changes;
+  const after={owners:structuredClone(s.observation.owners),rows:[edit.after,structuredClone(s.observation.rows[1]),
+    {...insert.after,created_at:"2026-12-21T17:42:00.123456"}],plannedIdRows:[insert.after.id]};
+  const pins={packetSha:fp(s.packet),observationSha:fp(s.observation),afterSha:fp(after)};
+  return {...s,after,pins};
+};
+test("offline inverse preview restores the complete before-image without writing",async()=>{
+  const {previewGroupedInverse}=await import("./che13-grouped-inverse-plan.mjs");
+  const {packet,observation,after,pins}=inverseFixture();
+  const p=previewGroupedInverse(packet,observation,after,structuredClone(after),pins);
+  assert.equal(p.restoredSha,fp(observation));
+  assert.deepEqual(p.inverse.map(x=>x.kind),["preview-remove-insert","preview-restore-enrichment"]);
+  assert.equal(p.inverse[1].restore.ratio,"");
+  assert.deepEqual(p.inverse[1].restore.components,observation.rows[0].components);
+  assert.equal(p.writes,0); assert.equal(p.productionAuthority,false);
+  assert.equal(fp(after),pins.afterSha);
+});
+test("changed timestamp, unrelated row or owner prevents exact inverse even when the edited row matches",async()=>{
+  const {previewGroupedInverse}=await import("./che13-grouped-inverse-plan.mjs");
+  const {packet,observation,after,pins}=inverseFixture();
+  for(const mutate of [
+    x=>{x.rows[1].context="later editorial work";},
+    x=>{x.rows[2].created_at="2026-12-21T17:43:00";},
+    x=>{x.owners[0].exactMatches=2;},
+    x=>{x.plannedIdRows=[];},
+    x=>{x.rows.push({...x.rows[1],id:"later-row"});},
+  ]) {
+    const current=structuredClone(after);mutate(current);
+    assert.throws(()=>previewGroupedInverse(packet,observation,after,current,pins),/drift|observation/);
+  }
+});
+test("self-consistent after pins cannot widen scope beyond the forward plan",async()=>{
+  const {previewGroupedInverse}=await import("./che13-grouped-inverse-plan.mjs");
+  for(const mutate of [
+    x=>{x.rows[1].components=[];},
+    x=>{x.rows[2].diet_tags=["unreviewed"];},
+    x=>{delete x.rows[2].created_at;},
+  ]) {
+    const {packet,observation,after,pins}=inverseFixture();mutate(after);
+    assert.throws(()=>previewGroupedInverse(packet,observation,after,after,{...pins,afterSha:fp(after)}),
+      /forward projection|timestamp/);
+  }
+});
