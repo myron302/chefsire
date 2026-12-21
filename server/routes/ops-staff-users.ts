@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
@@ -108,13 +108,13 @@ class StaffChangeError extends Error {
 export const STAFF_CHANGE_LOCK = 72_416_001;
 
 /** Locks the target and checks that at least one other active Owner would remain. */
-async function lockTarget(tx: any, req: any, options: { removingOwner: boolean }) {
+async function lockTarget(tx: any, req: Request, options: { removingOwner: boolean }) {
   // One staff-account change at a time (transaction-scoped): the Owner count below can't go stale before commit.
   await tx.execute(sql`SELECT pg_advisory_xact_lock(${STAFF_CHANGE_LOCK})`);
   // Re-check the acting Owner under the lock: a change committed while this request waited may have removed them.
   const actor = rowsOf(await tx.execute(sql`SELECT 1 FROM staff_users WHERE id = ${actorOf(req)} AND is_owner AND status = 'active'`));
   if (!actor.length) throw new StaffChangeError(403, "You don't have permission to do that.");
-  const [target] = rowsOf(await tx.execute(sql`
+  const [target]: { id: string; login: string; isOwner: boolean; status: string }[] = rowsOf(await tx.execute(sql`
     SELECT id, login, is_owner AS "isOwner", status FROM staff_users WHERE id = ${req.params.id} FOR UPDATE
   `));
   if (!target) throw new StaffChangeError(404, "Staff member not found");

@@ -41,13 +41,18 @@ if (!PG_URL) {
     ALTER TABLE users ADD CONSTRAINT users_phone_e164_check CHECK (phone IS NULL OR phone ~ '^\\+[1-9][0-9]{7,14}$');
     CREATE UNIQUE INDEX users_phone_unique ON users (phone) WHERE phone IS NOT NULL;
     CREATE TABLE email_verification_tokens (id varchar PRIMARY KEY DEFAULT gen_random_uuid(), user_id varchar NOT NULL, token_hash varchar(64) NOT NULL,
-      email varchar(255) NOT NULL, expires_at timestamp NOT NULL DEFAULT now() + interval '24 hours', consumed_at timestamp, created_at timestamp NOT NULL DEFAULT now());`);
+      email varchar(255) NOT NULL, expires_at timestamp NOT NULL DEFAULT now() + interval '24 hours', consumed_at timestamp, created_at timestamp NOT NULL DEFAULT now());
+    -- Sign-in reads it (signInBlock). In CI an earlier suite in the same batch created it; alone on a fresh database
+    -- every correct password here answered 503, so the suite creates it itself.
+    CREATE TABLE IF NOT EXISTS account_status (user_id varchar PRIMARY KEY, status text NOT NULL, reason text, changed_by varchar,
+      changed_at timestamptz NOT NULL DEFAULT now());`);
 
   const { default: authRouter } = await import("./auth");
   const { default: usersRouter } = await import("./users");
   const { AuthService } = await import("../services/auth.service");
   const { default: bcryptjs } = await import("bcryptjs");
-  (AuthService as any).sendVerificationEmail = async () => {};
+  const recipients: string[] = [];
+  (AuthService as any).sendVerificationEmail = async (email: string) => { recipients.push(email); };
 
   const app = express();
   app.set("trust proxy", true);
@@ -103,17 +108,18 @@ if (!PG_URL) {
       firstName: "F", lastName: "L", username, email, password: "signup-password", ...(phone === undefined ? {} : { phone }),
     });
     const ok = await signup("new_phone", "newphone@example.test", "(203) 555-0147");
-    assert.equal(ok.status, 201, await ok.clone().text());
-    assert.equal(await phoneOf((await ok.json()).userId), "+12035550147");
+    assert.equal(ok.status, 200, await ok.clone().text());
+    assert.equal((await local.query("SELECT phone FROM users WHERE username = 'new_phone'")).rows[0].phone, "+12035550147");
     const blank = await signup("no_phone", "nophone@example.test", "  ");
-    assert.equal(blank.status, 201);
-    assert.equal(await phoneOf((await blank.json()).userId), null);
+    assert.equal(blank.status, 200);
+    assert.equal((await local.query("SELECT phone FROM users WHERE username = 'no_phone'")).rows[0].phone, null);
     const junk = await signup("junk_phone", "junk@example.test", "call me");
     assert.equal(junk.status, 400);
     assert.match((await junk.json()).error, /valid phone/);
     const taken = await signup("taken_phone", "taken@example.test", "203.555.0147");
-    assert.equal(taken.status, 400);
-    assert.doesNotMatch((await taken.json()).error, /registered|exists|belongs/i);
+    assert.equal(taken.status, 200);
+    assert.deepEqual(await taken.json(), await ok.json());
+    assert.deepEqual(recipients, ["newphone@example.test", "nophone@example.test"]);
     assert.equal((await local.query("SELECT count(*)::int n FROM users WHERE username = 'taken_phone'")).rows[0].n, 0);
     const dupName = await signup("new_phone", "other@example.test");
     assert.equal(dupName.status, 400);

@@ -1,4 +1,5 @@
 // server/routes/clubs.ts
+import { z } from "zod";
 import { viewerIdFrom } from "../lib/post-visibility";
 import express, { type Request, type Response } from "express";
 import { db } from "../db/index.js";
@@ -18,6 +19,7 @@ import {
 import { requireAuth, optionalAuth } from "../middleware/index";
 import { filterVisibleRecipeIds } from "../lib/recipe-visibility";
 import { clubReadableToViewer } from "../lib/club-visibility";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = express.Router();
 
@@ -127,13 +129,31 @@ router.get("/", async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * POST /api/clubs set is_public from `isPublic !== false`, so the STRING "false" made a club -- and its posts and
+ * recipes -- public, and a non-string name threw inside the handler (500). Types only: no new limit, and an absent
+ * isPublic still means public, as it always has.
+ */
+const createClubBodySchema = z.object({
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
+  rules: z.string().nullable().optional(),
+  isPublic: z.boolean().optional(),
+});
+
 // Create club
 router.post("/", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const { name, description, category, rules, isPublic } = req.body;
+    const body = createClubBodySchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      const nameIssue = body.error.issues.some((issue) => issue.path[0] === "name");
+      return res.status(400).json({ message: nameIssue ? "Club name is required" : "Invalid club details" });
+    }
+    const { name, description, category, rules, isPublic } = body.data;
 
-    if (!name || !name.trim()) {
+    if (!name.trim()) {
       return res.status(400).json({ message: "Club name is required" });
     }
 
@@ -392,6 +412,12 @@ router.post("/:id/posts", requireAuth, async (req: Request, res: Response) => {
           difficulty?: string | null;
         }
       | undefined;
+
+    // A club post's picture, and its recipe's, must be ChefSire uploads (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+    if (recipe !== undefined && recipe !== null && typeof recipe === "object" && !memberMediaUrlAllowed(recipe.imageUrl)) {
+      return res.status(400).json(memberMediaUrlRefusal("recipe.imageUrl"));
+    }
 
     // Allow image-only posts, but still require *something* meaningful.
     if (!content && !imageUrl && !recipe && !recipeId) {

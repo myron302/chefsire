@@ -5,6 +5,7 @@ import { db } from "../db";
 import { users, userDrinkStats, questProgress, posts, notifications } from "../../shared/schema";
 import { requireAuth } from "../middleware";
 import { sendAchievementUnlockedNotification } from "../services/notification-service";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -201,7 +202,7 @@ router.get("/", requireAuth, async (req, res) => {
 
     return res.json({ achievements, stats });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -298,7 +299,7 @@ router.post("/check", requireAuth, async (req, res) => {
       count: newlyUnlocked.length,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

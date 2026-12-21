@@ -145,7 +145,8 @@ router.post("/vendor-listings/:id/claim", requireAuth, async (req: any, res) => 
         return res.json({ ok: true, method: "email", sentTo: maskEmail(email) });
       } catch (err) {
         console.error("[Wedding Vendor Claims] verification email failed:", err);
-        await db.execute(sql`UPDATE wedding_vendor_claims SET method = 'review', token_hash = NULL WHERE id = ${inserted.id}`);
+        const claimId: string = String(inserted.id); // BIGSERIAL, read back from the INSERT above
+        await db.execute(sql`UPDATE wedding_vendor_claims SET method = 'review', token_hash = NULL WHERE id = ${claimId}`);
         return res.json({ ok: true, method: "review" });
       }
     }
@@ -181,7 +182,7 @@ router.post("/vendor-listings/claims/verify", requireAuth, async (req: any, res)
 
     const listing = await assignOwner(Number(claim.listingId), String(req.user.id));
     await db.execute(sql`
-      UPDATE wedding_vendor_claims SET status = ${listing ? "verified" : "rejected"}, resolved_at = NOW() WHERE id = ${claim.id}
+      UPDATE wedding_vendor_claims SET status = ${listing ? "verified" : "rejected"}, resolved_at = NOW() WHERE id = ${String(claim.id)}
     `);
     if (!listing) return res.status(409).json({ ok: false, error: "This listing can no longer be claimed (it's managed by another account or no longer listed)." });
     return res.json({ ok: true, listing });

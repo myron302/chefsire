@@ -177,7 +177,11 @@ if (!RAW) {
     await b.deliver(0); // Alice's real Set-Cookie
     await a;
     await b.flush();
-    assert.equal(await b.serverView(), "u-alice", "the stale login's cookie is briefly real");
+    // The logout was sent once Alice's login settled, so it carried her real cookie, and the server has processed it: since sign-out
+    // revocation (auth-logout-revocation.postgres.test.ts) her token is dead server-side now, before the clearing Set-Cookie is even
+    // delivered. This used to assert "u-alice" ("briefly real"): that pinned the defect, a signed-out token the server still honoured.
+    assert.deepEqual(b.sent.slice(0, 2), ["login", "logout"], "the logout had reached the server");
+    assert.equal(await b.serverView(), null, "the logout ended the stale login's session server-side, ahead of its Set-Cookie");
     await b.deliver(1); // the real logout's clearing Set-Cookie
     await out;
     await b.flush();
@@ -222,7 +226,10 @@ if (!RAW) {
     await out;
     await b.flush();
     assert.equal(b.controller.getState().user, null);
-    assert.equal(await b.serverView(), "u-alice", "the real session still exists server-side");
+    // Only the RESPONSE was lost: the request reached the server, which ended Alice's session (sign-out revocation). This used to assert
+    // "u-alice" ("the real session still exists server-side"), which pinned a processed sign-out that left the token working. What this
+    // test is about is unchanged and asserted below: the intent is kept, the lingering cookie is not used on reload, the retry clears it.
+    assert.equal(await b.serverView(), null, "the sign-out the server processed ended the session, though its response was lost");
     assert.equal(b.store.get(LOGOUT_PENDING_KEY), "1");
     const reload = browser({ cookie: b.jar.cookie, logoutPending: true });
     reload.controller.start();

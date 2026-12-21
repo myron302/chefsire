@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import {
   Crown, ChevronDown, Sparkles, Castle, Shield, Gem,
-  Eye, EyeOff, Mail, CheckCircle2
+  Mail, CheckCircle2
 } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 import { authEntryLink } from "@/lib/auth-entry";
@@ -19,7 +19,6 @@ type Errors = {
   lastName: string;
   username: string;
   email: string;
-  password: string;
   title: string;
   phone: string;
   captcha: string;
@@ -68,7 +67,7 @@ export default function SignupPage() {
   // Core state
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Errors>({
-    firstName: '', lastName: '', username: '', email: '', password: '',
+    firstName: '', lastName: '', username: '', email: '',
     title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
   });
 
@@ -77,7 +76,6 @@ export default function SignupPage() {
   const [lastName, setLastName]   = useState('');
   const [username, setUsername]   = useState('');
   const [email, setEmail]         = useState('');
-  const [password, setPassword]   = useState('');
   const [phone, setPhone]         = useState('');
   const [agree, setAgree]         = useState(false);
 
@@ -96,8 +94,6 @@ export default function SignupPage() {
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const titleBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // Password visibility
-  const [showPassword, setShowPassword] = useState(false);
 
   // CAPTCHA (lightweight math)
   const [captchaA, setCaptchaA] = useState(0);
@@ -179,24 +175,6 @@ export default function SignupPage() {
   // Same rule the server applies (shared/phone): blank, or a number it can store for phone sign-in.
   const isPhoneValid = useMemo(() => !phone.trim() || normalizePhone(phone) !== null, [phone]);
 
-  const passwordScore = useMemo(() => {
-    const p = password || '';
-    let s = 0;
-    if (p.length >= 6) s++;
-    if (/[A-Z]/.test(p)) s++;
-    if (/[a-z]/.test(p)) s++;
-    if (/\d/.test(p)) s++;
-    if (/[^A-Za-z0-9]/.test(p)) s++;
-    return s;
-  }, [password]);
-
-  const passwordStrength = useMemo(() => {
-    if (passwordScore === 0) return { text: 'None', color: 'text-red-400' };
-    if (passwordScore <= 2) return { text: 'Weak', color: 'text-red-400' };
-    if (passwordScore === 3) return { text: 'Fair', color: 'text-yellow-400' };
-    if (passwordScore === 4) return { text: 'Good', color: 'text-green-400' };
-    return { text: 'Strong', color: 'text-green-500' };
-  }, [passwordScore]);
 
   // Handle profile picture change
   const handleProfilePictureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -218,7 +196,6 @@ export default function SignupPage() {
     formData.append('lastName', lastName.trim());
     formData.append('username', slugify(username.trim()));
     formData.append('email', email.trim());
-    formData.append('password', password);
     const checkoutReturn = verificationCheckoutReturn(new URLSearchParams(search).get('next'));
     if (checkoutReturn) formData.append('checkoutReturn', checkoutReturn);
     if (selectedTitle) formData.append('selectedTitle', selectedTitle);
@@ -252,13 +229,13 @@ export default function SignupPage() {
 
     // Reset errors
     setErrors({
-      firstName: '', lastName: '', username: '', email: '', password: '',
+      firstName: '', lastName: '', username: '', email: '',
       title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
     });
 
     // Validate
     const newErrors: Errors = {
-      firstName: '', lastName: '', username: '', email: '', password: '',
+      firstName: '', lastName: '', username: '', email: '',
       title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
     };
 
@@ -268,8 +245,6 @@ export default function SignupPage() {
     else if (selectedTitle && !stripTitlePrefix(username.trim(), titleValues).replace(/-/g, '')) newErrors.username = `Add your name after "${titlePrefix(selectedTitle)}"`;
     if (!email.trim()) newErrors.email = 'Email is required';
     else if (!isEmailValid) newErrors.email = 'Email is not valid';
-    if (!password) newErrors.password = 'Password is required';
-    else if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
 
     if (!isPhoneValid) newErrors.phone = 'Enter a valid phone number or leave it blank';
 
@@ -296,10 +271,9 @@ export default function SignupPage() {
     // Submit to backend (no auto-login; email verification required)
     setLoading(true);
     try {
-      const result = await apiSignup();
+      await apiSignup();
 
       const verifyUrl = new URL(authEntryLink("/verify-email", search), window.location.origin);
-      if (result.emailError) verifyUrl.searchParams.set("delivery", "unavailable");
       try {
         sessionStorage.setItem("pendingVerificationEmail", email.trim());
         sessionStorage.setItem("pendingVerificationSearch", verifyUrl.search);
@@ -682,40 +656,6 @@ export default function SignupPage() {
               {errors.email && <p className="mt-2 text-sm text-red-300">{errors.email}</p>}
             </div>
 
-            {/* Password */}
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-yellow-100 mb-2">
-                Password *
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="signup_password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={`w-full px-4 py-3 bg-white/20 border rounded-2xl placeholder-yellow-200 text-white focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent pr-12 ${
-                    errors.password ? 'border-red-400' : 'border-yellow-300/50'
-                  }`}
-                  placeholder="Enter your secret code"
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-yellow-300 hover:text-yellow-200"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-              {errors.password && <p className="mt-2 text-sm text-red-300">{errors.password}</p>}
-              {password && (
-                <p className={`mt-1 text-xs ${passwordStrength.color}`}>
-                  Strength: {passwordStrength.text}
-                </p>
-              )}
-            </div>
-
             {/* Phone */}
             <div>
               <label htmlFor="phone" className="block text-sm font-medium text-yellow-100 mb-2">
@@ -739,7 +679,7 @@ export default function SignupPage() {
 
             <p className="flex items-center gap-2 text-sm text-yellow-100">
               <Mail className="h-4 w-4" aria-hidden="true" />
-              After sign-up, use the link in your email to verify your account and choose your password.
+              No password yet: we'll email you a link, and you choose your password when you open it.
             </p>
 
             {/* CAPTCHA */}
@@ -781,8 +721,8 @@ export default function SignupPage() {
               />
               <label htmlFor="terms" className="text-yellow-100 text-sm">
                 I swear allegiance to the Royal Charter and agree to the{' '}
-                <a href="/terms" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
-                <a href="/privacy" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
               </label>
             </div>
 

@@ -11,6 +11,7 @@ import cookieParser from "cookie-parser";
 import type { AddressInfo } from "node:net";
 import { PG_URL, connectLocalPg, ddl, makeCaller } from "../test-support/authz-pg-harness";
 import { BACK_OFFICE_SQL, CLEAN_UP_BACK_OFFICE, DROP_BACK_OFFICE, makeStaff, makeStaffCaller } from "../test-support/staff-portal-harness";
+import { allowSandboxCommerce, configureSandboxMarketplaceSettings } from "../test-support/sandbox-commerce-allowlist";
 
 if (!PG_URL) {
   test("Back office members (requires CS_TEST_PG_URL)", { skip: true }, () => {});
@@ -51,7 +52,7 @@ if (!PG_URL) {
       const call = makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who]);
       const staffCall = makeStaffCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => (who === "helper" ? helper.cookie : undefined));
 
-      const created = await call("POST", "/api/posts", "author", { caption: "public dinner", imageUrl: "https://images.example.test/d.jpg", additionalImages: [] });
+      const created = await call("POST", "/api/posts", "author", { caption: "public dinner", imageUrl: "/uploads/fixture-d.jpg", additionalImages: [] });
       assert.equal(created.status, 201, created.text);
       const postId = created.json.id;
       assert.equal((await call("POST", "/api/posts/comments", "fan", { postId, text: "looks great" })).status, 201);
@@ -135,6 +136,10 @@ if (!PG_URL) {
         VALUES ($1, 'cookies', 10.99, 'general', 10, false, true, false, false) RETURNING id`, [ids.seller])).rows[0];
       // A paid order between buyer and seller: the transaction record that must survive every status.
       // Created through the real checkout, then marked captured as the payment route leaves it (no Square).
+      // Placing an order needs Square configured and the buyer named as a sandbox tester (lib/new-commerce-gate); the gate's refusal
+      // of an unlisted member is new-commerce-gate.postgres.test.ts's job, not this suite's.
+      configureSandboxMarketplaceSettings();
+      allowSandboxCommerce("marketplace", ids.buyer);
       const placed = await makeCaller(() => `http://127.0.0.1:${(server.address() as AddressInfo).port}`, (who) => ids[who])(
         "POST", "/api/orders/checkout", "buyer", { productId: product.id, quantity: 1, fulfillmentMethod: "local_pickup", checkoutIdempotencyKey: randomUUID() });
       assert.equal(placed.status, 200, placed.text);

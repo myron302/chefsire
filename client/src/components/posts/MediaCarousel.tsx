@@ -3,9 +3,13 @@ import { ChevronLeft, ChevronRight, VideoOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import { cn } from "@/lib/utils";
-import { onMediaImageError } from "@/lib/image-fallback";
+import { MEDIA_PLACEHOLDER, onMediaImageError } from "@/lib/image-fallback";
+import { useR2PublicBase } from "@/lib/media-sources";
+import { renderableImageSrc, type ImageField } from "@shared/image-source-policy";
 
 type MediaCarouselProps = {
+  /** Which stored field the media came from (shared/image-source-policy.ts). Every caller today renders a `posts` row. */
+  field?: ImageField;
   imageUrl?: string | null;
   additionalImages?: string[] | null;
   alt?: string;
@@ -42,6 +46,7 @@ export function isVideoMediaUrl(url?: string | null): boolean {
 }
 
 export default function MediaCarousel({
+  field = "post",
   imageUrl,
   additionalImages,
   alt = "Post content",
@@ -54,7 +59,10 @@ export default function MediaCarousel({
   mutedVideo = false,
   videoBackdrop = false,
 }: MediaCarouselProps) {
-  const mediaItems = getPostMediaItems(imageUrl, additionalImages);
+  // Render privacy: an address the policy refuses for this field keeps its slot in the gallery but shows the first-party placeholder,
+  // so the viewer's browser never requests it. A row written before #1807 can point anywhere.
+  const r2Base = useR2PublicBase();
+  const mediaItems = getPostMediaItems(imageUrl, additionalImages).map((media) => renderableImageSrc(media, field, r2Base) ?? MEDIA_PLACEHOLDER);
   const [currentIndex, setCurrentIndex] = useState(0);
   const touchStartXRef = useRef<number | null>(null);
   const activeMedia = mediaItems[currentIndex];

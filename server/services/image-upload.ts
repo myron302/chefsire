@@ -106,6 +106,15 @@ export async function storeVerifiedImage(
   file: Express.Multer.File,
   options: { folder: string; prefix?: string; localSubdirectory?: string; maxBytes: number },
 ): Promise<string> {
+  const save = await prepareVerifiedImage(file, options);
+  return save();
+}
+
+// Signup must validate every upload but only persist it after winning the unique account insert.
+export async function prepareVerifiedImage(
+  file: Express.Multer.File,
+  options: { folder: string; prefix?: string; localSubdirectory?: string; maxBytes: number },
+): Promise<() => Promise<string>> {
   const validated = await validateUploadedMedia({
     source: { buffer: file.buffer },
     allow: ["image"],
@@ -115,16 +124,18 @@ export async function storeVerifiedImage(
   });
   if (validated.kind === "rejected") throw new UnsupportedMediaError(validated.reason);
 
-  if (isR2Configured()) {
-    const key = generatedMediaKey(options.folder, validated.extension, options.prefix);
-    await uploadToR2(key, file.buffer, validated.contentType);
-    return publicUrl(key);
-  }
+  return async () => {
+    if (isR2Configured()) {
+      const key = generatedMediaKey(options.folder, validated.extension, options.prefix);
+      await uploadToR2(key, file.buffer, validated.contentType);
+      return publicUrl(key);
+    }
 
-  const filename = generatedMediaName(validated.extension, options.prefix);
-  const subdirectory = options.localSubdirectory ?? "";
-  const directory = subdirectory ? path.join(UPLOADS_DIR, subdirectory) : UPLOADS_DIR;
-  await fs.promises.mkdir(directory, { recursive: true });
-  await fs.promises.writeFile(path.join(directory, filename), file.buffer);
-  return uploadUrlPath(subdirectory ? `${subdirectory}/${filename}` : filename);
+    const filename = generatedMediaName(validated.extension, options.prefix);
+    const subdirectory = options.localSubdirectory ?? "";
+    const directory = subdirectory ? path.join(UPLOADS_DIR, subdirectory) : UPLOADS_DIR;
+    await fs.promises.mkdir(directory, { recursive: true });
+    await fs.promises.writeFile(path.join(directory, filename), file.buffer);
+    return uploadUrlPath(subdirectory ? `${subdirectory}/${filename}` : filename);
+  };
 }

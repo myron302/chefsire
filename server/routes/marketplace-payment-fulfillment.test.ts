@@ -13,7 +13,8 @@ const paymentsRouteOnly = fs.readFileSync(path.join(root, "server/routes/payment
 // service (also used by the background reconciler); every capture invariant
 // below is asserted against the route and that service together.
 const captureService = fs.readFileSync(path.join(root, "server/services/marketplace-checkout-reconciliation.ts"), "utf8");
-const paymentsRoute = `${paymentsRouteOnly}\n${captureService}`;
+const refundService = fs.readFileSync(path.join(root, "server/services/marketplace-refund-reconciliation.ts"), "utf8");
+const paymentsRoute = `${paymentsRouteOnly}\n${captureService}\n${refundService}`;
 const payoutRoute = fs.readFileSync(path.join(root, "server/routes/payouts.ts"), "utf8");
 const schema = fs.readFileSync(path.join(root, "shared/schema/domains/commerce-billing.ts"), "utf8");
 const migration = fs.readFileSync(path.join(root, "server/migrations/20260920_marketplace_payment_fulfillment.sql"), "utf8");

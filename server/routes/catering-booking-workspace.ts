@@ -38,7 +38,7 @@ type WorkspaceResponse = Parameters<Parameters<typeof r.get>[1]>[1];
  */
 function refuseWorkspaceGuard(res: WorkspaceResponse, guard: "read_only" | "forbidden", forbidden: string) {
   if (guard === "read_only") return res.status(CATERING_WORKSPACE_READ_ONLY_REFUSAL.status).json({ message: CATERING_WORKSPACE_READ_ONLY_REFUSAL.message, code: CATERING_WORKSPACE_READ_ONLY_REFUSAL.code });
-  return res.status(409).json({ message: forbidden });
+  return res.status(403).json({ message: forbidden });
 }
 function invalid(error: unknown, res: Parameters<Parameters<typeof r.get>[1]>[1], next: (error: unknown) => void) {
   if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message });

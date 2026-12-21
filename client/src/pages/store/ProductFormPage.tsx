@@ -12,6 +12,8 @@ import { getMarketplaceProduct, saveMarketplaceProduct } from '@/lib/store/marke
 import { buildMarketplaceProductPayload, ProductFormData, toProductFormData } from '@/lib/store/productPayload';
 import NotifyFollowersDialog from '@/components/store/products/NotifyFollowersDialog';
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { PRODUCT_PLACEHOLDER } from "@/lib/image-fallback";
 
 export default function ProductFormPage() {
   const { user } = useUser();
@@ -653,8 +655,10 @@ export default function ProductFormPage() {
                   <div className="mt-2 grid grid-cols-2 md:grid-cols-3 gap-3">
                     {formData.images.map((imageUrl, index) => (
                       <div key={index} className="relative group">
-                        <img
+                        <PolicyImg
+                          field="product"
                           src={imageUrl}
+                          fallbackSrc={PRODUCT_PLACEHOLDER}
                           alt={`Product ${index + 1}`}
                           className="w-full h-32 object-cover rounded-lg border"
                           onError={(e) => {

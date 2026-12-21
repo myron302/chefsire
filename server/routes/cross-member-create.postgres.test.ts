@@ -200,6 +200,51 @@ if (!PG_URL) {
     assert.deepEqual([...here, ...named].filter((r) => !served.includes(r)), [], "these entries name POSTs the app no longer serves");
   });
 
+  test("workspace refusals conceal hidden bookings and preserve tasks and activity", async () => {
+    const fixture = await CASES["POST /api/catering/bookings/:id/tasks/reorder"].seed();
+    const basePath = fixture.url.replace(/\/tasks\/reorder$/, "");
+    const bookingId = basePath.split("/").at(-1)!;
+    const missing = basePath.replace(bookingId, randomUUID());
+    const { tasks } = fixture.body as { tasks: { id: string; expectedUpdatedAt: string }[] };
+    const task = tasks[1];
+    const version = { expectedUpdatedAt: task.expectedUpdatedAt };
+    const actions = [
+      ["POST", "/tasks", { title: "New task", visibility: "shared" }],
+      ["PATCH", `/tasks/${task.id}`, { ...version, title: "Edited" }],
+      ["DELETE", `/tasks/${task.id}`, version],
+      ["POST", "/tasks/reorder", { tasks }],
+    ] as const;
+
+    async function refused(as: Who, method: string, path: string, body: unknown, status: number, code?: string) {
+      const before = await fixture.probe();
+      const response = await call(method, path, as, body);
+      const label = `${method} ${path} as ${as}`;
+      assert.equal(response.status, status, `${label}: ${response.text}`);
+      assert.equal(JSON.parse(response.full!).code, code, label);
+      assert.equal(await fixture.probe(), before, label);
+      return response.full;
+    }
+
+    for (const [method, path, body] of actions) {
+      await refused("customer", method, basePath + path, body, 403);
+    }
+    const details = ["PUT", "/details", { venueName: "Hall" }] as const;
+    for (const [method, path, body] of [...actions, details, ["GET", "/workspace", undefined] as const]) {
+      const hidden = await refused("other", method, basePath + path, body, 404);
+      assert.equal(hidden, await refused("owner", method, missing + path, body, 404));
+    }
+    const stale = { expectedUpdatedAt: "2000-01-01T00:00:00.000Z" };
+    await refused("owner", "PATCH", basePath + `/tasks/${task.id}`, { ...stale, title: "Edited" }, 409, "task_version_conflict");
+    await refused("owner", "DELETE", basePath + `/tasks/${task.id}`, stale, 409, "task_version_conflict");
+    await refused("owner", "POST", fixture.url, { tasks: [task] }, 409, "catering_task_set_changed");
+
+    await local.query("UPDATE catering_bookings SET status = 'completed', completed_at = now() WHERE id = $1", [bookingId]);
+    for (const [method, path, body] of [...actions, details]) {
+      await refused("owner", method, basePath + path, body, 409, "workspace_read_only");
+    }
+    await refused("customer", "POST", basePath + "/tasks", actions[0][2], 409, "workspace_read_only");
+  });
+
   test("X1 no member can create under another member's parent: each attempt is refused and touches nothing, and the entitled party's own call with the same body does", { timeout: 15 * 60_000 }, async () => {
     const wrong: string[] = [];
     assert.ok(Object.keys(CASES).length > 0, "no cases ran");

@@ -10,7 +10,6 @@ export default function VerifyEmailPage() {
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const search = window.location.search;
-  const [deliveryUnavailable, setDeliveryUnavailable] = useState(() => new URLSearchParams(search).get("delivery") === "unavailable");
 
   const handleResendEmail = async () => {
     setResending(true);
@@ -33,7 +32,6 @@ export default function VerifyEmailPage() {
         throw new Error('Failed to resend email');
       }
 
-      setDeliveryUnavailable(false);
       setResent(true);
       setTimeout(() => setResent(false), 5000);
     } catch (error) {
@@ -95,9 +93,9 @@ export default function VerifyEmailPage() {
 
             {/* Message */}
             <div className="text-center space-y-3">
-              <h2 className="text-2xl font-bold text-white">Account Created Successfully!</h2>
+              <h2 className="text-2xl font-bold text-white">Check your email</h2>
               <p className="text-yellow-100 text-base">
-                {deliveryUnavailable ? "We couldn't send your verification email. Use Resend Email to try again." : "Check your inbox and open the verification link to activate your account."}
+                If verification is needed, look for a link in your inbox or spam folder.
               </p>
             </div>
 
@@ -116,7 +114,7 @@ export default function VerifyEmailPage() {
                   2
                 </div>
                 <p className="text-yellow-100 text-sm">
-                  Click the verification link in the email
+                  Open the link in the email and choose your password
                 </p>
               </div>
               <div className="flex items-start space-x-3">
@@ -133,7 +131,7 @@ export default function VerifyEmailPage() {
             {resent && (
               <div className="bg-green-500/20 border border-green-400 rounded-2xl p-4 flex items-center space-x-3">
                 <CheckCircle2 className="w-5 h-5 text-green-400 flex-shrink-0" />
-                <p className="text-green-300 text-sm">If the account still needs verification, an email will arrive shortly.</p>
+                <p className="text-green-300 text-sm">If verification is needed, look for a link in your inbox or spam folder.</p>
               </div>
             )}
 

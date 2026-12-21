@@ -10,6 +10,7 @@ import { canViewRecipe, recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { sendDuetNotification } from "../services/notification-service";
 import { initGuard } from "../lib/retryable-init";
 import { duetLikesSchemaInit } from "./duets/schema";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -163,8 +164,10 @@ router.post("/create", requireAuth, async (req, res) => {
     const schema = z.object({
       originalRecipeId: z.string(),
       originalUserId: z.string(),
-      duetVideoUrl: z.string().url().optional(),
-      duetImageUrl: z.string().url().optional(),
+      // A duet's picture and video must be ChefSire uploads (lib/member-media-url). `.url()` accepted any outside address
+      // and refused the relative `/uploads/...` the upload route returns without R2.
+      duetVideoUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      duetImageUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
       caption: z.string().max(500).optional(),
       isPublic: z.boolean().default(true),
     });
@@ -288,7 +291,8 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
         SELECT duet_user_id FROM recipe_duets WHERE id = ${duetId}
       `);
 
-      if (duet.rows[0] && duet.rows[0].duet_user_id !== userId) {
+      const duetUserId: string | undefined = duet.rows[0]?.duet_user_id; // a row's value, never SQL (raw-sql-catalog)
+      if (duet.rows[0] && duetUserId !== userId) {
         // The like is already saved. If the creator's account was deleted since the SELECT above (which also deletes the duet and this
         // like), there is nobody to notify: the foreign key refuses the row, and that must not turn a completed like into a 500.
         await db.execute(sql`
@@ -300,7 +304,7 @@ router.post("/:duetId/like", requireAuth, async (req, res) => {
             link_url,
             metadata
           ) VALUES (
-            ${duet.rows[0].duet_user_id},
+            ${duetUserId},
             'like',
             'New like on your duet',
             ${`${(req as any).user?.displayName || 'Someone'} liked your duet`},

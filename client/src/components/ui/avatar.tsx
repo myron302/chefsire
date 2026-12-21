@@ -4,6 +4,9 @@ import * as React from "react"
 import * as AvatarPrimitive from "@radix-ui/react-avatar"
 
 import { cn } from "@/lib/utils"
+import { normalizeMediaUrl } from "@/lib/mediaUrl"
+import { useR2PublicBase } from "@/lib/media-sources"
+import { renderableImageSrc } from "@shared/image-source-policy"
 
 const Avatar = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Root>,
@@ -20,16 +23,26 @@ const Avatar = React.forwardRef<
 ))
 Avatar.displayName = AvatarPrimitive.Root.displayName
 
+/**
+ * A member's picture. The stored address renders only when the image-source policy allows it for avatars
+ * (shared/image-source-policy.ts); otherwise `src` is withheld, Radix shows the `AvatarFallback`, and no request is made, so an outside
+ * address stored before #1807 cannot learn who is looking.
+ */
 const AvatarImage = React.forwardRef<
   React.ElementRef<typeof AvatarPrimitive.Image>,
   React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>
->(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Image
-    ref={ref}
-    className={cn("aspect-square h-full w-full object-cover", className)}
-    {...props}
-  />
-))
+>(({ className, src, ...props }, ref) => {
+  const r2Base = useR2PublicBase()
+  const allowed = renderableImageSrc(normalizeMediaUrl(src), "avatar", r2Base) ?? undefined
+  return (
+    <AvatarPrimitive.Image
+      ref={ref}
+      className={cn("aspect-square h-full w-full object-cover", className)}
+      {...props}
+      src={allowed}
+    />
+  )
+})
 AvatarImage.displayName = AvatarPrimitive.Image.displayName
 
 const AvatarFallback = React.forwardRef<

@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { operate, readConfig } from "./che-13-reviewed-enrichment.mjs";
 
-const fixtureUrl = "postgresql://che13_operator_ci:fixture-only@127.0.0.1:55436/chefsire_che13_operator_ci";
-const target = "127.0.0.1:55436/chefsire_che13_operator_ci@che13_operator_ci";
+const fixtureUrl = "postgresql://che13_operator_ci:fixture-only@127.0.0.1:15436/chefsire_che13_operator_ci";
+const target = "127.0.0.1:15436/chefsire_che13_operator_ci@che13_operator_ci";
 const writeEnv = { CHE13_OPERATOR_DATABASE_URL: fixtureUrl, CHE13_OPERATOR_WRITE_OPT_IN: "three-reviewed-enrichments-only",
   CHE13_OPERATOR_CONFIRM_TARGET: target };
 

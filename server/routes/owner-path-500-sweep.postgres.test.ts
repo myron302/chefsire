@@ -180,6 +180,7 @@ if (!PG_URL) {
     "/api/google/search": { status: 500, why: "GOOGLE_MAPS_API_KEY unset" },
     // Deliberate fail-closed answers while a payment provider is not configured. 503 is the correct answer for these.
     "/api/payouts/connect-square": { status: 503, why: "Square not configured" },
+    "/api/payments/square-config": { status: 503, why: "Square application or location id not configured; no stand-in ids since #1826 (2026-12-20)" },
     "/api/payouts/pending-balance": { status: 503, why: "no verified transfer provider (PAYOUT_ELIGIBILITY_UNVERIFIABLE)" },
     "/api/square/locations": { status: 503, why: "subscription billing unavailable until entitlement is verifiable" },
     "/api/wedding/subscription/sandbox/card-config": { status: 503, why: "wedding Square sandbox switched off" },
@@ -211,6 +212,9 @@ if (!PG_URL) {
     "/api/duets <anonymous>/3",
     // Not under /api: uploaded files and their terminal 404.
     "/uploads serveStatic/3", "/uploads <anonymous>/2",
+    // Not under /api: the built client's terminal 404 for a missing /assets/ or /images/ file (#1764, #1798). It calls next() for
+    // every other path, never writes and never 500s.
+    "/ staticMissNotFound/3",
     // The global error handler (arity 4: only runs on an error).
     "/ <anonymous>/4",
   ];

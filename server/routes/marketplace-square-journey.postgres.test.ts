@@ -31,6 +31,7 @@ import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
 import { startFakeSquare } from "../test-support/fake-square";
+import { allowSandboxCommerce } from "../test-support/sandbox-commerce-allowlist";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const SANDBOX_ORIGIN = "https://connect.squareupsandbox.com";
@@ -42,6 +43,8 @@ if (!PG_URL) {
   process.env.SQUARE_ENV = "sandbox";
   process.env.SQUARE_ACCESS_TOKEN = "marketplace-journey-test-token";
   process.env.SQUARE_LOCATION_ID = "LOC_1";
+  // The browser's card form needs the application id, so a fresh Marketplace purchase is refused without one (lib/new-commerce-gate).
+  process.env.SQUARE_APPLICATION_ID = "sandbox-sq0idb-marketplace-journey";
   process.env.SQUARE_CURRENCY = "USD";
   process.env.APP_BASE_URL = "https://chefsire.test";
   const realFetch = globalThis.fetch;
@@ -73,6 +76,9 @@ if (!PG_URL) {
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const tag = randomUUID().slice(0, 8);
   const U = { seller: `xm-seller-${tag}`, buyer: `xm-buyer-${tag}`, stranger: `xm-stranger-${tag}` } as const;
+  // Every member here who starts a purchase is a named sandbox tester, as an operator would list them. The gate's refusal of an
+  // unlisted member is new-commerce-gate.postgres.test.ts's job, not this suite's.
+  allowSandboxCommerce("marketplace", ...Object.values(U));
   type Who = keyof typeof U;
 
   async function call(method: string, path: string, as: Who, body?: unknown) {
@@ -328,5 +334,153 @@ if (!PG_URL) {
     row = await orderRow(order.id);
     assert.equal(row.payment_status, "refunded");
     assert.equal(await revenue(), before.revenue - Number(order.sellerAmount));
+  });
+
+  const { reconcilePendingMarketplaceRefunds: reconcile, refundReconciliationConfig } =
+    await import("../services/marketplace-refund-reconciliation");
+
+  async function pendingRefund() {
+    const { order, productId } = await captured();
+    fake.state.refundStatus = "PENDING";
+    try {
+      assert.equal((await call("POST", "/api/payments/refund", "seller", { orderId: order.id })).status, 202);
+    } finally {
+      fake.state.refundStatus = undefined;
+    }
+    const id = (await orderRow(order.id)).square_refund_id;
+    return { order, productId, refund: fake.refunds.get(id)!, path: `/v2/refunds/${id}` };
+  }
+
+  test("pending refunds are opt-in and repeated passes settle once without restocking", async (ctx) => {
+    const { order, productId, refund, path } = await pendingRefund();
+    const before = await revenue();
+    const inventory = await stock(productId);
+    const posts = sent("POST", "/v2/refunds").length;
+    assert.equal((await reconcile()).disabled, true);
+    assert.equal(sent("GET", path).length, 0);
+
+    ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+    assert.equal((await reconcile()).outcomes[0].status, "PENDING");
+    assert.equal((await orderRow(order.id)).payment_status, "refund_pending");
+    assert.equal(await revenue(), before);
+    refund.status = "COMPLETED";
+    assert.equal((await reconcile()).outcomes[0].status, "COMPLETED");
+    assert.deepEqual((await reconcile()).outcomes, []);
+    assert.equal(sent("GET", path).length, 2);
+    assert.equal(sent("POST", "/v2/refunds").length, posts);
+    assert.equal((await orderRow(order.id)).payment_status, "refunded");
+    assert.equal((await one("SELECT status FROM commissions WHERE order_id = $1", order.id)).status, "refunded");
+    assert.equal(await revenue(), before - Number(order.sellerAmount));
+    assert.deepEqual(await stock(productId), inventory);
+  });
+
+  test("a completed refund whose local settlement was interrupted is finished by a later pass once", async (ctx) => {
+    ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+    const { order, productId, refund, path } = await pendingRefund();
+    const before = await revenue();
+    const inventory = await stock(productId);
+    const posts = sent("POST", "/v2/refunds").length;
+    refund.status = "COMPLETED";
+    // Evidence was persisted but the accounting transaction never committed.
+    await local.query(
+      "UPDATE orders SET payment_status = 'refund_reconciliation', provider_payment_status = 'REFUND_COMPLETED' WHERE id = $1",
+      [order.id],
+    );
+    assert.deepEqual((await reconcile()).outcomes, [{ orderId: order.id, status: "COMPLETED" }]);
+    assert.deepEqual((await reconcile()).outcomes, []);
+    assert.equal(sent("GET", path).length, 1);
+    assert.equal(sent("POST", "/v2/refunds").length, posts);
+    const row = await orderRow(order.id);
+    assert.equal(row.payment_status, "refunded");
+    assert.equal(row.seller_revenue_status, "reversed");
+    assert.equal((await one("SELECT status FROM commissions WHERE order_id = $1", order.id)).status, "refunded");
+    assert.equal(await revenue(), before - Number(order.sellerAmount));
+    assert.deepEqual(await stock(productId), inventory);
+  });
+
+  for (const status of ["FAILED", "REJECTED"]) {
+    test(`reconciliation records ${status} without retry`, async (ctx) => {
+      ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+      const { order, refund, productId } = await pendingRefund();
+      const before = await revenue();
+      const inventory = await stock(productId);
+      const posts = sent("POST", "/v2/refunds").length;
+      refund.status = status;
+      await reconcile();
+      await reconcile();
+      const row = await orderRow(order.id);
+      assert.equal(row.payment_status, "captured");
+      assert.equal(row.last_failed_refund_id, refund.id);
+      assert.equal(row.last_refund_failure_status, status);
+      assert.equal(row.refund_idempotency_key, null);
+      assert.equal(await revenue(), before);
+      assert.deepEqual(await stock(productId), inventory);
+      assert.equal(sent("POST", "/v2/refunds").length, posts);
+    });
+  }
+
+  test("a route settlement while the worker GET is in flight reverses revenue only once", async (ctx) => {
+    ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+    const { order, productId, refund, path } = await pendingRefund();
+    const before = await revenue();
+    const inventory = await stock(productId);
+    const posts = sent("POST", "/v2/refunds").length;
+    refund.status = "COMPLETED";
+    const fetchSquare = globalThis.fetch;
+    let routeStatus: number | undefined;
+    let first = true;
+    ctx.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+      const response = await fetchSquare(...args);
+      if (first && response.url.endsWith(path)) {
+        first = false;
+        routeStatus = (await call("POST", "/api/payments/refund", "seller", { orderId: order.id })).status;
+      }
+      return response;
+    });
+    await reconcile();
+    assert.equal(routeStatus, 200);
+    assert.equal(sent("GET", path).length, 2);
+    assert.equal(sent("POST", "/v2/refunds").length, posts);
+    assert.equal((await orderRow(order.id)).seller_revenue_status, "reversed");
+    assert.equal(await revenue(), before - Number(order.sellerAmount));
+    assert.deepEqual(await stock(productId), inventory);
+  });
+
+  test("missing IDs, mismatches and ambiguous evidence stay pending for review", async (ctx) => {
+    ctx.mock.method(refundReconciliationConfig, "enabled", () => true);
+    const missing = await pendingRefund();
+    await local.query("UPDATE orders SET square_refund_id = NULL WHERE id = $1", [missing.order.id]);
+    const { order, refund } = await pendingRefund();
+    const before = await revenue();
+    const posts = sent("POST", "/v2/refunds").length;
+    const original = await orderRow(order.id);
+    refund.status = "COMPLETED";
+    for (const patch of [
+      { id: "another-refund" }, { payment_id: "another-payment" },
+      { amount_money: { ...refund.amount_money, amount: 1 } },
+      { amount_money: { ...refund.amount_money, currency: "CAD" } },
+      { status: "UNKNOWN" },
+    ]) {
+      fake.refunds.set(refund.id, { ...refund, ...patch });
+      assert.deepEqual((await reconcile()).outcomes, [{ orderId: order.id, status: "review" }]);
+      assert.deepEqual(await orderRow(order.id), original);
+    }
+    // Even valid evidence belongs to the attempt selected before the GET.
+    fake.refunds.set(refund.id, refund);
+    const fetchSquare = globalThis.fetch;
+    const replacementKey = randomUUID();
+    ctx.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+      const response = await fetchSquare(...args);
+      if (response.url.endsWith(`/v2/refunds/${refund.id}`)) {
+        await local.query("UPDATE orders SET refund_idempotency_key = $1 WHERE id = $2", [replacementKey, order.id]);
+      }
+      return response;
+    });
+    assert.deepEqual((await reconcile()).outcomes, [{ orderId: order.id, status: "review" }]);
+    assert.deepEqual(await orderRow(order.id), { ...original, refund_idempotency_key: replacementKey });
+    assert.equal(sent("GET", missing.path).length, 0);
+    assert.equal((await orderRow(missing.order.id)).payment_status, "refund_pending");
+    assert.equal(await revenue(), before);
+    assert.equal(sent("POST", "/v2/refunds").length, posts);
   });
 }

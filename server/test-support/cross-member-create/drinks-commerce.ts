@@ -164,8 +164,8 @@ const mod: CaseModule = {
       "POST /api/drinks/custom-drinks/:id/save": { ...engagementCase("save"), ownerStatus: 201 },
       "POST /api/drinks/custom-drinks/:id/photo": { seed: async () => {
         const d = await customDrink(U.owner, true);
-        return { url: `/api/drinks/custom-drinks/${d.id}/photo`, body: { imageUrl: "https://example.invalid/drink.jpg", caption: "Fixture photo" }, probe: drinkProbe("drink_photos", d.id), attempts: other(404, [
-          { as: "other", body: { imageUrl: "https://example.invalid/x.jpg", userId: U.owner, user_id: U.owner }, status: 404, why: "a PUBLIC drink still takes photos only from its maker; the owner's id in the body is not read" },
+        return { url: `/api/drinks/custom-drinks/${d.id}/photo`, body: { imageUrl: "/uploads/fixture-drink.jpg", caption: "Fixture photo" }, probe: drinkProbe("drink_photos", d.id), attempts: other(404, [
+          { as: "other", body: { imageUrl: "/uploads/fixture-x.jpg", userId: U.owner, user_id: U.owner }, status: 404, why: "a PUBLIC drink still takes photos only from its maker; the owner's id in the body is not read" },
           { as: "customer", holds: "none", status: 404 },
         ]) };
       }, ownerStatus: 201 },

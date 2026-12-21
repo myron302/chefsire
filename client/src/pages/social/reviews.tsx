@@ -25,6 +25,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import type { PostWithUser } from "@shared/schema";
 import { useUser } from "@/contexts/UserContext";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type ParsedReview = {
   businessName: string;
@@ -469,8 +471,10 @@ export default function ReviewsPage() {
                     {/* ── Post image (if any) ── */}
                     {post.imageUrl && (
                       <div className="w-full aspect-video bg-muted overflow-hidden">
-                        <img
+                        <PolicyImg
+                          field="post"
                           src={post.imageUrl}
+                          fallbackSrc={MEDIA_PLACEHOLDER}
                           alt={parsed.businessName}
                           className="w-full h-full object-cover"
                         />

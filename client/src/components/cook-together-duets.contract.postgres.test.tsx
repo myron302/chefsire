@@ -62,7 +62,7 @@ if (!PG_URL) {
     for (const [name, display] of [["host", "Host Display"], ["other", "Other Display"], ["guest", "Guest Display"]] as const) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1::text, $1::text || '@example.test', $2, 'x') RETURNING id`, [name, display])).rows[0].id;
     }
-    f.recipe = (await local.query(`INSERT INTO recipes (title, ingredients, instructions, image_url, cook_time) VALUES ('Contract Soup', '["x"]'::jsonb, '["y"]'::jsonb, '/img/soup.jpg', 25) RETURNING id`)).rows[0].id;
+    f.recipe = (await local.query(`INSERT INTO recipes (title, ingredients, instructions, image_url, cook_time) VALUES ('Contract Soup', '["x"]'::jsonb, '["y"]'::jsonb, '/uploads/recipes/soup.jpg', 25) RETURNING id`)).rows[0].id;
     f.active = (await local.query(
       `INSERT INTO cook_together_sessions (recipe_id, host_user_id, title, status, started_at, max_participants, is_public, room_code) VALUES ($1, $2, 'Live Session', 'active', now(), 6, true, 'LIVE0001') RETURNING id`,
       [f.recipe, ids.host])).rows[0].id;
@@ -87,13 +87,13 @@ if (!PG_URL) {
     return res.json();
   }
 
-  function render(seed: [unknown[], unknown][], element: React.ReactElement) {
+  function render(seed: [unknown[], unknown][], element: React.ReactElement, viewer: string | null = ids.guest) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     for (const [key, data] of seed) client.setQueryData(key, data);
     // The server renderer separates adjacent text nodes with <!-- -->, so "{n}/{max}" arrives as "2<!-- -->/<!-- -->6".
     return renderToString(
       React.createElement(QueryClientProvider, { client },
-        React.createElement(UserContext.Provider, { value: { user: { id: ids.guest }, loading: false, sessionStatus: "ready" } as any }, element)),
+        React.createElement(UserContext.Provider, { value: { user: viewer ? { id: viewer } : null, loading: false, sessionStatus: "ready" } as any }, element)),
     ).replace(/<!-- -->/g, "");
   }
 
@@ -103,17 +103,50 @@ if (!PG_URL) {
     assert.equal(active.sessions.length, 1);
     assert.equal(scheduled.sessions.length, 1);
     const html = render([[["/api/cook-together/active"], active], [["/api/cook-together/scheduled"], scheduled]], React.createElement(CookTogetherList));
-    for (const expected of ["Live Session", "Later Session", "LIVE0001", "LATER001", "Host Display", "Other Display", "2/6", "/img/soup.jpg"]) {
+    for (const expected of ["Live Session", "Later Session", "LIVE0001", "LATER001", "Host Display", "Other Display", "2/6", "/uploads/recipes/soup.jpg"]) {
       assert.ok(html.includes(expected), `the rendered list does not show ${expected}`);
     }
   });
 
   test("K2 a session room renders its session and participants from GET /api/cook-together/:id", async () => {
     const detail = await get(`/api/cook-together/${f.active}`);
-    const html = render([[["/api/cook-together", f.active], detail]], React.createElement(SessionRoom, { sessionId: f.active }));
+    const html = render([[["/api/cook-together", f.active, ids.guest], detail]], React.createElement(SessionRoom, { sessionId: f.active }));
     for (const expected of ["Live Session", "LIVE0001", "Contract Soup", "Guest Display", "2/6"]) {
       assert.ok(html.includes(expected), `the rendered room does not show ${expected}`);
     }
+  });
+
+  test("the host gets the unlisted UUID link and a member can join and reopen the room", async () => {
+    const { id } = (await local.query(
+      `INSERT INTO cook_together_sessions (recipe_id, host_user_id, title, status, max_participants, is_public, room_code)
+       VALUES ($1, $2, 'Shared Soup', 'active', 6, false, 'HIDDEN01') RETURNING id`, [f.recipe, ids.host])).rows[0];
+    await local.query("INSERT INTO cook_together_participants (session_id, user_id) VALUES ($1, $2)", [id, ids.host]);
+    const path = `/api/cook-together/${id}`;
+    const detail = await get(path);
+    const room = React.createElement(SessionRoom, { sessionId: id });
+    const signedOut = render([[["/api/cook-together", id, undefined], null]], room, null);
+    const login = signedOut.match(/href="(\/login\?next=[^"]+)"/)?.[1];
+    assert.ok(login);
+    const { authEntryDestination } = await import("@/lib/auth-entry");
+    assert.equal(authEntryDestination(new URL(login, "http://localhost").search), `/cook-together/${id}`);
+    assert.doesNotMatch(signedOut, /Shared Soup|HIDDEN01/);
+    const show = (viewer: string) => render([[["/api/cook-together", id, viewer], detail]], room, viewer);
+    assert.ok(show(ids.host).includes(`http://localhost/cook-together/${id}`));
+    assert.match(show(ids.host), /Copy link/);
+    assert.doesNotMatch(show(ids.guest), /Copy link/);
+    assert.match(show(ids.guest), /Join Session/);
+    const joined = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}/join`, {
+      method: "POST", headers: testAuthHeader(ids.guest),
+    });
+    assert.equal(joined.status, 200);
+    const history = "/api/cook-together/user/me/history";
+    const html = render([
+      [["/api/cook-together/active"], await get("/api/cook-together/active")],
+      [["/api/cook-together/scheduled"], await get("/api/cook-together/scheduled")],
+      [[history, ids.guest], await get(history)],
+    ], React.createElement(CookTogetherList));
+    assert.ok(html.includes(`href="/cook-together/${id}"`));
+    assert.match(html, /Shared Soup · active · Unlisted/);
   });
 
   test("K3 a recipe's duets render from GET /api/duets/recipe/:id by two members", async () => {

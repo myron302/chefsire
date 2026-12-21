@@ -5,6 +5,7 @@ import { and, eq, desc, gte, lte, sql } from "drizzle-orm";
 import { db } from "../db";
 import { aiSuggestions, recipes, customDrinks, userDrinkStats, nutritionLogs, users } from "../../shared/schema";
 import { requireAuth } from "../middleware";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -51,7 +52,7 @@ router.get("/today", requireAuth, async (req, res) => {
 
     return res.json({ suggestions: await onlyCurrentlyVisible(suggestions, userId) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -79,7 +80,7 @@ router.post("/:id/accept", requireAuth, async (req, res) => {
 
     return res.json({ suggestion: updated });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -107,7 +108,7 @@ router.post("/:id/dismiss", requireAuth, async (req, res) => {
 
     return res.json({ suggestion: updated });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -118,7 +119,7 @@ router.post("/generate", requireAuth, async (req, res) => {
     const suggestions = await generateDailySuggestions(userId);
     return res.json({ suggestions: await onlyCurrentlyVisible(suggestions, userId) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

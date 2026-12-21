@@ -1,4 +1,5 @@
 // server/utils/mailer.ts
+import { getSystemErrorName } from "node:util";
 import type nodemailer from "nodemailer";
 import { smtpTransport } from "../lib/outbound-clients";
 import { escapeHtml } from "../lib/html-escape";
@@ -130,7 +131,7 @@ export async function sendVerificationEmail(to: string, link: string) {
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
       <h2>👑 Welcome to ChefSire!</h2>
-      <p>Click the button below to verify your email address.</p>
+      <p>Click the button below to verify your email address and choose your password.</p>
       <p>
         <a href="${link}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
           Verify Email
@@ -193,8 +194,36 @@ export async function sendPasswordResetEmail(to: string, link: string) {
   });
 }
 
+const connectFailures = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"]);
+
+function definitelyNotDelivered(error: unknown): boolean {
+  const { code, command, syscall, errno, message, responseCode } = (error ?? {}) as NodeJS.ErrnoException & {
+    command?: string;
+    responseCode?: number;
+  };
+
+  // A negative SMTP reply is definitive even when Nodemailer reports ECONNECTION (e.g. EHLO 421).
+  if (typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) return true;
+  if (code === "EENVELOPE" || code === "EAUTH" || code === "EDNS") return true;
+
+  // Nodemailer labels socket errors CONN even after DATA, and overwrites the OS code.
+  // Only the connect syscall or a connection-specific errno proves the socket never opened.
+  if (code === "ESOCKET" || code === "ECONNECTION" || code === "ETIMEDOUT") {
+    if (command !== "CONN") return false;
+    if (syscall === "connect") return true;
+    if (syscall && syscall !== "getaddrinfo") return false;
+    const original = typeof errno === "number" && Number.isSafeInteger(errno) && errno < 0
+      ? getSystemErrorName(errno) : String(errno);
+    if (connectFailures.has(original)) return true;
+    // Nodemailer's generic idle timeout ("Timeout") can also occur while awaiting the final 250.
+    return code === "ETIMEDOUT" && (message === "Connection timeout" || message === "Greeting never received");
+  }
+
+  return (!command || command === "CONN") && !!code && connectFailures.has(code);
+}
+
 /**
- * Send wedding RSVP invitation email
+ * Throws only for failures before submission or definite SMTP rejection.
  */
 export async function sendWeddingRsvpEmail(
   to: string,
@@ -535,15 +564,20 @@ const html = `
   // Set Reply-To address: prioritize couple's email, then fallback to generic rsvp address
   const replyTo = eventDetails?.coupleEmail || process.env.WEDDING_REPLY_TO || undefined;
 
-  const info = await weddingTransport.sendMail({
-    from,
-    to,
-    replyTo,
-    subject: `💍 You're Invited to ${coupleName}!`,
-    html,
-  });
-
-  return info;
+  try {
+    await weddingTransport.sendMail({
+      from,
+      to,
+      replyTo,
+      subject: `💍 You're Invited to ${coupleName}!`,
+      html,
+    });
+    return "sent";
+  } catch (error) {
+    if (definitelyNotDelivered(error)) throw error;
+    console.error("Wedding invitation delivery is uncertain:", error);
+    return "uncertain";
+  }
 }
 
 /**

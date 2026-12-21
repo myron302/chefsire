@@ -29,6 +29,7 @@
  * comparison and then stored the raw field, the same shape of mistake one field over.
  */
 import { z } from "zod";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "./member-media-url";
 
 /**
  * An identifier that arrived from a client. `varchar` id columns will accept whatever the driver
@@ -84,7 +85,8 @@ export const createCompetitionBody = z.object({
 export const submitCompetitionEntryBody = z.object({
   dishTitle: optionalText(200),
   dishDescription: optionalText(4000),
-  finalDishPhotoUrl: optionalText(2048),
+  // A ChefSire upload, like every other member image (lib/member-media-url).
+  finalDishPhotoUrl: optionalText(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }),
 });
 
 /**

@@ -58,7 +58,9 @@ test("checkout isolates orders by buyer/product/quantity and ignores obsolete pr
           path.endsWith("UserContext") ? "export const useUser=()=>globalThis.__marketplaceCheckoutTest.session;" :
           path.endsWith("use-toast") ? "export const useToast=()=>({toast(){}});" :
           path.endsWith("SquarePaymentForm") ? `import React from 'react'; export default p=>React.createElement('div',{'data-payment-order':p.orderId});` :
-          `import React from 'react'; ${["Card", "CardContent", "CardHeader", "CardTitle", "Button", "Input", "Label", "RadioGroup", "RadioGroupItem"].map(name => `export const ${name}=({children,onValueChange,...p})=>React.createElement('${name === "Button" ? "button" : name === "Input" ? "input" : "div"}',p,children);`).join("\n")}`,
+          `import React from 'react'; ${["Card", "CardContent", "CardHeader", "CardTitle", "Button", "Input", "Label", "RadioGroup", "RadioGroupItem"].map(name => `export const ${name}=({children,onValueChange,...p})=>React.createElement('${name === "Button" ? "button" : name === "Input" ? "input" : "div"}',p,children);`).join("\n")}
+          // The product picture's render rule has its own Chromium test (pages/store/product-image.browser.test.ts); these products have none.
+          export const PolicyImg=({fallback})=>fallback??null;`,
         }));
       } }],
     });

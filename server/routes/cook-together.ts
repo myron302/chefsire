@@ -8,6 +8,7 @@ import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { resolveSelfUserId } from "../lib/self-scope";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -109,6 +110,7 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
   try {
     const { sessionId } = req.params;
 
+    const viewerId = viewerIdFrom(req);
     const session = await db.execute(sql`
       SELECT
         cts.*,
@@ -124,7 +126,8 @@ router.get("/:sessionId", optionalAuth, async (req, res) => {
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
       WHERE cts.id = ${sessionId}
-        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
+        AND (cts.is_public = true OR ${viewerId !== null})
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerId)}
     `);
 
     // A session whose recipe the viewer cannot read is indistinguishable from a missing one.
@@ -225,11 +228,12 @@ router.post("/create", requireAuth, async (req, res) => {
     `);
 
     const session = result.rows[0];
+    const sessionId = String(session.id); // a database row's value, never SQL (raw-sql-catalog)
 
     // Auto-join host as participant
     await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
-      VALUES (${session.id}, ${userId})
+      VALUES (${sessionId}, ${userId})
     `);
 
     res.json({ session });
@@ -292,8 +296,17 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
       return res.json({ message: "Already in session", participant: existing.rows[0] });
     }
 
+    // Leaving keeps the participant row (left_at set), and (session_id, user_id) is unique, so a returning member reactivates that row
+    // instead of inserting a second one, which would violate the unique index and answer 500.
+    const rejoined = await db.execute(sql`
+      UPDATE cook_together_participants
+      SET left_at = NULL, joined_at = NOW()
+      WHERE session_id = ${sessionId} AND user_id = ${userId} AND left_at IS NOT NULL
+      RETURNING *
+    `);
+
     // Join session
-    const result = await db.execute(sql`
+    const result = rejoined.rows.length > 0 ? rejoined : await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
       VALUES (${sessionId}, ${userId})
       RETURNING *
@@ -347,8 +360,9 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
     const { sessionId } = req.params;
 
     const schema = z.object({
-      recordingUrl: z.string().url().optional(),
-      thumbnailUrl: z.string().url().optional(),
+      // ChefSire uploads only (lib/member-media-url), as every other member media field.
+      recordingUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      thumbnailUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
     });
 
     const data = schema.parse(req.body);

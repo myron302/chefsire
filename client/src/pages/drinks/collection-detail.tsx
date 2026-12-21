@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Star } from "lucide-react";
+import { openSquareCheckout } from "@/lib/open-square-checkout";
 import { Link, useLocation, useRoute } from "wouter";
 
 import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
@@ -763,13 +764,9 @@ export default function DrinkCollectionDetailPage() {
           : "Square checkout opened in a new tab. Complete payment there and we’ll unlock the collection here.",
       );
 
-      const popup = window.open(String(payload.checkoutUrl), "chefsire-square-checkout", "popup,width=520,height=760");
+      const popup = openSquareCheckout(String(payload.checkoutUrl), "chefsire-square-checkout");
       checkoutWindowRef.current = popup;
-
-      if (!popup) {
-        setCheckoutMessage("Redirecting to Square checkout…");
-        window.location.assign(String(payload.checkoutUrl));
-      }
+      if (!popup) setCheckoutMessage("Redirecting to Square checkout…");
     } catch (err) {
       setCheckoutStatus("failed");
       setCheckoutMessage("");

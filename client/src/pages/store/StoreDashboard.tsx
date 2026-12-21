@@ -134,7 +134,6 @@ function StoreDashboardSession() {
             totalViews: storeStats.totalViews,
             totalSales: storeStats.totalSales,
             revenue: storeStats.totalRevenue,
-            monthlyRevenue: 0,
           });
         }
       }

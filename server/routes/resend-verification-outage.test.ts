@@ -1,7 +1,5 @@
 /**
- * Stability Phase 2C (Codex P2-2): a database outage inside AuthService.createAndSendVerification must reach the route as a retryable 503,
- * not be flattened into the generic 500 used for e-mail delivery failures.
- *
+ * Token and mail failures are observable internally only. A public failure would identify eligible accounts.
  * Real Express + the real auth router + the real AuthService; only the leaves are replaced: the account lookup (`storage.findByEmail`), the token
  * table operations (deletion / insertion via the db module's chain) and the mailer.
  */
@@ -32,7 +30,9 @@ smtpFactory.mock.restore();
 
 const SECRET = 'connect ECONNREFUSED ep-private-host.neon.tech:5432 role "neondb_owner" password authentication failed';
 const unverified = { id: "u-1", email: "pending@example.test", emailVerifiedAt: null, emailVerifiedVia: null };
+(storage as any).isUsernameTaken = async () => false;
 (storage as any).findByEmail = async () => unverified;
+const generic = { message: "Check your email. If verification is needed, look for a link in your inbox or spam folder." };
 
 const app = express();
 app.set("trust proxy", 1);
@@ -74,62 +74,65 @@ test("healthy: token deleted, token inserted, e-mail sent -> 200", async () => {
   (AuthService as any).sendVerificationEmail = mailerOk;
   const r = await resend();
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(r.json, { message: "Verification email sent" });
+  assert.deepEqual(r.json, generic);
+  assert.equal(sent.length, 1);
 });
 
-test("database outage while DELETING the old token -> retryable 503 (Retry-After), fixed body, no database detail, and NO e-mail is sent", async () => {
+test("database outage while DELETING stays private", async () => {
   sent.length = 0;
   (db as any).delete = () => chain(outage());
   (db as any).insert = () => chain();
   (AuthService as any).sendVerificationEmail = mailerOk;
   const r = await resend();
-  assert.equal(r.status, 503, r.text);
-  assert.equal(r.retryAfter, "5");
-  assert.equal(r.json.code, "SERVICE_UNAVAILABLE");
-  assert.equal(r.json.retryable, true);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, generic);
+  assert.equal(r.retryAfter, null);
   assertClean(r.text);
   assert.deepEqual(sent, [], "no e-mail goes out for a token that was never stored");
 });
 
-test("database outage while INSERTING the new token -> retryable 503, no e-mail", async () => {
+test("database outage while INSERTING stays private", async () => {
   sent.length = 0;
   (db as any).delete = () => chain();
   (db as any).insert = () => chain(outage("ETIMEDOUT"));
   (AuthService as any).sendVerificationEmail = mailerOk;
   const r = await resend();
-  assert.equal(r.status, 503, r.text);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, generic);
   assertClean(r.text);
   assert.deepEqual(sent, []);
 });
 
-test("every connectivity signature the pool can produce is a 503 (connection terminated, connect timeout, 57P01, 08006)", async () => {
+test("every connectivity signature stays private", async () => {
   for (const e of [new Error("Connection terminated unexpectedly"), new Error("timeout exceeded when trying to connect"), outage("57P01"), outage("08006")]) {
     (db as any).delete = () => chain(e);
     (AuthService as any).sendVerificationEmail = mailerOk;
     const r = await resend();
-    assert.equal(r.status, 503, `${(e as Error).message}: ${r.text}`);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, generic);
   }
 });
 
-test("ordinary e-mail DELIVERY failure keeps its existing response: 500 'Failed to send verification email', never 503 -- even if the mailer error looks like a network error", async () => {
+test("ordinary e-mail DELIVERY failure stays private", async () => {
   (db as any).delete = () => chain();
   (db as any).insert = () => chain();
   for (const err of [new Error("SMTP 550 mailbox unavailable"), Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:587"), { code: "ECONNREFUSED" })]) {
     (AuthService as any).sendVerificationEmail = async () => { throw err; };
     const r = await resend();
-    assert.equal(r.status, 500, r.text);
-    assert.equal(r.json.error, "Failed to send verification email. Please try again later.");
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, generic);
     assert.equal(r.retryAfter, null);
   }
 });
 
-test("a non-connectivity database error (constraint violation / missing table) stays a generic 500 with no detail", async () => {
+test("a non-connectivity database error stays private", async () => {
   (AuthService as any).sendVerificationEmail = mailerOk;
   for (const code of ["23505", "42P01"]) {
     (db as any).delete = () => chain();
     (db as any).insert = () => chain(Object.assign(new Error(`relation "email_verification_tokens" violates ${code}`), { code }));
     const r = await resend();
-    assert.equal(r.status, 500, r.text);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json, generic);
     assert.ok(!r.text.includes("email_verification_tokens"));
   }
 });
@@ -158,7 +161,7 @@ test("service contract: structured cause, sanitized message for database failure
   assert.deepEqual(await AuthService.createAndSendVerification("u-1", "a@example.test"), { success: true });
 });
 
-test("signup: the account already exists when the token write fails, so the 201 contract is kept (no 503 that would invite a duplicate signup) and no detail leaks", async () => {
+test("signup keeps token storage failures private", async () => {
   const originalFind = (storage as any).findByEmail;
   const originalCreate = (storage as any).createUser;
   (storage as any).findByEmail = async () => undefined;
@@ -172,9 +175,8 @@ test("signup: the account already exists when the token write fails, so the 201 
       body: JSON.stringify({ firstName: "A", lastName: "B", username: "newbie", email: "new@example.test", password: "correct-horse-1" }),
     });
     const text = await r.text();
-    assert.equal(r.status, 201, text);
-    assert.equal(JSON.parse(text).userId, "u-new");
-    assert.match(text, /Email sending is currently unavailable/);
+    assert.equal(r.status, 200, text);
+    assert.deepEqual(JSON.parse(text), generic);
     assertClean(text);
   } finally {
     (storage as any).findByEmail = originalFind;
@@ -204,7 +206,7 @@ test("signup and resend mail the exact checkout link, or a token-only link witho
       headers: { "x-forwarded-for": `10.77.3.${index + 1}` },
       body: form,
     });
-    assert.equal(signup.status, 201, await signup.text());
+    assert.equal(signup.status, 200, await signup.text());
     assert.equal((await resend(checkoutReturn)).status, 200);
     assert.deepEqual(outboundMail.map(({ to }) => to), [signupEmail, unverified.email]);
     for (const { html } of outboundMail) {

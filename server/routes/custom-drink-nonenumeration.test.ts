@@ -71,7 +71,7 @@ if (!PG_URL) {
   const ops: Record<string, (id: string, h?: Record<string, string>) => Promise<{ status: number; text: string; ct: string | null; etag: string | null }>> = {
     PATCH: (id, h) => call("PATCH", `/custom-drinks/${id}`, h, { name: "hacked" }),
     DELETE: (id, h) => call("DELETE", `/custom-drinks/${id}`, h),
-    PHOTO: (id, h) => call("POST", `/custom-drinks/${id}/photo`, h, { imageUrl: "/u/new.jpg" }),
+    PHOTO: (id, h) => call("POST", `/custom-drinks/${id}/photo`, h, { imageUrl: "/uploads/new.jpg" }),
   };
   const LEAK = /private|public|authorized|forbidden|owner|exists|user-a|violat|constraint|sql|orig/i;
 
@@ -117,14 +117,14 @@ if (!PG_URL) {
 
   test("PHOTO: owner adds photo (public/private/NULL), actor recorded as owner, drink image set once", async () => {
     for (const id of ["A-public", "A-private", "A-null"]) {
-      const r = await call("POST", `/custom-drinks/${id}/photo`, tok(A), { imageUrl: "/u/new.jpg", userId: B, drinkId: "B-private" });
+      const r = await call("POST", `/custom-drinks/${id}/photo`, tok(A), { imageUrl: "/uploads/new.jpg", userId: B, drinkId: "B-private" });
       assert.equal(r.status, 201, id);
-      const row = (await local.query(`SELECT user_id, drink_id FROM drink_photos WHERE drink_id=$1 AND image_url='/u/new.jpg'`, [id])).rows[0];
+      const row = (await local.query(`SELECT user_id, drink_id FROM drink_photos WHERE drink_id=$1 AND image_url='/uploads/new.jpg'`, [id])).rows[0];
       assert.deepEqual(row, { user_id: A, drink_id: id });
-      assert.equal((await local.query(`SELECT image_url FROM custom_drinks WHERE id=$1`, [id])).rows[0].image_url, "/u/new.jpg");
+      assert.equal((await local.query(`SELECT image_url FROM custom_drinks WHERE id=$1`, [id])).rows[0].image_url, "/uploads/new.jpg");
     }
-    await call("POST", `/custom-drinks/A-public/photo`, tok(A), { imageUrl: "/u/second.jpg" });
-    assert.equal((await local.query(`SELECT image_url FROM custom_drinks WHERE id='A-public'`)).rows[0].image_url, "/u/new.jpg");
+    await call("POST", `/custom-drinks/A-public/photo`, tok(A), { imageUrl: "/uploads/second.jpg" });
+    assert.equal((await local.query(`SELECT image_url FROM custom_drinks WHERE id='A-public'`)).rows[0].image_url, "/uploads/new.jpg");
   });
 
   test("PHOTO: invalid body is 400 for owner, non-owner and nonexistent alike", async () => {
@@ -138,7 +138,7 @@ if (!PG_URL) {
     const h = { ...tok(B), "x-user-id": A };
     assert.equal((await call("DELETE", `/custom-drinks/A-public?userId=${A}`, h, { userId: A })).status, 404);
     assert.equal((await call("PATCH", `/custom-drinks/A-public?userId=${A}`, h, { name: "x" })).status, 404);
-    assert.equal((await call("POST", `/custom-drinks/A-public/photo?userId=${A}`, h, { imageUrl: "/x.jpg", userId: A })).status, 404);
+    assert.equal((await call("POST", `/custom-drinks/A-public/photo?userId=${A}`, h, { imageUrl: "/uploads/x.jpg", userId: A })).status, 404);
     assert.equal(await snapshot(), before);
   });
 

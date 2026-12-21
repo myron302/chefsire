@@ -1,7 +1,12 @@
 // server/routes/wedding-rsvp.ts
 import { Router } from "express";
 import { requireWeddingTier } from "../lib/wedding-entitlement";
-import { createWeddingInvitation } from "../lib/wedding-invitations";
+import {
+  createWeddingInvitation,
+  INVITATION_FAILURE_MESSAGES,
+  invitationFailureReason,
+  WeddingInvitationRefused,
+} from "../lib/wedding-invitations";
 import crypto from "node:crypto";
 import { db } from "../db";
 import { eq, and, gt, isNull } from "drizzle-orm";
@@ -10,6 +15,7 @@ import { sendWeddingRsvpEmail, sendRsvpNotificationEmail } from "../utils/mailer
 import { sendWeddingRSVPNotification } from "../services/notification-service";
 import { requireAuth } from "../middleware/auth";
 import { escapeHtml, setServerPageHeaders } from "../lib/html-escape";
+import { canonicalGuestEmail } from "../lib/guest-email";
 
 const router = Router();
 
@@ -104,11 +110,19 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
 
     // Send invitation to each guest
     for (const guest of guests) {
+      // Set once the invitation is stored and its email is being sent: from then on a failure is the mail server's answer.
+      let mailing = false;
       try {
         const { name, email, plusOne = false, partnerName } = guest;
 
-        if (!name || !email) {
+        if (!name || !email || typeof name !== "string" || typeof email !== "string") {
           errors.push({ email, error: "Name and email are required" });
+          continue;
+        }
+        // Every invitation is mail from ChefSire's address, to exactly the one address stored (see canonicalGuestEmail).
+        const address = canonicalGuestEmail(email);
+        if (!address) {
+          errors.push({ email, error: "Enter one valid email address" });
           continue;
         }
 
@@ -120,7 +134,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const invitation = await createWeddingInvitation(userId, {
             userId,
             guestName: name,
-            guestEmail: email.toLowerCase().trim(),
+            guestEmail: address,
             tokenHash,
             plusOne,
             eventDate: eventDetails?.eventDate
@@ -134,8 +148,8 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         const acceptLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=accept`;
         const declineLink = `${appUrl}/api/wedding/rsvp?token=${token}&response=decline`;
 
-        // Send email with all event details including reception info
-        await sendWeddingRsvpEmail(email, name, acceptLink, declineLink, partnerName, {
+        mailing = true;
+        const delivery = await sendWeddingRsvpEmail(address, name, acceptLink, declineLink, partnerName, {
           partner1Name: eventDetails?.partner1Name,
           partner2Name: eventDetails?.partner2Name,
           coupleName: eventDetails?.coupleName || `${user.displayName}'s Wedding`,
@@ -149,7 +163,18 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
           template: eventDetails?.template,
           coupleEmail: user.email, // Replies go to the couple's email
           plusOneAllowed: plusOne,
+        }).catch(async (mailError) => {
+          // Only definitive non-delivery releases the address for immediate retry.
+          await db.delete(weddingRsvpInvitations)
+            .where(and(eq(weddingRsvpInvitations.id, invitation.id), eq(weddingRsvpInvitations.userId, userId), eq(weddingRsvpInvitations.rsvpStatus, "pending")))
+            .catch((cleanupError) => console.error(`Could not remove unsent invitation ${invitation.id}:`, cleanupError));
+          throw mailError;
         });
+
+        if (delivery === "uncertain") {
+          errors.push({ email, reason: "delivery_uncertain", error: INVITATION_FAILURE_MESSAGES.delivery_uncertain });
+          continue;
+        }
 
         sentInvitations.push({
           id: invitation.id,
@@ -158,10 +183,18 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
         });
       } catch (error) {
         console.error(`Failed to send invitation to ${guest.email}:`, error);
-        errors.push({
-          email: guest.email,
-          error: error instanceof Error ? error.message : "Unknown error",
-        });
+        // The couple is told why THIS guest was not invited: a refusal written for them, or one of the fixed mail categories (so they
+        // can tell a refused address from a throttled server without being shown the mail server's own text, host or port:
+        // wedding-invitation-volume V5, V7, V9, V10). Anything else -- the database failing while the invitation is stored -- is
+        // the server's, and its text is for the log above, never the answer (routes/error-detail-sweep.test.ts).
+        if (error instanceof WeddingInvitationRefused) {
+          errors.push({ email: guest.email, error: error.message });
+        } else if (mailing) {
+          const reason = invitationFailureReason(error);
+          errors.push({ email: guest.email, reason, error: INVITATION_FAILURE_MESSAGES[reason] });
+        } else {
+          errors.push({ email: guest.email, error: "The invitation could not be saved. Please try again." });
+        }
       }
     }
 
@@ -176,7 +209,7 @@ router.post("/send-invitations", requireAuth, requireWeddingTier("premium"), asy
     console.error("send-invitations error:", error);
     return res.status(500).json({
       ok: false,
-      error: error instanceof Error ? error.message : "Internal error",
+      error: "Internal error", // logged above
     });
   }
 });

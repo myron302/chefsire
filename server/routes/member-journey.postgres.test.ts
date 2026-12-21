@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
+import { allowSandboxCommerce, configureSandboxMarketplaceSettings } from "../test-support/sandbox-commerce-allowlist";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -151,13 +152,20 @@ if (!PG_URL) {
     assert.deepEqual(outbound.stray, [], "no journey request may leave the machine except to the stubbed recipe provider");
   });
 
+  const verificationReply = { message: "Check your email. If verification is needed, look for a link in your inbox or spam folder." };
+
   test("J1: signup creates an account that cannot sign in until the emailed link is redeemed, and the link sets the password", async () => {
     assert.equal(await signedInAs(), null, "a fresh browser is signed out");
     const signup = await browser("POST", "/api/auth/signup", {
       firstName: "Journey", lastName: "Member", username: member.username, email: member.email, password: member.signupPassword,
     });
-    assert.equal(signup.status, 201, signup.text);
-    state.userId = signup.json.userId;
+    assert.equal(signup.status, 200, signup.text);
+    assert.deepEqual(signup.json, verificationReply);
+    state.userId = (await local.query("SELECT id FROM users WHERE email = $1", [member.email])).rows[0].id;
+    // J4b places a Marketplace order as this member, which needs Square configured and the member named as a sandbox tester
+    // (lib/new-commerce-gate). The gate's refusal of an unlisted member is new-commerce-gate.postgres.test.ts's job.
+    configureSandboxMarketplaceSettings();
+    allowSandboxCommerce("marketplace", state.userId);
     assert.ok(state.userId);
     assert.equal(jar.auth, "", "signup does not sign anyone in");
 
@@ -178,6 +186,35 @@ if (!PG_URL) {
 
     assert.equal((await signIn(member.signupPassword)).status, 401, "the password typed at signup is not the account's password");
     assert.equal(jar.auth, "");
+  });
+
+  test("J1b: signup and resend hide account state while only eligible addresses receive links", async () => {
+    const pending = `pending-${tag}@example.test`;
+    const first = mailbox.length;
+    const signup = (email: string, suffix: string) => browser("POST", "/api/auth/signup", {
+      firstName: "New", lastName: "Member", username: `new_${tag}_${suffix}`, email, password: member.signupPassword,
+    });
+    const resend = (email: string) => browser("POST", "/api/auth/resend-verification", { email });
+    for (const request of [
+      () => resend(pending), // unknown
+      () => signup(pending, "first"),
+      () => signup(pending.toUpperCase(), "duplicate"),
+      () => signup(member.email, "verified"),
+      () => resend(member.email),
+    ]) {
+      const result = await request();
+      assert.equal(result.status, 200, result.text);
+      assert.deepEqual(result.json, verificationReply);
+      assert.equal(jar.auth, "");
+    }
+    assert.deepEqual(mailbox.slice(first).map(m => m.email), [pending]);
+    const resent = await resend(pending);
+    assert.equal(resent.status, 200);
+    assert.deepEqual(resent.json, verificationReply);
+    assert.deepEqual(mailbox.slice(first).map(m => m.email), [pending, pending]);
+    assert.notEqual(mailbox[first].token, mailbox[first + 1].token);
+    const accounts = await local.query("SELECT username FROM users WHERE lower(email) = $1", [pending]);
+    assert.deepEqual(accounts.rows, [{ username: `new_${tag}_first` }]);
   });
 
   test("J2: signing in sets the session cookie, and the cookie alone says who the member is", async () => {

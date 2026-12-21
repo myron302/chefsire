@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
+import { openSquareCheckout } from "@/lib/open-square-checkout";
 
 import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
 import { useUser } from "@/contexts/UserContext";
@@ -268,8 +269,9 @@ export default function DrinkBundleDetailPage() {
       );
       popupClosedNoticeShownRef.current = false;
       pollStartedAtRef.current = Date.now();
-      checkoutWindowRef.current = window.open(checkoutUrl, "_blank", "noopener,noreferrer");
-      if (!checkoutWindowRef.current) window.location.assign(checkoutUrl);
+      // Not "noopener": with it, window.open returns null even when the window opened, and this page then sent itself to Square too.
+      checkoutWindowRef.current = openSquareCheckout(checkoutUrl, "chefsire-square-checkout");
+      if (!checkoutWindowRef.current) setCheckoutMessage("Redirecting to Square checkout…");
     } catch (err) {
       setCheckoutMessage(err instanceof Error ? err.message : "Failed to start bundle checkout.");
     } finally {

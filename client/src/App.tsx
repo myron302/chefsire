@@ -104,6 +104,10 @@ const QuestsPage = React.lazy(() => import("@/pages/QuestsPage"));
 const RemixesPage = React.lazy(() => import("@/pages/RemixesPage"));
 const SuggestionsPage = React.lazy(() => import("@/pages/SuggestionsPage"));
 const NotFound = React.lazy(() => import("@/pages/not-found"));
+const TermsPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.PrivacyPage })));
+const AboutPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.AboutPage })));
+const ContactPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.ContactPage })));
 
 const DrinksRoutes = React.lazy(() => import("@/pages/drinks/DrinksRoutes"));
 
@@ -195,6 +199,12 @@ export default function App() {
                 <Route path="/verify-email" component={VerifyEmailPage} />
                 <Route path="/verify/success" component={VerifySuccessPage} />
 
+                {/* Signed-out site information: linked from signup, verify-email and the footer. These fell to NotFound. */}
+                <Route path="/terms" component={TermsPage} />
+                <Route path="/privacy" component={PrivacyPage} />
+                <Route path="/about" component={AboutPage} />
+                <Route path="/contact" component={ContactPage} />
+
                 <Route path="/profile/drinks">
                   <Redirect to="/drinks/creator-dashboard" />
                 </Route>
@@ -238,6 +248,7 @@ export default function App() {
                 <Route path="/suggestions" component={SuggestionsPage} />
 
                 {/* ⚡ Phase 2: Social Explosion Features */}
+                <Route path="/cook-together/:sessionId" component={CookTogetherPage} />
                 <Route path="/cook-together" component={CookTogetherPage} />
                 <Route path="/duets" component={DuetsPage} />
                 <Route path="/events" component={EventsPage} />

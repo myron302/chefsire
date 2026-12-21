@@ -49,6 +49,7 @@ import {
 import { ownedCateringBooking } from "./catering-booking-access";
 import { cateringBillingFacts, cateringBillingDay, cateringInvoiceFactOf } from "./catering-booking-billing-policy";
 import { loadLedgerRows, lockCateringBilling } from "./catering-booking-adjustments";
+import { NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
 import {
   cateringAttemptMatches,
   decideCateringSettlement,
@@ -163,6 +164,10 @@ const UNVERIFIED_ORDER_SQL = `square_order_id IS NOT NULL
 const CLOSED_WITH_LINK_STATES: readonly string[] = ["cancelled", "superseded", "expired", "failed"];
 const CONSUMED: readonly string[] = CATERING_CONSUMED_ATTEMPT_STATES;
 
+/** The new-commerce refusal for an invoice that already had a Square checkout: it neither denies nor confirms that one was paid. */
+export const CATERING_NEW_CHECKOUT_UNAVAILABLE_AFTER_EARLIER_MESSAGE =
+  "A new Square checkout isn't available right now. If you already paid on an earlier checkout, it will be applied once it can be confirmed. Please do not pay again.";
+
 export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
   const { db, connections, checkout } = deps;
   const now = deps.now ?? (() => new Date());
@@ -227,6 +232,20 @@ export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
     const [invoiceOnBooking] = await db.select({ id: cateringBookingInvoices.id }).from(cateringBookingInvoices)
       .where(and(eq(cateringBookingInvoices.id, input.invoiceId), eq(cateringBookingInvoices.bookingId, booking.id))).limit(1);
     if (!invoiceOnBooking) return { kind: "not_found" };
+    // The new-commerce gate (lib/new-commerce-gate), before the credential lookup (it may call Square), any retirement, attempt row or
+    // checkout. Catering is sandbox-only, so this admits only a customer on the Catering sandbox allowlist. Not injectable on purpose.
+    if (!newCommerceAllowed(input.userId, "catering")) {
+      // Refusing a NEW checkout must never deny an EARLIER one (Codex, #1826): a customer taken off the list may already have paid on a
+      // checkout that is not yet confirmed. So the answer is read from this invoice's own attempts -- locally, with no Square call -- and
+      // "Nothing was charged" is said only when there has never been a Square checkout for it.
+      const earlier = await db.select({ state: cateringBookingPaymentAttempts.state }).from(cateringBookingPaymentAttempts)
+        .where(and(eq(cateringBookingPaymentAttempts.bookingId, booking.id), eq(cateringBookingPaymentAttempts.invoiceId, input.invoiceId)));
+      if (earlier.some((attempt: { state: string }) => attempt.state === "reconciliation_required")) {
+        return { kind: "refused", status: 409, code: CATERING_ATTEMPT_PAYMENT_REVIEW_CODE, message: CATERING_SQUARE_COPY.paymentReview };
+      }
+      return { kind: "refused", status: 503, code: NEW_COMMERCE_UNAVAILABLE_CODE,
+        message: earlier.length > 0 ? CATERING_NEW_CHECKOUT_UNAVAILABLE_AFTER_EARLIER_MESSAGE : NEW_COMMERCE_UNAVAILABLE_MESSAGE };
+    }
 
     // The provider's CURRENT verified credential, merchant and card-capable location. Fetched before any lock: it may call Square.
     const credentials = await connections.getReadyConnectedCredentials(booking.providerId);
@@ -462,7 +481,8 @@ export function createCateringSquarePayments(deps: CateringSquarePaymentsDeps) {
   }
 
   async function checkoutItemName(attempt: CateringBookingPaymentAttempt): Promise<string> {
-    const rows = await db.execute(sql`SELECT invoice_number FROM catering_booking_invoices WHERE id = ${attempt.invoiceId}`);
+    const invoiceId: string = attempt.invoiceId;
+    const rows = await db.execute(sql`SELECT invoice_number FROM catering_booking_invoices WHERE id = ${invoiceId}`);
     const number = Number((rows as unknown as { rows: { invoice_number: number }[] }).rows?.[0]?.invoice_number ?? 0);
     return number > 0 ? `Catering invoice ${cateringInvoiceReference(attempt.bookingId, number)}` : "Catering invoice";
   }

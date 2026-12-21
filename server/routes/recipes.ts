@@ -16,6 +16,8 @@ import {
   parseNumberParam,
   parseRecipeSearchParams,
 } from "./recipes/search-params";
+import { hideServerError } from "../lib/server-error";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -56,6 +58,10 @@ router.post("/", requireAuth, async (req, res) => {
     // Only the post owner can attach a recipe to their post
     if (post.userId !== req.user!.id) {
       return res.status(403).json({ message: "Not allowed" });
+    }
+    // A recipe's picture is a ChefSire upload, or one of its own post's pictures (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl, [post.imageUrl, ...(post.additionalImages ?? [])])) {
+      return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
     }
 
     const ingredients = normalizeIngredients(body.ingredients);
@@ -143,7 +149,12 @@ router.patch("/:id", requireAuth, async (req, res) => {
     const updates: any = {};
 
     if (typeof body.title === "string") updates.title = body.title.trim();
-    if (body.imageUrl !== undefined) updates.imageUrl = body.imageUrl;
+    if (body.imageUrl !== undefined) {
+      if (!memberMediaUrlAllowed(body.imageUrl, [existing.imageUrl, post.imageUrl, ...(post.additionalImages ?? [])])) {
+        return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+      }
+      updates.imageUrl = body.imageUrl;
+    }
     if (body.cookTime !== undefined) updates.cookTime = body.cookTime;
     if (body.servings !== undefined) updates.servings = body.servings;
     if (body.difficulty !== undefined) updates.difficulty = body.difficulty;
@@ -197,7 +208,7 @@ router.get("/search", validateTrigramSearch, optionalAuth, async (req, res) => {
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes search error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Search failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Search failed") });
   }
 });
 
@@ -221,7 +232,7 @@ router.get("/random", optionalAuth, async (req, res) => {
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes random error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Random failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Random failed") });
   }
 });
 
@@ -237,7 +248,7 @@ router.get("/trending", async (req, res) => {
     res.json({ ok: true, recipes });
   } catch (err: any) {
     console.error("recipes trending error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Trending failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });
   }
 });
 
@@ -260,7 +271,7 @@ router.post("/:id/save", requireAuth, async (req, res) => {
     res.status(201).json({ ok: true, save });
   } catch (err: any) {
     console.error("recipe save error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save failed") });
   }
 });
 
@@ -278,7 +289,7 @@ router.delete("/:id/save", requireAuth, async (req, res) => {
     res.json({ ok });
   } catch (err: any) {
     console.error("recipe unsave error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Unsave failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Unsave failed") });
   }
 });
 
@@ -295,7 +306,7 @@ router.get("/:id/save-status", requireAuth, async (req, res) => {
     res.json({ ok: true, isSaved });
   } catch (err: any) {
     console.error("recipe save-status error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save-status failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save-status failed") });
   }
 });
 
@@ -310,7 +321,7 @@ router.get("/users/:id/saved-recipes", requireAuth, async (req, res) => {
     res.json({ ok: true, recipes });
   } catch (err: any) {
     console.error("get saved recipes error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Fetch failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Fetch failed") });
   }
 });
 

@@ -24,7 +24,7 @@ export async function issueStaffResetLink(login: string, reason: string, executo
   if (!reason || reason.trim().length < 3) throw new StaffRecoveryError("Give a reason (at least 3 characters).");
   const token = randomToken(32);
   return executor.transaction(async (tx: any) => {
-    const [staff] = rowsOf(await tx.execute(sql`SELECT id, login, display_name AS "displayName", status FROM staff_users WHERE login = ${clean} FOR UPDATE`));
+    const [staff]: { id: string; login: string; displayName: string; status: string }[] = rowsOf(await tx.execute(sql`SELECT id, login, display_name AS "displayName", status FROM staff_users WHERE login = ${clean} FOR UPDATE`));
     if (!staff) throw new StaffRecoveryError(`No staff account with login "${clean}".`);
     if (staff.status !== "active") throw new StaffRecoveryError(`"${clean}" is disabled. An Owner has to enable it first.`);
     await tx.execute(sql`
