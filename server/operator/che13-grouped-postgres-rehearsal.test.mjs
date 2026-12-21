@@ -19,7 +19,7 @@ test("PostgreSQL adapter refuses an application URL, non-loopback, non-fixture, 
 });
 
 test("real PostgreSQL fixture rehearsal", {skip:!env.CHE13_GROUPED_POSTGRES_FIXTURE,timeout:60_000},async t=>{
-  const {Client}=await import("pg");
+  const {Client}=(await import("pg")).default;
   const c=new Client(exactGroupedFixtureConfig(env));
   await c.connect();
   try {

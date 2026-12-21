@@ -50,7 +50,7 @@ async function snapshot(client, packet, ids) {
 
 async function connect(env) {
   const spec=exactGroupedFixtureConfig(env);
-  const {Client}=await import("pg");
+  const {Client}=(await import("pg")).default;
   const c=new Client(spec);
   try { await c.connect(); return c; }
   catch (e) { await c.end().catch(()=>{}); throw e; }
