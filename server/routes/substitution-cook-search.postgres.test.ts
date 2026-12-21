@@ -1974,10 +1974,12 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal(molassesExact.ingredient, "MOLASSES");
   assert.deepEqual(molassesExact.direct.map(row => row.id), ["exact-molasses-1"]);
 
-  // Four exact reviewed input spellings; never erase a product qualifier.
+  // Exact reviewed input spellings; never erase a product qualifier.
   for (const [ownerId, canonical, swap, aliases] of [
     ["fixture-ladyfinger", "Ladyfinger", "Sponge cake", ["ladyfingers", "lady finger", "lady fingers"]],
     ["fixture-licor", "Licor 43", "Tuaca", ["licor 43®"]],
+    ["fixture-tapioca", "Quick cooking tapioca", "Cornstarch", ["quick-cooking tapioca"]],
+    ["fixture-instant-tapioca", "Instant tapioca", "Tapioca pearls", []],
   ] as const) {
     await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [ownerId, canonical]);
     await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,$3)", [ownerId + "-swap", ownerId, swap]);
@@ -1985,9 +1987,12 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       assert.deepEqual((await lookup(alias)).direct.map(row => row.id), [ownerId + "-swap"], alias);
     }
   }
-  for (const qualified of ["gluten-free ladyfingers", "licor 43 horchata®", "young leyden"]) {
+  for (const qualified of ["gluten-free ladyfingers", "licor 43 horchata®", "young leyden", "quick-cooking pearl tapioca", "quick-cooking tapioca flour"]) {
     assert.deepEqual((await lookup(qualified)).direct, [], qualified);
   }
+  assert.deepEqual((await lookup("instant tapioca")).direct.map(row => row.id), ["fixture-instant-tapioca-swap"]);
+  await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-exact-tapioca','Quick-Cooking Tapioca')");
+  assert.deepEqual((await lookup("quick-cooking tapioca")).direct, [], "empty exact tapioca label wins over fallback");
   await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-exact-ladyfingers','Ladyfingers')");
   assert.deepEqual((await lookup("ladyfingers")).direct, [], "empty exact label must win over fallback");
   await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ('fixture-exact-ladyfingers-swap','fixture-exact-ladyfingers','Different exact swap')");

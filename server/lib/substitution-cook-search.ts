@@ -62,6 +62,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["lady finger", "ladyfinger"],
   ["lady fingers", "ladyfinger"],
   ["licor 43®", "licor 43"],
+  ["quick-cooking tapioca", "quick cooking tapioca"],
   ["rolled oats", "rolled oat"],
   ["steel-cut oats", "steel cut oat"],
   ["osetra caviar", "ossetra caviar"],
