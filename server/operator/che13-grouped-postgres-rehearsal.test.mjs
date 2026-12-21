@@ -4,7 +4,7 @@ import { mkdtemp, rm, chmod, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
-import { exactGroupedFixtureConfig, readGroupedPostgresFixture, rehearseGroupedPostgresFixture } from "./che13-grouped-postgres-rehearsal.mjs";
+import { exactGroupedFixtureConfig, readGroupedPostgresFixture, rehearseGroupedPostgresFixture, exerciseGroupedFixtureCommitRecovery } from "./che13-grouped-postgres-rehearsal.mjs";
 import { groupedFingerprint as fp } from "./che13-grouped-release-plan.mjs";
 
 const hex=x=>createHash("sha256").update(x).digest("hex");
@@ -101,6 +101,25 @@ test("real PostgreSQL fixture rehearsal", {skip:!env.CHE13_GROUPED_POSTGRES_FIXT
       assert.equal(changed.owners[0].exactMatches,2);
       await assert.rejects(rehearseGroupedPostgresFixture(packet,buildPins(packet,changed),env),/ambiguous/);
       assert.deepEqual(await readGroupedPostgresFixture(packet,env),changed);
+    });
+    await t.test("actual disposable commit with deliberately withheld acknowledgement recovers exact after, no replay",async t=>{
+      const dir=await mkdtemp(join(tmpdir(),"che13-grouped-commit-"));
+      t.after(()=>rm(dir,{recursive:true,force:true}));
+      const owner=packet.owners[1];
+      const p={...packet,owners:[owner],changes:packet.changes.filter(op=>op.ownerId===owner.id)};
+      const prior=await readGroupedPostgresFixture(p,env);
+      const pins=buildPins(p,prior);
+      const r=await exerciseGroupedFixtureCommitRecovery(p,pins,env,dir);
+      assert.equal(r.acknowledgement,"withheld");
+      assert.equal(r.observation.status,"exact-after");
+      assert.equal(r.checkedOfflineInverse,true);
+      assert.equal(r.productionAuthority,false);
+      assert.equal(r.retry,false);
+      assert.equal(r.attemptedFixtureCommits,1);
+      const after=await readGroupedPostgresFixture(p,env);
+      await assert.rejects(exerciseGroupedFixtureCommitRecovery(p,pins,env,dir),/expected digest/);
+      assert.deepEqual(await readGroupedPostgresFixture(p,env),after);
+      assert.equal(after.rows.length,prior.rows.length+2);
     });
   } finally { await c.end(); }
 });
