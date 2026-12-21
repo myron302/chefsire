@@ -1,0 +1,40 @@
+name: CHE-13 Grouped PostgreSQL Rehearsal
+
+on:
+  pull_request:
+    paths:
+      - 'server/operator/che13-grouped-release-plan*.mjs'
+      - 'server/operator/che13-grouped-postgres-rehearsal*.mjs'
+      - '.github/workflows/che13-grouped-postgres-rehearsal.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_grouped_guard_ci
+          POSTGRES_USER: che13_grouped_guard_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 15624:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_grouped_guard_ci -d chefsire_che13_grouped_guard_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CHE13_GROUPED_POSTGRES_FIXTURE: postgresql://che13_grouped_guard_ci:fixture-only@127.0.0.1:15624/chefsire_che13_grouped_guard_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test server/operator/che13-grouped-release-plan.test.mjs server/operator/che13-grouped-postgres-rehearsal.test.mjs

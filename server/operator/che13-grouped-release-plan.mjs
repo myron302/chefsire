@@ -40,6 +40,14 @@ function stableInsertId(ownerId, key) {
   return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
 
+export function plannedGroupedInsertIds(packet) {
+  check(list(packet?.changes,LIMIT) && packet.changes.length,"Invalid bounded insert scope");
+  return packet.changes.filter(c=>c?.kind==="insert").map(c=>{
+    check(id(c.ownerId) && digest(c.key),"Invalid insert identity");
+    return stableInsertId(c.ownerId,c.key);
+  });
+}
+
 function partsOk(parts) {
   return list(parts, 24) && parts.every(p => object(p) && nonempty(p.item, 256) &&
     Object.keys(p).every(k => ["item","amount","unit","note"].includes(k)) &&
