@@ -9,7 +9,24 @@ const shape = (o,keys) => !!o && Object.getPrototypeOf(o) === Object.prototype &
 const array = (v,limit) => Array.isArray(v) && v.length <= limit;
 const id = s => typeof s === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(s);
 const digest = s => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
-const text = (s,max) => typeof s === "string" && !s.includes("\0") && [...s].length <= max;
+const pgString = s => typeof s === "string" && !/[\u0000\uD800-\uDFFF]/u.test(s);
+const text = (s,max) => pgString(s) && [...s].length <= max;
+const plain = x => !!x && Object.getPrototypeOf(x) === Object.prototype;
+const ownType = (o, validators) => plain(o) && Object.keys(o).every(k=>
+  Object.hasOwn(validators,k) && validators[k](o[k]));
+const amount = x => typeof x === "number" ? Number.isFinite(x) : text(x,160) && !!x.trim();
+const duration = x => typeof x === "number" && Number.isFinite(x) && x >= 0;
+const componentFields = {item:x=>text(x,160)&&!!x.trim(), amount, unit:x=>text(x,80), note:x=>text(x,1024)};
+const methodFields = {action:x=>text(x,160), time_min:duration, time_max:duration, temperature:x=>text(x,160)};
+function compatibleJson(value, depth=0){
+  if(depth>32)return false;
+  if(typeof value==="string")return pgString(value);
+  if(typeof value==="number")return Number.isFinite(value);
+  if(value===null||typeof value==="boolean")return true;
+  if(Array.isArray(value))return Object.keys(value).length===value.length &&
+    Object.keys(value).every((k,i)=>k===String(i)) && value.every(x=>compatibleJson(x,depth+1));
+  return plain(value) && Object.entries(value).every(([k,x])=>pgString(k)&&compatibleJson(x,depth+1));
+}
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 const ordered = (rows, key) => [...rows].sort((a,b)=>cmp(a[key],b[key]));
 const unique = (rows,key) => new Set(rows.map(x=>x[key])).size === rows.length;
@@ -55,7 +72,9 @@ function validRow(row,columns){
   for(const c of columns){
     if(row[c.name]===null){check(!c.notnull,"Unexpected SQL null");continue;}
     const width=c.type.match(/^character varying\((\d+)\)$/)?.[1];
-    if(width)check(text(row[c.name],Number(width)),"Value exceeds observed column width");
+    if(width)check(text(row[c.name],Number(width)),"Value exceeds observed column width or is not PostgreSQL-compatible");
+    else if(c.type==="text"||c.type==="character varying")check(pgString(row[c.name]),"Invalid PostgreSQL text");
+    if(c.type==="jsonb")check(compatibleJson(row[c.name]),"Invalid PostgreSQL JSONB content");
   }
 }
 
@@ -109,9 +128,14 @@ export function preflightExactUpdates(packet, observation, pins) {
       Object.keys(patch).every(k=>allowed.has(k)&&!same(old[k],patch[k]))&&typeof patch.ratio==="string"&&
       patch.ratio.trim(),"Invalid replacement fields");
     if(Object.hasOwn(patch,"components"))check(array(patch.components,12)&&patch.components.every(x=>
-      !!x&&Object.getPrototypeOf(x)===Object.prototype&&text(x.item,160)&&x.item.trim()),"Invalid components");
-    if(Object.hasOwn(patch,"method"))check(!!patch.method&&Object.getPrototypeOf(patch.method)===Object.prototype,"Invalid method");
-    for(const key of ["text","context"])if(Object.hasOwn(patch,key))check(typeof patch[key]==="string","Invalid text field");
+      ownType(x,componentFields)&&Object.hasOwn(x,"item")),"Invalid component fields");
+    if(Object.hasOwn(patch,"method")){
+      const m=patch.method;
+      check(ownType(m,methodFields)&&
+        (!Object.hasOwn(m,"time_min")||!Object.hasOwn(m,"time_max")||m.time_min<=m.time_max),
+        "Invalid method fields");
+    }
+    for(const key of ["text","context"])if(Object.hasOwn(patch,key))check(pgString(patch[key]),"Invalid PostgreSQL text");
     const projected={...old,...patch};
     validRow(projected,columns);
     check(fp(projected)===e.afterSha,"Expected exact after-image differs");

@@ -10,7 +10,7 @@ const table=(relname,columns)=>({relname,relkind:"r",relpersistence:"p",relrowse
 function fixture(){
   const a=table("substitution_ingredients",[col("id"),col("ingredient"),col("aliases","jsonb")]);
   const b=table("substitutions",[
-    col("id"),col("ingredient_id"),col("text"),col("signature"),col("signature_hash"),col("ratio"),
+    col("id"),col("ingredient_id"),col("text","text"),col("signature"),col("signature_hash"),col("ratio"),
     col("context"),col("components","jsonb"),col("method","jsonb"),col("diet_tags","jsonb")]);
   b.constraints.push({type:"f",def:"FOREIGN KEY (ingredient_id) REFERENCES public.substitution_ingredients(id) ON DELETE CASCADE",validated:true,deferrable:false});
   b.indexes.push({def:"CREATE UNIQUE INDEX fixture_direction ON public.substitutions USING btree (ingredient_id, signature_hash)",valid:true,ready:true,unique:true});
@@ -60,3 +60,36 @@ for(const [name,mutate,pattern] of [
 ]){
   test("rejects "+name,()=>{const x=fixture();mutate(x);assert.throws(()=>verify(x.packet,x.observation,x.pins),pattern);});
 }
+
+for(const [name,patch,pattern] of [
+  ["NUL in unbounded display text",{text:"bad\0text"},/PostgreSQL text/],
+  ["lone Unicode surrogate",{text:"bad\uD800text"},/PostgreSQL text/],
+  ["NUL in component note",{components:[{item:"sample",note:"bad\0note"}]},/component fields/],
+  ["object-valued component note",{components:[{item:"sample",note:{}}]},/component fields/],
+  ["array-valued component amount",{components:[{item:"sample",amount:[]}]},/component fields/],
+  ["extra component property",{components:[{item:"sample",keyword:"unused"}]},/component fields/],
+  ["object-valued method action",{method:{action:{}}},/method fields/],
+  ["NUL in method action",{method:{action:"bad\0action"}},/method fields/],
+  ["backwards method time",{method:{time_min:8,time_max:2}},/method fields/],
+  ["string method time",{method:{time_min:"5"}},/method fields/],
+]){
+  test("rejects "+name+" even with matching packet and after-image digests",()=>{
+    const {packet,observation,pins}=fixture(), e=packet.edits[0];
+    Object.assign(e.replacement,patch);
+    e.afterSha=fp({...observation.rows[1],...e.replacement});
+    pins.packetSha=fp(packet);
+    assert.throws(()=>verify(packet,observation,pins),pattern);
+  });
+}
+test("allows Unicode supplementary characters, fractions and optional display fields",()=>{
+  const {packet,observation,pins}=fixture(), e=packet.edits[0];
+  Object.assign(e.replacement,{text:"Recipe 🥄",components:[{item:"sample",amount:"¼",unit:"cup",note:"mix first"}],
+    method:{action:"mix",time_min:0,time_max:1,temperature:"room temperature"}});
+  e.afterSha=fp({...observation.rows[1],...e.replacement});pins.packetSha=fp(packet);
+  assert.equal(verify(packet,observation,pins).exactEdits,1);
+});
+test("rejects PostgreSQL-incompatible JSONB even outside the editable fields",()=>{
+  const {packet,observation,pins}=fixture();
+  observation.rows[0].diet_tags=["bad\0tag"];
+  assert.throws(()=>verify(packet,observation,pins),/PostgreSQL JSONB/);
+});
