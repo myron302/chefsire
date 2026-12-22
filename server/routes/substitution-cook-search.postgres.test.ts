@@ -4,9 +4,11 @@ import test from "node:test";
 import express from "express";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { substitutions } from "../../shared/schema";
 import { findCookSwaps, findSubstitutions } from "./substitutions";
 
-type Row = { id: string; ingredient: string; text: string; ratio: string | null; dietTags: string[] };
+type Components = typeof substitutions.$inferSelect.components;
+type Row = { components: Components; id: string; ingredient: string; text: string; ratio: string | null; dietTags: string[] };
 type Results = { ingredient: string | null; direct: Row[]; related: Row[]; suggestion: string | null; supportedDietTags: string[]; directPage?: { nextCursor: string | null; limited: boolean } };
 
 const localUrl = process.env.CHE13_POSTGRES_URL;
@@ -115,6 +117,24 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     return params;
   };
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
+
+  // Existing JSONB supports both numeric amounts and exact culinary display strings.
+  // Neither the score nor the Cook response may discard or coerce a measured range.
+  {
+    const components: Components = [
+      { item: "Fixture spice", amount: "⅛–¼", unit: "tsp" },
+      { item: "Fixture liquid", amount: 0.5, unit: "cup" },
+    ];
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('fixture-amount-contract','Fixture measure blend')");
+    await client.query(`INSERT INTO substitutions(id,ingredient_id,text,components) VALUES
+      ('fixture-amount-measured','fixture-amount-contract','Z measured blend',$1::jsonb),
+      ('fixture-amount-unmeasured','fixture-amount-contract','A unmeasured blend','[{"item":"Fixture control"}]')`,
+      [JSON.stringify(components)]);
+    const direct=(await lookup("Fixture measure blend")).direct;
+    assert.deepEqual(direct.map(x=>x.id),["fixture-amount-measured","fixture-amount-unmeasured"]);
+    assert.deepEqual(direct[0].components,components);
+  }
+
 
   {
     await client.query(`
