@@ -56,6 +56,9 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const components = (swap.components ?? []).filter((part) => part?.item);
   const showComponents = components.length > 1 || components.some((part) => part.amount != null || part.unit || part.note)
     || (components.length === 1 && components[0].item.toLowerCase() !== text.toLowerCase());
+  const hasReplacementAmount = components.some((part) =>
+    typeof part.amount === "number" && Number.isFinite(part.amount) && part.amount > 0 &&
+    typeof part.unit === "string" && part.unit.trim().length > 0);
   const copy = async () => {
     if (!ratio) return;
     try {
@@ -79,7 +82,9 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
           {copyState === "copied" && <span role="status" className="sr-only">Ratio copied.</span>}
           {copyState === "failed" && <p role="status" className="w-full text-sm">Couldn’t copy. You can select the ratio above.</p>}
         </div>
-      ) : <p className="mt-2 text-sm text-slate-600">Ratio not available</p>}
+      ) : <p className="mt-2 text-sm text-slate-600">{hasReplacementAmount
+          ? "Replacement amounts are listed below. No substitution ratio is listed."
+          : "Ratio not available"}</p>}
       {showComponents && (
         <ul aria-label="Swap ingredients" className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
           {components.map((part, index) => <li key={index}>

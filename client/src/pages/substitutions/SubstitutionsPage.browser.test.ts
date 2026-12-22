@@ -93,6 +93,17 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
         directPage: { nextCursor: null, limited: false },
       } }).catch(() => {/* Navigation deliberately can abort the held response. */});
     }
+    if (q === "Measured amounts test") return route.fulfill({ json: {
+      ingredient: q, related: [], suggestion: null, supportedDietTags: [],
+      direct: [
+        { ...base, id: "partial", ingredient: q, text: "Applesauce", ratio: "",
+          components: [{ item: "applesauce", amount: 0.25, unit: "cup" }] },
+        { ...base, id: "no-amount", ingredient: q, text: "Banana", ratio: "",
+          components: [{ item: "banana", amount: 0, unit: "cup" }] },
+        { ...base, id: "not-unit", ingredient: q, text: "Yogurt", ratio: "",
+          components: [{ item: "yogurt", amount: 1, unit: " " }] },
+      ],
+    } });
     const preservationLookup = q === "pickling salt" || q === "canning salt";
     const response = preservationLookup
       ? { ingredient: q, direct: [{ ...base, id: "preserving-control", ingredient: q, text: "Table salt", ratio: "", context: "", components: [], allergenFlags: [] }], related: [], suggestion: null }
@@ -131,6 +142,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await page.getByText("Did you mean", { exact: false }).waitFor();
   await page.getByRole("button", { name: "buttermilk", exact: true }).last().click();
   assert.equal(await input.inputValue(), "buttermilk");
+
+  await input.fill("Measured amounts test");
+  const measuredAmounts = page.getByRole("region", { name: "Swaps for Measured amounts test", exact: true });
+  const partial = measuredAmounts.getByRole("article").filter({ has: page.getByRole("heading", { name: "Applesauce", exact: true }) });
+  await partial.getByText("Replacement amounts are listed below. No substitution ratio is listed.", { exact: true }).waitFor();
+  assert.ok(await partial.getByRole("listitem").getByText("0.25 cup applesauce", { exact: true }).isVisible());
+  assert.equal(await partial.getByRole("button", { name: /Copy ratio/ }).count(), 0);
+  assert.equal(await measuredAmounts.getByText("Ratio not available", { exact: true }).count(), 2);
 
   await input.fill("Chili powder");
   const chili = page.getByRole("region", { name: "Swaps for Chili powder", exact: true });
