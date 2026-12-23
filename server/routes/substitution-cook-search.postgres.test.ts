@@ -470,6 +470,43 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
   {
+    const pantryQueries = [
+      ["extra-virgin olive oil", "extra virgin olive oil"],
+      ["red-wine vinegar", "red wine vinegar"],
+      ["white-wine vinegar", "white wine vinegar"],
+      ["apple-cider vinegar", "apple cider vinegar"],
+      ["rice-wine vinegar", "rice wine vinegar"],
+      ["garbanzo beans", "garbanzo bean"],
+      ["chili flakes", "chili flake"],
+      ["red pepper flakes", "red pepper flake"],
+      ["canned tomatoes", "canned tomato"],
+      ["crushed tomatoes", "crushed tomato"],
+    ];
+    for (const [index, [query, owner]] of pantryQueries.entries()) {
+      const id = `fixture-pantry-names-${index}`;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [id, owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Pantry fixture','["vegetarian"]')`, [id + "-swap", id]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegan")).direct, []);
+      const exact = id + "-exact";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [exact + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(owner, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+    }
+    for (const query of ["aged red-wine vinegar", "seasoned rice-wine vinegar", "dried garbanzo beans",
+      "Korean chili flakes", "smoked red pepper flakes", "diced canned tomatoes", "fire-roasted crushed tomatoes"]) {
+      assert.deepEqual((await lookup(query)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-pantry-names-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-pantry-names-%';
+    `);
+  }
+
+  {
     for (const singular of ["mape", "chestnut", "water chestnut"]) {
       const owner = "fixture-mape-name-" + singular.replaceAll(" ", "-");
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
