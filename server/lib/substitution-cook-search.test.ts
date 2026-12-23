@@ -382,3 +382,16 @@ test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+
+test("Dutch-process cocoa aliases keep the process qualifier and never claim natural cocoa", () => {
+  for (const q of ["Dutch-process cocoa", "Dutch-process cocoa powder", "Dutch process cocoa powder",
+    "  DUTCH‑PROCESS   COCOA   POWDER  "]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "dutch process cocoa");
+  }
+  for (const q of ["natural cocoa powder", "unsweetened cocoa powder", "cocoa powder",
+    "black Dutch-process cocoa powder", "sweetened Dutch-process cocoa powder", "Dutch chocolate powder"]) {
+    const normalized = normalizeCookIngredient(q);
+    assert.equal(cookIngredientFallback(normalized), normalized, q);
+  }
+});
