@@ -16,7 +16,8 @@ test("Cook opens valid ingredient deep links without changing ordinary or malfor
         server.middlewares.use(async (req, res, next) => {
           if (req.url?.split("?")[0] !== "/substitutions") return next();
           try {
-            const html = await server.transformIndexHtml(req.url!, fixture);
+            // The fixture must render even when the address-bar query has invalid UTF-8.
+            const html = await server.transformIndexHtml("/substitutions", fixture);
             res.setHeader("Content-Type", "text/html");
             res.end(html);
           } catch (err) {
