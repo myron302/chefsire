@@ -970,6 +970,35 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
+  const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
+  await client.query(
+    "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'dessert wine'),('fixture-wine-pairing-control','other dessert drink'),('fixture-coffee-ingredient','coffee')",
+    [wineCoffee.ingredientId]);
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+    [wineCoffee.id,wineCoffee.ingredientId,wineCoffee.text,wineCoffee.signature,JSON.stringify(wineCoffee.components),JSON.stringify(wineCoffee.provenance)]);
+  await client.query(`
+    INSERT INTO substitutions(id,ingredient_id,text) VALUES
+      ('wine-control-one',$1,'liqueur'), ('wine-control-two',$1,'sparkling wine'),
+      ('coffee-different-owner','fixture-wine-pairing-control','coffee (general)'),
+      ('coffee-direct-control','fixture-coffee-ingredient','synthetic brewed option');
+  `,[wineCoffee.ingredientId]);
+  const [originalWineCoffee] = (await client.query("SELECT * FROM substitutions WHERE id=$1",[wineCoffee.id])).rows;
+  const directWines = (data: Results) => data.direct.map(row => row.id).sort();
+  assert.deepEqual(directWines(await lookup("dessert wine")),["wine-control-one","wine-control-two"]);
+  assert.deepEqual(directWines(await search(pageParams("dessert wine"))),["wine-control-one","wine-control-two"]);
+  const oldWineResponse = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"dessert wine"}));
+  assert.equal(oldWineResponse.status,200);
+  const oldWine = await oldWineResponse.json() as {items:Row[]};
+  assert.deepEqual(oldWine.items.map(row=>row.id).sort(),["wine-control-one","wine-control-two"]);
+  assert.deepEqual(directWines(await lookup("coffee")),["coffee-direct-control"]);
+  assert.ok((await lookup("coffee")).related.some(row=>row.id==="coffee-different-owner"));
+  assert.ok(!(await lookup("coffee")).related.some(row=>row.id===wineCoffee.id));
+  assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=$1",[wineCoffee.id])).rows,[originalWineCoffee]);
+  await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[wineCoffee.id,JSON.stringify({action:"Different authored fixture"})]);
+  assert.ok((await lookup("dessert wine")).direct.some(row=>row.id===wineCoffee.id),"a later independently authored row is not silently hidden");
+  await client.query("DELETE FROM substitutions WHERE id=$1",[wineCoffee.id]);
+
   // The two live olive-oil cards were plain catalog-import artifacts. Keep
   // other candidates and any subsequent authored change on the same ID.
   const oilObserved = [
