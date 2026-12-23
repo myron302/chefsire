@@ -970,6 +970,23 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
+  {
+    const onion = {"id":"29a78281-92a6-469c-a0a7-51bf455c5e78","ingredientId":"b8b3db06-b7d5-415a-81dc-90a29055a50d","text":"onion flake (general)","context":"general","components":[{"item":"onion flake"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"75267cd5","ingredient_processed_id":"a537e0ed","substitution_original_id":"e88bced1","substitution_processed_id":"7e131183"}],"signature":"menudo mix => onion flake | context:general"};
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'menudo mix'),('fixture-blend-onion','onion flake')",[onion.ingredientId]);
+    await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+      VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),('fixture-blend-sibling',$2,'Whole blend fixture','fixture-blend-sibling','general','','[]','[]')`,
+      [onion.id,onion.ingredientId,onion.text,onion.signature,onion.context,JSON.stringify(onion.components),JSON.stringify(onion.provenance)]);
+    assert.deepEqual((await lookup("menudo mix")).direct.map(row=>row.id),["fixture-blend-sibling"]);
+    assert.deepEqual((await search(pageParams("menudo mix"))).direct.map(row=>row.id),["fixture-blend-sibling"]);
+    assert.ok(!(await lookup("onion flake")).related.some(row=>row.id===onion.id));
+    const legacyBlend = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"menudo mix"}));
+    assert.equal(legacyBlend.status,200);
+    assert.deepEqual((await legacyBlend.json() as {items:Row[]}).items.map(row=>row.id),["fixture-blend-sibling"]);
+    await client.query("UPDATE substitutions SET provenance='[]' WHERE id=$1",[onion.id]);
+    assert.ok((await lookup("menudo mix")).direct.some(row=>row.id===onion.id));
+    await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[onion.ingredientId]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,'fixture-blend-onion')",[onion.ingredientId]);
+  }
   const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
   await client.query(
     "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'dessert wine'),('fixture-wine-pairing-control','other dessert drink'),('fixture-coffee-ingredient','coffee')",

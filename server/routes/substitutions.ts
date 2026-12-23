@@ -73,6 +73,8 @@ const UNQUALIFIED_DRIED_PORCINI_PAIR = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fb
 // Suppress only reviewed unqualified catalog imports that are not swaps,
 // including equipment and unrelated recipe companions. Preserve edited rows.
 const REVIEWED_NON_SUBSTITUTE_IMPORTS = [
+  // An isolated onion flake is a seasoning component, not the blend.
+  {"id":"29a78281-92a6-469c-a0a7-51bf455c5e78","ingredientId":"b8b3db06-b7d5-415a-81dc-90a29055a50d","text":"onion flake (general)","context":"general","components":[{"item":"onion flake"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"75267cd5","ingredient_processed_id":"a537e0ed","substitution_original_id":"e88bced1","substitution_processed_id":"7e131183"}],"signature":"menudo mix => onion flake | context:general"},
   // Coffee can accompany dessert; this exact import is not a dessert-wine ingredient swap.
   {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]},
   {"id":"46c9ebd3-f3c7-4888-b45c-8ead2f49a35a","ingredientId":"72bddb72-3100-4126-be3a-c6730721652e","text":"broiler (general)","signature":"olive oil => broiler | context:general","components":[{"item":"broiler"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4a4d754c","ingredient_processed_id":"2722bb7d","substitution_original_id":"b108dcb8","substitution_processed_id":"f868d274"}],"context":"general"},
