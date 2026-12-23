@@ -481,6 +481,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       ["red pepper flakes", "red pepper flake"],
       ["canned tomatoes", "canned tomato"],
       ["crushed tomatoes", "crushed tomato"],
+      ["pears", "pear"],
       ["dried pears", "dried pear"],
       ["dried figs", "dried fig"],
       ["prunes", "prune"],
@@ -501,7 +502,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       assert.deepEqual((await lookup(owner, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
     }
     for (const query of ["aged red-wine vinegar", "seasoned rice-wine vinegar", "dried garbanzo beans",
-      "Korean chili flakes", "smoked red pepper flakes", "diced canned tomatoes", "fire-roasted crushed tomatoes", "dried asian pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+      "Korean chili flakes", "smoked red pepper flakes", "diced canned tomatoes", "fire-roasted crushed tomatoes", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
       assert.deepEqual((await lookup(query)).direct, []);
     }
     await client.query(`

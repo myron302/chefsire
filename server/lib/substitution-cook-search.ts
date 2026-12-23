@@ -36,6 +36,7 @@ const COOK_INPUT_ALIASES = new Map([
   ["red pepper flakes", "red pepper flake"],
   ["canned tomatoes", "canned tomato"],
   ["crushed tomatoes", "crushed tomato"],
+  ["pears", "pear"],
   ["dried pears", "dried pear"],
   ["dried figs", "dried fig"],
   ["prunes", "prune"],
