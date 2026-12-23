@@ -244,3 +244,73 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.equal(await recoveredRelated.count(), 0);
   assert.equal(await moreRelated.count(), 0);
 });
+
+test("Cook shows exact Egg allergen notes without changing dietary matches", { timeout: 60_000 }, async (t) => {
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4516, strictPort: true },
+    plugins: [{
+      name: "chef-cook-egg-allergen-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/_cook-search-test") return next();
+          try {
+            const html = await server.transformIndexHtml("/_cook-search-test", fixture);
+            res.setHeader("Content-Type", "text/html");
+            res.end(html);
+          } catch (err) {
+            next(err);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const seed = { ingredient: "Egg", context: "baking", method: null, ratio: null, allergenFlags: [], provenance: [] };
+  const tofu = { ...seed, id: "224c6edb-70ae-4d17-8933-4ac9b682c2c0", text: "0.25 cup silken tofu, pureed (baking)",
+    components: [{ item: "silken tofu, pureed", amount: 0.25, unit: "cup" }], dietTags: ["vegan"] };
+  const almond = { ...seed, id: "7953b4cb-f40c-4144-b55d-b58b23d67584", text: "0.5 cup almond butter (baking)",
+    components: [{ item: "almond butter", amount: 0.5, unit: "cup" }], dietTags: ["gluten-free"] };
+  for (const width of [390, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      await page.route("**/api/substitutions?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const diet = params.get("diet");
+        // Same IDs with changed data, plus a separate row with the same text, must not inherit a note.
+        const direct = params.get("q") === "Changed fixture"
+          ? [{ ...tofu, text: tofu.text + " (updated)" }, { ...almond, components: [{ item: "sunflower seed butter" }] },
+            { ...tofu, id: "another-tofu" }]
+          : diet === "vegan" ? [tofu] : diet === "gluten-free" ? [almond] : [tofu, almond];
+        return route.fulfill({ json: { ingredient: "Egg", direct, related: [], suggestion: null, supportedDietTags: ["vegan", "gluten-free"] } });
+      });
+      await page.goto("http://127.0.0.1:4516/_cook-search-test");
+      const input = page.getByLabel("Ingredient to replace", { exact: true });
+      const soyNote = page.getByText("Silken tofu is usually soy-based.", { exact: false });
+      const almondNote = page.getByText("Almond butter contains almonds", { exact: false });
+      await input.fill("Egg");
+      await soyNote.waitFor();
+      await almondNote.waitFor();
+      assert.equal(await page.getByText("They aren’t allergy screening.", { exact: false }).isVisible(), true);
+      await page.getByRole("checkbox", { name: "Vegan", exact: true }).check();
+      await page.getByText("1 direct swap, 0 related", { exact: true }).waitFor();
+      assert.equal(await soyNote.count(), 1);
+      assert.equal(await almondNote.count(), 0);
+      await page.getByRole("button", { name: "Clear dietary filters" }).click();
+      await almondNote.waitFor();
+      await page.getByRole("checkbox", { name: "Gluten-free", exact: true }).check();
+      await page.getByText("1 direct swap, 0 related", { exact: true }).waitFor();
+      assert.equal(await almondNote.count(), 1);
+      assert.equal(await soyNote.count(), 0);
+      await page.getByRole("button", { name: "Clear dietary filters" }).click();
+      await input.fill("Changed fixture");
+      await page.getByText("3 direct swaps, 0 related", { exact: true }).waitFor();
+      assert.equal(await almondNote.count() + await soyNote.count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+      await page.close();
+    }
+  }
+});

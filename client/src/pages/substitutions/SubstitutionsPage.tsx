@@ -42,6 +42,18 @@ const IMPORTED_CONTEXT_LABEL = /\s+\((?:general|dairy|baking|seasoning)\)$/i;
 const pill = "rounded-full border border-purple-200 px-3 py-2 text-sm font-medium text-purple-900 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 const quiet = "rounded-md px-3 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 
+// Exact published Egg cards, not keyword matching or a product-label guarantee.
+const EXACT_ALLERGEN_NOTES = new Map([
+  ["224c6edb-70ae-4d17-8933-4ac9b682c2c0", {
+    text: "0.25 cup silken tofu, pureed (baking)", component: "silken tofu, pureed",
+    note: "Silken tofu is usually soy-based. Check the product label for soy.",
+  }],
+  ["7953b4cb-f40c-4144-b55d-b58b23d67584", {
+    text: "0.5 cup almond butter (baking)", component: "almond butter",
+    note: "Almond butter contains almonds (tree nuts). Check the product label.",
+  }],
+]);
+
 function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -56,6 +68,10 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const components = (swap.components ?? []).filter((part) => part?.item);
   const showComponents = components.length > 1 || components.some((part) => part.amount != null || part.unit || part.note)
     || (components.length === 1 && components[0].item.toLowerCase() !== text.toLowerCase());
+  const verified = EXACT_ALLERGEN_NOTES.get(swap.id);
+  const ingredientNote = verified && swap.ingredient.toLowerCase() === "egg" &&
+    swap.text === verified.text && swap.context === "baking" &&
+    components.length === 1 && components[0].item === verified.component ? verified.note : null;
   const copy = async () => {
     if (!ratio) return;
     try {
@@ -99,6 +115,9 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
       {context && <p className="mt-2 text-sm text-slate-700"><strong>Context:</strong> {context}</p>}
       {(swap.dietTags?.length ?? 0) > 0 && <p className="mt-2 text-sm text-slate-700">
         <strong>Listed dietary tags:</strong> {swap.dietTags.map((tag) => DIET_NAMES[tag] ?? tag).join(", ")}
+      </p>}
+      {ingredientNote && <p className="mt-2 text-sm font-medium text-amber-900">
+        <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden /> Allergen note: {ingredientNote}
       </p>}
       {(swap.allergenFlags?.length ?? 0) > 0 && <p className="mt-2 text-sm font-medium text-amber-900">
         <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden /> Listed allergen warnings: {swap.allergenFlags.join(", ")}
@@ -282,7 +301,7 @@ export default function SubstitutionsPage() {
                 </label>)}
               </div>
               {diet.length > 0 && <button type="button" className={quiet} onClick={() => setDiet([])}>Clear dietary filters</button>}
-              <p className="text-sm text-slate-600">Many swaps aren’t tagged. Check product labels for allergens; an unlisted warning does not mean allergen-free.</p>
+              <p className="text-sm text-slate-600">Dietary tags cover only a small part of the catalog. They aren’t allergy screening. Check product labels; an unlisted warning does not mean allergen-free.</p>
             </fieldset>
           )}
         </section>
