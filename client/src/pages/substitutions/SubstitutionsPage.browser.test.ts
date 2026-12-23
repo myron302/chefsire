@@ -244,3 +244,71 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.equal(await recoveredRelated.count(), 0);
   assert.equal(await moreRelated.count(), 0);
 });
+
+test("a recipe opens Cook lookup without losing the original recipe or passing ingredient text", { timeout: 60_000 }, async (t) => {
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4514, strictPort: true },
+    plugins: [{
+      name: "chef-recipe-to-cook-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          const pathname = req.url?.split("?")[0];
+          if (pathname !== "/_cook-search-test" && pathname !== "/substitutions") return next();
+          try {
+            const html = await server.transformIndexHtml(req.url!, fixture);
+            res.setHeader("Content-Type", "text/html");
+            res.end(html);
+          } catch (err) {
+            next(err);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const origin = "http://127.0.0.1:4514";
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
+    try {
+      const requests: string[] = [];
+      await context.route("**/api/substitutions?*", (route) => {
+        const request = route.request();
+        assert.equal(request.method(), "GET");
+        requests.push(new URL(request.url()).searchParams.get("q") ?? "");
+        return route.fulfill({ json: { ingredient: "Buttermilk", direct: [], related: [], suggestion: null, supportedDietTags: [] } });
+      });
+      const page = await context.newPage();
+      await page.goto(origin + "/_cook-search-test?recipe-fixture=first-party");
+      const section = page.getByRole("region", { name: "Ingredients" });
+      const lookup = section.getByRole("link", { name: "Find ingredient substitutions (opens in a new tab)" });
+      await lookup.waitFor();
+      assert.deepEqual(await section.getByRole("listitem").allTextContents(), [
+        "1½ cups buttermilk, cold", "2 eggs, separated", "¼ cup flour & <not markup>",
+      ]);
+      assert.equal(await section.locator("not").count(), 0);
+      const [cook] = await Promise.all([context.waitForEvent("page"), width === 390 ? lookup.tap() : lookup.click()]);
+      const search = cook.getByLabel("Ingredient to replace", { exact: true });
+      await search.waitFor();
+      assert.equal(cook.url(), origin + "/substitutions");
+      assert.equal(await cook.evaluate(() => window.opener), null);
+      assert.equal(await search.inputValue(), "");
+      assert.deepEqual(requests, []);
+      await Promise.all([
+        cook.waitForResponse((response) => response.url().includes("/api/substitutions?")),
+        search.fill("Buttermilk"),
+      ]);
+      assert.deepEqual(requests, ["Buttermilk"]);
+      assert.equal(await page.getByText("Stir and bake.").isVisible(), true);
+      for (const mode of ["external", "malformed"]) {
+        await page.goto(origin + "/_cook-search-test?recipe-fixture=" + mode);
+        await page.getByText("Stir and bake.").waitFor();
+        assert.equal(await page.getByRole("region", { name: "Ingredients" }).count(), 0);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
