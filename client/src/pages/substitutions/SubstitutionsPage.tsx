@@ -107,8 +107,17 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   );
 }
 
+function initialCookQuery(): string {
+  if (typeof window === "undefined") return "";
+  const values = new URLSearchParams(window.location.search).getAll("q");
+  if (values.length !== 1) return "";
+  const value = values[0].trim();
+  // Do not truncate a deep link to a different ingredient.
+  return value.length >= 2 && value.length <= 80 && !/[\u0000-\u001f\u007f\ufffd]/u.test(value) ? value : "";
+}
+
 export default function SubstitutionsPage() {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialCookQuery);
   const [diet, setDiet] = useState<string[]>([]);
   const [results, setResults] = useState<CookResults | null>(null);
   const [availableDietTags, setAvailableDietTags] = useState<string[]>([]);
