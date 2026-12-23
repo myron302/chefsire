@@ -104,3 +104,24 @@ test("unrecognized adapters, forged applied receipt, and malformed generated tim
   assert.throws(()=>restoreMixedMemoryFixture(f.handle,{status:"exact-after",receiptId:"fixture-first"}),/forged/);
   assert.deepEqual(readMixedMemoryFixture(f.handle),f.current);
 });
+
+test("mixed correction plus enrichment and insertion survives a lost reply and exact inverse",()=>{
+  const f=fixture();
+  const target=f.current.buckets[0].rows[1];
+  f.packet.version="che13-synthetic-mixed-v2";
+  f.packet.changes.push({kind:"correct",ownerId:owner,rowId:target.id,beforeRowSha:fingerprint(target),
+    replacement:{text:"corrected synthetic neighbor",ratio:"1 fixture cup",method:{action:"mix"},
+      components:[{item:"fixture measure",amount:"½",unit:"fixture cup"}]}});
+  f.pins.packetSha=fingerprint(f.packet);
+  assert.equal(mutate(f,{fault:"commit-reply-lost"}).outcome,"unknown");
+  const after=readMixedMemoryFixture(f.handle).buckets[0].rows;
+  assert.equal(after[1].id,target.id);
+  assert.equal(after[1].created_at,fixtureDate);
+  assert.equal(after[1].signature_hash,sha("corrected synthetic neighbor"));
+  assert.equal(after[2].created_at,generatedDate);
+  const receipt=observeMixedMemoryReceipt(f.handle,"fixture-first");
+  assert.equal(receipt.status,"exact-after");
+  assert.equal(receipt.retry,false);
+  assert.equal(restoreMixedMemoryFixture(f.handle,receipt).status,"restored");
+  assert.deepEqual(readMixedMemoryFixture(f.handle),f.current);
+});
