@@ -395,6 +395,10 @@ test("reviewed pantry spellings do not collapse ingredient forms or varieties", 
     ["red pepper flakes", "red pepper flake"],
     ["canned tomatoes", "canned tomato"],
     ["crushed tomatoes", "crushed tomato"],
+    ["dried pears", "dried pear"],
+    ["dried figs", "dried fig"],
+    ["prunes", "prune"],
+    ["raspberries", "raspberry"],
   ];
   for (const [q, owner] of pairs) {
     assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
@@ -405,7 +409,7 @@ test("reviewed pantry spellings do not collapse ingredient forms or varieties", 
     "wine vinegar", "seasoned rice vinegar", "balsamic vinegar", "cider vinegar", "dried chickpeas",
     "garbanzo bean flour", "korean chili flakes", "aleppo pepper flakes", "smoked red pepper flakes",
     "tomatoes canned in juice", "fire-roasted crushed tomatoes", "cornflour", "cornstarch",
-    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "castor sugar"]) {
+    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "castor sugar", "dried asian pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
     assert.equal(cookIngredientFallback(q), q);
   }
 });
