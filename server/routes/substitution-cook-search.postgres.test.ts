@@ -1469,22 +1469,28 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       {"id": "2a541bf3-4b71-40cf-b9ca-cc6c315ff184", "text": "jar (general)", "signature": "tomato paste => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "3bcf3fad", "ingredient_processed_id": "87f9deb7", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "d81464c4-48f6-4539-ba1c-5c445c24890b"},
       {"id": "5ffc0873-0c78-4f4c-aef6-0f852875964c", "text": "jar (general)", "signature": "tomato sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "4c20c2e5", "ingredient_processed_id": "3f003ee9", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "8ed59aaa-8d6e-4d96-afb8-b38b7f649303"},
       {"id": "2fadb5fd-351a-4575-865d-0bebacd6850d", "text": "jar (general)", "signature": "vegetable broth => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "f0affd5f-9908-4ad4-a28b-bf989fd2a9c9"},
+      {"id": "7d1e65d2-6e62-4c40-9bcc-5bed41154289", "ingredientId": "1ab41c16-72a9-4792-93ba-24e29f1e3e51", "text": "jar (general)", "signature": "tomato paste => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "3bcf3fad", "ingredient_processed_id": "87f9deb7", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "2a541bf3-4b71-40cf-b9ca-cc6c315ff184"},
+      {"id": "a42453c1-6844-46fd-bdbb-6e90a1e7df18", "ingredientId": "5bd818c4-6f94-4c4f-b6f0-6ed0742b23cd", "text": "jar (general)", "signature": "tomato sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "4c20c2e5", "ingredient_processed_id": "3f003ee9", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "5ffc0873-0c78-4f4c-aef6-0f852875964c"},
+      {"id": "5e5300ed-fcdf-4703-9e74-43051497a6db", "ingredientId": "61eefa90-640c-47af-a8f4-255b446ffa67", "text": "jar (general)", "signature": "vegetable broth => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "2fadb5fd-351a-4575-865d-0bebacd6850d"},
     ];
     const ids = pins.map(pin => pin.id);
     const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [ids])).rows;
+    const fixtureIndex = (pin: typeof pins[number], index: number) =>
+      "sharedWith" in pin ? pins.findIndex(candidate => candidate.id === pin.sharedWith) : index;
     for (const [index, pin] of pins.entries()) {
-      const query = "packaging fragment fixture " + index;
+      const query = "packaging fragment fixture " + fixtureIndex(pin, index);
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [pin.ingredientId, query]);
       await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
         [pin.id,pin.ingredientId,pin.text,pin.signature,pin.context,JSON.stringify(pin.components),JSON.stringify(pin.provenance)]);
-      await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,'Jarred produce fixture','general')",
+      if (!("sharedWith" in pin)) await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,'Jarred produce fixture','general')",
         ["packaging-keep-" + index, pin.ingredientId]);
     }
     const before = await snapshot();
-    assert.equal(before.length,24);
+    assert.equal(before.length,27);
     for (const [index, pin] of pins.entries()) {
-      const query = "packaging fragment fixture " + index;
-      assert.deepEqual((await lookup(query)).direct.map(row => row.id), ["packaging-keep-" + index]);
+      const sharedIndex = fixtureIndex(pin, index);
+      const query = "packaging fragment fixture " + sharedIndex;
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), ["packaging-keep-" + sharedIndex]);
       await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1", [pin.id,JSON.stringify({action:"Edited fixture"})]);
       assert.ok((await lookup(query)).direct.some(row => row.id===pin.id));
       await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1", [pin.id]);
