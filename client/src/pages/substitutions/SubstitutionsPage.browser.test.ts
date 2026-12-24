@@ -34,6 +34,16 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   const page = await context.newPage();
   const requests: URL[] = [];
   const base = { id: "m1", ingredient: "Miso", text: "Soy sauce", ratio: "1 tsp for 1 tbsp", context: "Soup", components: [{ item: "soy sauce", amount: 1, unit: "tsp" }], method: {}, dietTags: [], allergenFlags: ["soy"], provenance: [{ source: "reviewed-pilot" }] };
+  const measuredWithoutRatio = {
+    ...base, id: "m3", text: "Measured preview swap", ratio: "",
+    components: [{ item: "fixture powder", amount: 0.25, unit: "cup" }],
+    allergenFlags: [],
+  };
+  const incompleteMeasure = {
+    ...base, id: "m4", text: "Incomplete preview swap", ratio: "",
+    components: [{ item: "fixture powder", amount: 2 }],
+    allergenFlags: [],
+  };
   let nextOutcome: "ok" | "error" | "changed" | "hold" = "error";
   const firstDirect = Array.from({ length: 24 }, (_, idx) => ({
     ...base, id: `chili-${idx + 1}`, ingredient: "Chili powder", text: `Direct swap ${idx + 1}`,
@@ -100,7 +110,7 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
       ? { ingredient: null, direct: [], related: [], suggestion: "buttermilk" }
       : url.searchParams.has("diet")
         ? { ingredient: "Miso", direct: [], related: [], suggestion: null }
-        : { ingredient: "Miso", direct: [base, { ...base, id: "m2", text: "Umeboshi purée (general)", ratio: "", method: {}, components: [{ item: "Umeboshi purée" }], provenance: [{ source: "substitution_pairs.json" }] }], related: [{ ...base, id: "r1", ingredient: "Soy sauce", text: "Miso" }], suggestion: null };
+        : { ingredient: "Miso", direct: [base, { ...base, id: "m2", text: "Umeboshi purée (general)", ratio: "", method: {}, components: [{ item: "Umeboshi purée" }], provenance: [{ source: "substitution_pairs.json" }] }, measuredWithoutRatio, incompleteMeasure], related: [{ ...base, id: "r1", ingredient: "Soy sauce", text: "Miso" }], suggestion: null };
     await route.fulfill({ json: { ...response, supportedDietTags: ["dairy-free"] } });
   });
   await page.goto("http://127.0.0.1:4513/_cook-search-test");
@@ -111,7 +121,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.equal(requests.at(-1)?.searchParams.get("view"), "cook");
   const direct = page.getByRole("region", { name: "Swaps for Miso", exact: true });
   assert.ok(await direct.getByText("Ratio: 1 tsp for 1 tbsp", { exact: true }).isVisible());
-  assert.ok(await direct.getByText("Ratio not available", { exact: true }).isVisible());
+  const unmeasuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Umeboshi purée", exact: true }) });
+  assert.ok(await unmeasuredCard.getByText("Ratio not available", { exact: true }).isVisible());
+  const measuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Measured preview swap", exact: true }) });
+  assert.ok(await measuredCard.getByText("0.25 cup fixture powder", { exact: true }).isVisible());
+  assert.ok(await measuredCard.getByText("Amount to replace isn’t specified.", { exact: true }).isVisible());
+  assert.equal(await measuredCard.getByRole("button", { name: /copy ratio/i }).count(), 0);
+  const incompleteCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Incomplete preview swap", exact: true }) });
+  assert.ok(await incompleteCard.getByText("Ratio not available", { exact: true }).isVisible());
   const soyCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Soy sauce", exact: true }) });
   assert.equal(await soyCard.count(), 1);
   assert.ok(await soyCard.getByText("Listed allergen warnings: soy", { exact: false }).isVisible());
