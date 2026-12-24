@@ -26,6 +26,15 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Qualified wording variants: keep the preparation or flour type exact.
+  ["thyme (fresh)", "fresh thyme"],
+  ["thyme (dried)", "dried thyme"],
+  ["basil (fresh)", "fresh basil"],
+  ["basil (dried)", "dried basil"],
+  ["yogurt (plain)", "plain yogurt"],
+  ["evaporated milk (skim)", "evaporated skim milk"],
+  ["whole-wheat pastry flour", "whole wheat pastry flour"],
+  ["gluten-free flour", "gluten free flour"],
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],

@@ -2085,3 +2085,61 @@ test("cook related continuation recovers displaced rows without changing direct 
   assert.equal(vegan.related.length, 15);
   assert.ok(vegan.related.every((row: Row) => row.dietTags.includes("vegan")));
 });
+
+test("literal qualified wording preserves exact owners in mounted Cook requests", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+ const url = new URL(localUrl!);
+ assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+ const pgClient = new pg.Client({ connectionString: localUrl });
+ await pgClient.connect();
+ t.after(() => pgClient.end());
+ await pgClient.query(`CREATE TEMP TABLE substitution_ingredients(id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+ CREATE TEMP TABLE substitutions(id text PRIMARY KEY,ingredient_id text NOT NULL,text text NOT NULL,components jsonb NOT NULL DEFAULT '[]',method jsonb NOT NULL DEFAULT '{}',ratio text NOT NULL DEFAULT '',context text NOT NULL DEFAULT '',signature text NOT NULL DEFAULT '',diet_tags jsonb NOT NULL DEFAULT '[]',allergen_flags jsonb NOT NULL DEFAULT '[]',variants jsonb NOT NULL DEFAULT '[]',provenance jsonb NOT NULL DEFAULT '[]');`);
+ const cases = [
+    ["thyme (fresh)", "fresh thyme"],
+    ["thyme (dried)", "dried thyme"],
+    ["basil (fresh)", "fresh basil"],
+    ["basil (dried)", "dried basil"],
+    ["yogurt (plain)", "plain yogurt"],
+    ["evaporated milk (skim)", "evaporated skim milk"],
+    ["whole-wheat pastry flour", "whole wheat pastry flour"],
+    ["gluten-free flour", "gluten free flour"],
+ ] as const;
+ const add=async(id:string,name:string,tag:string[]=[] )=>{
+  await pgClient.query('INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)',[id,name]);
+  await pgClient.query(`INSERT INTO substitutions(id,ingredient_id,text,context,components,diet_tags) VALUES($1,$2,$3,'baking','[{"item":"fixture powder","amount":0.5,"unit":"cup"}]',$4)`,['row-'+id,id,'Swap for '+name,JSON.stringify(tag)]);
+ };
+ for(const [i,[,name]] of cases.entries())await add('owner-'+i,name,i===0?['vegan']:[]);
+ const distinct=['pastry flour','whole wheat flour','sweetened condensed milk'];
+ for(const [i,name] of distinct.entries())await add('distinct-'+i,name);
+ const db=drizzle(pgClient) as unknown as Parameters<typeof findCookSwaps>[0], app=express();
+ for(const [path,fn] of [['/after',findCookSwaps],['/legacy-after',findSubstitutions]] as const)
+  app.get(path,(req,res,next)=>void fn(db,req,res).catch(next));
+ const server=app.listen(0,'127.0.0.1');await new Promise<void>((ok,no)=>{server.once('listening',ok);server.once('error',no)});
+ t.after(()=>new Promise<void>(r=>server.close(()=>r())));
+ const read=async(path:string,q:string,extra:Record<string,string>={})=>{
+  const p=new URLSearchParams({q,ingredient:q,view:path.startsWith('/legacy')?'legacy':'cook',directPages:'1',relatedPages:'1',...extra});
+  const r=await fetch('http://127.0.0.1:'+(server.address() as AddressInfo).port+path+'?'+p);
+  assert.equal(r.status,200);return r.json();
+ };
+ const snap=async()=> (await pgClient.query('SELECT * FROM substitutions ORDER BY id')).rows;
+ const before=await snap();
+ for(const [i,[query,target]] of cases.entries()){
+  const existing=(await read('/after',target)).direct;
+  assert.deepEqual(existing.map((x:any)=>x.id),['row-owner-'+i]);
+  assert.deepEqual((await read('/after',query)).direct,existing,query);
+  assert.deepEqual((await read('/after',query,{diet:'vegan'})).direct,i===0?existing:[]);
+  assert.deepEqual((await read('/after',query,{diet:'gluten-free'})).direct,[]);
+  assert.deepEqual((await read('/legacy-after',query)).items, [], query);
+ }
+ const negatives=['gluten-free pastry flour','gluten-free all-purpose flour','gluten-free flour for bread','evaporated milk (whole)','evaporated whole milk','dry milk (nonfat)','cocoa (unsweetened)','condensed milk (skim)','thyme (ground)','basil (canned)','yogurt (sweetened)'];
+ for(const q of negatives)assert.equal((await read('/after',q)).direct.length,0,q);
+ for(const [i,q] of distinct.entries())assert.deepEqual((await read('/after',q)).direct.map((x:any)=>x.id),['row-distinct-'+i]);
+ assert.deepEqual(await snap(),before);
+ for(const [i,[q]] of cases.entries()){
+  await add('exact-'+i,q);
+  assert.deepEqual((await read('/after',q)).direct.map((x:any)=>x.id),['row-exact-'+i]);
+  assert.deepEqual((await read('/after',q,{diet:'vegan'})).direct,[]);
+ }
+});
