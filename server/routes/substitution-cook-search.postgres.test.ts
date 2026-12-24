@@ -982,6 +982,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       {"id":"5def06f5-cc67-4573-a7bb-bfe45581a83c","ingredientId":"07997bf9-0c24-4e9c-aa1c-361856746fce","text":"stick (general)","signature":"zucchini => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2326db68","ingredient_processed_id":"401de327","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"zucchini"},
       {"id":"a4235399-b98b-44f8-b0a7-f489dc161c75","ingredientId":"9d275301-72ca-4aa7-83dc-f61c12684dc2","text":"soup (general)","signature":"frankfurter => soup | context:general","context":"general","components":[{"item":"soup"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e975a040","ingredient_processed_id":"8f771f48","substitution_original_id":"97753bc5","substitution_processed_id":"c5c66ef1"}],"owner":"frankfurter"},
       {"id":"ac2f82a1-3f8d-4d48-b7f4-b242e93a8681","ingredientId":"370150e3-09c2-4965-b61c-0ca6f7a9b666","text":"hand (general)","signature":"maroille => hand | context:general","context":"general","components":[{"item":"hand"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":null,"ingredient_processed_id":"d9905b08","substitution_original_id":"4d676fde","substitution_processed_id":"e778537c"}],"owner":"maroille"},
+      {"id": "896dda9d-b623-4dd4-8080-f6d4652b998d", "ingredientId": "747059ed-5ca3-4925-9abc-eb51a97e140b", "text": "stick (general)", "signature": "zucchini => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "2326db68", "ingredient_processed_id": "401de327", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "zucchini"},
+      {"id": "b9540738-11cf-4117-bfde-e5b025126da0", "ingredientId": "f0affd5f-9908-4ad4-a28b-bf989fd2a9c9", "text": "stick (general)", "signature": "vegetable broth => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "vegetable broth"},
     ];
     for (const row of imports) {
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
@@ -992,12 +994,14 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [imports.map(row=>row.id)])).rows;
     const before = await snapshot();
     const withheld = new Set(imports.map(row=>row.id));
+    assert.equal(before.length,11);
     for (const row of imports) {
-      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),[row.id+"-control"]);
-      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),[row.id+"-control"]);
+      const controls = imports.filter(peer=>peer.owner===row.owner).map(peer=>peer.id+"-control").sort();
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),controls.slice(0,1));
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),controls.slice(0,1));
       const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
       assert.equal(legacy.status,200);
-      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),[row.id+"-control"]);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),controls.slice(0,1));
     }
     for (const item of new Set(imports.map(row=>row.components[0].item))) {
       assert.ok(!(await lookup(item)).related.some(x=>withheld.has(x.id)));
@@ -1006,6 +1010,10 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     for (const row of imports) {
       await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
       assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[row.id]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
       await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
       await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
     }
