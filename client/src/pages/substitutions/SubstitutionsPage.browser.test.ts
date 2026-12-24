@@ -35,7 +35,7 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   const requests: URL[] = [];
   const base = { id: "m1", ingredient: "Miso", text: "Soy sauce", ratio: "1 tsp for 1 tbsp", context: "Soup", components: [{ item: "soy sauce", amount: 1, unit: "tsp" }], method: {}, dietTags: [], allergenFlags: ["soy"], provenance: [{ source: "reviewed-pilot" }] };
   const measuredWithoutRatio = {
-    ...base, id: "m3", text: "Measured preview swap", ratio: "",
+    ...base, id: "m3", ingredient: "Fixture ingredient (1 piece)", text: "Measured preview swap", ratio: "",
     components: [{ item: "fixture powder", amount: 0.25, unit: "cup" }],
     allergenFlags: [],
   };
@@ -124,8 +124,9 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   const unmeasuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Umeboshi purée", exact: true }) });
   assert.ok(await unmeasuredCard.getByText("Ratio not available", { exact: true }).isVisible());
   const measuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Measured preview swap", exact: true }) });
+  assert.ok(await measuredCard.getByText("Replacing Fixture ingredient (1 piece)", { exact: true }).isVisible());
   assert.ok(await measuredCard.getByText("0.25 cup fixture powder", { exact: true }).isVisible());
-  assert.ok(await measuredCard.getByText("Amount to replace isn’t specified.", { exact: true }).isVisible());
+  assert.ok(await measuredCard.getByText("No separate ratio is listed. See the measured ingredients below.", { exact: true }).isVisible());
   assert.equal(await measuredCard.getByRole("button", { name: /copy ratio/i }).count(), 0);
   const incompleteCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Incomplete preview swap", exact: true }) });
   assert.ok(await incompleteCard.getByText("Ratio not available", { exact: true }).isVisible());

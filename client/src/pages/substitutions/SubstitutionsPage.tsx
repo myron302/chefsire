@@ -81,7 +81,7 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
           {copyState === "copied" && <span role="status" className="sr-only">Ratio copied.</span>}
           {copyState === "failed" && <p role="status" className="w-full text-sm">Couldn’t copy. You can select the ratio above.</p>}
         </div>
-      ) : <p className="mt-2 text-sm text-slate-600">{hasMeasuredComponent ? "Amount to replace isn’t specified." : "Ratio not available"}</p>}
+      ) : <p className="mt-2 text-sm text-slate-600">{hasMeasuredComponent ? "No separate ratio is listed. See the measured ingredients below." : "Ratio not available"}</p>}
       {showComponents && (
         <ul aria-label="Swap ingredients" className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
           {components.map((part, index) => <li key={index}>
