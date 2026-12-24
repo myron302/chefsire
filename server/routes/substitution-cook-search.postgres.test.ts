@@ -970,7 +970,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
-  // Only the exact observed bare unit fragments are not recommendations.
+  // Withhold exact malformed imports without changing their stored rows.
   {
     const imports = [
       {"id":"cd521a2c-8a92-4a4d-8658-f08f6dba24fd","ingredientId":"5ab90576-7723-4c4e-ae7a-e04a3a436846","text":"stick (general)","signature":"cranberry => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b415cec4","ingredient_processed_id":"333ce62f","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"cranberry"},
@@ -980,6 +980,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       {"id":"679093c3-a7e6-4826-9e31-9de82b503470","ingredientId":"3540cc85-8cd0-4d5e-aafe-b62dcd3e8946","text":"stick (general)","signature":"rice => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c973ea82","ingredient_processed_id":"0ab9a03c","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"rice"},
       {"id":"8e6abfc3-489c-450f-9607-1748fe727215","ingredientId":"61eefa90-640c-47af-a8f4-255b446ffa67","text":"stick (general)","signature":"vegetable broth => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5b04b984","ingredient_processed_id":"586f1e59","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"vegetable broth"},
       {"id":"5def06f5-cc67-4573-a7bb-bfe45581a83c","ingredientId":"07997bf9-0c24-4e9c-aa1c-361856746fce","text":"stick (general)","signature":"zucchini => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2326db68","ingredient_processed_id":"401de327","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"zucchini"},
+      {"id":"a4235399-b98b-44f8-b0a7-f489dc161c75","ingredientId":"9d275301-72ca-4aa7-83dc-f61c12684dc2","text":"soup (general)","signature":"frankfurter => soup | context:general","context":"general","components":[{"item":"soup"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e975a040","ingredient_processed_id":"8f771f48","substitution_original_id":"97753bc5","substitution_processed_id":"c5c66ef1"}],"owner":"frankfurter"},
+      {"id":"ac2f82a1-3f8d-4d48-b7f4-b242e93a8681","ingredientId":"370150e3-09c2-4965-b61c-0ca6f7a9b666","text":"hand (general)","signature":"maroille => hand | context:general","context":"general","components":[{"item":"hand"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":null,"ingredient_processed_id":"d9905b08","substitution_original_id":"4d676fde","substitution_processed_id":"e778537c"}],"owner":"maroille"},
     ];
     for (const row of imports) {
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
@@ -997,7 +999,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       assert.equal(legacy.status,200);
       assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),[row.id+"-control"]);
     }
-    assert.ok(!(await lookup("stick")).related.some(x=>withheld.has(x.id)));
+    for (const item of new Set(imports.map(row=>row.components[0].item))) {
+      assert.ok(!(await lookup(item)).related.some(x=>withheld.has(x.id)));
+    }
     assert.deepEqual(await snapshot(), before);
     for (const row of imports) {
       await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
