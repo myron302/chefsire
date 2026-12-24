@@ -26,6 +26,12 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Reviewed alternate wording that preserves quantity and preparation qualifiers.
+  ["all-purpose flour for thickening", "all-purpose flour (for thickening)"],
+  ["fresh herbs", "herbs (fresh)"],
+  ["one clove of garlic", "garlic (1 clove)"],
+  ["1 clove garlic", "garlic (1 clove)"],
+  ["beef or chicken broth", "broth (beef or chicken)"],
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],
