@@ -1620,6 +1620,56 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
 
   // The expanded editorial list covers every observed unqualified target row,
   // including distinct source IDs for two swordfish and two tuna copies.
+  // Exact spelling fallbacks must not override a catalog owner, including under a diet filter.
+  {
+    const pairs = [
+      ["low-fat crème fraîche", "low fat creme fraiche"],
+      ["crimini mushroom", "cremini mushroom"],
+      ["castor sugar", "caster sugar"],
+      ["golden castor sugar", "golden caster sugar"],
+      ["poblano chili", "poblano chile"],
+      ["jalapeño chile", "jalapeno chile"],
+      ["thai chilli", "thai chile"],
+      ["dried ancho chili powder", "dried ancho chile powder"],
+      ["white crème de cacao", "white creme de cacao"],
+      ["dark crème de cacao", "dark creme de cacao"],
+      ["white crème de menthe", "white creme de menthe"],
+      ["triple creme cheese", "triple crème cheese"],
+      ["ground chipotle chili pepper", "ground chipotle chile pepper"],
+      ["toasted sesame seeds", "toasted sesame seed"],
+      ["dried garbanzo beans", "dried garbanzo bean"],
+    ] as const;
+    const seed = async (id: string, name: string, tag: string) => {
+      await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [id, name]);
+      await client.query("INSERT INTO substitutions(id, ingredient_id, text, diet_tags) VALUES ($1, $1, $2, $3::jsonb)",
+        [id, id + " swap", JSON.stringify([tag])]);
+    };
+    const ids = [];
+    for (const [i, [source, target]] of pairs.entries()) {
+      const targetId = "literal-form-target-" + i;
+      await seed(targetId, target, "vegan");
+      ids.push(targetId);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [targetId], source);
+      assert.deepEqual((await lookup(source, "vegan")).direct.map(r => r.id), [targetId], source);
+      assert.deepEqual((await lookup(source, "dairy-free")).direct, [], source);
+      assert.deepEqual((await lookup(source)).direct, (await lookup(target)).direct, source);
+    }
+    for (const q of ["raw sesame seeds", "fresh garbanzo beans", "high fat crème fraîche", "red jalapeño chile",
+      "white cocoa powder", "baby bella mushrooms", "chilli paste", "poblano peppers"]) {
+      assert.deepEqual((await lookup(q)).direct, [], q);
+    }
+    for (const [i, [source]] of pairs.entries()) {
+      const exactId = "literal-form-exact-" + i;
+      await seed(exactId, source, "vegetarian");
+      ids.push(exactId);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [exactId], source);
+      assert.deepEqual((await lookup(source, "vegan")).direct, [], source);
+      assert.deepEqual((await lookup(source, "vegetarian")).direct.map(r => r.id), [exactId], source);
+    }
+    await client.query("DELETE FROM substitutions WHERE ingredient_id = ANY($1::text[])", [ids]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id = ANY($1::text[])", [ids]);
+  }
+
   const otherReviewedSeafoodRows = [
     ["amberjack", "4caffa54-57d8-4b3e-aab5-5f8a52114380", "shark"],
     ["bay scallop", "e678d40c-c443-4d66-9163-0be1c26d218f", "shark (general)"],
