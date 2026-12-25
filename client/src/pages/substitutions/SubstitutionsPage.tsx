@@ -109,11 +109,29 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
 
 function initialCookQuery(): string {
   if (typeof window === "undefined") return "";
-  const values = new URLSearchParams(window.location.search).getAll("q");
-  if (values.length !== 1) return "";
-  const value = values[0].trim();
-  // Do not truncate a deep link to a different ingredient.
-  return value.length >= 2 && value.length <= 80 && !/[\u0000-\u001f\u007f\ufffd]/u.test(value) ? value : "";
+  // Decode only the ingredient parameter strictly. Unrelated URL parameters
+  // must not invalidate a valid ingredient or enable a dietary filter.
+  const decodeFormValue = (part: string) => decodeURIComponent(part.replace(/\+/g, " "));
+  const entries = window.location.search.slice(1).split("&").filter((part) => {
+    const name = part.split("=", 1)[0];
+    try {
+      return decodeFormValue(name) === "q";
+    } catch {
+      return false;
+    }
+  });
+  if (entries.length !== 1) return "";
+  const delimiter = entries[0].indexOf("=");
+  if (delimiter < 0) return "";
+  try {
+    const decoded = decodeFormValue(entries[0].slice(delimiter + 1));
+    if (/[\u0000-\u001f\u007f\ufffd]/u.test(decoded)) return "";
+    const value = decoded.trim();
+    // Do not truncate a deep link to a different ingredient.
+    return value.length >= 2 && value.length <= 80 ? value : "";
+  } catch {
+    return "";
+  }
 }
 
 export default function SubstitutionsPage() {

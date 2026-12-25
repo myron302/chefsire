@@ -47,7 +47,7 @@ test("Cook opens valid ingredient deep links without changing ordinary or malfor
       });
       const link = "http://127.0.0.1:4515/substitutions";
       const input = page.getByLabel("Ingredient to replace", { exact: true });
-      for (const [suffix, term] of [["?q=Buttermilk", "Buttermilk"], ["?q=Cr%C3%A8me%20fra%C3%AEche", "Crème fraîche"]]) {
+      for (const [suffix, term] of [["?q=Buttermilk", "Buttermilk"], ["?q=Cr%C3%A8me%20fra%C3%AEche", "Crème fraîche"], ["?q=50%25+cocoa&other=%ZZ", "50% cocoa"]]) {
         const before = requested.length;
         await page.goto(link + suffix);
         await page.getByRole("heading", { name: "Swaps for " + term }).waitFor();
@@ -55,7 +55,7 @@ test("Cook opens valid ingredient deep links without changing ordinary or malfor
         assert.deepEqual(requested.slice(before), [term]);
         assert.equal(await page.getByRole("checkbox", { name: "Vegan" }).isChecked(), false);
       }
-      for (const suffix of ["", "?q=%20", "?q=A", "?q=Egg&q=Milk", "?q=" + "a".repeat(81), "?q=Egg%00", "?q=%E0%A4", "?diet=vegan"]) {
+      for (const suffix of ["", "?q=%20", "?q=A", "?q=Egg&q=Milk", "?q=" + "a".repeat(81), "?q=Egg%00", "?q=%E0%A4", "?q=%ZZ", "?q=Egg%2", "?q=Egg%09", "?q=%09Egg", "?q=Egg&%71=Milk", "?diet=vegan"]) {
         const before = requested.length;
         await page.goto(link + suffix);
         assert.equal(await input.inputValue(), "");
