@@ -223,6 +223,22 @@ const COOK_INPUT_ALIASES = new Map([
   ["macaroons", "macaroon"],
   ["courgette", "zucchini"],
   ["courgettes", "zucchini"],
+  // Literal regional spellings: retain ingredient-specific qualifiers.
+  ["low-fat crème fraîche", "low fat creme fraiche"],
+  ["crimini mushroom", "cremini mushroom"],
+  ["castor sugar", "caster sugar"],
+  ["golden castor sugar", "golden caster sugar"],
+  ["poblano chili", "poblano chile"],
+  ["jalapeño chile", "jalapeno chile"],
+  ["thai chilli", "thai chile"],
+  ["dried ancho chili powder", "dried ancho chile powder"],
+  ["white crème de cacao", "white creme de cacao"],
+  ["dark crème de cacao", "dark creme de cacao"],
+  ["white crème de menthe", "white creme de menthe"],
+  ["triple creme cheese", "triple crème cheese"],
+  ["ground chipotle chili pepper", "ground chipotle chile pepper"],
+  ["toasted sesame seeds", "toasted sesame seed"],
+  ["dried garbanzo beans", "dried garbanzo bean"],
 ]);
 
 const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);
