@@ -20,6 +20,7 @@ import { opsHostBoundary } from "./lib/ops-host";
 import { createOpsRouter } from "./routes/ops";
 import { classifyBodyParseRefusal, markParserErrors } from "./lib/body-parse-refusal";
 import { setServerPageHeaders } from "./lib/html-escape";
+import { isUndecodablePathParam, UNDECODABLE_PARAM_ERROR } from "./lib/undecodable-param";
 
 const app = express();
 
@@ -197,6 +198,15 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(new Error("a refused request body arrived after the response had started"));
     setServerPageHeaders(res);
     return res.status(refusal.status).json({ error: refusal.error });
+  }
+
+  // A path parameter that does not decode is the caller's mistake too, and Express's error for it quotes the raw parameter, which can be
+  // a share or gift token: a fixed 400, logged by kind only. See lib/undecodable-param.ts.
+  if (isUndecodablePathParam(err)) {
+    console.error(`[request refused] undecodable path parameter (400) on a ${_req.method} request`);
+    if (res.headersSent) return next(new Error("an undecodable path parameter arrived after the response had started"));
+    setServerPageHeaders(res);
+    return res.status(400).json({ error: UNDECODABLE_PARAM_ERROR });
   }
 
   // ALWAYS log the error server-side

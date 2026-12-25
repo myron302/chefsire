@@ -570,6 +570,9 @@ jobs:
       - name: A body the parsers refuse (malformed JSON, too large, bad charset or encoding) is a fixed 4xx, never echoed, never logged -- every write route
         # No database: a refused body never reaches a route; the suite asserts that no query was made.
         run: node server/scripts/run-ci-batch.mjs server/routes/body-parse-refusal.test.ts
+      - name: A path parameter that does not decode is a fixed 400 and never reaches the log -- every parameterised route, every method
+        # No database: the pool fails every query and the session lookup is substituted.
+        run: node server/scripts/run-ci-batch.mjs server/routes/undecodable-param.test.ts
       - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
         env:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
