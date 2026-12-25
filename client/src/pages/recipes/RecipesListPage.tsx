@@ -79,6 +79,9 @@ export default function RecipesListPage() {
       startRandom(source); // initial random
     }
     return () => {
+      // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
+      // filter-effect run must be skipped like the first, or it starts a random load over the address's search.
+      filterEffectArmed.current = false;
       firstRequest.current?.abort();
       nextRequest.current?.abort();
       firstRequest.current = null;
@@ -204,7 +207,7 @@ export default function RecipesListPage() {
   const handleSearchClick = () => {
     setFilterQuery(q);
     // The address holds the applied search, so Back, reload and the filters page's Apply all agree with what is shown.
-    setLocation(recipesListHref(q), { replace: true });
+    setLocation(recipesListHref(q, sourceFilter), { replace: true });
     if (q.trim()) startNewSearch(q);
     else if (hasStructuredFilters) startNewSearch("");
     else startRandom();
@@ -212,6 +215,7 @@ export default function RecipesListPage() {
 
   const handleSourceChange = (source: ContentSourceFilter) => {
     setSourceFilter(source);
+    setLocation(recipesListHref(q, source), { replace: true });
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, source);
     } else {

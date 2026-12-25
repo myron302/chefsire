@@ -20,7 +20,9 @@
  *   F5  filters with no search still search (never the random list), and clearing them returns to the random list;
  *   F6  "Clear filters" pressed before the filtered answer arrives shows the default list, never the late filtered answer;
  *   F7  a search made in the list's own box goes into the address, so Back from the filters page and a reload keep it;
- *   F8  "Random" loads unfiltered recipes, so the "Filtered by" bar goes with it.
+ *   F8  "Random" loads unfiltered recipes, so the "Filtered by" bar goes with it;
+ *   F9  the chosen source stays in the address through a search, so a reload keeps it;
+ *   F10 in development, React StrictMode's repeated mount does not replace an address search with the random list.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -197,6 +199,24 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.close();
       }
 
+      // F9
+      {
+        const page = await browser.newPage({ viewport });
+        const { searches } = await open(page);
+        await page.goto(`${site.baseUrl}/recipes?q=lobster&source=external`);
+        await page.getByText("Search result for lobster").waitFor({ timeout: 60_000 });
+        const box = page.getByRole("textbox", { name: "Search recipes" });
+        await box.fill("crab");
+        await box.press("Enter");
+        await page.waitForURL(`${site.baseUrl}/recipes?q=crab&source=external`, { timeout: 10_000 });
+        await page.getByRole("button", { name: "ChefSire", exact: true }).click();
+        await page.waitForURL(`${site.baseUrl}/recipes?q=crab&source=chefsire`, { timeout: 10_000 });
+        await page.reload();
+        await page.getByText("Search result for crab").waitFor({ timeout: 60_000 });
+        assert.equal(searches().at(-1)!.searchParams.get("source"), "chefsire", "a reload kept the chosen source");
+        await page.close();
+      }
+
       // F8
       {
         const page = await browser.newPage({ viewport });
@@ -240,3 +260,45 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     }
   });
 }
+
+// F10: development only. The built client is a production React, which never repeats effects, so this bundles the list page
+// with React's development build inside <StrictMode>, as client/src/main.tsx renders the app.
+test("F10: StrictMode's repeated mount keeps an address search", async () => {
+  const esbuild = await import("esbuild");
+  const entry = `
+    import React from "react";
+    import { createRoot } from "react-dom/client";
+    import { RecipesFiltersProvider } from "@/pages/recipes/useRecipesFilters";
+    import RecipesListPage from "@/pages/recipes/RecipesListPage";
+    const h = React.createElement;
+    createRoot(document.getElementById("root")).render(h(React.StrictMode, null, h(RecipesFiltersProvider, null, h(RecipesListPage))));
+  `;
+  const out = await esbuild.build({
+    stdin: { contents: entry, resolveDir: path.join(ROOT, "client/src"), loader: "tsx" },
+    bundle: true, write: false, format: "iife", jsx: "automatic", platform: "browser",
+    alias: { "@": path.join(ROOT, "client/src"), "@shared": path.join(ROOT, "shared") },
+    loader: { ".png": "empty", ".jpg": "empty", ".svg": "empty", ".webp": "empty", ".css": "empty" },
+    define: { "process.env.NODE_ENV": '"development"' }, logLevel: "silent",
+  });
+  const script = out.outputFiles[0].text;
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const { randoms } = await open(page);
+    await page.route("https://chefsire.test/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.startsWith("/api/recipes/")) return route.fallback();
+      if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+      if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
+    });
+    await page.goto("https://chefsire.test/recipes?q=lobster");
+    await page.getByText("Search result for lobster").waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    assert.equal(randoms().length, 0, "the repeated mount started a random load over the address search");
+    assert.equal(await page.getByText("Random recipe").count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
