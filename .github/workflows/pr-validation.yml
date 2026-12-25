@@ -567,6 +567,9 @@ jobs:
       - name: No route and no DM socket event answers with the text of an error it caught -- every route, every method, with every database call failing
         # No database: the suite replaces the pool with one whose every query fails with a canary message, and requires it in no answer.
         run: node server/scripts/run-ci-batch.mjs server/routes/error-detail-sweep.test.ts server/realtime/dm-socket-error-disclosure.test.ts server/routes/upload-error-disclosure.test.ts
+      - name: A body the parsers refuse (malformed JSON, too large, bad charset or encoding) is a fixed 4xx, never echoed, never logged -- every write route
+        # No database: a refused body never reaches a route; the suite asserts that no query was made.
+        run: node server/scripts/run-ci-batch.mjs server/routes/body-parse-refusal.test.ts
       - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
         env:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
