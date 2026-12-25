@@ -18,7 +18,7 @@ import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { otherDrinkHubs } from '../data/detoxes';
 import { sortByName } from '@/lib/sort-by-name';
-import { getDrinkCategoryHeroVisual, POTENT_POTABLES_CATEGORY_ASSET_PATHS } from '@/constants/drink-images';
+import { getDrinkCategoryHeroVisual, POTENT_POTABLES_CATEGORY_ASSET_PATHS, WHISKEY_BOURBON_RECIPE_PHOTOS } from '@/constants/drink-images';
 
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
 const m = (amount: number | string, unit: string, item: string, note: string = ''): Measured => ({ amount, unit, item, note });
@@ -305,7 +305,7 @@ const sortedPotentPotablesSubcategories = sortByName(potentPotablesSubcategories
 const featuredCocktails = [
   {
     id: 'featured-1', name: "Old Fashioned", spirit: "Whiskey", difficulty: "Easy", rating: 4.9, reviews: 5234, time: "5 min", prepTime: 5,
-    image: POTENT_POTABLES_CATEGORY_ASSET_PATHS.whiskeyBourbon,
+    image: WHISKEY_BOURBON_RECIPE_PHOTOS.oldFashioned,
     tags: ['Classic', 'Strong', 'Sophisticated'],
     ingredients: ['2 oz Bourbon', '1 Sugar Cube', '2 dashes Angostura Bitters', 'Orange Peel', 'Maraschino Cherry', '1 Large Ice Cube'],
     instructions: 'Muddle sugar cube with bitters in glass. Add bourbon and large ice cube. Stir gently. Express orange peel over drink and garnish with cherry.',

@@ -31,6 +31,24 @@ export const POTENT_POTABLES_CATEGORY_ASSET_PATHS = {
 } as const;
 
 
+/** Photos for individual recipes, one file per recipe, under /images/drinks/potent-potables/recipes/<category>/. */
+const POTENT_POTABLES_RECIPE_PHOTO_BASE = `${POTENT_POTABLES_ASSET_BASE}/recipes`;
+
+export const WHISKEY_BOURBON_RECIPE_PHOTOS = {
+  oldFashioned: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/old-fashioned.webp`,
+  mintJulep: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/mint-julep.webp`,
+  manhattan: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/manhattan.webp`,
+  whiskeySour: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-sour.webp`,
+  boulevardier: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/boulevardier.webp`,
+  sazerac: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/sazerac.webp`,
+  whiskeyHighball: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-highball.webp`,
+  goldRush: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/gold-rush.webp`,
+  newYorkSour: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/new-york-sour.webp`,
+  hotToddy: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/hot-toddy.webp`,
+  whiskeySmash: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-smash.webp`,
+  paperPlane: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/paper-plane.webp`,
+} as const;
+
 export const POTENT_POTABLES_RECIPE_ASSET_PATHS = {
   oldFashioned: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/old-fashioned.svg`,
   mojito: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/mojito.svg`,
