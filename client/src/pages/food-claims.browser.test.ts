@@ -45,6 +45,11 @@ async function sources(dir: string): Promise<string[]> {
   return out;
 }
 
+// A stat tile is two elements, a big value and a small caption, so "Safe" / "Ingredients Only" never shares a line. A text node
+// that is exactly "Safe" (or "100% Safe", "Guaranteed Safe", ...) is a badge whatever caption sits under it. Advice such as
+// "✓ Safe for Dogs:" or "Important Safety Tips" is not a bare word and is not matched.
+const BARE_SAFE_BADGE = />\s*(100%\s*|guaranteed\s*|totally\s*|completely\s*)?safe!?\s*</i;
+
 test("C1: no client source states a blanket safety, testing or approval claim about food", async () => {
   const files = await sources(path.join(ROOT, "client/src"));
   assert.ok(files.length > 100, `walked the client sources (${files.length})`);
@@ -52,7 +57,7 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   for (const file of files) {
     const lines = (await readFile(file, "utf8")).split("\n");
     lines.forEach((line, i) => {
-      if (CLAIM.test(line)) found.push(`${path.relative(ROOT, file)}:${i + 1}: ${line.trim()}`);
+      if (CLAIM.test(line) || BARE_SAFE_BADGE.test(line)) found.push(`${path.relative(ROOT, file)}:${i + 1}: ${line.trim()}`);
     });
   }
   assert.deepEqual(found, []);
@@ -62,6 +67,13 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   }
   for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs"]) {
     assert.doesNotMatch(advice, CLAIM, advice);
+  }
+  // The split tile this PR removed from /pet-food, and the advice that must stay allowed.
+  for (const badge of [`<div className="text-3xl font-bold">Safe</div>`, `<span>100% Safe</span>`, `<b> Guaranteed Safe </b>`]) {
+    assert.match(badge, BARE_SAFE_BADGE, badge);
+  }
+  for (const advice of [`<div className="font-semibold">✓ Safe for Dogs:</div>`, `<h3>Important Safety Tips</h3>`, `<div>Safety</div>`]) {
+    assert.doesNotMatch(advice, BARE_SAFE_BADGE, advice);
   }
 });
 
