@@ -11,7 +11,8 @@
  *      canary in EVERY parameter: no answer is a 5xx, none carries the canary, nothing logged carries the canary, and each refusal of
  *      this kind is the fixed 400 with the server-page headers. Routes behind a gate that answers first (a 401/403/404 before the router
  *      decodes) are allowed, and counted, so the floor of fixed 400s keeps this from passing by never reaching the decode;
- *  U2  a parameter that does decode is untouched.
+ *  U2  a parameter that does decode reaches its handler decoded (a probe route at the app's level), and the same probe refuses one
+ *      that does not.
  *
  * No database: the pool's two doors are replaced by ones that fail, and the session lookup is substituted, as in error-detail-sweep.
  */
@@ -36,6 +37,13 @@ const { pool } = await import("../db/index");
 (pool as any).connect = async () => { throw new Error("no database in this test"); };
 const { setSessionLookupForTests } = await import("../lib/auth-session");
 setSessionLookupForTests(async (id) => ({ id, username: id, email: `${id}@test.invalid`, authVersion: 1 }));
+
+// The router-level readiness gates that answer before the parameterised routes behind them decode, because this suite has no database.
+// Exactly these, by mount and code: each was read in its router (meal-planner's advanced-schema gate, duets.ts's initGuard).
+const READINESS_GATES = [
+  { prefix: "/api/meal-planner/", code: "meal_planner_advanced_unavailable" },
+  { prefix: "/api/duets/", code: "duets_unavailable" },
+];
 
 const logged: string[] = [];
 const real = { error: console.error, warn: console.warn, log: console.log, info: console.info, debug: console.debug };
@@ -98,6 +106,7 @@ test("U1 every parameterised route, every method: an undecodable parameter is ne
   const failures: string[] = [];
   const statuses = new Map<number, number>();
   let refused = 0;
+  let gated = 0;
   for (const route of routes) {
     const [method, path] = route.split(" ");
     const host = path.startsWith("/api/ops/") ? OPS : undefined;
@@ -112,7 +121,13 @@ test("U1 every parameterised route, every method: an undecodable parameter is ne
     statuses.set(r.status, (statuses.get(r.status) ?? 0) + 1);
     // The one 5xx allowed: a router-level readiness gate (meal planner, duets) that answers its typed, retryable 503 before the router
     // decodes, because this suite has no database. It never saw the parameter.
-    const readinessGate = r.status === 503 && /"retryable":true/.test(r.text) && /_unavailable"/.test(r.text) && !r.log.includes("undecodable path parameter");
+    // Matched by router prefix AND exact code (Greptile, #1910: a looser match let any retryable 503 pass under the 90% floor).
+    const gate = READINESS_GATES.find((g) => path.startsWith(g.prefix));
+    let readinessGate = false;
+    if (gate && r.status === 503 && !r.log.includes("undecodable path parameter")) {
+      try { const b = JSON.parse(r.text); readinessGate = b.code === gate.code && b.retryable === true; } catch { readinessGate = false; }
+    }
+    if (readinessGate) gated += 1;
     if (r.status >= 500 && !readinessGate) failures.push(`${route}: ${r.status} ${r.text.slice(0, 120)}`);
     if (r.text.toLowerCase().includes(CANARY.toLowerCase())) failures.push(`${route}: the answer carries the parameter`);
     if (r.log.toLowerCase().includes(CANARY.toLowerCase())) failures.push(`${route}: the log carries the parameter: ${r.log.slice(0, 200)}`);
@@ -133,12 +148,36 @@ test("U1 every parameterised route, every method: an undecodable parameter is ne
   assert.deepEqual(failures, [], `${failures.length} of ${routes.length} routes`);
   // Not vacuous: most routes reach their router's decode. MEASURED 2026-12-25: 396 of 425 (the rest: 18 readiness-gate 503s, 9 403s
   // and 2 401s from gates that answer first).
+  // MEASURED 2026-12-25: 18 gated. A ceiling, so a gate that started answering for many more routes is noticed.
+  assert.ok(gated <= 25, `${gated} routes answered by a readiness gate`);
   assert.ok(refused >= Math.floor(routes.length * 0.9), `only ${refused} of ${routes.length} routes reached the decode`);
 });
 
-test("U2 a parameter that decodes is untouched", async () => {
-  // A share token that decodes: the route runs (and, with no database, fails in its own words), it is not refused as undecodable.
-  const r = await send("GET", `/api/meal-planner/week/shared/${CANARY}%20x`, testAuthHeader(`undecodable-${randomUUID().slice(0, 12)}`));
-  assert.ok(!r.log.includes("undecodable path parameter"), `a decodable parameter was refused: ${r.status} ${r.text.slice(0, 120)}`);
-  assert.notEqual(r.text, JSON.stringify({ error: UNDECODABLE_PARAM_ERROR }));
+test("U2 a parameter that decodes reaches its handler, decoded", async () => {
+  // A probe route spliced in at the app's own level, so it decodes exactly as every router does. Greptile, #1910: the first U2 used a
+  // meal-planner route, whose readiness gate answered before the decode, so it proved nothing.
+  const express = (await import("express")).default;
+  const appStack = (app as unknown as { _router: { stack: Array<{ handle: any }> } })._router.stack;
+  const nameOf = (l: { handle: any }) => (l.handle?.[Symbol.for("chefsire.asyncOriginal")] ?? l.handle)?.name;
+  // Directly after Express's own expressInit (which gives `res` its methods), ahead of every app middleware and router.
+  const at = appStack.findIndex((l) => nameOf(l) === "expressInit");
+  assert.ok(at >= 0, "expressInit not found in the app's stack");
+  const probe = express.Router();
+  probe.get("/__param-echo/:p", (req, res) => res.json({ p: req.params.p }));
+  app.use(probe);
+  const layer = appStack.pop()!;
+  appStack.splice(at + 1, 0, layer);
+  try {
+    const ok = await send("GET", `/__param-echo/${CANARY}%20x%C3%A9`, {});
+    assert.equal(ok.status, 200, ok.text);
+    assert.deepEqual(JSON.parse(ok.text), { p: `${CANARY} xé` });
+    assert.ok(!ok.log.includes("undecodable path parameter"));
+    // And the same probe refuses one that does not decode, so the probe is on the path the refusal covers.
+    const bad = await send("GET", `/__param-echo/${CANARY}%E0`, {});
+    assert.equal(bad.status, 400);
+    assert.deepEqual(JSON.parse(bad.text), { error: UNDECODABLE_PARAM_ERROR });
+    assert.ok(!bad.log.toLowerCase().includes(CANARY.toLowerCase()));
+  } finally {
+    appStack.splice(appStack.indexOf(layer), 1);
+  }
 });
