@@ -10,6 +10,7 @@ import { canViewRecipe } from "../lib/recipe-visibility";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { resolveSaveRouteUserId } from "./recipes/auth";
 import { normalizeIngredients, normalizeInstructions, withItemsFromResults } from "./recipes/serializers";
+import { serializePublicUser } from "../serializers/public-user";
 import {
   DEFAULT_RECIPES_PAGE_SIZE,
   DEFAULT_TRENDING_LIMIT,
@@ -245,7 +246,8 @@ router.get("/trending", async (req, res) => {
   try {
     const limit = parseNumberParam(req.query.limit, DEFAULT_TRENDING_LIMIT);
     const recipes = await storage.getTrendingRecipes(limit);
-    res.json({ ok: true, recipes });
+    // Each recipe's post carries its author as the whole joined `users` row -- password hash, email, phone. This list is public.
+    res.json({ ok: true, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
   } catch (err: any) {
     console.error("recipes trending error:", err);
     res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });

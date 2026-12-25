@@ -22,6 +22,10 @@ import {
 } from "../../shared/planner-remix-mutations";
 import { sendRemixNotification } from "../services/notification-service";
 import { applyRemixEngagement } from "../lib/remix-engagement-cleanup";
+import { serializePublicUser } from "../serializers/public-user";
+
+/** The joined `users` row is the whole record (password hash, email, phone, provider ids); these lists are public, so only the profile. */
+const withPublicRemixer = <T extends { user: Parameters<typeof serializePublicUser>[0] }>(row: T) => ({ ...row, user: serializePublicUser(row.user) });
 import { hideServerError } from "../lib/server-error";
 
 const router = Router();
@@ -46,7 +50,7 @@ router.get("/", optionalAuth, async (req, res) => {
       .limit(limit)
       .offset(offset);
 
-    return res.json({ remixes, count: remixes.length, limit, offset });
+    return res.json({ remixes: remixes.map(withPublicRemixer), count: remixes.length, limit, offset });
   } catch (error: any) {
     return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
@@ -77,7 +81,7 @@ router.get("/recipe/:recipeId", optionalAuth, async (req, res) => {
       .orderBy(desc(recipeRemixes.likesCount))
       .limit(limit);
 
-    return res.json({ remixes, count: remixes.length });
+    return res.json({ remixes: remixes.map(withPublicRemixer), count: remixes.length });
   } catch (error: any) {
     return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }

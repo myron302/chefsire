@@ -30,7 +30,7 @@ import { testAuthHeader } from "../test-support/auth-test-env";
 const PG_URL = process.env.CS_TEST_PG_URL;
 
 // The same walk as the owner-path sweep. Imported before the app, because it records mount paths as routers register.
-import { enumerateGets } from "../test-support/live-route-walk";
+import { enumerateGets, hasPattern } from "../test-support/live-route-walk";
 
 if (!PG_URL) {
   test("parameterised member GET sweep (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
@@ -64,15 +64,19 @@ if (!PG_URL) {
   const member = `param-member-${tag}`;
   const other = `param-other-${tag}`;
   const f: Record<string, string> = {};
+  // Shaped like a bcrypt hash, so a serializer that recognises hashes by shape would still be caught.
+  const PASSWORD_CANARY = `$2b$10$pwcanary${tag.replace(/[^a-z0-9]/gi, "")}`;
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
     const stranger = `param-stranger-${tag}`;
     f.stranger = stranger;
-    for (const id of [member, other, stranger]) {
+    for (const [index, id] of [member, other, stranger].entries()) {
       await insert("users", {
         id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}`, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger,
+        // Canaries for P3: a stored password hash, and a phone number, that no answer may ever carry.
+        password: `${PASSWORD_CANARY}${index}`, phone: `+1860555${String(9000 + index)}`,
         // The member is also a listed caterer and a seller with revenue, so the catering and subscription reads have a stored value to show.
         ...(id === member ? { catering_enabled: true, catering_available: true, catering_bio: "Fixture catering bio", catering_location: "Fixture Town", monthly_revenue: "123.45" } : {}),
       });
@@ -625,5 +629,36 @@ if (!PG_URL) {
     }
     assert.deepEqual(fivexx, []);
     assert.deepEqual(enumerateGets(appStack), snapshot, "a request registered or removed routes after P0's walk -- the ledger ran on a stale list");
+  });
+
+  // A joined `users` row is the whole record: password hash, email, phone, provider ids. #1904's run found GET /api/remixes and
+  // /api/remixes/recipe/:id handing every remixer's hash, email and phone to anonymous callers. This holds the line for every GET the app
+  // serves -- the parameterised ones above, on populated rows, and every parameterless one -- for each kind of caller.
+  test("P3 no GET answer carries a stored password hash, a phone number, or another member's email, to anyone", { timeout: 15 * 60_000 }, async () => {
+    const people = [member, other, f.stranger];
+    const phones = people.map((_, index) => `555${String(9000 + index)}`);
+    const parameterless = [...new Set(snapshot.gets.filter((p) => !p.includes(":") && !hasPattern(p)))].sort();
+    const leaks: string[] = [];
+    let calls = 0;
+    let withFixture = 0;
+    const check = async (route: string, url: string, as: string | null) => {
+      const r = await get(url, as);
+      calls += 1;
+      if (people.some((id) => r.text.includes(id))) withFixture += 1;
+      const who = as ?? "anonymous";
+      if (r.text.includes(PASSWORD_CANARY)) leaks.push(`${route} as ${who}: a password hash`);
+      for (const [index, id] of people.entries()) {
+        if (r.text.includes(phones[index])) leaks.push(`${route} as ${who}: ${id === as ? "their own" : `${id}'s`} phone`);
+        if (id !== as && r.text.includes(`${id}@test.invalid`)) leaks.push(`${route} as ${who}: ${id}'s email`);
+      }
+    };
+    for (const [route, call] of Object.entries(ROUTES)) for (const as of [member, other, f.stranger, null]) await check(route, call.url(), as);
+    for (const path of parameterless) for (const as of [member, null]) await check(path, path, as);
+    console.log(`[param-sweep P3] ${calls} calls, ${withFixture} carried a fixture member's id; ${leaks.length} leaks`);
+    // Measured 2026-12-25 on main at 303c1997, before the fix: 21 leaks from three routes -- /api/remixes, /api/remixes/recipe/:recipeId and
+    // /api/recipes/trending -- each giving a hash, an email and a phone to anonymous callers and other members alike.
+    assert.deepEqual(leaks, []);
+    // Not vacuous: the answers really did carry these members (their posts, comments, remixes, profiles).
+    assert.ok(withFixture >= 100, `only ${withFixture} answers named a fixture member -- the check is looking at almost nothing`);
   });
 }
