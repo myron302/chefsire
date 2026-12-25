@@ -49,6 +49,8 @@ if (!PG_URL) {
   const tag = randomUUID().slice(0, 8);
   const U = { owner: `hh-owner-${tag}`, target: `hh-target-${tag}`, viaId: `hh-viaid-${tag}`, viaEmail: `hh-viaemail-${tag}`, joiner: `hh-joiner-${tag}` } as const;
   const emailOf = (id: string) => `${id}@private.invalid`;
+  // A username distinct from the id, so inviting by username and inviting by id exercise different lookups (Greptile, #1907).
+  const nameOf = (id: string) => `name-${id}`;
   const anyEmail = (text: string) => Object.values(U).filter((id) => text.includes(emailOf(id)));
 
   async function call(method: string, path: string, as: string, body?: unknown) {
@@ -66,7 +68,7 @@ if (!PG_URL) {
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
     for (const id of Object.values(U)) {
-      await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $1::text, $2::text, $1::text)`, [id, emailOf(id)]);
+      await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $2::text, $3::text, $1::text)`, [id, nameOf(id), emailOf(id)]);
     }
     await ensureHouseholdSchema();
     await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT now()`);
@@ -86,21 +88,22 @@ if (!PG_URL) {
     assert.ok(inviteCode, created.text);
 
     // H1
-    for (const [target, given] of [[U.target, U.target], [U.viaId, U.viaId], [U.viaEmail, emailOf(U.viaEmail)]] as const) {
+    for (const [target, given] of [[U.target, nameOf(U.target)], [U.viaId, U.viaId], [U.viaEmail, emailOf(U.viaEmail)]] as const) {
       const invited = await call("POST", "/api/pantry/household/invite", U.owner, { emailOrUserId: given });
       assert.equal(invited.status, 200, `inviting ${given}: ${invited.text}`);
       assert.equal(invited.json?.user?.id, target, "the invite reached the member it named");
       // Typed by the owner, an email may come back as typed; any OTHER member's email must not.
       assert.deepEqual(anyEmail(invited.text).filter((id) => emailOf(id) !== given), [], `inviting ${given} answered an email: ${invited.text}`);
       assert.ok(!("email" in (invited.json?.user ?? {})), `inviting ${given}: the answer has an email field`);
-      assert.equal(invited.json?.message, `Invite sent to ${target}`);
+      assert.equal(invited.json?.message, `Invite sent to ${nameOf(target)}`);
+      assert.equal(invited.json?.user?.username, nameOf(target));
     }
 
     // H2
     const invites = await call("GET", "/api/pantry/household/invites", U.target);
     assert.equal(invites.status, 200, invites.text);
     assert.equal(invites.json?.invites?.length, 1, invites.text);
-    assert.equal(invites.json.invites[0].invitedBy.username, U.owner);
+    assert.equal(invites.json.invites[0].invitedBy.username, nameOf(U.owner));
     assert.deepEqual(anyEmail(invites.text), [], "the invite list carried an email");
 
     // H3: one member by invite, one by code; then every view of the household.
@@ -114,7 +117,7 @@ if (!PG_URL) {
       const view = await call("GET", "/api/pantry/household", as);
       assert.equal(view.status, 200, `${as}: ${view.text}`);
       const usernames = (view.json?.members ?? []).map((m: any) => m.username).sort();
-      assert.deepEqual(usernames, [U.joiner, U.owner, U.target].sort(), `${as} sees the members: ${view.text}`);
+      assert.deepEqual(usernames, [U.joiner, U.owner, U.target].map(nameOf).sort(), `${as} sees the members: ${view.text}`);
       assert.deepEqual(anyEmail(view.text), [], `${as}'s view of the household carried an email`);
       for (const m of view.json.members) assert.deepEqual(Object.keys(m).sort(), ["role", "userId", "username"], "only these member fields");
     }
