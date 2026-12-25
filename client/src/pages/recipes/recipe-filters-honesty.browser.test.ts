@@ -22,6 +22,7 @@
  *   F7  a search made in the list's own box goes into the address, so Back from the filters page and a reload keep it;
  *   F8  "Random" loads unfiltered recipes, so the "Filtered by" bar goes with it;
  *   F9  the chosen source stays in the address through a search, so a reload keeps it;
+ *   F11 arriving at the list with no search in the address clears the saved search, so the filters page cannot revive it;
  *   F10 in development, React StrictMode's repeated mount does not replace an address search with the random list.
  */
 import assert from "node:assert/strict";
@@ -214,6 +215,23 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.reload();
         await page.getByText("Search result for crab").waitFor({ timeout: 60_000 });
         assert.equal(searches().at(-1)!.searchParams.get("source"), "chefsire", "a reload kept the chosen source");
+        await page.close();
+      }
+
+      // F11
+      {
+        const page = await browser.newPage({ viewport });
+        await open(page);
+        await page.goto(`${site.baseUrl}/recipes?q=lobster`);
+        await page.getByText("Search result for lobster").waitFor({ timeout: 60_000 });
+        await page.evaluate(() => { history.pushState(null, "", "/about"); dispatchEvent(new PopStateEvent("popstate")); });
+        await page.waitForURL(`${site.baseUrl}/about`);
+        await page.getByRole("heading", { name: "About ChefSire" }).waitFor({ timeout: 10_000 }); // the list has really unmounted
+        await page.evaluate(() => { history.pushState(null, "", "/recipes"); dispatchEvent(new PopStateEvent("popstate")); });
+        await page.getByText("Random recipe").first().waitFor({ timeout: 10_000 });
+        await page.getByRole("link", { name: "Filters", exact: true }).click();
+        await heading(page).waitFor({ timeout: 10_000 });
+        assert.equal(await filterSearch(page).inputValue(), "", "an old search came back on the filters page");
         await page.close();
       }
 

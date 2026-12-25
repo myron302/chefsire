@@ -570,6 +570,10 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/recipe-import-privacy.postgres.test.ts
+      - name: The Recipes list's cuisine, meal type and diet choices apply to ChefSire's own recipes too, over real HTTP and SQL
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/recipe-search-filters.postgres.test.ts
       - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
         env:
           # Builds its own production-shaped database, like the sweeps above.

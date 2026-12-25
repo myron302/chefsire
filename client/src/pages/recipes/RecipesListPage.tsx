@@ -73,10 +73,12 @@ export default function RecipesListPage() {
       setQ(urlQuery);
       setFilterQuery(urlQuery);
       startNewSearch(urlQuery, source);
-    } else if (hasStructuredFilters) {
-      startNewSearch("", source);
     } else {
-      startRandom(source); // initial random
+      // The address is the search: arriving with none clears the saved one, or the filters page would bring back a search
+      // from an earlier visit and Apply would run it again (Greptile, #1893).
+      setFilterQuery("");
+      if (hasStructuredFilters) startNewSearch("", source);
+      else startRandom(source); // initial random
     }
     return () => {
       // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
