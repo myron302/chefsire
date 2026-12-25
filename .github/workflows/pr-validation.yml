@@ -46,10 +46,19 @@ jobs:
         # nothing here needs; on 2026-12-12 at 03:01 UTC it answered 403, `apt-get update` exited 100, and this job
         # failed for every PR (it had passed at 00:36). Dropping that one source keeps a third-party outage out of
         # this job. It does not weaken the suite: the batch wrapper still fails if the transcode suite skips.
+        # Bounded, with one retry: on #1901 (2026-12-25 13:11 UTC) `apt-get` hung for 18 minutes until the job's own limit cancelled
+        # every later step, which read as a failure of whatever ran next. Now a stuck mirror is a fast failure that names this step.
+        # Still not a weakening: if ffmpeg is missing, the transcode suite skips and the batch wrapper fails the job. Worst case
+        # about 13 minutes (two attempts of 2 + 4, plus a 30 s SIGKILL grace each if apt ignores SIGTERM), inside the job's limit.
         run: |
           for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f "$source"; done
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          for attempt in 1 2; do
+            if sudo timeout -k 30 120 apt-get update -qq && sudo timeout -k 30 240 apt-get install -y -qq ffmpeg; then break; fi
+            if [ "$attempt" = 2 ]; then echo "::error::apt-get could not install ffmpeg in two bounded attempts"; exit 1; fi
+            echo "::warning::apt-get attempt $attempt did not finish; retrying once"
+            sleep 15
+          done
+          ffmpeg -version | head -n 1
       - name: Test Marketplace checkout and private file isolation
         run: node server/scripts/run-ci-batch.mjs client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/index-html-first-party-scripts.test.ts client/src/pages/auth/signup-password-on-link.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
