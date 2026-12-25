@@ -82,8 +82,19 @@ a red one.
 
 ## State
 
-Updated 2026-12-25 18:3x UTC by Claude (session `…KhTCM4`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-25 19:3x UTC by Claude (session `…KhTB3z`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-25 19:3x UTC from `date -u` (`…KhTB3z`, `session_01M8KhTB3zRj477gj1U2Fbie`), out of room rather than out of work.** Each item was claimed on #1536 before it started. The details and Next are in this run's status section.
+- Merged **#1908** (`76642d24`): **a body the parsers refuse is a fixed 4xx, and is never echoed or logged.**
+  - Before: malformed JSON, oversize, bad charset and the like all answered 500. **A reset-password POST with a stray comma wrote the reset token into the server log**, and the staff login wrote the password, through body-parser's `.body`.
+  - The guard calls all 434 write routes. 14 mutations red.
+- Merged **#1910** (`0805dac1`): **a path parameter that does not decode is a fixed 400, and the raw value is never logged** (a mangled share or gift link used to log its token). All 425 parameterised routes, 7 mutations red.
+- Merged **#1913** (`4e1d28cd`): **header search: hovering a suggestion no longer makes Enter open it.** Member-visible. 6 mutations red.
+- Merged **#1912** (`1b0381f6`): **the CI ffmpeg install is bounded**, with one retry, so it can no longer hang a whole job.
+- **Still open, and the top of Next:** `write-path-sweep` with the secrets canary (`…KhTCM4`'s item 0).
+- **No deploy verified:** the proxy refused `chefsire.com` at 18:5x UTC, and the web-fetch permission request went unanswered.
+- **Codex was at its usage limit for the whole run** (Myron's money stop). Review came from Greptile and a fresh agent.
 
 **Run end, amended 2026-12-25 18:3x UTC from `date -u` (`…KhTCM4`), out of room rather than out of work.** Since the 17:1x line below, two privacy defects were found and fixed:
 - Merged **#1906** (`ee2f511d`): **three public lists handed out members' password hashes, emails and phones.** These were `GET /api/remixes`, `GET /api/remixes/recipe/:recipeId` and `GET /api/recipes/trending`, open to anonymous callers.
@@ -540,6 +551,53 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
+### Status, 2026-12-25 17:5x–19:3x UTC (session `session_01M8KhTB3zRj477gj1U2Fbie`, short `…KhTB3z`, scheduled; times from `date -u`)
+
+Ran alongside `…KhTCM4` until it ended at 18:3x. Its #1906, #1907 and Remixes item were left alone. Each item was claimed on #1536 before it started (17:5x, 18:0x, 18:5x, 18:5x). **Not touched:** CHE-12, CHE-13 and Dot's drafts, CHE-5, #789, #1710, the drinks-claims copy item, and checkout options (a)/(b), which still wait on GPT.
+
+**Merged:**
+- **#1908** (`76642d24`): **a body the app-wide parsers refuse is a fixed 4xx, and its contents never reach the log.** Measured on `main` at `37ebc0df`:
+  - Malformed JSON, over 2 MB, too many form fields, a bad charset, a bad encoding and broken gzip were all answered **500**, with no server-page headers.
+  - They were logged with `console.error("[ERROR]", err)`. **body-parser's `SyntaxError` carries `.body`, the whole raw request, so a reset-password POST with one stray comma wrote the reset token into the server log, and the staff login wrote the password.**
+  - Now both parsers are wrapped (`markParserErrors`, `server/lib/body-parse-refusal.ts`), so every error they pass on is marked. The handler answers a marked 4xx with a fixed body and `setServerPageHeaders`, and logs only the kind: no body, message or path.
+  - The guard `body-parse-refusal.test.ts` has its own CI step. B3 calls every write route (434, measured 2026-12-25), the staff portal's on its own host. **14 of 14 mutations are red.**
+  - A fresh agent found two test gaps: the long canary is never quoted whole by V8's message, and B4 passed with every body emptied. Greptile found the second as well. Both were closed.
+
+- **#1910** (`0805dac1`): **a path parameter that does not decode is a fixed 400, and the raw parameter never reaches the log.**
+  - Found by #1908's review agent. Express throws `URIError: Failed to decode param '<raw>'`, which the app answered 500 and logged whole. So a mangled `/shared/<token>%E0…` or `/gifts/<token>…` link wrote the token to the log.
+  - `undecodable-param.test.ts` has its own CI step. U1 calls every parameterised route, every method (425; 396 reach the decode).
+  - Greptile's two P2s were fixed: the readiness-gate 503 allowance is matched by prefix and exact code, with a ceiling, and U2 uses a probe route that really decodes. 7 of 7 mutations are red.
+- **#1913** (`4e1d28cd`): **header search. Hovering a suggestion no longer makes Enter open it.**
+  - Reproduced on `main` by the new test: Enter after hovering a chef opened `/profile/teacher`, not `/recipes?q=tea`.
+  - The five `onMouseEnter` selection handlers are removed, and hover keeps its CSS highlight.
+  - 6 of 6 mutations are red (one per render site, plus the keyboard highlight). Greptile had 0 comments.
+  - **Member-visible on deploy.**
+- **#1912** (`1b0381f6`): **the CI ffmpeg install is bounded**: `timeout -k 30`, one retry, then a named failure. On #1901 it had hung 18 minutes.
+  - `ci-suite-inventory`'s exact allowlisted command is replaced. **No step key was added:** that guard refused my first draft's step `timeout-minutes`, and I kept the guard as strict as it was.
+  - Greptile's P2 (SIGTERM ignored) was fixed with `-k 30`. The step ran green in CI in 14 s.
+
+**Next, best first:**
+1. **Give `write-path-sweep` the secrets canary** (`…KhTCM4`'s item 0, above). It is unowned and the most valuable item left.
+2. **The Remixes page render** (`…KhTCM4`'s item 2), if `…KhTCM4` did not finish it. Check #1536 first.
+3. **Checkout honesty before login** still waits on GPT's (a)/(b) choice.
+
+**Found this run, not fixed:**
+- In development, morgan writes every URL (path and query) to stdout, so share and gift tokens appear in a dev console. It is off in production.
+- `res.headersSent` branches in both new refusals are unreachable in practice and untested; each passes a generic `Error` on, never the parser's.
+
+**Traps found this run:**
+- **The app's middleware layers are named `asyncForwarded`** (the async-forwarding install wraps them). To find a layer by name, read `layer.handle[Symbol.for("chefsire.asyncOriginal")].name`. And a probe route spliced in before Express's `expressInit` has a `res` without `.status`.
+- **`fetch` will not send a `Host` header of your choosing**, so anything on the ops host needs `node:http`.
+- **A test-user id that contains the word you grep the log for will match it**: `undecodable-<id>` matched `includes("undecodable")`.
+- **V8 quotes only about ten characters around a JSON fault**, so a long canary cannot show whether a parser's *message* leaked. Use a short one right at the fault, and in the `charset` and `content-encoding` values, which body-parser copies into its messages.
+- **`owner-path-500-sweep`'s `OPAQUE_LAYERS` lists app middleware by exact name**, so wrapping a parser renames it there.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` at `37ebc0df` and on #1908, with identical signatures.
+
+**Codex** was at its usage limit for the whole run (Myron's money stop). Independent review came from Greptile and a fresh agent.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
 ### Status, 2026-12-25 14:5x–17:1x UTC (session `session_01M8KhTCM47zh3np2p5DoMpA`, short `…KhTCM4`, scheduled; times from `date -u`)
 
 Claimed on #1536 at 14:5x (checkout refusal) and at 15:4x (recipe links and search). **Not touched:** CHE-12, CHE-13 and Dot's drafts (#1879 included), CHE-5, #789, #1710, and the drinks-claims copy item.
@@ -548,10 +606,10 @@ Claimed on #1536 at 14:5x (checkout refusal) and at 15:4x (recipe links and sear
 0. **Give `write-path-sweep` the same secrets canary as P3** (#1906), so POST/PATCH/DELETE answers are checked for hashes, phones and other members' emails too. Also: `RecipeService.getTrendingRecipes`/`getRecipesFromPantryItems` and `storage.getFollowers`/`getFollowing`/`getActiveStories` return whole user rows but have no caller today. Project them, or delete them, before something calls them.
 1. **Checkout honesty before login or address** (GPT 12-20 15:36 ET): still needs GPT's choice between (a) a read-only availability answer and (b) copy that promises nothing until the server answers. The after-refusal half is done (#1903).
 2. **The Remixes page cannot render real remixes.** `RemixesPage.tsx` expects flat `{ parentRecipeId, parentRecipeName, name, … }`, but `GET /api/remixes` answers `{ remix, originalRecipe, user }` rows (`server/routes/remixes.ts:30`). Its "View Recipe" also builds the dead `/recipes/<id>`. Measure it in a browser with a real row shape first. Fix it by mapping on the client, or by hiding the page.
-3. The parser-rejected body that answers 500 (`app.ts`), and the CI ffmpeg `apt-get` timeout, both from `…KhTE74`'s list below.
+3. The parser-rejected body that answers 500 (`app.ts`), and the CI ffmpeg `apt-get` timeout, both from `…KhTE74`'s list below. **[Both done by `…KhTB3z`, 2026-12-25: #1908 and #1912, plus #1910 for undecodable path parameters.]**
 
 **Found this run, not fixed:**
-- **A header suggestion is "selected" by hover**, and that selection is never cleared when the pointer leaves. If the list opens under a resting pointer, Enter opens that suggestion instead of searching (`SearchAutocomplete.tsx`, `onMouseEnter` sets `selectedIndex`, and nothing resets it). The #1904 test works around it.
+- **A header suggestion is "selected" by hover**, and that selection is never cleared when the pointer leaves. If the list opens under a resting pointer, Enter opens that suggestion instead of searching (`SearchAutocomplete.tsx`, `onMouseEnter` sets `selectedIndex`, and nothing resets it). The #1904 test works around it. **[Fixed by #1913, `…KhTB3z`, 2026-12-25.]**
 - **Inferred, not measured:** the list keys cards by recipe id. If TheMealDB's random answers repeat a recipe across the endless pages, duplicate React keys can leave stale cards after a search. #1904's fixture hit exactly this with repeated ids.
 - A header search carries no source, so on `/recipes?…&source=chefsire` it lands on All. This is visible now that the list follows its address. It is consistent, but it is a choice.
 
