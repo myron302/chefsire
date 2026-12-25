@@ -118,6 +118,59 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   };
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
 
+  {
+    // These exact fixture IDs represent unqualified imports, not curated rows.
+    const unqualified = [
+      {"id":"eba3e7fa-538a-4c7d-9bc4-b3258e6e6c09","ingredientId":"37a52fbb-9204-4fa9-8408-f66105cb0451","text":"dinner roll (general)","signature":"onion flake => dinner roll | context:general","context":"general","components":[{"item":"dinner roll"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e88bced1","ingredient_processed_id":"7e131183","substitution_original_id":"6bd05a52","substitution_processed_id":"7a6523db"}]},
+      {"id":"e20d1bd1-73d3-4b45-9ee2-a79821fa8ea6","ingredientId":"e8bad132-2c4d-4fe4-9d51-73c702b8609e","text":"strawberry (general)","signature":"pretzel => strawberry | context:general","context":"general","components":[{"item":"strawberry"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"08cd6a97","ingredient_processed_id":"9f6a443a","substitution_original_id":"83aef3b3","substitution_processed_id":"9113d6a0"}]},
+    ];
+    const cases = [["onion flake", "dinner roll", "onion powder"], ["pretzel", "strawberry", "potato chip"]] as const;
+    for (const [idx, [source, dest, valid]] of cases.entries()) {
+      const row = unqualified[idx];
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2),($3,$4)", [row.ingredientId, source, `orthography-reverse-${idx}`, dest]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance,ratio) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'')",
+        [row.id, row.ingredientId, row.text, row.signature, row.context, JSON.stringify(row.components), JSON.stringify(row.provenance)]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,ratio) VALUES ($1,$2,$3,'Fixture amount'),($4,$5,$6,'')",
+        [`orthography-valid-${idx}`, row.ingredientId, valid, `orthography-other-${idx}`, `orthography-reverse-${idx}`, source]);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [`orthography-valid-${idx}`]);
+      const reverse = await lookup(dest);
+      assert.ok(!reverse.related.some(r => r.id === row.id));
+      assert.ok(reverse.direct.some(r => r.id === `orthography-other-${idx}`));
+      const legacy = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions?` +
+        new URLSearchParams({ ingredient: source }));
+      assert.equal(legacy.status, 200);
+      const payload = JSON.stringify(await legacy.json());
+      assert.ok(!payload.includes(row.id));
+      assert.ok(payload.includes(`orthography-valid-${idx}`));
+      await client.query("UPDATE substitutions SET method=$1::jsonb WHERE id=$2", [JSON.stringify({ action: "Reviewed fixture" }), row.id]);
+      assert.ok((await lookup(source)).direct.some(r => r.id === row.id));
+      await client.query("DELETE FROM substitutions WHERE id=ANY($1::text[])", [[row.id, `orthography-valid-${idx}`, `orthography-other-${idx}`]]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=ANY($1::text[])", [[row.ingredientId, `orthography-reverse-${idx}`]]);
+    }
+
+    const aliases = [
+      ["baker's caramel", "baker s caramel"], ["betel leaves", "betel leaf"],
+      ["pate de foie gras", "pâté de foie gras"], ["plantains", "plantain"],
+    ] as const;
+    for (const [idx, [input, canonical]] of aliases.entries()) {
+      const owner = `orthography-alias-${idx}`;
+      const swap = `orthography-swap-${idx}`;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner,canonical]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Fixture alias swap',$3::jsonb)", [swap,owner,JSON.stringify(["vegan"])]);
+      assert.deepEqual((await lookup(input)).direct.map(r => r.id), [swap]);
+      assert.deepEqual((await lookup(input,"vegan")).direct.map(r => r.id), [swap]);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner+"-exact",input]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Fixture exact swap')", [swap+"-exact",owner+"-exact"]);
+      assert.deepEqual((await lookup(input)).direct.map(r => r.id), [swap+"-exact"]);
+      assert.deepEqual((await lookup(input,"vegan")).direct, []);
+      await client.query("DELETE FROM substitutions WHERE id=ANY($1::text[])", [[swap,swap+"-exact"]]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=ANY($1::text[])", [[owner,owner+"-exact"]]);
+    }
+    for (const query of ["betel nut", "dried betel leaves", "plantain chips", "green plantains", "duck pâté"]) {
+      assert.deepEqual((await lookup(query)).direct, [], query);
+    }
+  }
+
   // Existing JSONB supports both numeric amounts and exact culinary display strings.
   // Neither the score nor the Cook response may discard or coerce a measured range.
   {
