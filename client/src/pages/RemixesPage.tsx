@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,49 +10,55 @@ import {
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { formatDistanceToNow } from "date-fns";
+import { recipesListHref } from "@/pages/recipes/lib/recipeSearchApi";
 
-type Remix = {
-  id: string;
-  userId: string;
-  parentRecipeId: string;
-  parentRecipeName: string;
-  name: string;
-  description: string;
-  remixType: "variation" | "dietary_conversion" | "portion_adjustment" | "ingredient_swap";
-  modifications: any;
-  likesCount: number;
-  savesCount: number;
-  createdAt: string;
-  user: {
+/**
+ * One row of GET /api/remixes, as the route answers it (server/routes/remixes.ts): the remix relationship, the recipe it came from,
+ * the recipe it produced (whose title is the remix's name), and its maker's public profile. The page once read a flat array of
+ * `{ name, parentRecipeName, ... }` that the route never sent, so it showed nothing at all (remixes.contract.postgres.test.tsx).
+ */
+type RemixRow = {
+  remix: {
     id: string;
-    username: string;
-    displayName: string;
-    avatar: string;
+    remixType: string | null;
+    changes: { notes?: string } | null;
+    likesCount: number | null;
+    savesCount: number | null;
+    createdAt: string | null;
   };
+  originalRecipe: { id: string; title: string };
+  remixedRecipe: { id: string; title: string };
+  user: { id: string; username: string; displayName: string | null };
 };
+type RemixList = { remixes: RemixRow[]; count: number };
+
+/** The list request for a type button and the search box; the route reads `type` and `search` (one of the four kinds, and literal text). */
+export function remixListPath(filter: string, search: string): string {
+  const params = new URLSearchParams();
+  if (search) params.append("search", search);
+  if (filter !== "all") params.append("type", filter);
+  return `/api/remixes?${params.toString()}`;
+}
 
 export default function RemixesPage() {
   const { user } = useUser();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<string>("all");
 
   const { data, isLoading } = useQuery({
     queryKey: ["/api/remixes", filter, search],
     queryFn: async () => {
-      const params = new URLSearchParams();
-      if (search) params.append("search", search);
-      if (filter !== "all") params.append("type", filter);
-
-      const response = await fetch(`/api/remixes?${params.toString()}`, {
+      const response = await fetch(remixListPath(filter, search), {
         credentials: "include",
       });
 
       if (!response.ok) throw new Error("Failed to fetch remixes");
-      return response.json() as Promise<Remix[]>;
+      return response.json() as Promise<RemixList>;
     },
   });
 
-  const remixes = data || [];
+  const remixes = data?.remixes ?? [];
 
   const getRemixTypeIcon = (type: string) => {
     switch (type) {
@@ -103,10 +109,12 @@ export default function RemixesPage() {
     if (!user) return;
 
     try {
-      await fetch(`/api/remixes/${remixId}/like`, {
+      const response = await fetch(`/api/remixes/${remixId}/like`, {
         method: "POST",
         credentials: "include",
       });
+      // The count shown is the list's; read it again so the like the member just made is in it.
+      if (response.ok) await queryClient.invalidateQueries({ queryKey: ["/api/remixes"] });
     } catch (error) {
       console.error("Failed to like remix:", error);
     }
@@ -149,7 +157,7 @@ export default function RemixesPage() {
             <div className="text-center bg-white/20 backdrop-blur rounded-lg p-4">
               <ChefHat className="h-8 w-8 mx-auto mb-1" />
               <div className="text-3xl font-bold">{remixes.length}</div>
-              <div className="text-sm text-white/80">Total Remixes</div>
+              <div className="text-sm text-white/80">Remixes Shown</div>
             </div>
           </div>
         </div>
@@ -231,7 +239,7 @@ export default function RemixesPage() {
             <Sparkles className="h-20 w-20 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h3 className="text-2xl font-bold mb-2">No Remixes Found</h3>
             <p className="text-muted-foreground mb-4">
-              Be the first to create a remix! Go to any recipe and click the "Remix" button.
+              {search || filter !== "all" ? "No remix matches that search." : "No one has shared a remix yet."}
             </p>
             <Button asChild>
               <a href="/recipes">Browse Recipes</a>
@@ -242,44 +250,47 @@ export default function RemixesPage() {
         {/* Remixes Grid */}
         {!isLoading && remixes.length > 0 && (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {remixes.map((remix) => {
-              const Icon = getRemixTypeIcon(remix.remixType);
+            {remixes.map(({ remix, originalRecipe, remixedRecipe, user: maker }) => {
+              const remixType = remix.remixType ?? "variation";
+              const Icon = getRemixTypeIcon(remixType);
               return (
                 <Card key={remix.id} className="hover:shadow-xl transition-shadow overflow-hidden">
-                  <div className={`h-2 ${getRemixTypeColor(remix.remixType)}`} />
+                  <div className={`h-2 ${getRemixTypeColor(remixType)}`} />
 
                   <CardHeader>
                     <div className="flex items-start justify-between mb-2">
-                      <Badge className={getRemixTypeColor(remix.remixType)}>
+                      <Badge className={getRemixTypeColor(remixType)}>
                         <Icon className="h-3 w-3 mr-1" />
-                        {getRemixTypeLabel(remix.remixType)}
+                        {getRemixTypeLabel(remixType)}
                       </Badge>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <Clock className="h-3 w-3" />
-                        {formatDistanceToNow(new Date(remix.createdAt), { addSuffix: true })}
+                        {remix.createdAt ? formatDistanceToNow(new Date(remix.createdAt), { addSuffix: true }) : null}
                       </div>
                     </div>
 
-                    <CardTitle className="text-xl">{remix.name}</CardTitle>
+                    <CardTitle className="text-xl">{remixedRecipe.title}</CardTitle>
 
                     <div className="text-sm text-muted-foreground mt-1">
-                      Remix of: <span className="font-medium">{remix.parentRecipeName}</span>
+                      Remix of: <span className="font-medium">{originalRecipe.title}</span>
                     </div>
                   </CardHeader>
 
                   <CardContent>
-                    <p className="text-muted-foreground mb-4 line-clamp-3">
-                      {remix.description}
-                    </p>
+                    {remix.changes?.notes ? (
+                      <p className="text-muted-foreground mb-4 line-clamp-3">
+                        {remix.changes.notes}
+                      </p>
+                    ) : null}
 
                     {/* Creator Info */}
                     <div className="flex items-center gap-2 mb-4 p-3 bg-muted/50 rounded-lg">
                       <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-400 to-pink-500 flex items-center justify-center text-white font-bold">
-                        {remix.user.displayName?.[0] || "U"}
+                        {maker.displayName?.[0] || "U"}
                       </div>
                       <div className="flex-1">
-                        <div className="font-medium text-sm">{remix.user.displayName}</div>
-                        <div className="text-xs text-muted-foreground">@{remix.user.username}</div>
+                        <div className="font-medium text-sm">{maker.displayName}</div>
+                        <div className="text-xs text-muted-foreground">@{maker.username}</div>
                       </div>
                     </div>
 
@@ -292,16 +303,19 @@ export default function RemixesPage() {
                         className="flex-1"
                       >
                         <Heart className="h-4 w-4 mr-1" />
-                        {remix.likesCount} Likes
+                        {remix.likesCount ?? 0} Likes
                       </Button>
-                      <Button variant="ghost" size="sm" className="flex-1">
+                      {/* A count, not a button: it had no action, so a click did nothing. */}
+                      <span className="flex-1 inline-flex items-center justify-center text-sm text-muted-foreground">
                         <Star className="h-4 w-4 mr-1" />
-                        {remix.savesCount} Saves
-                      </Button>
+                        {remix.savesCount ?? 0} Saves
+                      </span>
                     </div>
 
+                    {/* No page opens one recipe from its address (`/recipes/<id>` fell to the catch-all and showed the unfiltered
+                        list), so this searches ChefSire's recipes for the remix's own title, as the header's suggestions do (#1904). */}
                     <Button className="w-full mt-4" asChild>
-                      <a href={`/recipes/${remix.parentRecipeId}`}>
+                      <a href={recipesListHref(remixedRecipe.title, "chefsire")}>
                         View Recipe
                       </a>
                     </Button>
