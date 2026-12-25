@@ -116,7 +116,10 @@ if (!PG_URL) {
       form.set("visibility", "shared");
       form.set("file", new Blob([`%PDF-1.4\nFixture\n%%EOF\n`], { type: "application/pdf" }), `fixture-${as}.pdf`);
       const up = await fetch(base() + `/api/catering/bookings/${f.booking}/files`, { method: "POST", headers: testAuthHeader(U[as]), body: form });
-      const body = await up.json();
+      const text = await up.text();
+      // Scanned as every other answer is (Greptile, #1915): the customer's successful shared upload is an answer too.
+      for (const what of await canary.scan(text, U[as])) leaks.push(`POST /api/catering/bookings/:id/files as ${as} -> ${up.status}: ${what}`);
+      const body = JSON.parse(text);
       assert.ok(up.ok, `uploading a booking file as ${as}: ${up.status} ${JSON.stringify(body)}`);
       return (body.file?.id ?? body.id) as string;
     },
