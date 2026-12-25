@@ -17,6 +17,7 @@
  *  E3  the real login page links to /verify-email, carrying a validated `?next=` and nothing else.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const ORIGIN = "https://chefsire.test";
 const NEXT = "/checkout?productId=product-id&quantity=2";
 const GENERIC = "If verification is needed, look for a link in your inbox or spam folder.";
+// The layout checks need the real stylesheet: without it the page's padding, flex layout and responsive classes never apply, and
+// an unstyled page can fit where the styled one does not (Greptile on #1899). So the fixture loads the BUILT client's CSS, as CI
+// builds it before this step, and the browser tests are skipped (which run-ci-batch fails) when there is no build.
+const ASSETS = path.join(ROOT, "dist", "public", "assets");
+const CSS = fs.existsSync(ASSETS) ? fs.readdirSync(ASSETS).filter((f) => f.endsWith(".css")).map((f) => fs.readFileSync(path.join(ASSETS, f), "utf8")).join("\n") : "";
+if (!CSS) console.log("# dist/public/assets has no stylesheet (run `npm run build` first) -- E2 and E3 skipped");
+const browserTest = CSS ? test : test.skip;
+const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script src="/app.js"></script></body></html>`;
 
 test("E1: the stored address is read safely", () => {
   assert.equal(storedVerificationEmail(() => null), null);
@@ -66,7 +75,7 @@ const storageScript = (mode: Storage) => `
   Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) window.__writes.push("local:" + k + "=" + v); return origLocalSet.call(this, k, v); };
 `;
 
-test("E2: the page resends with a typed address when none is stored, and with the stored one otherwise, at 320, 390 and 1280 px", async () => {
+browserTest("E2: the page resends with a typed address when none is stored, and with the stored one otherwise, at 320, 390 and 1280 px", async () => {
   const script = await bundle(`
     import React from "react";
     import { createRoot } from "react-dom/client";
@@ -87,6 +96,7 @@ test("E2: the page resends with a typed address when none is stored, and with th
           const req = route.request();
           const url = new URL(req.url());
           if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+          if (url.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: CSS });
           if (url.pathname === "/api/auth/resend-verification" && req.method() === "POST") {
             sent.push(JSON.parse(req.postData() ?? "null"));
             if (answer === "abort") return route.abort("failed");
@@ -95,7 +105,7 @@ test("E2: the page resends with a typed address when none is stored, and with th
             return route.fulfill({ contentType: "application/json", body: JSON.stringify({ message: `Check your email. ${GENERIC}` }) });
           }
           if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
-          return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
+          return route.fulfill({ contentType: "text/html", body: PAGE });
         });
         const start = `${ORIGIN}/verify-email?next=${encodeURIComponent(NEXT)}`;
         await page.goto(start);
@@ -103,7 +113,10 @@ test("E2: the page resends with a typed address when none is stored, and with th
         await button.waitFor({ timeout: 15_000 });
         const field = page.locator('[data-testid="input-resend-email"]');
         const problem = page.locator('[data-testid="text-resend-problem"]');
-        const confirmation = page.getByText(GENERIC);
+        // Its own selector: the same words are also in the page's standing instructions, visible before any request (Greptile).
+        const confirmation = page.locator('[data-testid="text-resend-sent"]');
+        const styled = await page.evaluate(`getComputedStyle(document.querySelector('[data-testid="button-resend-email"]')).borderTopWidth`);
+        assert.equal(styled, "1px", `${where}: the built stylesheet is applied`);
 
         if (mode === "seeded") {
           assert.equal(await field.count(), 0, `${where}: no field when an address is stored`);
@@ -132,8 +145,10 @@ test("E2: the page resends with a typed address when none is stored, and with th
 
         answer = "ok";
         const before = sent.length;
+        assert.equal(await confirmation.count(), 0, `${where}: no confirmation before a resend succeeds`);
         await button.click();
-        await confirmation.first().waitFor({ timeout: 5_000 });
+        await confirmation.waitFor({ timeout: 5_000 });
+        assert.match(await confirmation.innerText(), new RegExp(GENERIC.replace(/[.]/g, "\\.")), `${where}: the generic confirmation`);
         assert.equal(sent.length, before + 1, `${where}: one request`);
         assert.deepEqual(sent.at(-1), { email: address, checkoutReturn: NEXT }, `${where}: the address and the validated checkout return`);
         assert.equal(await problem.count(), 0, `${where}: no problem shown after success`);
@@ -155,7 +170,7 @@ test("E2: the page resends with a typed address when none is stored, and with th
   }
 });
 
-test("E3: the login page links to /verify-email, carrying a validated next and nothing else", async () => {
+browserTest("E3: the login page links to /verify-email, carrying a validated next and nothing else", async () => {
   const script = await bundle(`
     import React from "react";
     import { createRoot } from "react-dom/client";
@@ -180,8 +195,9 @@ test("E3: the login page links to /verify-email, carrying a validated next and n
         await page.route("**/*", async (route) => {
           const url = new URL(route.request().url());
           if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+          if (url.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: CSS });
           if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
-          return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
+          return route.fulfill({ contentType: "text/html", body: PAGE });
         });
         await page.goto(`${ORIGIN}${from}`);
         const link = page.locator('[data-testid="link-resend-verification"]');

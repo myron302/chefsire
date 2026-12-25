@@ -153,7 +153,7 @@ export default function VerifyEmailPage() {
 
             {/* Resend Email */}
             {resent && (
-              <div className="bg-green-500/20 border border-green-400 rounded-2xl p-4 flex items-center space-x-3">
+              <div role="status" className="bg-green-500/20 border border-green-400 rounded-2xl p-4 flex items-center space-x-3" data-testid="text-resend-sent">
                 <CheckCircle2 className="w-5 h-5 text-green-400 flex-shrink-0" />
                 <p className="text-green-300 text-sm">If verification is needed, look for a link in your inbox or spam folder.</p>
               </div>
