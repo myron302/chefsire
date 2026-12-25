@@ -56,7 +56,10 @@ export default function RecipesListPage() {
   );
 
   const hasStructuredFilters = hasRecipeSearchFilters(activeFilters);
-  const appliedFilterLabels = describeRecipeSearchFilters(activeFilters);
+  // The bar describes the request that produced what is on screen, not the saved choices: "Random" (or any unfiltered load)
+  // shows unfiltered recipes, and must not sit under "Filtered by" while the choices are still saved for the filters page.
+  const [shownFilters, setShownFilters] = React.useState<RecipeSearchFilters | undefined>(undefined);
+  const appliedFilterLabels = describeRecipeSearchFilters(shownFilters);
 
   // initial load: read ?q=, run search or random
   React.useEffect(() => {
@@ -113,6 +116,7 @@ export default function RecipesListPage() {
     firstRequest.current = controller;
     nextRequest.current = null;
     appliedLoad.current = intent;
+    setShownFilters(intent.kind === "search" ? intent.filters : undefined);
     setLoadingLabel(intent.kind === "search"
       ? (intent.term ? `Searching for “${intent.term}”…` : "Searching recipes…")
       : "Loading recipes…");

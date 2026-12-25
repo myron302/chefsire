@@ -19,7 +19,8 @@
  *       the list carries a search typed in the list's own box;
  *   F5  filters with no search still search (never the random list), and clearing them returns to the random list;
  *   F6  "Clear filters" pressed before the filtered answer arrives shows the default list, never the late filtered answer;
- *   F7  a search made in the list's own box goes into the address, so Back from the filters page and a reload keep it.
+ *   F7  a search made in the list's own box goes into the address, so Back from the filters page and a reload keep it;
+ *   F8  "Random" loads unfiltered recipes, so the "Filtered by" bar goes with it.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -193,6 +194,22 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.waitForTimeout(2_000); // past the held answer
         assert.equal(await page.getByText("Filtered result").count(), 0, "the late filtered answer was shown as unfiltered results");
         assert.equal(await page.getByTestId("recipes-applied-filters").count(), 0);
+        await page.close();
+      }
+
+      // F8
+      {
+        const page = await browser.newPage({ viewport });
+        await open(page);
+        await page.goto(`${site.baseUrl}/recipes/filters`);
+        await heading(page).waitFor({ timeout: 60_000 });
+        await page.getByRole("button", { name: "Vegan", exact: true }).click();
+        await apply(page).click();
+        await page.getByText("Filtered result").waitFor({ timeout: 10_000 });
+        await page.getByTestId("recipes-applied-filters").waitFor();
+        await page.getByRole("button", { name: "Random", exact: true }).click();
+        await page.getByText("Random recipe").first().waitFor({ timeout: 10_000 });
+        assert.equal(await page.getByTestId("recipes-applied-filters").count(), 0, "unfiltered random recipes shown under \"Filtered by\"");
         await page.close();
       }
 
