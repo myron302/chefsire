@@ -64,8 +64,10 @@ if (!PG_URL) {
   const member = `param-member-${tag}`;
   const other = `param-other-${tag}`;
   const f: Record<string, string> = {};
-  // Shaped like a bcrypt hash, so a serializer that recognises hashes by shape would still be caught.
-  const PASSWORD_CANARY = `$2b$10$pwcanary${tag.replace(/[^a-z0-9]/gi, "")}`;
+  // A complete bcrypt-shaped value (60 characters, `$2b$10$` and 53 of [./A-Za-z0-9]), so a serializer that recognises hashes by shape is
+  // caught as well; PASSWORD_CANARY is the searchable marker inside each one (Greptile, #1906).
+  const PASSWORD_CANARY = `pwcanary${tag.replace(/[^a-z0-9]/gi, "")}`;
+  const passwordFor = (index: number) => `$2b$10$${`${PASSWORD_CANARY}${index}`.padEnd(53, "A")}`;
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -76,7 +78,7 @@ if (!PG_URL) {
       await insert("users", {
         id, username: id, email: `${id}@test.invalid`, display_name: `Display of ${id}`, avatar: `https://example.invalid/${id}.jpg`, is_chef: id === stranger,
         // Canaries for P3: a stored password hash, and a phone number, that no answer may ever carry.
-        password: `${PASSWORD_CANARY}${index}`, phone: `+1860555${String(9000 + index)}`,
+        password: passwordFor(index), phone: `+1860555${String(9000 + index)}`,
         // The member is also a listed caterer and a seller with revenue, so the catering and subscription reads have a stored value to show.
         ...(id === member ? { catering_enabled: true, catering_available: true, catering_bio: "Fixture catering bio", catering_location: "Fixture Town", monthly_revenue: "123.45" } : {}),
       });
@@ -652,6 +654,14 @@ if (!PG_URL) {
         if (id !== as && r.text.includes(`${id}@test.invalid`)) leaks.push(`${route} as ${who}: ${id}'s email`);
       }
     };
+    // The three lists that leaked must really list the fixture, or breaking one (an error, an empty list) would pass this test.
+    for (const path of ["/api/remixes", "/api/recipes/trending"]) {
+      for (const as of [member, null]) {
+        const r = await get(path, as);
+        assert.equal(r.status, 200, `${path} as ${as ?? "anonymous"}: ${r.text.slice(0, 300)}`);
+        assert.ok(r.text.includes(member), `${path} as ${as ?? "anonymous"} must list the fixture member's remix or recipe: ${r.text.slice(0, 300)}`);
+      }
+    }
     for (const [route, call] of Object.entries(ROUTES)) for (const as of [member, other, f.stranger, null]) await check(route, call.url(), as);
     for (const path of parameterless) for (const as of [member, null]) await check(path, path, as);
     console.log(`[param-sweep P3] ${calls} calls, ${withFixture} carried a fixture member's id; ${leaks.length} leaks`);
