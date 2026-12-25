@@ -687,6 +687,9 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/services/pantry-cron.postgres.test.ts
+      # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
+      - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
+        run: node server/scripts/run-ci-batch.mjs server/routes/pantry-household-privacy.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
