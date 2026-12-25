@@ -90,7 +90,7 @@ jobs:
       - name: Every test suite in the repository runs in this workflow, through the batch wrapper
         run: node server/scripts/run-ci-batch.mjs server/scripts/ci-suite-inventory.test.ts
       - name: CHE-13 substitution previews and the cook-search helper, offline
-        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts server/operator/che13-reviewed-226-preflight.test.mjs
+        run: node server/scripts/run-ci-batch.mjs server/scripts/preview-che13-amount-only.test.mjs server/scripts/che-13-grouped-insert-preview.test.mjs server/scripts/preview-che13-reviewed-amount-manifest.test.mjs server/scripts/preview-new-substitution-options.test.mjs server/scripts/preview-reviewed-substitutions.test.mjs server/lib/substitution-cook-search.test.ts server/operator/che13-reviewed-226-preflight.test.mjs server/operator/che13-mixed-fixture-plan.test.mjs server/operator/che13-mixed-fixture-transaction.test.mjs server/operator/durable-pending-receipt.test.mjs server/operator/observe-pending-fixture.test.mjs
       - name: Test Square sandbox webhook signal drain
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-webhook-drain.test.ts
       - name: Test event-specific payment and refund reconciliation
@@ -226,8 +226,8 @@ jobs:
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
       # Rows written before #1807 can hold an outside image address; rendering it tells that host every viewer's IP and browser.
-      - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover, Bite, duet or review photo, store logo, banner or url() colour, or catering picture with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
-        run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts client/src/components/duet-review-media.browser.test.ts client/src/pages/store/storefront-media.browser.test.ts client/src/components/catering/catering-media.browser.test.ts
+      - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover, Bite, duet or review photo, store logo, banner or url() colour, catering picture or competition dish photo with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
+        run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts client/src/components/duet-review-media.browser.test.ts client/src/pages/store/storefront-media.browser.test.ts client/src/components/catering/catering-media.browser.test.ts client/src/pages/competitions/competition-photo.browser.test.ts
 
   che13-pinned-fixture-suites:
     name: CHE-13 substitution operators and cook search on their pinned PostgreSQL fixtures
@@ -315,6 +315,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      che13-grouped-guard:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chefsire_che13_grouped_guard_ci
+          POSTGRES_USER: che13_grouped_guard_ci
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 15624:5432
+        options: >-
+          --health-cmd "pg_isready -U che13_grouped_guard_ci -d chefsire_che13_grouped_guard_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       substitution-search:
         image: postgres:17
         env:
@@ -363,6 +376,10 @@ jobs:
           DATABASE_URL: ""
           CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:15440/chefsire_che13_release_27_ci
         run: node server/scripts/run-ci-batch.mjs server/operator/che13-reviewed-27-amounts.test.mjs
+      - name: Grouped substitution release planner and PostgreSQL rollback rehearsal
+        env:
+          CHE13_GROUPED_POSTGRES_FIXTURE: postgresql://che13_grouped_guard_ci:fixture-only@127.0.0.1:15624/chefsire_che13_grouped_guard_ci
+        run: node server/scripts/run-ci-batch.mjs server/operator/che13-grouped-release-plan.test.mjs server/operator/che13-grouped-postgres-rehearsal.test.mjs server/operator/che13-grouped-read-plan.test.mjs
       - name: Cook substitution search over HTTP on an isolated fixture
         env:
           CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test

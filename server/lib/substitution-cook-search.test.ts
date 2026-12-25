@@ -267,3 +267,118 @@ test("Cook recognizes only the reviewed Landjäger, aioli and crêpe spellings",
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("Cook accepts four exact plain cheese name variants without stripping qualifiers", () => {
+  for (const name of ["sbrinz", "saanen", "emmental", "grana padano"]) {
+    assert.equal(cookIngredientFallback(name + " cheese"), name);
+  }
+  for (const q of ["aged sbrinz cheese", "grated grana padano cheese", "taleggio cheese", "gouda cheese"]) {
+    assert.equal(cookIngredientFallback(q), q, q);
+  }
+});
+
+test("Cook accepts two exact half-and-half spellings without folding cream or fat-free forms", () => {
+  for (const q of ["  Half   AND   half ", "Half & half"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "half-and-half");
+  }
+  for (const q of ["half and half cream", "fat-free half and half", "fat-free half & half", "double cream"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook resolves four reviewed plurals without folding other fruit or alliums", () => {
+  for (const [q, owner] of [["quinces", "quince"], ["granny smith apples", "granny smith apple"],
+    ["pippin apples", "pippin apple"], ["ramps", "ramp"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  for (const q of ["quince paste", "cooked quinces", "green apples", "pickled ramps", "wild leeks"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook accepts four exact vegetable and pantry plurals without folding qualifiers", () => {
+  for (const [q, owner] of [["parsnips", "parsnip"], ["potatoes", "potato"],
+    ["sweet potatoes", "sweet potato"], ["poppy seeds", "poppy seed"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner);
+  }
+  assert.equal(cookIngredientFallback("potato chips"), "potato chip");
+  for (const q of ["potato flour", "mashed potatoes", "sweet potato flour",
+    "candied sweet potatoes", "white poppy seeds", "pickled parsnips"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook resolves seven exact pantry and produce plurals without conflating variant forms", () => {
+  for (const [q, owner] of [["pawpaws", "pawpaw"], ["papayas", "papaya"], ["pine nuts", "pine nut"], ["pumpkin seeds", "pumpkin seed"], ["lupini beans", "lupini bean"], ["cannellini beans", "cannellini bean"], ["pork rinds", "pork rind"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  for (const q of ["papaw", "papaws", "dried lupini beans", "salted pumpkin seeds", "toasted pine nuts",
+    "fried pork rinds", "papaya purée"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook accepts twelve exact vegetable plurals and leaves prepared forms separate", () => {
+  for (const [q, owner] of [["turnips", "turnip"], ["rutabagas", "rutabaga"], ["beets", "beet"], ["beetroots", "beetroot"], ["daikon radishes", "daikon radish"], ["radishes", "radish"], ["celery roots", "celery root"], ["collard greens", "collard green"], ["mustard greens", "mustard green"], ["water chestnuts", "water chestnut"], ["cucumbers", "cucumber"], ["pickling cucumbers", "pickling cucumber"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  assert.equal(cookIngredientFallback("turnip greens"), "turnip green");
+  for (const q of ["pickled beets", "beet greens", "daikon powder", "canned water chestnuts", "water chestnut flour", "english cucumber", "pickled cucumbers"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook recognizes three printed mape names without broadening ordinary chestnuts", () => {
+  for (const [q, owner] of [["tahitian chestnut", "mape"], ["polynesian chestnut", "mape"], ["fiji chestnut", "mape"], ["chestnuts", "chestnut"]]) {
+    assert.equal(cookIngredientFallback(q), owner);
+  }
+  assert.equal(cookIngredientFallback("water chestnuts"), "water chestnut");
+  for (const q of ["shelled mape", "italian chestnuts", "roasted chestnuts", "tahitian chestnut flour", "masticha"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook keeps collards and literal breadcrumb labels scoped", () => {
+  for (const [q, owner] of [["collards", "collard green"], ["breadcrumbs", "breadcrumb"], ["bread crumbs", "bread crumb"], ["dry breadcrumbs", "dry breadcrumb"], ["plain breadcrumbs", "plain breadcrumb"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner);
+  }
+  for (const q of ["fresh collards", "plain dry bread crumbs", "seasoned breadcrumbs", "panko breadcrumbs", "fresh breadcrumbs", "dried breadcrumbs", "dried apricots"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("Cook accepts only three reviewed Mahon query spellings", () => {
+  for (const q of ["MAHÓN", "mahon cheese", "  MaHóN   Cheese "]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), "mahon", q);
+  }
+  for (const q of ["mahón-menorca", "mahon menorca", "mahón artesano", "aged mahón", "mature mahón cheese", "beaufort cheese", "bleu de chèvre"]) assert.equal(cookIngredientFallback(q), q, q);
+});
+
+test("Cook accepts four verified produce and pantry plurals without removing qualifiers", () => {
+  for (const [q, owner] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
+  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+});
+
+test("Cook accepts literal bilberries without replacing other berry names or qualifiers", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient("Bilberries")), "bilberry");
+  for (const q of ["blaeberry", "whinberry", "whortleberry", "wild bilberry", "dried bilberry", "frozen bilberries", "huckleberry", "blueberry"]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  }
+});
+
+test("ladyfinger spellings and the exact Licor 43 mark preserve product qualifiers", () => {
+  for (const [query, expected] of [
+    ["Ladyfingers", "ladyfinger"], ["lady finger", "ladyfinger"],
+    ["lady fingers", "ladyfinger"], [" LICOR  43® ", "licor 43"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), expected, query);
+  for (const input of ["gluten-free ladyfingers", "savory lady fingers", "licor 43 horchata", "licor 43 horchata®", "licor 43 original"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
+test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
+  assert.equal(cookIngredientFallback(normalizeCookIngredient(" Quick-Cooking Tapioca ")), "quick cooking tapioca");
+  for (const input of ["quick-cooking pearl tapioca", "quick-cooking tapioca flour", "instant tapioca", "tapioca pearls"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
