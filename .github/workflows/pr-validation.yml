@@ -49,11 +49,11 @@ jobs:
         # Bounded, with one retry: on #1901 (2026-12-25 13:11 UTC) `apt-get` hung for 18 minutes until the job's own limit cancelled
         # every later step, which read as a failure of whatever ran next. Now a stuck mirror is a fast failure that names this step.
         # Still not a weakening: if ffmpeg is missing, the transcode suite skips and the batch wrapper fails the job. Worst case
-        # about 12 minutes (two attempts of 2 + 4), inside the job's limit.
+        # about 13 minutes (two attempts of 2 + 4, plus a 30 s SIGKILL grace each if apt ignores SIGTERM), inside the job's limit.
         run: |
           for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f "$source"; done
           for attempt in 1 2; do
-            if sudo timeout 120 apt-get update -qq && sudo timeout 240 apt-get install -y -qq ffmpeg; then break; fi
+            if sudo timeout -k 30 120 apt-get update -qq && sudo timeout -k 30 240 apt-get install -y -qq ffmpeg; then break; fi
             if [ "$attempt" = 2 ]; then echo "::error::apt-get could not install ffmpeg in two bounded attempts"; exit 1; fi
             echo "::warning::apt-get attempt $attempt did not finish; retrying once"
             sleep 15

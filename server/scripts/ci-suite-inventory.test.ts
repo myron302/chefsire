@@ -55,7 +55,7 @@ const SETUP_COMMANDS = new Set([
   // step). Listed exactly, like every setup command.
   "for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f \"$source\"; done\n" +
     "for attempt in 1 2; do\n" +
-    "  if sudo timeout 120 apt-get update -qq && sudo timeout 240 apt-get install -y -qq ffmpeg; then break; fi\n" +
+    "  if sudo timeout -k 30 120 apt-get update -qq && sudo timeout -k 30 240 apt-get install -y -qq ffmpeg; then break; fi\n" +
     "  if [ \"$attempt\" = 2 ]; then echo \"::error::apt-get could not install ffmpeg in two bounded attempts\"; exit 1; fi\n" +
     "  echo \"::warning::apt-get attempt $attempt did not finish; retrying once\"\n" +
     "  sleep 15\n" +
