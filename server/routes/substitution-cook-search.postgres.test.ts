@@ -884,6 +884,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+
+  const reviewedSpellingCases = [
+    ["dragées", "dragee"], ["cornflake crumbs", "cornflake crumb"], ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"], ["lingonberries", "lingonberry"],
+  ] as const;
+  for (const [i, [, canonical]] of reviewedSpellingCases.entries()) {
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [`aliases-1731-owner-${i}`, canonical]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text, diet_tags) VALUES ($1, $2, $3, $4::jsonb)",
+      [`aliases-1731-swap-${i}`, `aliases-1731-owner-${i}`, `Fixture swap ${i}`, '["vegan"]']);
+  }
+  for (const [i, [input, canonical]] of reviewedSpellingCases.entries()) {
+    const alias = await lookup(input);
+    const exact = await lookup(canonical);
+    assert.ok(exact.direct.some(row => row.id === `aliases-1731-swap-${i}`), input);
+    assert.equal(alias.ingredient, exact.ingredient, input);
+    assert.deepEqual(alias.direct, exact.direct, input);
+    assert.deepEqual((await lookup(input, "vegan")).direct, (await lookup(canonical, "vegan")).direct, input);
+    assert.deepEqual((await lookup(input, "vegetarian")).direct, [], input);
+  }
+  for (const input of ["ground fennel seeds", "dried lima beans", "frozen lingonberries", "lingonberry preserves"]) {
+    assert.deepEqual((await lookup(input)).direct, [], input);
+  }
+  await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('aliases-1731-exact', 'lima beans')");
+  await client.query("INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES ($1, $2, $3, $4::jsonb)", ['aliases-1731-exact-swap', 'aliases-1731-exact', 'Exact fixture swap', '["vegetarian"]']);
+  assert.deepEqual((await lookup("lima beans")).direct.map(row => row.id), ["aliases-1731-exact-swap"]);
+  assert.deepEqual((await lookup("lima beans", "vegan")).direct, [], "filtering an exact owner does not enable the alias");
   assert.deepEqual((await lookup("tortilla chips", "vegan")).direct, [], "the plurality fallback does not add diet tags");
   assert.ok((await lookup("tortilla chips")).related.some((row) => row.id === "tc-reverse"), "reverse rows stay related");
   assert.deepEqual((await lookup("jute leaves")).direct, (await lookup("jute leaf")).direct);
