@@ -383,7 +383,9 @@ ${next ? `<input type="hidden" name="next" value="${next.replaceAll("&", "&amp;"
  */
 // Every answer of GET and POST /auth/verify-email, form, error, 503 or a limiter's 429, is a page or reply whose request carries
 // the token: the same no-script, no-referrer, no-store headers as password recovery (GPT, #1536, 2026-12-21 15:38 ET). Set ahead
-// of the limiter, so no branch, the limiter's included, can leave them out.
+// of the limiter, so every branch of these routes, the limiter's included, carries them. NOT covered: a body the app-wide parsers
+// reject (malformed, too large, unknown charset) never reaches this router; app.ts's error handler answers it, without these
+// headers, as it does for /auth/reset-password. That answer is a fixed message and does not echo the token.
 const serverPageHeaders = (_req: Request, res: Response, next: NextFunction) => {
   setServerPageHeaders(res);
   next();

@@ -15,6 +15,7 @@
  *  R5  if retiring the older links fails after the new one was delivered, the answer is still success and the new link works;
  *  R6  every answer of GET and POST /api/auth/verify-email (the form, each error, and the limiter's 429) carries the server-page
  *      headers, and the public resend answer stays the same generic 200 whatever happened inside;
+ *  R8  a resend retires only the asking account's links: another member's earlier link survives;
  *  R7  the real form, under those headers, in Chromium at 320, 390 and 1280 px: nothing overflows sideways, the field and button
  *      are on screen, the page runs no script and is not blocked by its own policy, and submitting it verifies the account.
  *
@@ -283,6 +284,17 @@ if (!PG_URL) {
     for (const [name, want] of Object.entries(SERVER_PAGE)) assert.match(r.headers.get(name) ?? "(missing)", want, `${what} (${r.status}): ${name}`);
   };
 
+  test("R8: a resend retires only the asking account's links: another member's earlier link survives it", async () => {
+    // Found by an independent review of #1898: without the account condition, every resend deleted EVERY account's older tokens,
+    // and R1 to R7 all stayed green, because each redeems only a link created moments before.
+    const bystander = await withLink("bystander");
+    const asker = await withLink("asker");
+    assert.deepEqual(await AuthService.createAndSendVerification(asker.id, asker.email), { success: true });
+    assert.equal(await live(asker.first), false, "the asker's own earlier link is retired");
+    assert.equal(await live(bystander.first), true, "another member's earlier link is untouched");
+    assert.equal((await redeem(bystander.first)).status, 303, "and still verifies their account");
+  });
+
   // Last, because it spends the redemption limiter's whole budget on purpose (R7 runs first for that reason).
   test("R6: every answer of GET and POST /api/auth/verify-email carries the server-page headers, the limiter's 429 included", async () => {
     const m = await withLink("headers");
@@ -311,13 +323,9 @@ if (!PG_URL) {
     }
     assert.ok(limited, "the limiter answered 429");
     assertServerPage(limited!, "POST, rate-limited");
-    // The public resend answer never varies with what happened inside: a known, an unknown, and a failing send.
-    failSend = new Error("SMTP down");
-    try {
-      for (const email of [m.email, `nobody-${tag}@example.test`]) assert.deepEqual(await resend(email), { status: 200, json: GENERIC });
-    } finally {
-      failSend = null;
-    }
+    // The public resend answer is the same for an account that is sent a link and for an address with no account. (A failing send
+    // cannot change it: the route answers before its background send runs, which is why R1 checks the send's effects directly.)
+    for (const email of [m.email, `nobody-${tag}@example.test`]) assert.deepEqual(await resend(email), { status: 200, json: GENERIC });
   });
 
 }
