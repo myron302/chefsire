@@ -17,7 +17,9 @@
  *   F3  the list shows which filters are applied, and "Clear filters" asks again without them;
  *   F4  Back from the list returns to the filters page with the search and filter still chosen, and the Filters link from
  *       the list carries a search typed in the list's own box;
- *   F5  filters with no search still search (never the random list), and clearing them returns to the random list.
+ *   F5  filters with no search still search (never the random list), and clearing them returns to the random list;
+ *   F6  "Clear filters" pressed before the filtered answer arrives shows the default list, never the late filtered answer;
+ *   F7  a search made in the list's own box goes into the address, so Back from the filters page and a reload keep it.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -29,7 +31,7 @@ import type { Page } from "playwright";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const DIST = path.join(ROOT, "dist", "public");
-const UNSUPPORTED = [/-free\b/i, /allergen/i, /exclude/i, /difficulty/i, /cook time/i, /spoons/i, /sort by/i, /only recipes/i, /across all recipes/i];
+const UNSUPPORTED = [/-free\b/i, /diabetic/i, /heart-healthy/i, /fodmap/i, /allergen/i, /exclude/i, /difficulty/i, /cook time/i, /spoons/i, /sort by/i, /only recipes/i, /across all recipes/i];
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json" };
 const built = fs.existsSync(path.join(DIST, "index.html"));
 if (!built) console.log("# dist/public/index.html is missing (run `npm run build` first) -- recipe filters check skipped");
@@ -55,13 +57,15 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
 
 const recipe = (id: string, title: string) => ({ id, title, imageUrl: null, source: "external" });
 
-async function open(page: Page) {
+async function open(page: Page, opts: { slowFilteredAnswer?: boolean } = {}) {
   const api: URL[] = [];
   await page.route("**/api/recipes/**", async (route) => {
     const url = new URL(route.request().url());
     api.push(url);
     if (url.pathname === "/api/recipes/search") {
       const q = url.searchParams.get("q");
+      // Held long enough for the member to press "Clear filters" before it arrives.
+      if (opts.slowFilteredAnswer && url.searchParams.get("diets")) await new Promise((r) => setTimeout(r, 1500));
       return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, items: [recipe("s1", q ? `Search result for ${q}` : "Filtered result")] }) });
     }
     if (url.pathname === "/api/recipes/random") {
@@ -173,6 +177,44 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.getByText("Random recipe").first().waitFor({ timeout: 10_000 });
         // At least one: the random list scrolls without end, so its sentinel may ask for a second page at once.
         assert.ok(randoms().length > randomF5, "with no search and no filter, the default list returns");
+        await page.close();
+      }
+      // F6: the late filtered answer must not land under no "Filtered by" bar.
+      {
+        const page = await browser.newPage({ viewport });
+        const { randoms } = await open(page, { slowFilteredAnswer: true });
+        await page.goto(`${site.baseUrl}/recipes/filters`);
+        await heading(page).waitFor({ timeout: 60_000 });
+        await page.getByRole("button", { name: "Vegan", exact: true }).click();
+        await apply(page).click();
+        await page.getByTestId("recipes-applied-filters").getByRole("button", { name: "Clear filters" }).click();
+        await page.getByText("Random recipe").first().waitFor({ timeout: 10_000 });
+        assert.ok(randoms().length >= 1, "clearing during the filtered request loads the default list");
+        await page.waitForTimeout(2_000); // past the held answer
+        assert.equal(await page.getByText("Filtered result").count(), 0, "the late filtered answer was shown as unfiltered results");
+        assert.equal(await page.getByTestId("recipes-applied-filters").count(), 0);
+        await page.close();
+      }
+
+      // F7: a search in the list's own box is the address's search too.
+      {
+        const page = await browser.newPage({ viewport });
+        await open(page);
+        await page.goto(`${site.baseUrl}/recipes?q=lobster`);
+        await page.getByText("Search result for lobster").waitFor({ timeout: 60_000 });
+        const box = page.getByRole("textbox", { name: "Search recipes" });
+        await box.fill("crab");
+        await box.press("Enter");
+        await page.getByText("Search result for crab").waitFor({ timeout: 10_000 });
+        await page.waitForURL(`${site.baseUrl}/recipes?q=crab`, { timeout: 10_000 });
+        await page.getByRole("link", { name: "Filters", exact: true }).click();
+        await heading(page).waitFor({ timeout: 10_000 });
+        assert.equal(await filterSearch(page).inputValue(), "crab");
+        await page.goBack();
+        await page.getByText("Search result for crab").waitFor({ timeout: 10_000 });
+        assert.equal(await page.getByRole("textbox", { name: "Search recipes" }).inputValue(), "crab", "Back restored an older search");
+        await page.reload();
+        await page.getByText("Search result for crab").waitFor({ timeout: 60_000 });
         await page.close();
       }
     } finally {

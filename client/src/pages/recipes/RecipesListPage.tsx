@@ -1,6 +1,6 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Loader2, LayoutGrid, List } from "lucide-react";
 import type { ContentSourceFilter } from "@shared/content-source";
@@ -18,6 +18,7 @@ import {
   getSourceFilterFromUrlParam,
   hasRecipeSearchFilters,
   describeRecipeSearchFilters,
+  recipesListHref,
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
@@ -41,6 +42,8 @@ export default function RecipesListPage() {
   const nextRequest = React.useRef<AbortController | null>(null);
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
   const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
+  const [, setLocation] = useLocation();
+  const filterEffectArmed = React.useRef(false);
 
   const activeFilters = React.useMemo(
     () => ({
@@ -84,8 +87,13 @@ export default function RecipesListPage() {
 
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {
-    // Don't override the initial request with the mount-time filter effect.
-    if (firstRequest.current) return;
+    // Skip only the mount-time run: the initial effect above already started the first request. Every later change restarts
+    // the load, even while a request is in flight, which startFirstPage aborts. Returning early while one was in flight let a
+    // "Clear filters" pressed before the filtered answer arrived show that filtered answer under no "Filtered by" bar.
+    if (!filterEffectArmed.current) {
+      filterEffectArmed.current = true;
+      return;
+    }
 
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, sourceFilter);
@@ -191,6 +199,8 @@ export default function RecipesListPage() {
   // ---- Handlers
   const handleSearchClick = () => {
     setFilterQuery(q);
+    // The address holds the applied search, so Back, reload and the filters page's Apply all agree with what is shown.
+    setLocation(recipesListHref(q), { replace: true });
     if (q.trim()) startNewSearch(q);
     else if (hasStructuredFilters) startNewSearch("");
     else startRandom();

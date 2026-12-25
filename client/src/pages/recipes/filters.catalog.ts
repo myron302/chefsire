@@ -63,12 +63,8 @@ export const DIETARY = [
   "Low-Carb",
   "Low-Fat",
   "Low-Calorie",
-  // Health-focused
-  "Diabetic-Friendly",
-  "Heart-Healthy",
-  "Low-Sodium",
-  "Low-Sugar",
-  "Low-FODMAP",
+  // No health-focused choices ("Diabetic-Friendly", "Heart-Healthy", "Low-FODMAP", ...), for the same reason as below: they
+  // are medical labels matched only against a recipe's own unchecked tags.
   // No allergen-free choices ("Gluten-Free", "Nut-Free", "Shellfish-Free", ...): the server can only match a recipe's own
   // free-text tags, which nobody checks, and a missing tag is not an absent allergen. Offering them read as a safety filter
   // (GPT, #1536, 2026-12-20 18:36 ET). Bring them back only with verified ingredient data.
