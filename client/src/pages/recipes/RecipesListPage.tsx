@@ -1,6 +1,6 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Loader2, LayoutGrid, List } from "lucide-react";
 import type { ContentSourceFilter } from "@shared/content-source";
@@ -43,6 +43,7 @@ export default function RecipesListPage() {
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
   const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
   const [, setLocation] = useLocation();
+  const addressSearch = useSearch();
   const filterEffectArmed = React.useRef(false);
 
   const activeFilters = React.useMemo(
@@ -92,6 +93,25 @@ export default function RecipesListPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The address is the search, after arrival too. The header's search box (SearchAutocomplete) and Back/Forward change
+  // `?q=` and `?source=` while this page stays mounted, because `/recipes?q=a` and `/recipes?q=b` are the same route. Before
+  // this, the address said one search and the list showed another. The page's own box and source buttons write the address
+  // AND start their load, so an address that already matches the applied load is not loaded twice.
+  React.useEffect(() => {
+    const applied = appliedLoad.current;
+    if (!applied) return; // the mount effect above has not run yet, or was disarmed: it reads the address itself
+    const term = getQueryTermFromUrlSearch(addressSearch);
+    const source = getSourceFilterFromUrlParam(new URLSearchParams(addressSearch).get("source"));
+    const appliedTerm = applied.kind === "search" ? applied.term : "";
+    if (term === appliedTerm && source === applied.source) return;
+    setQ(term);
+    setFilterQuery(term);
+    setSourceFilter(source);
+    if (term || hasStructuredFilters) startNewSearch(term, source);
+    else startRandom(source);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressSearch]);
 
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {

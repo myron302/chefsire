@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { resolveCanonicalPetFoodSlug } from "@/data/pet-food/canonical";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
+import { recipesListHref } from "@/pages/recipes/lib/recipeSearchApi";
 
 interface AutocompleteResult {
   users: Array<{
@@ -248,7 +249,10 @@ export default function SearchAutocomplete() {
     }
 
     if (item.type === "recipe") {
-      setLocation(`/recipes/${item.id}`);
+      // No page opens one recipe from its address: `/recipes/<id>` fell to the catch-all and showed the unfiltered list.
+      // Search for this recipe's own title instead, in its own source, so it is on the page the member lands on.
+      const source = item.source === "chefsire" || item.source === "external" ? item.source : "all";
+      setLocation(recipesListHref(String(item.title ?? ""), source));
       return;
     }
 

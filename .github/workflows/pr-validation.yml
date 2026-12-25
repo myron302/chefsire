@@ -240,6 +240,9 @@ jobs:
       # The filters page promised to exclude allergens across all recipes, and Apply dropped the search; the server reads neither.
       - name: Recipe filters -- no allergen exclusion or control the server ignores is offered, and Apply keeps the search and shows the applied filters, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-filters-honesty.browser.test.ts
+      # A header search made on /recipes changed the address but not the list, and a recipe suggestion went to the dead /recipes/<id>.
+      - name: Recipe search address -- the list follows ?q= and ?source= while it stays open (header search, Back and Forward) without loading twice, and a recipe suggestion lands on a search for that recipe, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-search-address.browser.test.ts
       # "View Original Source" on the recipe modal was always a Google search for the title (GPT, #1536, 2026-12-20 11:36 ET).
       - name: Recipe modal -- "View Original Source" links only to the recipe's own http(s) source, never a search, safely, and the modal fits at 320, 390 and 1280 px, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-source-link.browser.test.ts
