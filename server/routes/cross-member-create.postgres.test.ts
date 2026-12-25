@@ -50,6 +50,11 @@ if (!PG_URL) {
   const scratch = await cloneProductionShapedDatabase(PG_URL, "xcreate");
   const local = new pg.Pool({ ...scratch.config, max: 8 });
   local.on("error", () => undefined);
+  // Before any member row exists, so every member -- the suite's own and any a case inserts -- carries a password hash and a phone (X5).
+  const { installSecretCanary } = await import("../test-support/secret-canary");
+  const canary = await installSecretCanary(local, randomUUID().slice(0, 8));
+  const leaks: string[] = [];
+  let answersNamingAMember = 0;
   process.env.DATABASE_URL ||= "postgres://u:p@xcreate.invalid/none";
   // Booking files go to private storage through the app's own upload route; a throw-away root, set before the app loads.
   const { mkdtempSync, rmSync } = await import("node:fs");
@@ -96,6 +101,9 @@ if (!PG_URL) {
         body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
       });
       const full = await res.text();
+      // Every answer, the attempts' and the entitled party's alike: a write that answers a joined users row leaks whoever is in it.
+      for (const what of await canary.scan(full, as ? U[as] : null)) leaks.push(`${method} ${path} as ${as ?? "anonymous"} -> ${res.status}: ${what}`);
+      if (Object.values(U).some((id) => full.includes(id))) answersNamingAMember += 1;
       return { status: res.status, text: full.replace(/\s+/g, " ").slice(0, 240), full };
     } catch (error) {
       return { status: 0, text: String(error).slice(0, 240) };
@@ -310,6 +318,17 @@ if (!PG_URL) {
     // (relation-proof.ts) and fails on one that does not hold; this pins how many there are, so turning a proof into "none" or "unproved"
     // is a visible decision. Measured 2026-12-11.
     assert.deepEqual({ proved: ledger.proved, none: ledger.none, unproved: ledger.unproved.length }, PINNED_RELATIONS, `unproved:\n${ledger.unproved.join("\n")}`);
+  });
+
+  test("X5 no answer, to the entitled party or an attacker, carries a password hash, or another member's phone or email", async () => {
+    assert.equal(ONLY, undefined, "XCREATE_ONLY is set: only one module's cases ran");
+    // Every member row carries the canaries (test-support/secret-canary.ts), as the GET sweep's P3 does for reads. Not vacuous: these
+    // answers did name a fixture member (the created or changed row, its author, the relation), so a joined users row would have been seen.
+    const filled = await local.query(`SELECT count(*) FILTER (WHERE password LIKE '%' || $1 || '%' AND phone LIKE '+1860555%')::int AS canaried, count(*)::int AS n FROM users WHERE id = ANY($2)`, [canary.marker, Object.values(U)]);
+    assert.deepEqual(filled.rows[0], { canaried: Object.values(U).length, n: Object.values(U).length }, "the suite's members must all carry the canaries, or a leak of theirs is invisible");
+    console.log(`[cross-member-create X5] ${answersNamingAMember} answers named a fixture member; ${leaks.length} leaks`);
+    assert.ok(answersNamingAMember >= 80, `only ${answersNamingAMember} answers named a fixture member -- the check is looking at almost nothing`);
+    assert.deepEqual(leaks, []);
   });
 
   test("X2 no request registered or removed a POST route after the walk", () => {
