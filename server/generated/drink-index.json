@@ -2605,7 +2605,7 @@
       "slug": "mojito",
       "sourceRoute": "/drinks/potent-potables/rum",
       "sourceTitle": "Rum",
-      "image": "/images/drinks/potent-potables/premium/mojito.svg",
+      "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
       "route": "/drinks/recipe/mojito"
     },
     "piña colada": {
@@ -2925,7 +2925,7 @@
       "slug": "classic-margarita",
       "sourceRoute": "/drinks/potent-potables/tequila-mezcal",
       "sourceTitle": "Tequila & Mezcal",
-      "image": "/images/drinks/potent-potables/premium/margarita.svg",
+      "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
       "route": "/drinks/recipe/classic-margarita"
     },
     "paloma": {
@@ -5799,7 +5799,7 @@
       "slug": "mojito",
       "sourceRoute": "/drinks/potent-potables/rum",
       "sourceTitle": "Rum",
-      "image": "/images/drinks/potent-potables/premium/mojito.svg",
+      "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
       "route": "/drinks/recipe/mojito"
     },
     "pia-colada": {
@@ -6119,7 +6119,7 @@
       "slug": "classic-margarita",
       "sourceRoute": "/drinks/potent-potables/tequila-mezcal",
       "sourceTitle": "Tequila & Mezcal",
-      "image": "/images/drinks/potent-potables/premium/margarita.svg",
+      "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
       "route": "/drinks/recipe/classic-margarita"
     },
     "paloma": {
@@ -6721,5 +6721,5 @@
       "duplicateRoute": "/drinks/potent-potables/whiskey-bourbon"
     }
   ],
-  "generatedAt": "2026-12-25T22:28:30.589Z"
+  "generatedAt": "2026-12-25T23:25:37.438Z"
 }
