@@ -14,7 +14,8 @@
  *   A1  a header search made while on the list runs that search, and the list's box shows it;
  *   A2  Back and Forward between two searches show each search again;
  *   A3  a search in the list's own box, and a change of source, each send exactly one request (the address they write is not
- *       loaded a second time);
+ *       loaded a second time), and the source buttons show the address's source;
+ *   A5  "Random" clears the search from the box and the address, so a later header search for that same term runs it;
  *   A4  a recipe suggestion lands on a search for that recipe's title in its own source, with the recipe on the page, and
  *       never on `/recipes/<id>` or the random list.
  */
@@ -130,15 +131,44 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await settle(page);
         assert.equal(searches().length - beforeOwn, 1, `the list's own search is sent once: ${searches().slice(beforeOwn).join(", ")}`);
         assert.equal(randoms().length, 0, "no random list while a search is in the address");
+
+        // A3: a change of source writes the address and loads once.
+        const beforeSource = searches().length;
+        await page.getByRole("button", { name: "ChefSire", exact: true }).click();
+        await page.waitForURL(`${site.baseUrl}/recipes?q=pasta&source=chefsire`, { timeout: 10_000 });
+        await settle(page);
+        assert.equal(searches().length - beforeSource, 1, `a source change is sent once: ${searches().slice(beforeSource).join(", ")}`);
+        assert.equal(searches().at(-1)!.searchParams.get("source"), "chefsire");
+        assert.equal(await page.getByRole("button", { name: "ChefSire", exact: true }).getAttribute("aria-pressed"), "true");
+
+        // A5
+        await page.getByRole("button", { name: "Random", exact: true }).click();
+        await page.waitForURL(`${site.baseUrl}/recipes?source=chefsire`, { timeout: 10_000 });
+        await page.getByText("Random recipe").first().waitFor({ timeout: 10_000 });
+        assert.equal(await listSearch(page).inputValue(), "", "Random takes the search out of the box");
+        const beforeAgain = searches().length;
+        // The pointer is still where the Random click left it. A suggestion that opens under it is "selected" by hover, and
+        // Enter would open that suggestion instead of searching; a member typing does not hover the list.
+        await page.mouse.move(0, 0);
+        await headerSearch(page).fill("pasta");
+        await page.getByText("Teriyaki Chicken Casserole").first().waitFor({ timeout: 10_000 });
+        await headerSearch(page).press("Enter");
+        await page.getByText("Search result for pasta").waitFor({ timeout: 10_000 });
+        assert.equal(searches().length - beforeAgain, 1, "a header search for the term Random cleared runs it");
+        assert.equal(await listSearch(page).inputValue(), "pasta");
+        // The header's own search carries no source, so the address's source is All again, and the buttons say so.
+        assert.equal(searches().at(-1)!.searchParams.get("source"), "all");
+        assert.equal(await page.getByRole("button", { name: "All", exact: true }).getAttribute("aria-pressed"), "true");
         await page.close();
       }
 
       // A4: each suggestion, from the random list and from a search.
-      for (const [start, item, source] of [["/recipes", SUGGESTED[0], "external"], ["/recipes?q=apple", SUGGESTED[1], "chefsire"]] as const) {
+      for (const [start, item, source] of [["/recipes", SUGGESTED[0], "external"], [`/recipes?q=${encodeURIComponent(SUGGESTED[1].title)}`, SUGGESTED[1], "chefsire"]] as const) {
         const page = await browser.newPage({ viewport });
         const { searches } = await open(page);
         await page.goto(`${site.baseUrl}${start}`);
-        await page.getByText(start === "/recipes" ? "Random recipe" : "Search result for apple").first().waitFor({ timeout: 60_000 });
+        await page.getByText(start === "/recipes" ? "Random recipe" : `Search result for ${item.title}`).first().waitFor({ timeout: 60_000 });
+        const before = searches().length;
         const pathsSeen: string[] = [];
         await page.exposeFunction("__recordPath", (p: string) => pathsSeen.push(p));
         await page.evaluate(`(() => {
@@ -148,15 +178,21 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
           }
         })()`);
         await headerSearch(page).fill("te");
-        const suggestion = page.getByText(item.title).locator("visible=true").first();
+        const suggestion = page.getByText(item.title, { exact: true }).locator("visible=true").first();
         await suggestion.waitFor({ timeout: 10_000 });
         await suggestion.click();
-        await page.waitForURL((url) => url.pathname === "/recipes" && url.searchParams.get("q") === item.title, { timeout: 10_000 });
+        await page.waitForURL((url) => url.pathname === "/recipes" && url.searchParams.get("q") === item.title
+          && url.searchParams.get("source") === source, { timeout: 10_000 });
         assert.equal(new URL(page.url()).searchParams.get("source"), source, `the suggestion keeps its own source: ${page.url()}`);
         await page.getByText(`Search result for ${item.title}`).waitFor({ timeout: 10_000 });
+        // The second case starts on a search for the same title in All: only the source changes, and that must load too.
+        await settle(page);
+        assert.equal(searches().length - before, 1, `the suggestion sends one search: ${searches().slice(before).join(", ")}`);
         const sent = searches().at(-1)!;
         assert.equal(sent.searchParams.get("q"), item.title);
         assert.equal(sent.searchParams.get("source"), source);
+        const label = source === "chefsire" ? "ChefSire" : "External";
+        assert.equal(await page.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed"), "true", "the source buttons show the suggestion's source");
         assert.ok(!pathsSeen.some((p) => /\/recipes\/[^/?]+/.test(p)), `never the dead /recipes/<id>: ${pathsSeen.join(", ")}`);
         assert.equal(await page.getByText("Random recipe").count(), 0, "never the unfiltered list");
         await page.close();

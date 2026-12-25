@@ -235,6 +235,15 @@ export default function RecipesListPage() {
     else startRandom();
   };
 
+  // "Random" shows unfiltered recipes, so the search goes from the box and the address with it. Before, the address kept the
+  // old `?q=`: a header search for that same term then changed nothing, and Back did not bring the search back.
+  const handleRandom = () => {
+    setQ("");
+    setFilterQuery("");
+    setLocation(recipesListHref("", sourceFilter), { replace: true });
+    startRandom();
+  };
+
   const handleSourceChange = (source: ContentSourceFilter) => {
     setSourceFilter(source);
     setLocation(recipesListHref(q, source), { replace: true });
@@ -272,7 +281,7 @@ export default function RecipesListPage() {
           setFilterQuery(nextQ);
         }}
         onSearch={handleSearchClick}
-        onRandom={() => startRandom()}
+        onRandom={handleRandom}
         onSourceChange={handleSourceChange}
       />
 
