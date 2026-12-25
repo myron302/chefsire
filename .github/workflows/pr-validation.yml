@@ -231,6 +231,9 @@ jobs:
       # #1807 made every post gallery image an upload; GPT asked (2026-12-19 16:36 UTC) for the journey to be proved in a browser.
       - name: Post gallery -- upload, add, reorder, remove, the order sent, and an in-flight upload cancelled or replaced, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/create-post-gallery.browser.test.ts
+      # Every post "Share" and "Copy link" built /posts/<id>, which the app has no page for, and said "Link copied" (GPT, 2026-12-20 13:36 ET).
+      - name: Post share links -- no control builds a dead /posts/<id> link, every share address reaches a real page, and Feed, Profile and Reviews offer no dead share to a guest, a member or the owner, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/social/post-share-links.browser.test.ts
       # The filters page promised to exclude allergens across all recipes, and Apply dropped the search; the server reads neither.
       - name: Recipe filters -- no allergen exclusion or control the server ignores is offered, and Apply keeps the search and shows the applied filters, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-filters-honesty.browser.test.ts
