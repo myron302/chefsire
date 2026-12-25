@@ -22,6 +22,11 @@ import {
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
+function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
+  const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
+  return keys.every((key) => JSON.stringify(a[key] ?? []) === JSON.stringify(b[key] ?? []));
+}
+
 type RecipeLoad =
   | { kind: "random"; source: ContentSourceFilter }
   | { kind: "search"; source: ContentSourceFilter; term: string; filters: RecipeSearchFilters };
@@ -123,11 +128,19 @@ export default function RecipesListPage() {
       return;
     }
 
-    if (q.trim() || hasStructuredFilters) {
-      startNewSearch(q, sourceFilter);
+    // Re-run the search that is applied, not the box: when the header opens a recipe it moves the address and clears the
+    // filters in one render, and the address effect above has already searched with both. `q` here is still the old term.
+    const applied = appliedLoad.current;
+    const term = applied ? (applied.kind === "search" ? applied.term : "") : q.trim();
+    const source = applied?.source ?? sourceFilter;
+    if (applied?.kind === "search" && applied.term === term && sameRecipeSearchFilters(applied.filters, activeFilters)) return;
+    if (applied?.kind === "random" && !term && !hasStructuredFilters) return;
+
+    if (term || hasStructuredFilters) {
+      startNewSearch(term, source);
     } else {
       // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
-      startRandom(sourceFilter);
+      startRandom(source);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);

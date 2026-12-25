@@ -175,10 +175,11 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <UserProvider>
+          {/* Above Layout: the header's search (SearchAutocomplete) clears saved filters when it opens one recipe. Above Suspense
+              too: a lazy route that suspends must not reset the recipe filters. */}
+          <RecipesFiltersProvider>
           <Layout>
             <ErrorBoundary>
-              {/* Above Suspense too: a lazy route that suspends must not reset the recipe filters. */}
-              <RecipesFiltersProvider>
               <React.Suspense fallback={<AppRouteFallback />}>
                 <Switch>
                 {/* Shortlinks (optional nice-to-have) */}
@@ -437,11 +438,11 @@ export default function App() {
                 <Route component={NotFound} />
                 </Switch>
               </React.Suspense>
-              </RecipesFiltersProvider>
             </ErrorBoundary>
             <Toaster />
             {shouldShowDebugConsole() && <DebugConsole />}
           </Layout>
+          </RecipesFiltersProvider>
         </UserProvider>
       </TooltipProvider>
     </QueryClientProvider>

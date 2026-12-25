@@ -16,6 +16,8 @@
  *   A3  a search in the list's own box, and a change of source, each send exactly one request (the address they write is not
  *       loaded a second time), and the source buttons show the address's source;
  *   A5  "Random" clears the search from the box and the address, so a later header search for that same term runs it;
+ *   A6  a recipe suggestion opened with a saved filter clears it, so the recipe is not hidden (a diet matches no ChefSire
+ *       recipe), and sends one request;
  *   A4  a recipe suggestion lands on a search for that recipe's title in its own source, with the recipe on the page, and
  *       never on `/recipes/<id>` or the random list.
  */
@@ -195,6 +197,32 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         assert.equal(await page.getByRole("button", { name: label, exact: true }).getAttribute("aria-pressed"), "true", "the source buttons show the suggestion's source");
         assert.ok(!pathsSeen.some((p) => /\/recipes\/[^/?]+/.test(p)), `never the dead /recipes/<id>: ${pathsSeen.join(", ")}`);
         assert.equal(await page.getByText("Random recipe").count(), 0, "never the unfiltered list");
+        await page.close();
+      }
+
+      // A6 (Greptile, #1904): a saved diet would hide the ChefSire recipe the member clicked.
+      {
+        const page = await browser.newPage({ viewport });
+        const { searches } = await open(page);
+        await page.goto(`${site.baseUrl}/recipes/filters`);
+        await page.getByRole("heading", { name: "Recipe Filters" }).waitFor({ timeout: 60_000 });
+        await page.getByRole("button", { name: "Vegan", exact: true }).click();
+        await page.getByRole("button", { name: "Apply", exact: true }).first().click();
+        await page.getByTestId("recipes-applied-filters").waitFor({ timeout: 10_000 });
+        assert.equal(searches().at(-1)!.searchParams.get("diets"), "Vegan");
+        const before = searches().length;
+        await page.mouse.move(0, 0);
+        await headerSearch(page).fill("apple");
+        const suggestion = page.getByText(SUGGESTED[1].title, { exact: true }).locator("visible=true").first();
+        await suggestion.waitFor({ timeout: 10_000 });
+        await suggestion.click();
+        await page.getByText(`Search result for ${SUGGESTED[1].title}`).waitFor({ timeout: 10_000 });
+        await settle(page);
+        const sent = searches().slice(before);
+        assert.equal(sent.length, 1, `one request for the suggestion: ${sent.join(", ")}`);
+        assert.equal(sent[0].searchParams.get("q"), SUGGESTED[1].title);
+        assert.equal(sent[0].searchParams.get("diets"), null, "the saved diet must not hide the suggested recipe");
+        assert.equal(await page.getByTestId("recipes-applied-filters").count(), 0, "no \"Filtered by\" bar for a cleared filter");
         await page.close();
       }
     } finally {
