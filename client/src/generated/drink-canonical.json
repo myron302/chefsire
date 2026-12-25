@@ -13550,7 +13550,7 @@
         "id": "whiskey-1",
         "name": "Old Fashioned",
         "description": "The grandfather of cocktails - bourbon, sugar, bitters",
-        "image": "/images/drinks/potent-potables/premium/old-fashioned.svg",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/old-fashioned.webp",
         "spiritType": "Bourbon",
         "origin": "Louisville, Kentucky",
         "glassware": "Old Fashioned Glass",
@@ -13655,6 +13655,7 @@
         "id": "whiskey-3",
         "name": "Manhattan",
         "description": "Sophisticated blend of whiskey and vermouth",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/manhattan.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New York City, USA",
         "glassware": "Coupe Glass",
@@ -13695,8 +13696,7 @@
           "Stir for 30 seconds until very cold",
           "Strain into chilled coupe",
           "Garnish with cherry"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -13761,6 +13761,7 @@
         "id": "whiskey-4",
         "name": "Whiskey Sour",
         "description": "Classic sour with whiskey, lemon, and egg white",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-sour.webp",
         "spiritType": "Bourbon",
         "origin": "United States",
         "glassware": "Coupe Glass",
@@ -13802,8 +13803,7 @@
           "Add ice and shake hard for 15 seconds",
           "Strain into coupe",
           "Add bitters design on foam"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -13869,6 +13869,7 @@
         "id": "whiskey-6",
         "name": "Sazerac",
         "description": "New Orleans classic with rye and absinthe rinse",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/sazerac.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New Orleans, Louisiana",
         "glassware": "Old Fashioned Glass",
@@ -13911,8 +13912,7 @@
           "Add rye and ice, stir",
           "Strain into prepared glass",
           "Express lemon peel and discard"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -13924,6 +13924,7 @@
         "id": "whiskey-2",
         "name": "Mint Julep",
         "description": "Kentucky Derby classic with bourbon and fresh mint",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/mint-julep.webp",
         "spiritType": "Bourbon",
         "origin": "Southern United States",
         "glassware": "Julep Cup",
@@ -13967,8 +13968,7 @@
           "Stir until cup is frosted",
           "Top with more crushed ice",
           "Garnish with mint sprig and powdered sugar"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -16334,6 +16334,7 @@
         "id": "hot-2",
         "name": "Hot Toddy",
         "description": "Warm whiskey with honey, lemon, and spices",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/hot-toddy.webp",
         "spiritType": "Bourbon",
         "origin": "Scotland",
         "glassware": "Irish Coffee Glass",
@@ -16378,8 +16379,7 @@
           "Add bourbon, cinnamon stick, and cloves",
           "Stir gently",
           "Garnish with lemon wheel and star anise"
-        ],
-        "image": "/images/drinks/potent-potables/hot-drinks.svg"
+        ]
       }
     },
     {
@@ -22458,6 +22458,7 @@
         "id": "whiskey-5",
         "name": "Boulevardier",
         "description": "Whiskey Negroni with bourbon, Campari, vermouth",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/boulevardier.webp",
         "spiritType": "Bourbon",
         "origin": "Paris, France",
         "glassware": "Old Fashioned Glass",
@@ -22498,8 +22499,7 @@
           "Stir until well-chilled",
           "Strain into old fashioned glass with large ice cube",
           "Express orange peel and garnish"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -22511,6 +22511,7 @@
         "id": "whiskey-7",
         "name": "Whiskey Highball",
         "description": "Simple Japanese-style whiskey and soda",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-highball.webp",
         "spiritType": "Japanese Whisky",
         "origin": "Japan",
         "glassware": "Highball Glass",
@@ -22551,8 +22552,7 @@
           "Top with cold soda water",
           "Stir gently once",
           "Express lemon peel and garnish"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -22564,6 +22564,7 @@
         "id": "whiskey-8",
         "name": "Gold Rush",
         "description": "Modern classic with bourbon, honey, and lemon",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/gold-rush.webp",
         "spiritType": "Bourbon",
         "origin": "New York City, USA",
         "glassware": "Old Fashioned Glass",
@@ -22604,8 +22605,7 @@
           "Shake hard for 10 seconds",
           "Strain into old fashioned glass with fresh ice",
           "Garnish with lemon wheel"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -22617,6 +22617,7 @@
         "id": "whiskey-9",
         "name": "New York Sour",
         "description": "Whiskey sour with red wine float",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/new-york-sour.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New York City, USA",
         "glassware": "Old Fashioned Glass",
@@ -22659,8 +22660,7 @@
           "Strain into glass with ice",
           "Carefully float red wine on top using spoon",
           "Garnish with lemon"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -22672,6 +22672,7 @@
         "id": "whiskey-11",
         "name": "Whiskey Smash",
         "description": "Refreshing bourbon with lemon and mint",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-smash.webp",
         "spiritType": "Bourbon",
         "origin": "United States",
         "glassware": "Old Fashioned Glass",
@@ -22714,8 +22715,7 @@
           "Shake hard",
           "Strain into glass with fresh ice",
           "Garnish with mint sprig"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     {
@@ -22727,6 +22727,7 @@
         "id": "whiskey-12",
         "name": "Paper Plane",
         "description": "Modern equal-parts cocktail with bourbon and Aperol",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/paper-plane.webp",
         "spiritType": "Bourbon",
         "origin": "Chicago, USA",
         "glassware": "Coupe Glass",
@@ -22766,8 +22767,7 @@
           "Add all ingredients to shaker with ice",
           "Shake for 10 seconds until well-chilled",
           "Strain into chilled coupe glass"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     }
   ],
@@ -36322,7 +36322,7 @@
         "id": "whiskey-1",
         "name": "Old Fashioned",
         "description": "The grandfather of cocktails - bourbon, sugar, bitters",
-        "image": "/images/drinks/potent-potables/premium/old-fashioned.svg",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/old-fashioned.webp",
         "spiritType": "Bourbon",
         "origin": "Louisville, Kentucky",
         "glassware": "Old Fashioned Glass",
@@ -36427,6 +36427,7 @@
         "id": "whiskey-3",
         "name": "Manhattan",
         "description": "Sophisticated blend of whiskey and vermouth",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/manhattan.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New York City, USA",
         "glassware": "Coupe Glass",
@@ -36467,8 +36468,7 @@
           "Stir for 30 seconds until very cold",
           "Strain into chilled coupe",
           "Garnish with cherry"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "negroni": {
@@ -36533,6 +36533,7 @@
         "id": "whiskey-4",
         "name": "Whiskey Sour",
         "description": "Classic sour with whiskey, lemon, and egg white",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-sour.webp",
         "spiritType": "Bourbon",
         "origin": "United States",
         "glassware": "Coupe Glass",
@@ -36574,8 +36575,7 @@
           "Add ice and shake hard for 15 seconds",
           "Strain into coupe",
           "Add bitters design on foam"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "daiquiri": {
@@ -36641,6 +36641,7 @@
         "id": "whiskey-6",
         "name": "Sazerac",
         "description": "New Orleans classic with rye and absinthe rinse",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/sazerac.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New Orleans, Louisiana",
         "glassware": "Old Fashioned Glass",
@@ -36683,8 +36684,7 @@
           "Add rye and ice, stir",
           "Strain into prepared glass",
           "Express lemon peel and discard"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "mint-julep": {
@@ -36696,6 +36696,7 @@
         "id": "whiskey-2",
         "name": "Mint Julep",
         "description": "Kentucky Derby classic with bourbon and fresh mint",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/mint-julep.webp",
         "spiritType": "Bourbon",
         "origin": "Southern United States",
         "glassware": "Julep Cup",
@@ -36739,8 +36740,7 @@
           "Stir until cup is frosted",
           "Top with more crushed ice",
           "Garnish with mint sprig and powdered sugar"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "sidecar": {
@@ -39106,6 +39106,7 @@
         "id": "hot-2",
         "name": "Hot Toddy",
         "description": "Warm whiskey with honey, lemon, and spices",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/hot-toddy.webp",
         "spiritType": "Bourbon",
         "origin": "Scotland",
         "glassware": "Irish Coffee Glass",
@@ -39150,8 +39151,7 @@
           "Add bourbon, cinnamon stick, and cloves",
           "Stir gently",
           "Garnish with lemon wheel and star anise"
-        ],
-        "image": "/images/drinks/potent-potables/hot-drinks.svg"
+        ]
       }
     },
     "mulled-wine": {
@@ -45230,6 +45230,7 @@
         "id": "whiskey-5",
         "name": "Boulevardier",
         "description": "Whiskey Negroni with bourbon, Campari, vermouth",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/boulevardier.webp",
         "spiritType": "Bourbon",
         "origin": "Paris, France",
         "glassware": "Old Fashioned Glass",
@@ -45270,8 +45271,7 @@
           "Stir until well-chilled",
           "Strain into old fashioned glass with large ice cube",
           "Express orange peel and garnish"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "whiskey-highball": {
@@ -45283,6 +45283,7 @@
         "id": "whiskey-7",
         "name": "Whiskey Highball",
         "description": "Simple Japanese-style whiskey and soda",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-highball.webp",
         "spiritType": "Japanese Whisky",
         "origin": "Japan",
         "glassware": "Highball Glass",
@@ -45323,8 +45324,7 @@
           "Top with cold soda water",
           "Stir gently once",
           "Express lemon peel and garnish"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "gold-rush": {
@@ -45336,6 +45336,7 @@
         "id": "whiskey-8",
         "name": "Gold Rush",
         "description": "Modern classic with bourbon, honey, and lemon",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/gold-rush.webp",
         "spiritType": "Bourbon",
         "origin": "New York City, USA",
         "glassware": "Old Fashioned Glass",
@@ -45376,8 +45377,7 @@
           "Shake hard for 10 seconds",
           "Strain into old fashioned glass with fresh ice",
           "Garnish with lemon wheel"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "new-york-sour": {
@@ -45389,6 +45389,7 @@
         "id": "whiskey-9",
         "name": "New York Sour",
         "description": "Whiskey sour with red wine float",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/new-york-sour.webp",
         "spiritType": "Rye Whiskey",
         "origin": "New York City, USA",
         "glassware": "Old Fashioned Glass",
@@ -45431,8 +45432,7 @@
           "Strain into glass with ice",
           "Carefully float red wine on top using spoon",
           "Garnish with lemon"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "whiskey-smash": {
@@ -45444,6 +45444,7 @@
         "id": "whiskey-11",
         "name": "Whiskey Smash",
         "description": "Refreshing bourbon with lemon and mint",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-smash.webp",
         "spiritType": "Bourbon",
         "origin": "United States",
         "glassware": "Old Fashioned Glass",
@@ -45486,8 +45487,7 @@
           "Shake hard",
           "Strain into glass with fresh ice",
           "Garnish with mint sprig"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     },
     "paper-plane": {
@@ -45499,6 +45499,7 @@
         "id": "whiskey-12",
         "name": "Paper Plane",
         "description": "Modern equal-parts cocktail with bourbon and Aperol",
+        "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/paper-plane.webp",
         "spiritType": "Bourbon",
         "origin": "Chicago, USA",
         "glassware": "Coupe Glass",
@@ -45538,10 +45539,9 @@
           "Add all ingredients to shaker with ice",
           "Shake for 10 seconds until well-chilled",
           "Strain into chilled coupe glass"
-        ],
-        "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg"
+        ]
       }
     }
   },
-  "generatedAt": "2026-10-27T07:52:35.791Z"
+  "generatedAt": "2026-12-25T22:28:30.589Z"
 }
