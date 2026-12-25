@@ -162,10 +162,10 @@ const mod: CaseModule = {
         const s = await session(U.owner, await recipe());
         await insert("cook_together_participants", { session_id: s, user_id: U.owner });
         await insert("cook_together_participants", { session_id: s, user_id: U.customer });
-        return { url: `/api/cook-together/${s}/complete`, body: { recordingUrl: "https://example.invalid/r.mp4" }, probe: sessionProbe(s), attempts: other(403, [
+        return { url: `/api/cook-together/${s}/complete`, body: { recordingUrl: "/uploads/fixture-recording.mp4" }, probe: sessionProbe(s), attempts: other(403, [
           { as: "customer", status: 403, why: "a participant is not the host",
             holds: { relation: "a participant of the session", unproved: "the session's recipe is an ordinary one, so GET /api/cook-together/:sessionId answers any member 200 (participants are listed in the body, not gated), and /user/:userId/history is resolveSelfUserId-scoped to the caller, so it answers everyone 200 about themselves; the participant row is inserted directly above" } },
-          { as: "other", body: { recordingUrl: "https://example.invalid/r.mp4", userId: U.owner, hostUserId: U.owner }, status: 403, why: "the host's id in the body is not read" },
+          { as: "other", body: { recordingUrl: "/uploads/fixture-recording.mp4", userId: U.owner, hostUserId: U.owner }, status: 403, why: "the host's id in the body is not read" },
         ]) };
       } },
 

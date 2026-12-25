@@ -4,6 +4,7 @@ import { and, eq, desc, gte, sql } from "drizzle-orm";
 import { db } from "../db";
 import { dailyQuests, questProgress, userDrinkStats, notifications } from "../../shared/schema";
 import { requireAuth, requireAdmin } from "../middleware";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -18,7 +19,7 @@ router.get("/", async (req, res) => {
 
     return res.json({ quests });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -67,7 +68,7 @@ router.get("/daily", requireAuth, async (req, res) => {
 
     return res.json({ quests: userQuests });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -159,7 +160,7 @@ router.post("/:questId/progress", requireAuth, async (req, res) => {
       xpEarned: isComplete ? progress.xpEarned : 0,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -175,7 +176,7 @@ router.post("/create", requireAuth, requireAdmin, async (req, res) => {
 
     return res.json({ quest });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -480,7 +481,7 @@ router.post("/seed", requireAuth, requireAdmin, async (req, res) => {
       quests: inserted
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

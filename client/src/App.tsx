@@ -104,6 +104,10 @@ const QuestsPage = React.lazy(() => import("@/pages/QuestsPage"));
 const RemixesPage = React.lazy(() => import("@/pages/RemixesPage"));
 const SuggestionsPage = React.lazy(() => import("@/pages/SuggestionsPage"));
 const NotFound = React.lazy(() => import("@/pages/not-found"));
+const TermsPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.PrivacyPage })));
+const AboutPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.AboutPage })));
+const ContactPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.ContactPage })));
 
 const DrinksRoutes = React.lazy(() => import("@/pages/drinks/DrinksRoutes"));
 
@@ -121,9 +125,11 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+// The filters provider lives above the app's routes (see App), not here: /recipes/filters is a separate route, and a
+// provider inside this section was replaced on every move between it and the list, so choices made there never arrived.
 function RecipesSection() {
   return (
-    <RecipesFiltersProvider>
+    <>
       <Switch>
         <Route path="/recipes/baby-food/purees" component={BabyFoodPurees} />
         <Route path="/recipes/baby-food/mashed" component={BabyFoodMashed} />
@@ -144,7 +150,7 @@ function RecipesSection() {
           <Redirect to="/recipes" />
         </Route>
       </Switch>
-    </RecipesFiltersProvider>
+    </>
   );
 }
 
@@ -171,6 +177,8 @@ export default function App() {
         <UserProvider>
           <Layout>
             <ErrorBoundary>
+              {/* Above Suspense too: a lazy route that suspends must not reset the recipe filters. */}
+              <RecipesFiltersProvider>
               <React.Suspense fallback={<AppRouteFallback />}>
                 <Switch>
                 {/* Shortlinks (optional nice-to-have) */}
@@ -194,6 +202,12 @@ export default function App() {
                 <Route path="/login"><AuthEntry><Login /></AuthEntry></Route>
                 <Route path="/verify-email" component={VerifyEmailPage} />
                 <Route path="/verify/success" component={VerifySuccessPage} />
+
+                {/* Signed-out site information: linked from signup, verify-email and the footer. These fell to NotFound. */}
+                <Route path="/terms" component={TermsPage} />
+                <Route path="/privacy" component={PrivacyPage} />
+                <Route path="/about" component={AboutPage} />
+                <Route path="/contact" component={ContactPage} />
 
                 <Route path="/profile/drinks">
                   <Redirect to="/drinks/creator-dashboard" />
@@ -423,6 +437,7 @@ export default function App() {
                 <Route component={NotFound} />
                 </Switch>
               </React.Suspense>
+              </RecipesFiltersProvider>
             </ErrorBoundary>
             <Toaster />
             {shouldShowDebugConsole() && <DebugConsole />}

@@ -26,6 +26,8 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { normalizeStoreLayout } from "@shared/store/storeLayout";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 interface StoreCustomizationProps {
   store: any;
@@ -185,8 +187,10 @@ export default function StoreCustomization({
             <CardContent className="space-y-4">
               {config.logo ? (
                 <div className="relative inline-block">
-                  <img
+                  <PolicyImg
+                    field="storeMedia"
                     src={config.logo}
+                    fallbackSrc={MEDIA_PLACEHOLDER}
                     alt="Logo"
                     className="h-32 w-32 object-contain border rounded-lg"
                   />
@@ -374,8 +378,10 @@ export default function StoreCustomization({
               <CardContent className="space-y-4">
                 {config.bannerImage ? (
                   <div className="relative">
-                    <img
+                    <PolicyImg
+                      field="storeMedia"
                       src={config.bannerImage}
+                      fallbackSrc={MEDIA_PLACEHOLDER}
                       alt="Banner"
                       className="w-full h-48 object-cover rounded-lg"
                     />

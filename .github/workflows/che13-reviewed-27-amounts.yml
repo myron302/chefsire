@@ -25,7 +25,7 @@ jobs:
           POSTGRES_USER: che13_release_27_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55440:5432
+          - 15440:5432
         options: >-
           --health-cmd "pg_isready -U che13_release_27_ci -d chefsire_che13_release_27_ci"
           --health-interval 5s
@@ -33,7 +33,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: ''
-      CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:55440/chefsire_che13_release_27_ci
+      CHE13_27_TEST_DATABASE: postgresql://che13_release_27_ci:fixture-only@127.0.0.1:15440/chefsire_che13_release_27_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -3,6 +3,8 @@ import { useParams, useLocation } from 'wouter';
 import { Users, Timer, Trophy, Star, Flame, Share2, Crown, Award, Target, Video, ArrowLeft, Send } from 'lucide-react';
 import { useUser } from '@/contexts/UserContext';
 import { roomAffordances } from './competition-room-rules';
+import { PolicyImg } from '@/components/ui/policy-img';
+import { MEDIA_PLACEHOLDER } from '@/lib/image-fallback';
 
 type Competition = {
   id: string;
@@ -428,7 +430,7 @@ export default function CompetitionRoomPage() {
                         </div>
                       )}
                       {p.finalDishPhotoUrl && (
-                        <img src={p.finalDishPhotoUrl} alt={p.dishTitle || 'Dish'} className="w-full h-40 object-cover rounded-xl mb-3" loading="lazy" />
+                        <PolicyImg field="competitionPhoto" src={p.finalDishPhotoUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt={p.dishTitle || 'Dish'} className="w-full h-40 object-cover rounded-xl mb-3" loading="lazy" />
                       )}
                       <div className="font-bold text-gray-900">{nameOf(p.userId)}</div>
                       <div className="text-sm text-gray-700 font-medium mb-2">{p.dishTitle || 'Dish to be revealed'}</div>

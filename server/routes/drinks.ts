@@ -110,6 +110,17 @@ import { optionalAuth, requireAuth, collectionPromoValidationLimiter } from "../
 import { resolveSelfUserId } from "../lib/self-scope";
 import { WebhooksHelper } from "square";
 import { getSquareClient, getSquareConfigError, requireWebhookKey, squareConfig } from "../lib/square";
+import { NEW_COMMERCE_UNAVAILABLE_CODE, NEW_COMMERCE_UNAVAILABLE_MESSAGE, newCommerceAllowed } from "../lib/new-commerce-gate";
+
+/**
+ * What a visitor is told when drinks checkout cannot start because Square is not configured. It used to be the configuration
+ * error itself plus "Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL ...": operator instructions,
+ * naming the server's settings, shown to members on a public page. The reason now goes to the server log only.
+ */
+const SQUARE_UNAVAILABLE_MESSAGE = "Checkout isn't available right now. Nothing was charged. Please try again later.";
+function logSquareUnavailable(configError: string) {
+  console.warn(`[drinks] checkout refused, Square not configured: ${configError}`);
+}
 import {
   DRINK_ALERT_TYPES,
   sendCreatorDropAlerts,
@@ -125,6 +136,10 @@ import { registerCampaignRoutes } from "./drinks/campaign-routes";
 import { registerDashboardRoutes } from "./drinks/dashboard-routes";
 import { registerPlaybookRoutes } from "./drinks/playbook-routes";
 import { registerRolloutRoutes } from "./drinks/rollout-routes";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+
+/** The member-media refusal in this router's `{ ok, error }` shape (lib/member-media-url). */
+const drinkMediaRefusal = (field: string) => ({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(field) });
 
 const r = Router();
 
@@ -1403,6 +1418,20 @@ const createCreatorCollaborationBodySchema = z.object({
 
 const collectionAccessTypeSchema = z.enum(DRINK_COLLECTION_ACCESS_TYPE_VALUES);
 
+/**
+ * The access and visibility fields of POST /collections, typed exactly as PATCH types them (updateDrinkCollectionBodySchema). Create used
+ * to read them raw: an accessType it did not recognise became "public" even beside isPremium: true and a price, and
+ * isPremium: "true" was not true, so a creator's malformed paid collection was created free and public. Other fields keep
+ * create's existing handling (name and the rest are checked by insertDrinkCollectionSchema below).
+ */
+const createDrinkCollectionAccessSchema = z.object({
+  accessType: collectionAccessTypeSchema.optional(),
+  isPremium: z.boolean().optional(),
+  priceCents: z.number().int().min(0).max(500000).optional(),
+  // Boolean(req.body?.isPublic) made the string "false" public. PATCH has always required a boolean.
+  isPublic: z.boolean().optional(),
+});
+
 const updateDrinkCollectionBodySchema = z.object({
   name: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
@@ -1536,16 +1565,6 @@ function normalizeMembershipPlanSlug(value: unknown, creatorUserId: string) {
 
 function normalizeMembershipBillingInterval(value: unknown): CreatorMembershipBillingInterval {
   return value === "yearly" ? "yearly" : "monthly";
-}
-
-function membershipEndsAt(startedAt: Date, billingInterval: CreatorMembershipBillingInterval) {
-  const next = new Date(startedAt);
-  if (billingInterval === "yearly") {
-    next.setUTCFullYear(next.getUTCFullYear() + 1);
-  } else {
-    next.setUTCMonth(next.getUTCMonth() + 1);
-  }
-  return next;
 }
 
 async function ensureUniqueBundleSlug(baseValue: string, excludeBundleId?: string | null) {
@@ -2194,7 +2213,7 @@ function logCollectionDbUnavailable(route: string, req: any) {
 function collectionServerError(message: string, fallback: string) {
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? fallback : `${fallback}: ${message}`,
+    error: process.env.NODE_ENV === "development" ? `${fallback}: ${message}` : fallback,
   };
 }
 
@@ -2243,7 +2262,7 @@ function collectionDbErrorResponse(error: unknown, fallback: string) {
   const details = classifyCollectionError(error, fallback);
   return {
     ok: false,
-    error: process.env.NODE_ENV === "production" ? details.fallback : `${details.fallback}: ${details.debug}`,
+    error: process.env.NODE_ENV === "development" ? `${details.fallback}: ${details.debug}` : details.fallback,
     code: details.code,
   };
 }
@@ -6861,8 +6880,11 @@ async function instantiateCampaignFromTemplate(input: {
           linkedPromotionId: drop.linkedPromotionId,
         });
       } catch (cause) {
+        // Only a refusal is the template's fault and is told to the member. Anything else is the server failing to check, and goes to the
+        // route's own 500 with its text logged, not answered.
+        if (!(cause instanceof CreatorDropLinkRefusal)) throw cause;
         const error = new Error(
-          `A drop in this template no longer validates (${cause instanceof Error ? cause.message : "invalid link"}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
+          `A drop in this template no longer validates (${cause.message}). Use it without linked drafts (copyLinkedDrafts: false), or fix the drop's links first.`,
         );
         (error as any).status = 409;
         (error as any).code = "LINKED_DRAFT_NO_LONGER_VALID";
@@ -7076,6 +7098,13 @@ async function validateCreatorPostLinkedEntities(input: {
   }
 }
 
+/**
+ * A drop's link that does not hold (the member's mistake, written for them). Distinct from a failure while checking it -- a database
+ * error -- whose text is for the log only: the template path below wrapped ANY failure's message into a 409 the member read, so a driver
+ * error reached them (Codex on #1790).
+ */
+class CreatorDropLinkRefusal extends Error {}
+
 async function validateCreatorDropLinkedEntities(input: {
   creatorUserId: string;
   visibility?: CreatorDropVisibility | null;
@@ -7099,10 +7128,10 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const linkedCollection = collectionRows[0];
     if (!linkedCollection) {
-      throw new Error("Linked collection must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked collection must belong to the creator.");
     }
     if ((linkedCollection.accessType === "membership_only" || !linkedCollection.isPublic) && input.visibility !== "members") {
-      throw new Error("Member-only collections can only be linked from member-visible drops.");
+      throw new CreatorDropLinkRefusal("Member-only collections can only be linked from member-visible drops.");
     }
   }
 
@@ -7114,7 +7143,7 @@ async function validateCreatorDropLinkedEntities(input: {
       .limit(1);
 
     if (!challengeRows[0]) {
-      throw new Error("Linked challenge was not found.");
+      throw new CreatorDropLinkRefusal("Linked challenge was not found.");
     }
   }
 
@@ -7131,15 +7160,15 @@ async function validateCreatorDropLinkedEntities(input: {
 
     const promotion = promotionRows[0];
     if (!promotion || promotion.creatorUserId !== input.creatorUserId) {
-      throw new Error("Linked promotion must belong to the creator.");
+      throw new CreatorDropLinkRefusal("Linked promotion must belong to the creator.");
     }
     if (input.linkedCollectionId && promotion.collectionId !== input.linkedCollectionId) {
-      throw new Error("Linked promotion must match the linked collection.");
+      throw new CreatorDropLinkRefusal("Linked promotion must match the linked collection.");
     }
   }
 
   if (input.dropType === "promo_launch" && !input.linkedPromotionId) {
-    throw new Error("Promo launch drops should link to a promotion.");
+    throw new CreatorDropLinkRefusal("Promo launch drops should link to a promotion.");
   }
 
   if (input.dropType === "member_drop" && input.visibility !== "members") {
@@ -16808,12 +16837,16 @@ async function updateBundleAccessState(
     // locked first, so a grant of that other sale that is writing it commits before the check reads.
     let backedByAnotherSale = false;
     if (purchaseUserId && input.purchaseStatus !== "completed") {
-      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${purchaseUserId} AND bundle_id = ${session.bundleId} FOR UPDATE`);
+      // Typed locals, so raw-sql-catalog can see these are values, not SQL fragments.
+      const buyerId: string = purchaseUserId;
+      const bundleId: string = session.bundleId;
+      const sessionId: string = session.id;
+      await tx.execute(sql`SELECT id FROM drink_bundle_purchases WHERE user_id = ${buyerId} AND bundle_id = ${bundleId} FOR UPDATE`);
       const other = (await tx.execute(sql`
         SELECT 1 FROM drink_bundle_checkout_sessions s
         LEFT JOIN drink_gifts g ON g.checkout_session_id = s.id
-        WHERE s.bundle_id = ${session.bundleId} AND s.id <> ${session.id} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
-          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${purchaseUserId}
+        WHERE s.bundle_id = ${bundleId} AND s.id <> ${sessionId} AND s.status = 'completed' AND s.square_payment_id IS NOT NULL
+          AND CASE WHEN s.purchase_type = 'gift' THEN g.recipient_user_id ELSE s.user_id END = ${buyerId}
         LIMIT 1`)) as unknown;
       backedByAnotherSale = (Array.isArray(other) ? other : (other as { rows?: unknown[] }).rows ?? []).length > 0;
     }
@@ -17546,6 +17579,12 @@ async function reconcileBundleSquareWebhookEventOnce(payload: SquareWebhookEvent
   });
 
   if (!held.claimed) {
+    // As the collection reconciler: an event already found to be no bundle's may be a membership's, and the route sends a
+    // "session_not_found" on to the membership reconciler. Answered "duplicate", a membership delivery that failed (500, so Square
+    // retried) never reached it again (drinks-checkout-square Q25b).
+    if (held.seen?.status === "ignored" && !held.seen.checkoutSessionId) {
+      return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+    }
     if (held.inFlight) return { ok: false, eventId, eventType, reason: "in_flight" } as const;
     return { ok: true, duplicate: true, ignored: true, eventId, eventType } as const;
   }
@@ -17719,16 +17758,63 @@ async function loadLatestMembershipCheckoutSessionForUserCreator(userId: string,
   return rows[0] ?? null;
 }
 
-async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionRecord, squarePaymentId?: string | null, squareOrderId?: string | null) {
+/** The failure reason the verifier writes on a session whose payment Square reports refunded before it was credited (Q25c). */
+const MEMBERSHIP_PAYMENT_REFUNDED_REASON = "Square reports this payment as refunded.";
+
+/** One billing period as a Postgres interval literal, for stacking a period onto (or taking one off) an end date in SQL. */
+function membershipPeriodInterval(billingInterval: CreatorMembershipBillingInterval) {
+  return billingInterval === "yearly" ? "1 year" : "1 month";
+}
+
+/**
+ * Grants the period a session's payment bought. Returns false, writing nothing, when the session was marked refunded after the caller read
+ * Square: the caller's read is then stale, and committing it would credit a refunded payment for good (independent review on #1774; Q25d5).
+ *
+ * A member whose membership still runs (active, or cancelled but not yet at its end) gets the new period STACKED after the current end,
+ * and the run keeps its start. Anyone else starts a fresh run now. Decision 2 of the launch record, 2026-12-18: before it, a payment made
+ * while the member was active was reported done and never credited, so a member who paid in two tabs paid twice for one period (Q26).
+ * The choice is made in the upsert's own SQL, on the row as it stands when it is written, so two grants racing for a member with no row
+ * yet both count: the loser of the insert stacks onto the winner's period instead of overwriting it (Q26c). `startedAt` marks where the
+ * current run began; reconcileMembershipRefund uses it to tell a refunded period still owed from one already used up.
+ */
+async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionRecord, squarePaymentId?: string | null, squareOrderId?: string | null): Promise<boolean> {
   if (!db) throw new Error("Database unavailable");
   const now = new Date();
   const planRows = await db.select().from(creatorMembershipPlans).where(eq(creatorMembershipPlans.id, session.planId)).limit(1);
   const plan = planRows[0];
   if (!plan) throw new Error("Membership plan not found");
-  const endsAt = membershipEndsAt(now, normalizeMembershipBillingInterval(plan.billingInterval));
+  const billingInterval = normalizeMembershipBillingInterval(plan.billingInterval);
+  // Timestamps here are UTC wall-clock without a zone, as Drizzle writes them; `now` is bound the same way. Every period is added in SQL,
+  // fresh or stacked, so the refund's subtraction is the same arithmetic: JS's setUTCMonth overflows (Jan 31 + 1 month = Mar 3) where
+  // Postgres clamps (Feb 28), and a sole payment refunded on Jan 31 then kept three days (independent review on #1779).
+  const nowSql = sql`${now.toISOString()}::timestamp`;
+  const period = membershipPeriodInterval(billingInterval);
+  const freshEnd = sql`${nowSql} + ${period}::interval`;
+  const stillRuns = sql`(${creatorMemberships.status} IN ('active', 'canceled') AND (${creatorMemberships.endsAt} IS NULL OR ${creatorMemberships.endsAt} > ${nowSql}))`;
 
-  await db.transaction(async (tx) => {
-    await tx
+  return db.transaction(async (tx) => {
+    // Lock the session first. A refund seen by another handler either committed its 'failed' before this lock (refused here), or waits
+    // for this grant to commit and then finds the session credited, and ends it (reconcileMembershipSquareWebhookEvent).
+    const [locked] = await tx
+      .select({ status: creatorMembershipCheckoutSessions.status, failureReason: creatorMembershipCheckoutSessions.failureReason })
+      .from(creatorMembershipCheckoutSessions)
+      .where(eq(creatorMembershipCheckoutSessions.id, session.id))
+      .for("update");
+    if (locked?.status === "failed" && locked.failureReason === MEMBERSHIP_PAYMENT_REFUNDED_REASON) return false;
+    // Spent while this grant waited for the lock: another delivery of the same payment (Square sends payment.created, payment.updated and
+    // order.updated almost together, and the member's poll runs beside them) granted it first, or it was granted and then refunded. The
+    // caller's spent check ran before the lock. Granting again would stack a second period for one payment, or revive a refunded sale
+    // (independent review on #1779; Q26e). Before stacking existed a second grant only rewrote the same period, so this was harmless.
+    if (locked?.status === "completed") {
+      const [sale] = await tx
+        .select({ id: creatorMembershipSalesLedger.id })
+        .from(creatorMembershipSalesLedger)
+        .where(eq(creatorMembershipSalesLedger.checkoutSessionId, session.id))
+        .limit(1);
+      if (sale) return true;
+    }
+
+    const [run] = await tx
       .insert(creatorMemberships)
       .values({
         userId: session.userId,
@@ -17736,7 +17822,7 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         planId: session.planId,
         status: "active",
         startedAt: now,
-        endsAt,
+        endsAt: freshEnd,
         canceledAt: null,
         squareSubscriptionId: null,
         paymentReference: squarePaymentId ?? squareOrderId ?? session.providerReferenceId,
@@ -17747,13 +17833,18 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         set: {
           planId: session.planId,
           status: "active",
-          startedAt: now,
-          endsAt,
+          startedAt: sql`CASE WHEN ${stillRuns} THEN ${creatorMemberships.startedAt} ELSE ${nowSql} END`,
+          endsAt: sql`CASE WHEN ${stillRuns} THEN COALESCE(${creatorMemberships.endsAt}, ${nowSql}) + ${membershipPeriodInterval(billingInterval)}::interval ELSE ${freshEnd} END`,
           canceledAt: null,
           paymentReference: squarePaymentId ?? squareOrderId ?? session.providerReferenceId,
           updatedAt: now,
         },
-      });
+      })
+      .returning({ startedAt: creatorMemberships.startedAt });
+    // The sale is dated no earlier than the run it joined. `now` was read before this grant waited on any lock, so a grant that read the
+    // clock first and then stacked onto a run another grant started later would otherwise date its sale before that run, and its refund
+    // would take nothing back (independent review on #1779; Q26f).
+    const saleAt = run?.startedAt && run.startedAt > now ? run.startedAt : now;
 
     const membershipRows = await tx
       .select({ id: creatorMemberships.id })
@@ -17773,6 +17864,9 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         currencyCode: session.currencyCode,
         status: "completed",
         statusReason: null,
+        // The app's clock, never the database default, and never before the run's start: reconcileMembershipRefund counts a sale as inside
+        // the current run by `started_at <= created_at` (Q26d, Q26f).
+        createdAt: saleAt,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -17799,6 +17893,7 @@ async function grantCreatorMembership(session: CreatorMembershipCheckoutSessionR
         updatedAt: now,
       })
       .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+    return true;
   });
 }
 
@@ -17824,16 +17919,46 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
   if (session.status === "completed" && await membershipSaleRecordedForCheckout(session.id)) {
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: active ? existingMembership : null };
   }
-  if (active) {
-    // Already a member through another payment: report the checkout as done, but do NOT mark this session completed. It has not been
-    // paid, and marking it would make it "spent" above, so a payment that does land on its link later would never be credited.
-    return { status: "completed" as CreatorMembershipCheckoutStatus, membership: existingMembership };
-  }
-
+  // An active member's further session is asked about too: if Square says it was paid, the grant stacks its period (Q26). Until
+  // 2026-12-18 this returned "completed" here without asking, so a second paid tab was never credited while the first period ran.
   const verification = await fetchSquareOrderVerification(session as any);
   const parsed = parseSquareOrderState(verification?.order ?? null, verification?.payment ?? null, session.amountCents);
+  if (active && parsed.status !== "completed") {
+    // Already a member through another payment, and this session is not paid: report the checkout as done, but do NOT mark this session
+    // completed (or anything else). Marked completed it would be "spent" above, so a payment that does land on its link later would never
+    // be credited (Q4c).
+    return { status: "completed" as CreatorMembershipCheckoutStatus, membership: existingMembership };
+  }
+  // fetchSquareOrderVerification swallows a failed payments.get and returns no payment, and parseSquareOrderState then calls a COMPLETED
+  // order paid. Without the payment there is nothing to check for a refund, so a refunded membership was granted whenever that one read
+  // failed (independent review on #1769; drinks-checkout-square Q25e). Wait for a readable payment: the poll reports pending, and the
+  // webhook path throws so Square retries. Nothing is written.
+  if (parsed.status === "completed" && !verification?.payment) {
+    return { status: "pending" as CreatorMembershipCheckoutStatus, membership: null, failureReason: null, paymentUnreadable: true };
+  }
+  // A refunded payment keeps status COMPLETED (it gains refunded_money), so parseSquareOrderState calls it completed. Never grant one:
+  // a membership refunded before it was first credited would otherwise be granted by the next poll, and, now that the webhook runs this
+  // too, by the payment.updated Square sends alongside the refund itself (drinks-checkout-square Q25c). A membership already granted is
+  // not touched here (the spent check above returns before this); its refund is reconcileMembershipRefund's (Q25d).
+  if (parsed.status === "completed" && bigintAmountToNumber(verification?.payment?.refundedMoney?.amount) > 0) {
+    const failureReason = MEMBERSHIP_PAYMENT_REFUNDED_REASON;
+    await db
+      .update(creatorMembershipCheckoutSessions)
+      .set({
+        status: "failed",
+        squareOrderId: parsed.squareOrderId ?? session.squareOrderId,
+        squarePaymentId: parsed.squarePaymentId ?? session.squarePaymentId,
+        failureReason,
+        lastVerifiedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
+    return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason };
+  }
   if (parsed.status === "completed") {
-    await grantCreatorMembership(session, parsed.squarePaymentId ?? null, parsed.squareOrderId ?? null);
+    if (!(await grantCreatorMembership(session, parsed.squarePaymentId ?? null, parsed.squareOrderId ?? null))) {
+      return { status: "failed" as CreatorMembershipCheckoutStatus, membership: null, failureReason: MEMBERSHIP_PAYMENT_REFUNDED_REASON };
+    }
     const refreshed = await loadViewerMembershipForCreator(session.userId, session.creatorUserId);
     return { status: "completed" as CreatorMembershipCheckoutStatus, membership: refreshed };
   }
@@ -17848,9 +17973,154 @@ async function verifyMembershipCheckoutSession(session: CreatorMembershipCheckou
       lastVerifiedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(creatorMembershipCheckoutSessions.id, session.id));
+    // Square was read before this write. A webhook (or another poll) may have granted the session meanwhile; written back to pending, it
+    // would no longer be spent, and a later poll would grant its COMPLETED order again and revive a cancelled membership (Q4's bug; the
+    // independent review on #1769; drinks-checkout-square Q25f). A completed session is only ever written by the grant.
+    .where(and(eq(creatorMembershipCheckoutSessions.id, session.id), ne(creatorMembershipCheckoutSessions.status, "completed")));
 
   return { status: parsed.status as CreatorMembershipCheckoutStatus, membership: null, failureReason: parsed.failureReason ?? null };
+}
+
+/**
+ * A refund event for a membership checkout. Until 2026-12-18 these were acknowledged and nothing changed, so a member refunded after
+ * being credited kept the whole period, and the creator's dashboard kept counting the sale (drinks-checkout-square Q25d). Collections and
+ * bundles have always revoked on a completed refund; a membership now does the same, and ends NOW rather than at the period's end.
+ *
+ * Only Square's word counts, never the event body's: the payment that bought the session is read back, then each refund Square lists on
+ * it, and the membership ends only if one of them is COMPLETED. A PENDING refund changes nothing, and its later refund.updated to
+ * COMPLETED ends it then. A failed read throws, so the route answers 500 and Square retries.
+ *
+ * What ends is the period THIS payment bought: one period comes off the end of the membership's current run, and it ends now if no paid
+ * time is left. A refund of an older period from a run that already lapsed, after the member has paid again, marks that sale refunded and
+ * leaves the current period alone (Q25d2). Since 2026-12-18 a payment made while active stacks its period (Q26), so "this payment's
+ * period" is no longer simply "the membership": refunding one of two stacked payments leaves the other's period (Q26b).
+ * The session itself stays 'completed' with its sale row, so it is still spent and no later poll or event can grant it again.
+ */
+async function reconcileMembershipRefund(session: CreatorMembershipCheckoutSessionRecord): Promise<"refunded" | "not_refunded" | "not_credited"> {
+  if (!db) throw new Error("Database unavailable");
+  // Never credited: nothing to take back, and the grant refuses a refunded payment by itself (Q25c).
+  if (session.status !== "completed" || !(await membershipSaleRecordedForCheckout(session.id))) return "not_credited";
+
+  const verification = await fetchSquareOrderVerification(session as any);
+  const payment = verification?.payment ?? null;
+  if (!payment?.id) throw new Error("Square payment for a refunded membership checkout could not be read; Square will retry");
+
+  const squareClient = getSquareClient();
+  let completedRefund = false;
+  for (const refundId of payment.refundIds ?? []) {
+    const refund = (await squareClient.refunds.get({ refundId }))?.refund ?? null;
+    if (refund && refund.paymentId === payment.id && String(refund.status || "").toUpperCase() === "COMPLETED") {
+      completedRefund = true;
+      break;
+    }
+  }
+  if (!completedRefund) return "not_refunded";
+
+  const now = new Date();
+  const nowSql = sql`${now.toISOString()}::timestamp`;
+  const planRows = await db.select({ billingInterval: creatorMembershipPlans.billingInterval }).from(creatorMembershipPlans).where(eq(creatorMembershipPlans.id, session.planId)).limit(1);
+  const period = membershipPeriodInterval(normalizeMembershipBillingInterval(planRows[0]?.billingInterval));
+  const references = [payment.id, session.squarePaymentId, session.squareOrderId, session.providerReferenceId]
+    .filter((value): value is string => typeof value === "string" && value.length > 0);
+  await db.transaction(async (tx) => {
+    // The sale turns refunded once. Only the delivery that turns it takes the period back, so a repeated refund event (Square delivers at
+    // least once) cannot take a second period off a membership that has two stacked (Q26b).
+    const [sale] = await tx
+      .update(creatorMembershipSalesLedger)
+      .set({ status: "refunded", statusReason: "Square reported this membership payment as refunded.", updatedAt: now })
+      .where(and(eq(creatorMembershipSalesLedger.checkoutSessionId, session.id), ne(creatorMembershipSalesLedger.status, "refunded")))
+      .returning({ id: creatorMembershipSalesLedger.id });
+    if (!sale) return;
+    // The period this sale bought is still owed only if the sale belongs to the membership's current run: a run starts at a fresh grant
+    // and every stacked payment after it joins it (grantCreatorMembership). A sale from before the run began bought a period that was
+    // used up and lapsed, so its refund leaves the current run alone (Q25d2). Within the run, one period comes off the end, and if no
+    // paid time is left the membership ends now. A single payment refunded is the whole run, so it ends now, as before (Q25d).
+    const shortened = sql`${creatorMemberships.endsAt} - ${period}::interval`;
+    await tx
+      .update(creatorMemberships)
+      .set({
+        status: sql`CASE WHEN ${shortened} > ${nowSql} THEN ${creatorMemberships.status} ELSE 'expired' END`,
+        endsAt: sql`CASE WHEN ${shortened} > ${nowSql} THEN ${shortened} ELSE LEAST(${creatorMemberships.endsAt}, ${nowSql}) END`,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(creatorMemberships.userId, session.userId),
+        eq(creatorMemberships.creatorUserId, session.creatorUserId),
+        inArray(creatorMemberships.status, ["active", "canceled"]),
+        sql`${creatorMemberships.endsAt} IS NOT NULL`,
+        // Or the membership still names this payment: the rule before 2026-12-18, kept for sales written before it, which were dated
+        // by the database clock (independent review on #1779). A membership naming the payment is always in that payment's run.
+        or(
+          sql`${creatorMemberships.startedAt} <= (SELECT ${creatorMembershipSalesLedger.createdAt} FROM ${creatorMembershipSalesLedger} WHERE ${creatorMembershipSalesLedger.id} = ${sale.id})`,
+          inArray(creatorMemberships.paymentReference, references),
+        ),
+      ));
+  });
+  return "refunded";
+}
+
+/**
+ * A Square webhook for a creator membership's checkout. Reached only when neither the collection nor the bundle reconciler owns the event.
+ *
+ * It trusts nothing in the body except which order to look at: it finds the member's checkout session by that Square order and runs the
+ * same verification the status poll runs, which reads the order and payment back from Square and grants on what Square says. So a body
+ * that claims a payment Square has not taken grants nothing (Q25), and a delivery is idempotent for the same reason the poll is: a
+ * session whose sale is recorded is spent. There is no event table of its own, because no event's content is acted on. A failure throws,
+ * the route answers 500, and Square retries; the bundle reconciler passes the retry back here (Q25b).
+ *
+ * A refund of a membership that was credited ends it now, as a refund of a collection or bundle revokes it. A refund.* event, and the
+ * payment.updated that carries refunded_money, run the verification first and then reconcileMembershipRefund on the session as it stands
+ * AFTER it, read again. Square's word decides both steps; the body only routes, and only hints that a refund may need looking at.
+ * Reading the session again is what closes the race with a grant in flight (independent review on #1774, Q25d5): the grant locks the
+ * session row, so this handler's write either lands first and the grant refuses, or waits, finds the session credited, and ends it.
+ */
+async function reconcileMembershipSquareWebhookEvent(payload: SquareWebhookEventBody) {
+  if (!db) throw new Error("Database unavailable");
+  const eventId = String(payload.event_id || "").trim();
+  const eventType = String(payload.type || "").trim().toLowerCase();
+  if (!eventId || !eventType) return { ok: false, ignored: true, reason: "invalid_event" } as const;
+
+  const { objectType, resource } = extractSquareWebhookObject(payload);
+  const isRefund = eventType.startsWith("refund.");
+  // payment.* and refund.* carry order_id; order.updated carries order_updated.order_id; an order object is its own id.
+  const squareOrderId = typeof resource?.orderId === "string"
+    ? resource.orderId
+    : objectType === "order" && typeof resource?.id === "string"
+      ? resource.id
+      : null;
+  // A refund is found by its payment first. Its order_id is not guaranteed to be the sale's own order (a refund of an itemized order
+  // may name a return order), and a credited session always has its payment recorded (independent review on #1774, Q25d).
+  const refundPaymentId = isRefund && typeof resource?.paymentId === "string" ? resource.paymentId : null;
+  if (!squareOrderId && !refundPaymentId) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+
+  const findSession = async (by: "payment" | "order", value: string | null) => {
+    if (!value) return null;
+    const column = by === "payment" ? creatorMembershipCheckoutSessions.squarePaymentId : creatorMembershipCheckoutSessions.squareOrderId;
+    const rows = await db!.select().from(creatorMembershipCheckoutSessions).where(eq(column, value)).limit(1);
+    return rows[0] ?? null;
+  };
+  const session = (await findSession("payment", refundPaymentId)) ?? (await findSession("order", squareOrderId));
+  if (!session) return { ok: true, ignored: true, eventId, eventType, reason: "session_not_found" } as const;
+
+  if (!isRefund && !eventType.startsWith("payment.") && !eventType.startsWith("order.")) {
+    return { ok: true, ignored: true, eventId, eventType, checkoutSessionId: session.id, reason: "unsupported_event" } as const;
+  }
+
+  const verified = await verifyMembershipCheckoutSession(session);
+  if ("paymentUnreadable" in verified && verified.paymentUnreadable) {
+    // Not a 2xx: Square stops retrying on one, and this payment has not been checked yet (Q25e).
+    throw new Error("Square payment for a membership checkout could not be read; Square will retry");
+  }
+
+  // The payment.updated Square sends when a refund lands is a second door to the same refund, for a refund event that was lost or was
+  // handled before the credit (Q25d4). Its refunded_money only decides whether to ask Square.
+  const refundHint = isRefund || (eventType.startsWith("payment.") && bigintAmountToNumber(resource?.refundedMoney?.amount) > 0);
+  if (refundHint) {
+    const [current] = await db.select().from(creatorMembershipCheckoutSessions).where(eq(creatorMembershipCheckoutSessions.id, session.id)).limit(1);
+    const status = current ? await reconcileMembershipRefund(current) : "not_credited";
+    if (status !== "not_credited") return { ok: true, eventId, eventType, checkoutSessionId: session.id, status } as const;
+  }
+  return { ok: true, eventId, eventType, checkoutSessionId: session.id, status: verified.status } as const;
 }
 
 async function verifyCollectionCheckoutSession(session: DrinkCollectionCheckoutSessionRecord): Promise<SquareCheckoutVerificationResult> {
@@ -18051,7 +18321,8 @@ async function claimGiftForUser(gift: DrinkGiftRecord, userId: string) {
 
     // The checks above read the gift before this transaction, so two accounts claiming at once both passed them and both got the
     // collection: one paid gift, two owners (drinks-checkout-square Q6). Lock the row and decide again on what it holds now.
-    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${gift.id} FOR UPDATE`)) as unknown;
+    const giftId: string = gift.id; // typed, so raw-sql-catalog sees a value
+    const lockedRows = (await tx.execute(sql`SELECT status, recipient_user_id AS "recipientUserId" FROM drink_gifts WHERE id = ${giftId} FOR UPDATE`)) as unknown;
     const locked = (Array.isArray(lockedRows) ? lockedRows : (lockedRows as { rows?: unknown[] }).rows ?? [])[0] as { status: string; recipientUserId: string | null } | undefined;
     if (!locked || locked.status === "revoked") {
       const error = new Error("This gift is no longer available to claim.");
@@ -20795,7 +21066,7 @@ r.post("/submit", requireAuth, async (req, res) => {
     const errorMessage = error instanceof Error ? error.message : String(error);
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to submit drink recipe" : `Failed to submit drink recipe: ${errorMessage}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to submit drink recipe: ${errorMessage}` : "Failed to submit drink recipe",
     });
   }
 });
@@ -20913,7 +21184,7 @@ r.get("/remixes", optionalAuth, async (req, res) => {
     });
     return res.status(500).json({
       ok: false,
-      error: process.env.NODE_ENV === "production" ? "Failed to fetch remix discovery feed" : `Failed to fetch remix discovery feed: ${message}`,
+      error: process.env.NODE_ENV === "development" ? `Failed to fetch remix discovery feed: ${message}` : "Failed to fetch remix discovery feed",
     });
   }
 });
@@ -22309,6 +22580,8 @@ r.post("/drops", requireAuth, async (req, res) => {
       }),
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to create".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to create creator drop"));
   }
@@ -22408,6 +22681,8 @@ r.patch("/drops/:id", requireAuth, async (req, res) => {
       }) : null,
     });
   } catch (error) {
+    // The creator's own mistake (a link that does not hold), written for them: a 400 with the reason, not "Failed to update".
+    if (error instanceof CreatorDropLinkRefusal) return res.status(400).json({ ok: false, error: error.message, code: "DROP_LINK_REFUSED" });
     const message = logCollectionRouteError("/drops/:id", req, error);
     return res.status(500).json(collectionServerError(message, "Failed to update creator drop"));
   }
@@ -23402,7 +23677,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/following-feed] Error loading following drinks feed:", { viewerId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch following drinks feed" : `Failed to fetch following drinks feed: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch following drinks feed: ${message}` : "Failed to fetch following drinks feed" });
   }
 });
 
@@ -23878,7 +24153,7 @@ r.get("/creator/:userId", requireAuth, async (req, res) => {
   } catch (error) {
     console.error("[drinks/creator/:userId] Error fetching creator drink metrics:", { requestedUserId: req.params?.userId, authUserId: req.user?.id, error });
     const message = error instanceof Error ? error.message : String(error);
-    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "production" ? "Failed to fetch creator drink metrics" : `Failed to fetch creator drink metrics: ${message}` });
+    return res.status(500).json({ ok: false, error: process.env.NODE_ENV === "development" ? `Failed to fetch creator drink metrics: ${message}` : "Failed to fetch creator drink metrics" });
   }
 });
 
@@ -24738,10 +25013,16 @@ r.post("/creators/:userId/membership/create-checkout", requireAuth, async (req, 
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling memberships.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
+        code: "SQUARE_NOT_CONFIGURED",
       });
+    }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
     }
 
     const plan = await loadCreatorMembershipPlanByCreatorId(req.params.userId);
@@ -25179,12 +25460,16 @@ r.post("/collections", optionalAuth, async (req, res) => {
 
     await ensureDrinkCollectionsSchema();
 
+    const access = createDrinkCollectionAccessSchema.safeParse(req.body ?? {});
+    if (!access.success) {
+      return res.status(400).json({ ok: false, error: "Invalid collection payload", details: access.error.flatten() });
+    }
     const requestedAccessType = deriveCollectionAccessType({
-      accessType: req.body?.accessType,
-      isPremium: req.body?.isPremium,
+      accessType: access.data.accessType,
+      isPremium: access.data.isPremium,
       fallback: "public",
     });
-    const validation = validateCollectionAccessPayload(requestedAccessType, Number(req.body?.priceCents ?? 0));
+    const validation = validateCollectionAccessPayload(requestedAccessType, access.data.priceCents ?? 0);
     if (!validation.ok) {
       return res.status(400).json({ ok: false, error: validation.error });
     }
@@ -25193,7 +25478,7 @@ r.post("/collections", optionalAuth, async (req, res) => {
       userId: req.user.id,
       name: req.body?.name,
       description: normalizeCollectionDescription(req.body?.description),
-      isPublic: Boolean(req.body?.isPublic),
+      isPublic: access.data.isPublic ?? false,
       accessType: requestedAccessType,
       isPremium: requestedAccessType !== "public",
       priceCents: validation.normalizedPrice,
@@ -25708,7 +25993,10 @@ r.post("/gifts/:token/claim", requireAuth, async (req, res) => {
       ? Number((error as { status?: unknown }).status || 500)
       : 500;
     const message = logCollectionRouteError("/gifts/:token/claim", req, error);
-    return res.status(status).json({ ok: false, error: error instanceof Error ? error.message : message });
+    // claimGiftForUser's own refusals (410 revoked, 409 claimed) carry a status and a message written for the member. Anything else is
+    // the server's failure, and its message (a driver error, say) is for the log only (routes/error-detail-sweep.test.ts).
+    if (status >= 400 && status < 500 && error instanceof Error) return res.status(status).json({ ok: false, error: error.message });
+    return res.status(500).json(collectionServerError(message, "Failed to claim gift"));
   }
 });
 
@@ -26001,11 +26289,16 @@ r.post("/bundles/:id/create-checkout", requireAuth, async (req, res) => {
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling premium bundle checkout.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
+    }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
     }
 
     const parsedBody = createCheckoutBodySchema.safeParse(req.body ?? {});
@@ -28782,7 +29075,11 @@ r.post("/collections/payments/square/webhook", async (req, res) => {
 
     const payload = (req.body ?? {}) as SquareWebhookEventBody;
     const collectionResult = await reconcileSquareWebhookEvent(payload);
-    const result = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    const bundleResult = collectionResult.reason === "session_not_found" ? await reconcileBundleSquareWebhookEvent(payload) : collectionResult;
+    // Neither a collection nor a bundle: it may be a creator membership's payment. Before this, a membership was credited only when the
+    // member's own browser polled the status route, so a member who paid and closed the tab waited for their next visit, and one who then
+    // opened a second checkout was never credited at all (the poll reads only the latest session). drinks-checkout-square Q25.
+    const result = bundleResult.reason === "session_not_found" ? await reconcileMembershipSquareWebhookEvent(payload) : bundleResult;
     if (result.reason === "in_flight") {
       // Another delivery of this event holds it and has not finished. Not a 2xx: Square stops retrying on one, and if that holder dies
       // the event would be lost. A later retry finds it finished (a duplicate) or abandoned (reclaimed). drinks-checkout-square Q13.
@@ -28827,11 +29124,16 @@ r.post("/collections/:id/create-checkout", requireAuth, promoBearingCheckoutLimi
 
     const configError = getSquareConfigError();
     if (configError) {
+      logSquareUnavailable(configError);
       return res.status(503).json({
         ok: false,
-        error: `${configError} Set SQUARE_ENV, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, and APP_BASE_URL before enabling premium collection checkout.`,
+        error: SQUARE_UNAVAILABLE_MESSAGE,
         code: "SQUARE_NOT_CONFIGURED",
       });
+    }
+    // Before any read, row or Square call: may this member start a NEW purchase at all? (lib/new-commerce-gate)
+    if (!newCommerceAllowed(req.user!.id, "drinks")) {
+      return res.status(503).json({ ok: false, error: NEW_COMMERCE_UNAVAILABLE_MESSAGE, code: NEW_COMMERCE_UNAVAILABLE_CODE });
     }
 
     const parsedBody = createCheckoutBodySchema.safeParse(req.body ?? {});
@@ -29398,6 +29700,7 @@ r.post("/custom-drinks", requireAuth, async (req, res) => {
       ...req.body,
       userId: req.user.id,
     });
+    if (!memberMediaUrlAllowed(drinkData.imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
     
     const drink = await storage.createCustomDrink(drinkData);
     res.status(201).json({ ok: true, drink });
@@ -29425,6 +29728,15 @@ r.patch("/custom-drinks/:id", requireAuth, async (req, res) => {
     const parsed = customDrinkOwnerPatchSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       return res.status(400).json({ ok: false, error: "Invalid drink data", details: parsed.error.errors });
+    }
+    // A new image must be a ChefSire upload; the drink's current image is kept as it is (Codex, #1807). The current one is
+    // read only for the caller's OWN drink: anyone else's, or none, answers the same 404 as the update itself would, so
+    // this adds no way to tell a private drink from a missing one.
+    const imageUrl = (parsed.data as { imageUrl?: unknown }).imageUrl;
+    if (!memberMediaUrlAllowed(imageUrl)) {
+      const current = await storage.getCustomDrink(req.params.id);
+      if (!current || current.userId !== req.user!.id) return res.status(404).json(DRINK_NOT_FOUND);
+      if (!memberMediaUrlAllowed(imageUrl, [current.imageUrl])) return res.status(400).json(drinkMediaRefusal("imageUrl"));
     }
     const updated = await storage.updateOwnedCustomDrink(req.params.id, req.user!.id, toCustomDrinkOwnerPatch(parsed.data));
     if (!updated) return res.status(404).json(DRINK_NOT_FOUND);
@@ -29461,6 +29773,8 @@ r.post("/custom-drinks/:id/photo", requireAuth, async (req, res) => {
       imageUrl: req.body?.imageUrl,
       caption: req.body?.caption,
     });
+    // A drink photo can also become the drink's own image (storage.createOwnedDrinkPhoto), so it is a ChefSire upload too.
+    if (!memberMediaUrlAllowed(photoData.imageUrl)) return res.status(400).json(drinkMediaRefusal("imageUrl"));
 
     const photo = await storage.createOwnedDrinkPhoto(photoData, req.user!.id);
     if (!photo) return res.status(404).json(DRINK_NOT_FOUND);

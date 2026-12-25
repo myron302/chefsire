@@ -19,7 +19,7 @@ const apiSuggestion = {
   id: "recipe-1",
   postId: "post-1",
   title: "Garlic Pasta",
-  imageUrl: "https://img.example/pasta.jpg",
+  imageUrl: "https://www.themealdb.com/images/media/meals/pasta.jpg",
   ingredients: ["pasta", "garlic", "olive oil", "parmesan"],
   instructions: ["boil"],
   cookTime: 25,
@@ -102,7 +102,7 @@ test("the recipe link uses the recipe id, and image / cook time / difficulty com
   assert.equal(recipe.id, "recipe-1");
   const html = render(recipe);
   assert.match(html, /href="\/recipe\/recipe-1"/);
-  assert.match(html, /src="https:\/\/img\.example\/pasta\.jpg"/);
+  assert.match(html, /src="https:\/\/www\.themealdb\.com\/images\/media\/meals\/pasta\.jpg"/);
   assert.match(html, />25 min</);
   assert.match(html, />easy</);
 });

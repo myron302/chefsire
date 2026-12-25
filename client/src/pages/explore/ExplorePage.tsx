@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePolicySrc } from "@/components/ui/policy-img";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -60,7 +61,8 @@ const SAMPLE_EXPLORE_POSTS: Post[] = [
 ];
 
 function ExploreTile({ post }: { post: Post }) {
-  const imageUrl = post.image || post.imageUrl || "";
+  // Render privacy: a stored address the policy refuses for posts is never handed to the browser (shared/image-source-policy.ts).
+  const imageUrl = usePolicySrc(post.image || post.imageUrl || "", "post") ?? "";
   
   return (
     <div className="relative w-full bg-white border rounded-lg shadow-sm overflow-hidden group">

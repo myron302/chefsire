@@ -40,6 +40,8 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { MEDIA_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg, PolicyVideo } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type Club = {
   id: string;
@@ -420,7 +422,7 @@ export default function ClubPage() {
     mutationFn: async () => {
       if (!user?.id) throw new Error("You must be logged in");
       if (!isMember) throw new Error("Join the club to post");
-      if (!newPostImagePreview.trim()) throw new Error("Please add a photo/video (upload or URL)");
+      if (!newPostImagePreview.trim()) throw new Error("Please upload a photo or video");
 
       const tags = newPostTags.map((t) => t.trim()).filter(Boolean);
 
@@ -628,13 +630,15 @@ export default function ClubPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <Card className="overflow-hidden">
-          {club.coverImage ? (
-            <div className="h-44 w-full">
-              <img src={club.coverImage} alt={club.name} className="w-full h-full object-cover" />
-            </div>
-          ) : (
-            <div className="h-44 w-full bg-slate-200" />
-          )}
+          <div className="h-44 w-full">
+            <PolicyImg
+              field="clubCover"
+              src={club.coverImage}
+              alt={club.name}
+              className="w-full h-full object-cover"
+              fallback={<div className="h-full w-full bg-slate-200" />}
+            />
+          </div>
 
           <CardContent className="py-6">
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
@@ -818,20 +822,6 @@ export default function ClubPage() {
                               className="hidden"
                             />
 
-                            <p className="text-xs text-slate-500">Or paste a media URL</p>
-                            <Input
-                              placeholder="https://example.com/image.jpg or .mp4"
-                              value={newPostImagePreview}
-                              onChange={(e) => {
-                                const url = e.target.value;
-                                setNewPostImagePreview(url);
-                                if (!url) {
-                                  setNewPostMediaKind("");
-                                  return;
-                                }
-                                setNewPostMediaKind(isVideoUrl(url) ? "video" : "image");
-                              }}
-                            />
                           </div>
                         )}
                       </div>
@@ -1272,9 +1262,9 @@ export default function ClubPage() {
 
                       {p.imageUrl ? (
                         isVideoUrl(p.imageUrl) ? (
-                          <video src={p.imageUrl} controls className="w-full rounded-lg max-h-[520px] object-cover" />
+                          <PolicyVideo field="clubPost" src={p.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} controls className="w-full rounded-lg max-h-[520px] object-cover" />
                         ) : (
-                          <img src={p.imageUrl} alt="Post media" className="w-full rounded-lg max-h-[520px] object-cover" />
+                          <PolicyImg field="clubPost" src={p.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt="Post media" className="w-full rounded-lg max-h-[520px] object-cover" />
                         )
                       ) : null}
 

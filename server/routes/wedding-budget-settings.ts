@@ -2,6 +2,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const r = Router();
 
@@ -70,7 +71,7 @@ r.get("/budget-settings", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Budget] fetch budget settings error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -129,7 +130,7 @@ r.post("/budget-settings", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Budget] save budget settings error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

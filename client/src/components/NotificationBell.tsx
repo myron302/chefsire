@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef, type ReactNode } from "react";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUser } from "@/contexts/UserContext";
 import { formatDistanceToNow } from "date-fns";
+import { usePolicySrc } from "@/components/ui/policy-img";
 
 type Notification = {
   id: string;
@@ -24,6 +25,19 @@ type Notification = {
   priority?: string | null;
   createdAt: string;
 };
+
+/**
+ * A notification's picture: a snapshot of the actor's avatar (or a product's first image) taken when the notice was written and never
+ * refreshed, so it can still hold an address written before #1807. A refused address shows the type's icon and is never requested.
+ */
+export function NotificationThumb({ imageUrl, icon }: { imageUrl?: string | null; icon: ReactNode }) {
+  const src = usePolicySrc(imageUrl, "notification");
+  return src ? (
+    <img src={src} alt="" className="w-10 h-10 rounded-full object-cover" />
+  ) : (
+    <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">{icon}</div>
+  );
+}
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { credentials: "include", ...(init || {}) });
@@ -212,13 +226,7 @@ export default function NotificationBell() {
               >
                 <div className="flex items-start gap-3 w-full">
                   <div className="flex-shrink-0 text-2xl">
-                    {n.imageUrl ? (
-                      <img src={n.imageUrl} alt="" className="w-10 h-10 rounded-full object-cover" />
-                    ) : (
-                      <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                        {iconFor(n.type)}
-                      </div>
-                    )}
+                    <NotificationThumb imageUrl={n.imageUrl} icon={iconFor(n.type)} />
                   </div>
 
                   <div className="flex-1 min-w-0">

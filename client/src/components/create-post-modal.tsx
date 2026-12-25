@@ -309,7 +309,7 @@ export default function CreatePostModal({ open, onOpenChange }: CreatePostModalP
     }
 
     if (!imageUrl) {
-      toast({ variant: "destructive", description: "Please add an image (upload or paste URL)" });
+      toast({ variant: "destructive", description: "Please upload an image" });
       return false;
     }
 
@@ -491,16 +491,6 @@ export default function CreatePostModal({ open, onOpenChange }: CreatePostModalP
                   className="hidden"
                 />
 
-                <p className="text-xs text-muted-foreground">or paste URL</p>
-                <Input
-                  type="url"
-                  placeholder="https://example.com/image.jpg"
-                  value={imageUrl}
-                  onChange={(e) => {
-                    setImageUrl(e.target.value);
-                    if (e.target.value) setImagePreview(e.target.value);
-                  }}
-                />
               </div>
             )}
           </div>

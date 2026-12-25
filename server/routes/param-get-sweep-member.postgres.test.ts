@@ -256,7 +256,7 @@ if (!PG_URL) {
     "/api/posts/comments/likes/:userId/:commentId": { url: () => `/api/posts/comments/likes/${f.member}/${f.comment}`, shows: () => "\"isLiked\":true" },
     "/api/posts/comments/:commentId/likes": { url: () => `/api/posts/comments/${f.comment}/likes`, shows: () => `Display of ${f.member}` },
     "/api/posts/follows/:followerId/:followingId": { url: () => `/api/posts/follows/${f.member}/${f.other}`, shows: () => "\"isFollowing\":true" },
-    "/api/users/:id/avatar": { url: () => `/api/users/${f.member}/avatar`, expect: 302, why: "an https avatar is answered with a redirect to it" },
+    "/api/users/:id/avatar": { url: () => `/api/users/${f.member}/avatar`, expect: 404, why: "the fixture avatar is an outside https address; since 2026-12-20 only a ChefSire upload is redirected to (shared/image-source-policy.ts)" },
     "/api/users/:id": { url: () => `/api/users/${f.member}`, shows: () => `Display of ${f.member}` },
     "/api/users/username/:username": { url: () => `/api/users/username/${f.username}`, shows: () => `Display of ${f.member}` },
     "/api/users/:id/suggested": { url: () => `/api/users/${f.member}/suggested`, shows: () => f.stranger, why: "suggestions are chefs; the stranger is the one chef" },

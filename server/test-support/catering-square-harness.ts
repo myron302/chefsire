@@ -7,6 +7,7 @@
  * database and drops it. Never production. Callers must set the Square application/encryption env before importing this module's
  * consumers (see `prepareCateringSquareEnvironment`).
  */
+import { allowSandboxCommerce } from "./sandbox-commerce-allowlist";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import pg from "pg";
@@ -87,9 +88,14 @@ export async function createCateringSquareHarness(databaseUrl: string, options: 
     setClock(value: Date | null) { clock = value; },
     q: async (text: string, params?: unknown[]) => (await pool.query(text, params)).rows,
 
-    async user(label: string) {
+    /**
+     * A member. By default they are also named on the Catering sandbox purchase allowlist, as an operator would list a tester, because
+     * these suites test the payment machinery past the new-commerce gate. `{ sandboxTester: false }` makes an unlisted member, for the gate.
+     */
+    async user(label: string, options: { sandboxTester?: boolean } = {}) {
       const id = `${label}-${randomUUID().slice(0, 8)}`;
       await pool.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $1::text, $1::text || '@test.invalid', $1::text)`, [id]);
+      if (options.sandboxTester !== false) allowSandboxCommerce("catering", id);
       return id;
     },
 

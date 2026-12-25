@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
+import { allowSandboxCommerce, configureSandboxMarketplaceSettings } from "../test-support/sandbox-commerce-allowlist";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -161,6 +162,10 @@ if (!PG_URL) {
     assert.equal(signup.status, 200, signup.text);
     assert.deepEqual(signup.json, verificationReply);
     state.userId = (await local.query("SELECT id FROM users WHERE email = $1", [member.email])).rows[0].id;
+    // J4b places a Marketplace order as this member, which needs Square configured and the member named as a sandbox tester
+    // (lib/new-commerce-gate). The gate's refusal of an unlisted member is new-commerce-gate.postgres.test.ts's job.
+    configureSandboxMarketplaceSettings();
+    allowSandboxCommerce("marketplace", state.userId);
     assert.ok(state.userId);
     assert.equal(jar.auth, "", "signup does not sign anyone in");
 

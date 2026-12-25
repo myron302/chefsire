@@ -416,7 +416,7 @@ router.post("/", requireAuth, async (req: Request, res: Response) => {
       return sendCreateReviewError(res, {
         status: 500,
         error: "Failed to save recipe from external source",
-        details: saveError?.message || "Unable to resolve recipe id",
+        details: "Unable to resolve recipe id", // the error itself is in the diagnostics log above, under this requestId
         stage: diagnostics.getStage(),
         requestId: diagnostics.requestId,
         debug: debugContext,
@@ -605,7 +605,7 @@ router.post("/", requireAuth, async (req: Request, res: Response) => {
     return sendCreateReviewError(res, {
       status: 500,
       error: "Failed to create review",
-      details: (errorObj as any).message || "Unknown error",
+      details: "See the server log for this requestId", // the error itself is logged above (create.review.failed); never answered
       stage: diagnostics.getStage(),
       requestId: diagnostics.requestId,
       debug: debugContext,

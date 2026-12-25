@@ -1,6 +1,6 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Loader2, LayoutGrid, List } from "lucide-react";
 import type { ContentSourceFilter } from "@shared/content-source";
@@ -17,6 +17,8 @@ import {
   fetchSearchRecipes,
   getSourceFilterFromUrlParam,
   hasRecipeSearchFilters,
+  describeRecipeSearchFilters,
+  recipesListHref,
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
@@ -39,7 +41,9 @@ export default function RecipesListPage() {
   const firstRequest = React.useRef<AbortController | null>(null);
   const nextRequest = React.useRef<AbortController | null>(null);
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
-  const { state: filterState, setQ: setFilterQuery } = useRecipesFilters();
+  const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
+  const [, setLocation] = useLocation();
+  const filterEffectArmed = React.useRef(false);
 
   const activeFilters = React.useMemo(
     () => ({
@@ -52,6 +56,10 @@ export default function RecipesListPage() {
   );
 
   const hasStructuredFilters = hasRecipeSearchFilters(activeFilters);
+  // The bar describes the request that produced what is on screen, not the saved choices: "Random" (or any unfiltered load)
+  // shows unfiltered recipes, and must not sit under "Filtered by" while the choices are still saved for the filters page.
+  const [shownFilters, setShownFilters] = React.useState<RecipeSearchFilters | undefined>(undefined);
+  const appliedFilterLabels = describeRecipeSearchFilters(shownFilters);
 
   // initial load: read ?q=, run search or random
   React.useEffect(() => {
@@ -65,12 +73,17 @@ export default function RecipesListPage() {
       setQ(urlQuery);
       setFilterQuery(urlQuery);
       startNewSearch(urlQuery, source);
-    } else if (hasStructuredFilters) {
-      startNewSearch("", source);
     } else {
-      startRandom(source); // initial random
+      // The address is the search: arriving with none clears the saved one, or the filters page would bring back a search
+      // from an earlier visit and Apply would run it again (Greptile, #1893).
+      setFilterQuery("");
+      if (hasStructuredFilters) startNewSearch("", source);
+      else startRandom(source); // initial random
     }
     return () => {
+      // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
+      // filter-effect run must be skipped like the first, or it starts a random load over the address's search.
+      filterEffectArmed.current = false;
       firstRequest.current?.abort();
       nextRequest.current?.abort();
       firstRequest.current = null;
@@ -82,11 +95,19 @@ export default function RecipesListPage() {
 
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {
-    // Don't override the initial request with the mount-time filter effect.
-    if (firstRequest.current) return;
+    // Skip only the mount-time run: the initial effect above already started the first request. Every later change restarts
+    // the load, even while a request is in flight, which startFirstPage aborts. Returning early while one was in flight let a
+    // "Clear filters" pressed before the filtered answer arrived show that filtered answer under no "Filtered by" bar.
+    if (!filterEffectArmed.current) {
+      filterEffectArmed.current = true;
+      return;
+    }
 
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, sourceFilter);
+    } else {
+      // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
+      startRandom(sourceFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
@@ -100,6 +121,7 @@ export default function RecipesListPage() {
     firstRequest.current = controller;
     nextRequest.current = null;
     appliedLoad.current = intent;
+    setShownFilters(intent.kind === "search" ? intent.filters : undefined);
     setLoadingLabel(intent.kind === "search"
       ? (intent.term ? `Searching for “${intent.term}”…` : "Searching recipes…")
       : "Loading recipes…");
@@ -186,6 +208,8 @@ export default function RecipesListPage() {
   // ---- Handlers
   const handleSearchClick = () => {
     setFilterQuery(q);
+    // The address holds the applied search, so Back, reload and the filters page's Apply all agree with what is shown.
+    setLocation(recipesListHref(q, sourceFilter), { replace: true });
     if (q.trim()) startNewSearch(q);
     else if (hasStructuredFilters) startNewSearch("");
     else startRandom();
@@ -193,6 +217,7 @@ export default function RecipesListPage() {
 
   const handleSourceChange = (source: ContentSourceFilter) => {
     setSourceFilter(source);
+    setLocation(recipesListHref(q, source), { replace: true });
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, source);
     } else {
@@ -230,6 +255,29 @@ export default function RecipesListPage() {
         onRandom={() => startRandom()}
         onSourceChange={handleSourceChange}
       />
+
+      {appliedFilterLabels.length > 0 ? (
+        <div
+          data-testid="recipes-applied-filters"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+        >
+          <span className="font-medium">Filtered by</span>
+          {appliedFilterLabels.map((label) => (
+            <span key={label} className="rounded-full border bg-background px-2 py-0.5">
+              {label}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="ml-auto text-xs underline text-muted-foreground"
+            onClick={() =>
+              setFilterState((s) => ({ ...s, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }))
+            }
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : null}
 
       <RecipesResults
         loading={loading}

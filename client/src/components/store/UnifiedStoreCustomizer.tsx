@@ -49,6 +49,8 @@ import type { StoreProduct } from "@/pages/store/StoreViewerContent";
 import type { StoreSocialProof } from "@shared/store/storeSocialProof";
 import { DEFAULT_SOCIAL_PROOF_VISIBILITY } from "@shared/store/storeSocialProof";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 interface UnifiedStoreCustomizerProps {
   store: any;
@@ -415,8 +417,10 @@ export default function UnifiedStoreCustomizer({ store, products, onSaved, socia
                   <Label className="text-xs">Logo</Label>
                   {c.logo ? (
                     <div className="relative inline-block mt-1">
-                      <img
+                      <PolicyImg
+                        field="storeMedia"
                         src={c.logo}
+                        fallbackSrc={MEDIA_PLACEHOLDER}
                         alt="Logo"
                         className="h-20 w-20 object-contain border rounded-lg"
                       />
@@ -689,8 +693,10 @@ export default function UnifiedStoreCustomizer({ store, products, onSaved, socia
                 <AccordionContent className="pb-4 space-y-3">
                   {c.bannerImage ? (
                     <div className="relative">
-                      <img
+                      <PolicyImg
+                        field="storeMedia"
                         src={c.bannerImage}
+                        fallbackSrc={MEDIA_PLACEHOLDER}
                         alt="Banner"
                         className="w-full h-28 object-cover rounded-lg"
                       />

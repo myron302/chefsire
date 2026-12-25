@@ -8,6 +8,7 @@ import { eq, desc, and, sql } from "drizzle-orm";
 import { optionalAuth, requireAuth } from "../middleware";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { resolveSelfUserId } from "../lib/self-scope";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -227,11 +228,12 @@ router.post("/create", requireAuth, async (req, res) => {
     `);
 
     const session = result.rows[0];
+    const sessionId = String(session.id); // a database row's value, never SQL (raw-sql-catalog)
 
     // Auto-join host as participant
     await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
-      VALUES (${session.id}, ${userId})
+      VALUES (${sessionId}, ${userId})
     `);
 
     res.json({ session });
@@ -358,8 +360,9 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
     const { sessionId } = req.params;
 
     const schema = z.object({
-      recordingUrl: z.string().url().optional(),
-      thumbnailUrl: z.string().url().optional(),
+      // ChefSire uploads only (lib/member-media-url), as every other member media field.
+      recordingUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      thumbnailUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
     });
 
     const data = schema.parse(req.body);

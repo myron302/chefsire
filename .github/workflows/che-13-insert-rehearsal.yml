@@ -24,7 +24,7 @@ jobs:
           POSTGRES_USER: che13_insert_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55438:5432
+          - 15438:5432
         options: >-
           --health-cmd "pg_isready -U che13_insert_ci -d chefsire_che13_insert_ci"
           --health-interval 5s
@@ -32,7 +32,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: ''
-      CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:55438/chefsire_che13_insert_ci
+      CHE13_INSERT_TEST_FIXTURE: postgresql://che13_insert_ci:fixture-only@127.0.0.1:15438/chefsire_che13_insert_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

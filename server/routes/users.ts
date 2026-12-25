@@ -1,8 +1,9 @@
 import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/users.ts
 import { Router } from "express";
+import { isFirstPartyUpload, normalizeR2PublicBase } from "@shared/image-source-policy";
 import { z } from "zod";
-import { storage } from "../storage";
+import { storage, UsernameInvalidError } from "../storage";
 import { requireAuth, optionalAuth } from "../middleware";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
@@ -13,10 +14,14 @@ import { db } from "../db";
 import { startNutritionTrialResponse } from "../lib/nutrition-entitlement";
 import { serviceLocationCoordinates } from "./google";
 import { serializePublicUser } from "../serializers/public-user";
-import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri } from "../lib/inline-avatar";
+import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri, publicAvatarValue } from "../lib/inline-avatar";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 import { effectiveMarketplaceTier, effectiveSubscriptionPresentation } from "../lib/subscription-security";
 
 const r = Router();
+
+/** Longest display name or specialty a member may set; the catering profile's limit for the same columns. */
+const PROFILE_TEXT_MAX = 100;
 
 /**
  * NOTE: This router is mounted at:
@@ -66,9 +71,9 @@ r.get("/:id/avatar", async (req, res) => {
     const avatar = user?.avatar;
     if (!user || !avatar) return res.status(404).end();
     if (!isInlineImageDataUri(avatar)) {
-      // Already a real URL: send the browser there (only same-site paths or https).
-      if (avatar.startsWith("/") && !avatar.startsWith("//")) return res.redirect(302, avatar);
-      if (avatar.startsWith("https://")) return res.redirect(302, avatar);
+      // Already a real URL: redirect only to a ChefSire upload. Until 2026-12-20 this followed ANY https avatar, which let an outside
+      // address stored before #1807 reach a viewer's browser through a first-party path (shared/image-source-policy.ts).
+      if (isFirstPartyUpload(avatar, normalizeR2PublicBase(process.env.R2_PUBLIC_BASE_URL))) return res.redirect(302, avatar);
       return res.status(404).end();
     }
     const decoded = decodeInlineImage(avatar);
@@ -143,8 +148,41 @@ r.put("/:id", requireAuth, async (req, res) => {
       // Blank or null removes the phone; anything else must be a valid number.
       phone: z.string().max(32).nullable().optional(),
     });
-    const { phone, ...profile } = schema.parse(req.body);
+    const { phone, username, ...profile } = schema.parse(req.body);
     const body: Record<string, unknown> = { ...profile };
+    // Display name and specialty: catering's limit for the same two columns (routes/catering.ts), trimmed. They had none here, so one
+    // member's display name could be ~2 MB (the JSON body limit) and ride along on every feed card, comment and DM that shows them. A
+    // value equal to the one stored is kept exactly as it is, as the username is, so a member whose existing value is longer can still
+    // save their other fields: the settings page always sends the display name back.
+    if (profile.displayName !== undefined || profile.specialty !== undefined) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      for (const [field, label] of [["displayName", "Display name"], ["specialty", "Specialty"]] as const) {
+        const typed = profile[field];
+        if (typed === undefined || typed === current[field]) continue;
+        const trimmed = typed.trim();
+        if (trimmed.length > PROFILE_TEXT_MAX) {
+          return res.status(400).json({ message: `${label} can be at most ${PROFILE_TEXT_MAX} characters` });
+        }
+        body[field] = trimmed;
+      }
+    }
+    // Avatar: a new one must be a ChefSire upload (lib/member-media-url). The settings page always sends the current
+    // avatar back, either as stored (an OAuth or legacy outside address) or in its public form (`/api/users/:id/avatar?v=`
+    // for an inline image), so either spelling of the stored value is kept unchanged rather than refused or rewritten.
+    if (profile.avatar !== undefined && profile.avatar !== "") {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      const stored = current.avatar;
+      if (stored && (profile.avatar === stored || profile.avatar === publicAvatarValue(current.id, stored))) {
+        delete body.avatar;
+      } else if (!memberMediaUrlAllowed(profile.avatar)) {
+        return res.status(400).json(memberMediaUrlRefusal("avatar"));
+      }
+    }
+    // Passed as typed: updateUserProfile keeps the member's current name as is, and prepares and checks any other name
+    // (lib/username-rules: trimmed, NFC, no invisible characters, unique ignoring letter case) under a lock.
+    if (username !== undefined) body.username = username;
     if (phone !== undefined) {
       if (phone === null || !phone.trim()) {
         body.phone = null;
@@ -155,8 +193,15 @@ r.put("/:id", requireAuth, async (req, res) => {
       }
     }
 
+    // Nothing left to write (for example only the unchanged avatar was sent): answer the profile as it stands rather than
+    // asking storage for an empty update, which throws (Codex, #1807).
+    if (Object.keys(body).length === 0) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      return res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(current) });
+    }
     // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
-    const updated = await storage.updateUser(req.params.id, body);
+    const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });
     res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
@@ -168,11 +213,12 @@ r.put("/:id", requireAuth, async (req, res) => {
     if (error?.code === "23505" && /phone/i.test(error?.constraint ?? "")) {
       return res.status(400).json({ message: "That phone number is already on another account" });
     }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ message: error.message });
+    if (error?.code === "23505" && /username/i.test(error?.constraint ?? "")) {
+      return res.status(400).json({ message: "That username is taken. Try another" });
+    }
     console.error("PUT /users/:id error", error);
-    res.status(500).json({
-      message: "Failed to update user",
-      error: error?.message || "Unknown error"
-    });
+    res.status(500).json({ message: "Failed to update user" }); // the error itself is logged above, never answered
   }
 });
 

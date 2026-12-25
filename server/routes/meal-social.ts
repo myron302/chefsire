@@ -6,6 +6,7 @@ import { asyncHandler } from "../middleware/error-handler";
 import { mealPlanReviewEntitlementPredicate } from "../lib/meal-plan-entitlement.js";
 import { createRetryableInit, initGuard } from "../lib/retryable-init.js";
 import { createMealPlanWeekSharesTable } from "./meal-planner-week/schema.js";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = Router();
 const SHARED_WEEK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
@@ -499,6 +500,13 @@ router.put("/meal-plan-creators/me", requireAuth, requireMealSocialSchema, async
   const bio = nullableTrim(req.body?.bio);
   const specialty = nullableTrim(req.body?.specialty);
   const avatarUrl = nullableTrim(req.body?.avatarUrl ?? req.body?.avatar_url);
+  // The storefront avatar must be a ChefSire upload (lib/member-media-url); the one already saved is kept as it is.
+  if (avatarUrl !== null) {
+    const userId: string = req.user!.id;
+    const current = await db.execute(sql`SELECT avatar_url FROM meal_plan_creator_profiles WHERE user_id = ${userId}`);
+    const kept = ((current as any).rows ?? []).map((row: { avatar_url: unknown }) => row.avatar_url);
+    if (!memberMediaUrlAllowed(avatarUrl, kept)) return res.status(400).json(memberMediaUrlRefusal("avatarUrl"));
+  }
   const result = await db.execute(sql`
     INSERT INTO meal_plan_creator_profiles (user_id, display_title, bio, specialty, avatar_url, updated_at)
     VALUES (${req.user!.id}, ${displayTitle}, ${bio}, ${specialty}, ${avatarUrl}, NOW())

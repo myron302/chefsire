@@ -5,9 +5,18 @@ import { eq, count, sum, sql, and } from "drizzle-orm";
 import { SUBSCRIPTION_TIERS } from "./subscriptions";
 import { requireAuth, optionalAuth } from "../middleware/auth";
 import { normalizeStoreLayout } from "../../shared/store/storeLayout.js";
+import { isCssColour } from "../../shared/store/css-colour.js";
 import { competitions, competitionParticipants } from "../db/competitions.js";
 import type { StoreSocialProof } from "../../shared/store/storeSocialProof.js";
 import { verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
+import { hideServerError } from "../lib/server-error";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+
+/** Theme colour fields that reach inline CSS (shared/store/storeLayout: `tokens`, and the legacy `colors` it backfills from). */
+const STORE_TOKEN_COLOUR_KEYS = ["primary", "secondary", "accent", "surface", "text"] as const;
+const STORE_LEGACY_COLOUR_KEYS = ["primary", "secondary", "accent"] as const;
+
+export { isCssColour };
 
 const router = Router();
 
@@ -195,13 +204,13 @@ router.post("/", requireAuth, async (req, res) => {
       constraint: error.constraint,
       stack: error.stack?.split('\n').slice(0, 5),
     });
+    // The driver's `detail` (`Key (user_id)=(...) already exists.`) and SQLSTATE are logged above, never answered
+    // (routes/error-detail-sweep.test.ts). stores has two unique keys, so the constraint says which one was hit.
     if (error.code === "23505") {
-      return res.status(400).json({ ok: false, error: "Handle already taken", detail: error.detail });
+      if (/user_id/i.test(String(error.constraint ?? ""))) return res.status(400).json({ ok: false, error: "You already have a store" });
+      return res.status(400).json({ ok: false, error: "Handle already taken" });
     }
-    if (error.code === "42P01") {
-      return res.status(500).json({ ok: false, error: "Stores table does not exist in database. Run: npm run db:push", code: error.code });
-    }
-    res.status(500).json({ ok: false, error: error.message || "Failed to create store", code: error.code });
+    res.status(500).json({ ok: false, error: hideServerError(req, error, "Failed to create store") });
   }
 });
 
@@ -245,6 +254,36 @@ router.patch("/:id", requireAuth, async (req, res) => {
       } as StoreInsert["layout"];
     } else if (layout !== undefined) {
       updateData.layout = normalizeStoreLayout(layout) as StoreInsert["layout"];
+    }
+
+    // The logo and banner a storefront shows must be ChefSire uploads (lib/member-media-url). Checked on the layout
+    // about to be stored, so `customization` and a whole `layout` are held to the same rule; the store's current logo
+    // and banner are kept as they are.
+    if (updateData.layout !== undefined) {
+      const before = normalizeStoreLayout(existing.layout).customization;
+      const after = normalizeStoreLayout(updateData.layout).customization;
+      const kept = [before.logo, before.bannerImage];
+      for (const field of ["logo", "bannerImage"] as const) {
+        if (!memberMediaUrlAllowed(after[field], kept)) {
+          return res.status(400).json({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(`customization.${field}`) });
+        }
+      }
+      // The theme colours are interpolated into inline CSS (StoreHeader's `background` gradient, among others), so a
+      // "colour" of `transparent), url(https://tracker.example/p.png), linear-gradient(transparent` loaded an outside
+      // image on every visit without touching the logo or banner (Codex, #1807). New colours must be a colour; the
+      // store's current values, at the same key, are kept as they are.
+      const colourKeys = [
+        ...STORE_TOKEN_COLOUR_KEYS.map((key) => ["tokens", key] as const),
+        ...STORE_LEGACY_COLOUR_KEYS.map((key) => ["colors", key] as const),
+      ];
+      for (const [group, key] of colourKeys) {
+        const value = (after[group] as Record<string, unknown> | undefined)?.[key];
+        const stored = (before[group] as Record<string, unknown> | undefined)?.[key];
+        if (value === undefined || value === null || value === "" || value === stored) continue;
+        if (!isCssColour(value)) {
+          return res.status(400).json({ ok: false, error: "Store colours must be a colour, such as #FF6B35.", code: "STORE_COLOUR_INVALID", field: `customization.${group}.${key}` });
+        }
+      }
     }
 
     const [updated] = await db

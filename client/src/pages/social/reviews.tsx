@@ -14,10 +14,8 @@ import {
   ThumbsUp,
   ThumbsDown,
   Lightbulb,
-  Share2,
   Bookmark,
   BookmarkCheck,
-  Check,
   ArrowUpNarrowWide,
   Clock,
   SlidersHorizontal,
@@ -25,6 +23,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import type { PostWithUser } from "@shared/schema";
 import { useUser } from "@/contexts/UserContext";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type ParsedReview = {
   businessName: string;
@@ -178,7 +178,6 @@ export default function ReviewsPage() {
   const [activePrice, setActivePrice] = useState<number | null>(null);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [savedIds, setSavedIds] = useState<number[]>([]);
-  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // ✅ NEW: allow deep-linking from global search -> /reviews?q=RestaurantName
@@ -469,8 +468,10 @@ export default function ReviewsPage() {
                     {/* ── Post image (if any) ── */}
                     {post.imageUrl && (
                       <div className="w-full aspect-video bg-muted overflow-hidden">
-                        <img
+                        <PolicyImg
+                          field="post"
                           src={post.imageUrl}
+                          fallbackSrc={MEDIA_PLACEHOLDER}
                           alt={parsed.businessName}
                           className="w-full h-full object-cover"
                         />
@@ -629,27 +630,6 @@ export default function ReviewsPage() {
                               <BookmarkCheck className="h-4 w-4 text-primary" />
                             ) : (
                               <Bookmark className="h-4 w-4" />
-                            )}
-                          </Button>
-
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 px-2"
-                            title="Copy link"
-                            onClick={() => {
-                              navigator.clipboard.writeText(
-                                `${window.location.origin}/posts/${post.id}`
-                              );
-                              setCopiedId(post.id);
-                              toast({ title: "Link copied" });
-                              setTimeout(() => setCopiedId(null), 2000);
-                            }}
-                          >
-                            {copiedId === post.id ? (
-                              <Check className="h-4 w-4 text-emerald-500" />
-                            ) : (
-                              <Share2 className="h-4 w-4" />
                             )}
                           </Button>
 

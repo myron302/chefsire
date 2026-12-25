@@ -2,6 +2,7 @@ import React from 'react';
 import { Store, MapPin, Clock, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PolicyImg, usePolicySrc } from '@/components/ui/policy-img';
 
 export interface StoreHeaderProps {
   store: {
@@ -28,6 +29,10 @@ export interface StoreHeaderProps {
 export const StoreHeader: React.FC<StoreHeaderProps> = ({ store, isOwner, onEdit, themeColors }) => {
   const primary = themeColors?.primary ?? "#FF6B35";
   const secondary = themeColors?.secondary ?? "#2C3E50";
+  // The banner and logo render only when the image-source policy allows them (`storeMedia`: ChefSire uploads); otherwise the
+  // gradient and the store icon show, exactly as for a store with none, and no request is made for the stored address.
+  const bannerSrc = usePolicySrc(store.banner_url, "storeMedia");
+  const logoSrc = usePolicySrc(store.logo_url, "storeMedia");
 
   return (
     <div className="w-full">
@@ -35,13 +40,13 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({ store, isOwner, onEdit
       <div
         className="relative h-48 md:h-64 overflow-hidden"
         style={
-          store.banner_url
+          bannerSrc
             ? undefined
             : { background: `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)` }
         }
       >
-        {store.banner_url ? (
-          <img src={store.banner_url} alt="Store banner" className="w-full h-full object-cover" />
+        {bannerSrc ? (
+          <PolicyImg field="storeMedia" src={bannerSrc} alt="Store banner" className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <Store size={64} className="text-white opacity-40" />
@@ -62,10 +67,10 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({ store, isOwner, onEdit
           <div className="flex items-start gap-4">
             {/* Logo */}
             <div className="w-24 h-24 rounded-lg bg-gray-100 flex-shrink-0 overflow-hidden border-4 border-white shadow"
-              style={!store.logo_url ? { backgroundColor: primary + "22" } : undefined}
+              style={!logoSrc ? { backgroundColor: primary + "22" } : undefined}
             >
-              {store.logo_url ? (
-                <img src={store.logo_url} alt={store.name} className="w-full h-full object-cover" />
+              {logoSrc ? (
+                <PolicyImg field="storeMedia" src={logoSrc} alt={store.name} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
                   <Store size={32} style={{ color: primary }} />

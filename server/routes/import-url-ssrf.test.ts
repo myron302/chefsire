@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { testAuthHeader } from "../test-support/auth-test-env";
-import importRouter from "./import-paprika";
+import importRouter, { setRecipeImportPausedForTests } from "./import-paprika";
+
+// Importing is paused (recipe-import-privacy.postgres.test.ts), so the route refuses before the URL fetcher runs. This suite tests
+// that fetcher's refusals, which must still hold when importing resumes, so it lifts the pause for itself (NODE_ENV=test only).
+setRecipeImportPausedForTests(false);
 
 const app = express();
 app.use(express.json());

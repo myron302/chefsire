@@ -12,6 +12,7 @@ import Sidebar from "@/components/sidebar";
 import MobileNav from "@/components/mobile-nav";
 import NotificationBell from "@/components/NotificationBell";
 import SearchAutocomplete from "@/components/SearchAutocomplete";
+import SiteFooter from "@/components/site-footer";
 import chefLogo from "../asset/logo.jpg";
 
 interface LayoutProps {
@@ -900,7 +901,10 @@ export default function Layout({ children }: LayoutProps) {
       {/* Body */}
       <div className="flex flex-1">
         {user && <Sidebar onCreatePost={handleCreatePost} />}
-        <main className={`flex-1 ${user ? 'lg:ml-64' : ''} pb-16 lg:pb-0`}>{children}</main>
+        <main className={`flex-1 ${user ? 'lg:ml-64' : ''} pb-16 lg:pb-0`}>
+          {children}
+          <SiteFooter />
+        </main>
       </div>
 
       {/* Mobile search */}

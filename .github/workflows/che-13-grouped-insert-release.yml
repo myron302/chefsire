@@ -28,7 +28,7 @@ jobs:
           POSTGRES_USER: che13_grouped_ci
           POSTGRES_PASSWORD: fixture-only
         ports:
-          - 55439:5432
+          - 15439:5432
         options: >-
           --health-cmd "pg_isready -U che13_grouped_ci -d chefsire_che13_grouped_ci"
           --health-interval 5s
@@ -36,7 +36,7 @@ jobs:
           --health-retries 10
     env:
       CI: 'true'
-      CHE13_GROUPED_INSERT_EXACT_FIXTURE: postgresql://che13_grouped_ci:fixture-only@127.0.0.1:55439/chefsire_che13_grouped_ci
+      CHE13_GROUPED_INSERT_EXACT_FIXTURE: postgresql://che13_grouped_ci:fixture-only@127.0.0.1:15439/chefsire_che13_grouped_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -114,7 +114,7 @@ export default function VerifyEmailPage() {
                   2
                 </div>
                 <p className="text-yellow-100 text-sm">
-                  Click the verification link in the email
+                  Open the link in the email and choose your password
                 </p>
               </div>
               <div className="flex items-start space-x-3">

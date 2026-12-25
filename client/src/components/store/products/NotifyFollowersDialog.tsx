@@ -11,6 +11,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { PolicyImg } from "@/components/ui/policy-img";
 
 interface Product {
   id: string;
@@ -112,17 +113,17 @@ export default function NotifyFollowersDialog({
         <div className="space-y-4">
           {/* Product preview */}
           <div className="flex items-center gap-3 p-3 bg-muted rounded-lg">
-            {primaryImage ? (
-              <img
-                src={primaryImage}
-                alt={product.name}
-                className="w-14 h-14 rounded-md object-cover flex-shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-md bg-gray-200 flex items-center justify-center flex-shrink-0">
-                <span className="text-2xl">📦</span>
-              </div>
-            )}
+            <PolicyImg
+              field="product"
+              src={primaryImage}
+              alt={product.name}
+              className="w-14 h-14 rounded-md object-cover flex-shrink-0"
+              fallback={
+                <div className="w-14 h-14 rounded-md bg-gray-200 flex items-center justify-center flex-shrink-0">
+                  <span className="text-2xl">📦</span>
+                </div>
+              }
+            />
             <div className="min-w-0">
               <p className="font-medium text-sm truncate">{product.name}</p>
               <p className="text-sm text-muted-foreground">{price}</p>

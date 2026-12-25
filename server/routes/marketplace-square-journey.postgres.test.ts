@@ -31,6 +31,7 @@ import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
 import { startFakeSquare } from "../test-support/fake-square";
+import { allowSandboxCommerce } from "../test-support/sandbox-commerce-allowlist";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const SANDBOX_ORIGIN = "https://connect.squareupsandbox.com";
@@ -42,6 +43,8 @@ if (!PG_URL) {
   process.env.SQUARE_ENV = "sandbox";
   process.env.SQUARE_ACCESS_TOKEN = "marketplace-journey-test-token";
   process.env.SQUARE_LOCATION_ID = "LOC_1";
+  // The browser's card form needs the application id, so a fresh Marketplace purchase is refused without one (lib/new-commerce-gate).
+  process.env.SQUARE_APPLICATION_ID = "sandbox-sq0idb-marketplace-journey";
   process.env.SQUARE_CURRENCY = "USD";
   process.env.APP_BASE_URL = "https://chefsire.test";
   const realFetch = globalThis.fetch;
@@ -73,6 +76,9 @@ if (!PG_URL) {
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const tag = randomUUID().slice(0, 8);
   const U = { seller: `xm-seller-${tag}`, buyer: `xm-buyer-${tag}`, stranger: `xm-stranger-${tag}` } as const;
+  // Every member here who starts a purchase is a named sandbox tester, as an operator would list them. The gate's refusal of an
+  // unlisted member is new-commerce-gate.postgres.test.ts's job, not this suite's.
+  allowSandboxCommerce("marketplace", ...Object.values(U));
   type Who = keyof typeof U;
 
   async function call(method: string, path: string, as: Who, body?: unknown) {

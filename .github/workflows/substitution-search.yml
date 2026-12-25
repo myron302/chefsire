@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   cook-substitutions:
-    runs-on: ubuntu-latest
+    # Keep the browser dependency install on a fixed Ubuntu LTS image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
