@@ -1,0 +1,135 @@
+/**
+ * Blanket safety and approval claims on the Baby Food and Pet Food pages.
+ *
+ * GPT's signed-out QA (#1536, 2026-12-20 08:36 ET) found `/recipes/baby-food` showing "100% Safe & Tested", `/pet-food`
+ * "100% Vet-Approved" and `/pet-food/dogs` "Vet-Approved / Safe & Balanced", with no professional review or testing behind
+ * them anywhere in the repository. A search for the same shape found "Safe Ingredients Only", "Healthy & Safe", "Fresh & Safe"
+ * and "Made with certified organic ingredients". These are claims about the safety of food for babies and animals that ChefSire
+ * cannot stand behind. The pages' own advice ("consult your veterinarian", "consult your pediatrician") is guidance, not a
+ * claim, and stays.
+ *
+ * C1  no client source states one of these claims (a source guard, so a new page is covered too);
+ * C2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 320, 390 and 1280 px, show none of them, show their neutral labels instead, and
+ *     the new labels do not overflow the page sideways.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+// Professional approval, testing or certification of food, or a blanket "safe" badge.
+const CLAIM = new RegExp(
+  [
+    String.raw`\b(vet|veterinarian|pediatrician|doctor|dietitian|nutritionist)[- ](approved|tested|certified|recommended)\b`,
+    String.raw`\bsafe\s*(&|and)\s*(tested|balanced)\b`,
+    String.raw`\b(healthy|fresh)\s*(&|and)\s*safe\b`,
+    String.raw`\b100%\s*safe\b`,
+    String.raw`\bcertified organic\b`,
+    String.raw`\b(fda|aafco)[- ]approved\b`,
+  ].join("|"),
+  "i",
+);
+
+async function sources(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...(await sources(full)));
+    else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("C1: no client source states a blanket safety, testing or approval claim about food", async () => {
+  const files = await sources(path.join(ROOT, "client/src"));
+  assert.ok(files.length > 100, `walked the client sources (${files.length})`);
+  const found: string[] = [];
+  for (const file of files) {
+    const lines = (await readFile(file, "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      if (CLAIM.test(line)) found.push(`${path.relative(ROOT, file)}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(found, []);
+  // The guard itself must recognise the shapes it was written for.
+  for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved"]) {
+    assert.match(shape, CLAIM, shape);
+  }
+  for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs"]) {
+    assert.doesNotMatch(advice, CLAIM, advice);
+  }
+});
+
+const PAGES: { route: string; expect: RegExp[] }[] = [
+  { route: "/recipes/baby-food", expect: [/Safety Tips/] },
+  { route: "/recipes/baby-food/purees", expect: [/Organic/] },
+  { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
+  { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
+  { route: "/pet-food/cats", expect: [/Taurine/] },
+  { route: "/pet-food/birds", expect: [/Fresh Foods/] },
+  { route: "/pet-food/small-pets", expect: [/High Fiber/] },
+];
+const DIST = path.join(ROOT, "dist", "public");
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json" };
+const built = fs.existsSync(path.join(DIST, "index.html"));
+if (!built) console.log("# dist/public/index.html is missing (run `npm run build` first) -- C2 skipped");
+
+/** Serves the built client with SPA fallback, as client/public/.htaccess does; the API answers as it would to a stranger. */
+function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+    if (pathname.startsWith("/api/")) { res.writeHead(401, { "content-type": "application/json" }).end("{}"); return; }
+    let file = path.join(DIST, pathname);
+    if (!path.resolve(file).startsWith(DIST)) { res.writeHead(403).end(); return; }
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
+    res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    resolve({ baseUrl: `http://127.0.0.1:${port}`, close: () => new Promise((done) => server.close(() => done())) });
+  }));
+}
+
+(built ? test : test.skip)("C2: the built Baby Food and Pet Food pages show no blanket claim, and their neutral labels fit at phone width", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      for (const p of PAGES) {
+        await page.goto(`${site.baseUrl}${p.route}`);
+        await page.waitForFunction(
+          (src) => new RegExp(src).test(document.body?.innerText ?? ""), p.expect[0].source, { timeout: 60_000 },
+        );
+        const text = await page.locator("body").innerText();
+        assert.doesNotMatch(text, /404 Page Not Found/, `${p.route} rendered`);
+        assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
+        for (const want of p.expect) assert.match(text, want, `${p.route} at ${width}px shows its label`);
+        // The tiles that changed must not run past the screen edge.
+        const overflow = await page.evaluate(() => {
+          const bad: string[] = [];
+          for (const el of Array.from(document.querySelectorAll("div"))) {
+            const t = (el as HTMLElement).innerText?.trim();
+            if (!t || !/^(Ask Your Vet|Before Switching Diets|Safety|Tips on Every Page|Safety Tips|Fresh Foods|Recipe Focus)$/.test(t)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.right > window.innerWidth + 1 || el.scrollWidth > el.clientWidth + 1) bad.push(`${t} (right ${Math.round(r.right)}, width ${window.innerWidth}, scroll ${el.scrollWidth}/${el.clientWidth})`);
+          }
+          return bad;
+        });
+        assert.deepEqual(overflow, [], `${p.route} at ${width}px: a new label overflows`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});

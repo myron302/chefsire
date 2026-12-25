@@ -222,6 +222,9 @@ jobs:
       # Signup's required Terms/Privacy links, About, Contact and the site footer all fell to NotFound until 2026-12-19.
       - name: Terms, Privacy, About and Contact are reachable from signup, verify-email and home, desktop and phone
         run: node server/scripts/run-ci-batch.mjs client/src/pages/site-info/site-info-links.browser.test.ts
+      # Baby Food and Pet Food showed "100% Safe & Tested" and "Vet-Approved" badges with nothing behind them (GPT, 2026-12-20).
+      - name: No blanket safety, testing or approval claim about food in client source or on the built Baby Food and Pet Food pages, at 320, 390 and 1280 px
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/food-claims.browser.test.ts
       # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
