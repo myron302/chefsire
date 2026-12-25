@@ -61,6 +61,36 @@ test("post gallery: upload, add, reorder, remove, submit order, and an in-flight
     const heldArrived = new Map<string, Promise<void>>();
     const arrivedResolvers = new Map<string, () => void>();
     for (const name of ["held-late.png", "held-replaced.png"]) heldArrived.set(name, new Promise((r) => arrivedResolvers.set(name, r)));
+    // Bounded: if a change stops an upload being sent, fail and say which, rather than hang until CI kills the job.
+    const arrived = (name: string) => Promise.race([
+      heldArrived.get(name)!,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`upload ${name} never reached the server`)), 10_000)),
+    ]);
+    // Release a held upload and wait until the browser has read the whole answer, then two frames for the page's own handler
+    // (its res.json() and React's commit) to run, so "the late answer changed nothing" is checked after the answer was handled.
+    const releaseAndSettle = async (name: string) => {
+      const finished = page.waitForEvent("requestfinished", {
+        predicate: (r) => r.url() === `${ORIGIN}/api/upload/image` && (r.postDataBuffer()?.toString("latin1") ?? "").includes(`filename="${name}"`),
+        timeout: 10_000,
+      });
+      const before = await page.evaluate(() => (window as any).__uploadJsonRead ?? 0);
+      held.get(name)!();
+      await finished;
+      // The page's handler continues straight after its res.json() resolves; wait for that read, then two frames for React.
+      await page.waitForFunction((n) => ((window as any).__uploadJsonRead ?? 0) > n, before, { timeout: 10_000 });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
+    };
+    // Counts every upload answer the page has finished parsing.
+    await page.addInitScript(() => {
+      const json = Response.prototype.json;
+      Response.prototype.json = function (this: Response) {
+        const isUpload = this.url.endsWith("/api/upload/image");
+        return json.call(this).then((value: unknown) => {
+          if (isUpload) (window as any).__uploadJsonRead = ((window as any).__uploadJsonRead ?? 0) + 1;
+          return value;
+        });
+      };
+    });
 
     await page.route("**/*", async (route) => {
       const req = route.request();
@@ -143,14 +173,13 @@ test("post gallery: upload, add, reorder, remove, submit order, and an in-flight
     await page.setInputFiles('[data-testid="input-file"]', [png("d.png"), png("e.png")]);
     await waitGallery(["/uploads/d.png", "/uploads/e.png"], "fresh gallery");
     await page.setInputFiles('[data-testid="input-gallery-file"]', [png("held-late.png")]);
-    await heldArrived.get("held-late.png");
+    await arrived("held-late.png");
     await page.waitForSelector('[data-testid="button-submit-post"]:has-text("Uploading...")', { timeout: 5_000 });
     for (const label of ["Move image 1 later", "Move image 2 earlier", "Remove image 1", "Remove image 2"]) {
       assert.equal(await page.isDisabled(`button[aria-label="${label}"]`), true, `${label} is enabled during an upload`);
     }
     await page.click('button:has-text("Remove Media")');
-    held.get("held-late.png")!();
-    await page.waitForTimeout(500);
+    await releaseAndSettle("held-late.png");
     assert.deepEqual(await gallery(), [], "an upload answered after Remove Media was added to the gallery");
     assert.equal(await submit.textContent().then((t) => t?.includes("Uploading...")), false, "the form is stuck in Uploading...");
     assert.equal(await submit.isEnabled(), true);
@@ -166,12 +195,11 @@ test("post gallery: upload, add, reorder, remove, submit order, and an in-flight
     await page.setInputFiles('[data-testid="input-file"]', [png("f.png"), png("g.png")]);
     await waitGallery(["/uploads/f.png", "/uploads/g.png"], "gallery before the replacement");
     await page.setInputFiles('[data-testid="input-gallery-file"]', [png("held-replaced.png")]);
-    await heldArrived.get("held-replaced.png");
+    await arrived("held-replaced.png");
     await page.click('button:has-text("Remove Media")');
     await page.setInputFiles('[data-testid="input-file"]', [png("h.png")]);
     await waitGallery(["/uploads/h.png"], "new media replaces the gallery");
-    held.get("held-replaced.png")!();
-    await page.waitForTimeout(500);
+    await releaseAndSettle("held-replaced.png");
     assert.deepEqual(await gallery(), ["/uploads/h.png"], "a superseded upload was appended to the new media");
     assert.equal(await submit.isEnabled(), true);
     await submit.click();
