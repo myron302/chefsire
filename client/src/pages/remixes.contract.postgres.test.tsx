@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import React, { act } from "react";
 import { renderToString } from "react-dom/server";
+// @ts-expect-error -- jsdom ships no types and @types/jsdom is not a dependency; the .test.ts suites that use it are outside tsc.
 import { JSDOM } from "jsdom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import express from "express";
