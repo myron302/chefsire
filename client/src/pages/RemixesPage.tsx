@@ -32,6 +32,9 @@ type RemixRow = {
 };
 type RemixList = { remixes: RemixRow[]; count: number };
 
+/** The longest search the route accepts (server/routes/remixes.ts answers 400 past it); the box stops there. */
+export const REMIX_SEARCH_MAX = 100;
+
 /** The list request for a type button and the search box; the route reads `type` and `search` (one of the four kinds, and literal text). */
 export function remixListPath(filter: string, search: string): string {
   const params = new URLSearchParams();
@@ -46,7 +49,7 @@ export default function RemixesPage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<string>("all");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["/api/remixes", filter, search],
     queryFn: async () => {
       const response = await fetch(remixListPath(filter, search), {
@@ -170,8 +173,10 @@ export default function RemixesPage() {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                 <Input
                   placeholder="Search remixes..."
+                  aria-label="Search remixes"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  maxLength={REMIX_SEARCH_MAX}
+                  onChange={(e) => setSearch(e.target.value.slice(0, REMIX_SEARCH_MAX))}
                   className="pl-10"
                 />
               </div>
@@ -233,8 +238,16 @@ export default function RemixesPage() {
           </div>
         )}
 
+        {/* A failed request is not an empty list (Greptile, #1916): say it failed, and do not say nothing matched. */}
+        {!isLoading && isError && (
+          <Card className="p-12 text-center" role="alert">
+            <h3 className="text-2xl font-bold mb-2">Couldn't load remixes</h3>
+            <p className="text-muted-foreground">Please try again in a moment.</p>
+          </Card>
+        )}
+
         {/* Empty State */}
-        {!isLoading && remixes.length === 0 && (
+        {!isLoading && !isError && remixes.length === 0 && (
           <Card className="p-12 text-center">
             <Sparkles className="h-20 w-20 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h3 className="text-2xl font-bold mb-2">No Remixes Found</h3>
@@ -248,7 +261,7 @@ export default function RemixesPage() {
         )}
 
         {/* Remixes Grid */}
-        {!isLoading && remixes.length > 0 && (
+        {!isLoading && !isError && remixes.length > 0 && (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {remixes.map(({ remix, originalRecipe, remixedRecipe, user: maker }) => {
               const remixType = remix.remixType ?? "variation";

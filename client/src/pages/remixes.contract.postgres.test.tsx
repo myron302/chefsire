@@ -18,16 +18,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import React from "react";
+import React, { act } from "react";
 import { renderToString } from "react-dom/server";
+import { JSDOM } from "jsdom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import express from "express";
 import pg from "pg";
 import { testAuthHeader } from "../../../server/test-support/auth-test-env";
 
 (globalThis as any).React ??= React;
-(globalThis as any).window ??= { location: { search: "", pathname: "/remixes", href: "http://localhost/remixes" } };
-(globalThis as any).location ??= (globalThis as any).window.location;
+// A real DOM, for R5's clicks and typing; the server renderer above it ignores it.
+const dom = new JSDOM(`<div id="root"></div>`, { url: "http://localhost/remixes" });
+for (const key of ["window", "document", "navigator", "location", "HTMLElement", "HTMLInputElement", "Node", "Event", "MouseEvent", "getComputedStyle"]) {
+  Object.defineProperty(globalThis, key, { value: key === "window" ? dom.window : (dom.window as any)[key], configurable: true, writable: true });
+}
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+// Loaded after the DOM exists: react-dom decides at load whether the `input` event is supported, and without a document it is not,
+// so typing in the search box would never reach onChange.
+const { createRoot } = await import("react-dom/client");
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -140,6 +148,72 @@ if (!PG_URL) {
     // An unknown type is not a filter that silently matches everything.
     const unknown = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/remixes?type=nonsense`, { headers: testAuthHeader(ids.viewer) });
     assert.equal(unknown.status, 400);
+  });
+
+  test("R5 in a browser, the Swaps button and the search box send the narrowed request and the cards follow it; Like moves the count", async () => {
+    const port = (server.address() as AddressInfo).port;
+    const sent: string[] = [];
+    const realFetch = globalThis.fetch;
+    // The page's relative requests go to the real router, as the signed-in viewer.
+    globalThis.fetch = ((input: any, init: any = {}) => {
+      const path = String(input);
+      sent.push(`${init.method ?? "GET"} ${path}`);
+      return realFetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { ...(init.headers ?? {}), ...testAuthHeader(ids.viewer) } });
+    }) as typeof fetch;
+    const root = createRoot(document.getElementById("root")!);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const settle = async (until: () => boolean, what: string) => {
+      for (let i = 0; i < 100 && !until(); i++) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      assert.ok(until(), `${what}; the page shows: ${document.body.textContent?.slice(0, 400)}`);
+    };
+    const text = () => document.body.textContent ?? "";
+    const type = async (value: string) => {
+      const box = document.querySelector<HTMLInputElement>('input[aria-label="Search remixes"]')!;
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
+      await act(async () => { setter.call(box, value); box.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+    };
+    const button = (label: RegExp) => [...document.querySelectorAll("button")].find((b) => label.test(b.textContent ?? ""))!;
+    try {
+      await act(async () => root.render(
+        React.createElement(QueryClientProvider, { client },
+          React.createElement(UserContext.Provider, { value: { user: { id: ids.viewer }, loading: false, sessionStatus: "ready" } as any },
+            React.createElement(RemixesPage)))));
+      await settle(() => text().includes("Smoky Vegan Tomato Soup") && text().includes("Cardamom Pear Pie"), "both remixes on opening");
+
+      await act(async () => button(/^\s*Swaps\s*$/).click());
+      await settle(() => !text().includes("Smoky Vegan Tomato Soup") && text().includes("Cardamom Pear Pie"), "Swaps shows the ingredient swap and hides the dietary conversion");
+      assert.ok(sent.includes("GET /api/remixes?type=ingredient_swap"), `sent: ${sent.join(", ")}`);
+
+      await act(async () => button(/^\s*All\s*$/).click());
+      await type("grandma");
+      await settle(() => !text().includes("Cardamom Pear Pie") && text().includes("Smoky Vegan Tomato Soup"), "a search for what it remixes finds it");
+      assert.ok(sent.includes("GET /api/remixes?search=grandma"), `sent: ${sent.join(", ")}`);
+
+      // The box stops at the route's limit, so a long paste is still a search the route answers, never a 400 shown as "no match".
+      await type("x".repeat(150));
+      const box = document.querySelector<HTMLInputElement>('input[aria-label="Search remixes"]')!;
+      assert.equal(box.maxLength, 100);
+      await settle(() => text().includes("No remix matches that search."), "a 100-character search answers, and matches nothing");
+      assert.ok(sent.includes(`GET /api/remixes?search=${"x".repeat(100)}`), "the request carries the first 100 characters");
+      const long = await realFetch(`http://127.0.0.1:${port}/api/remixes?search=${"x".repeat(100)}`, { headers: testAuthHeader(ids.viewer) });
+      assert.equal(long.status, 200, "the route accepts what the box allows");
+
+      // Like re-reads the list, so the count the member sees moves.
+      await type("smoky");
+      await settle(() => text().includes("7 Likes"), "the soup's count before the like");
+      await act(async () => button(/7 Likes/).click());
+      await settle(() => text().includes("8 Likes"), "the count after the like");
+      assert.ok(sent.some((r) => /^POST \/api\/remixes\/[^/]+\/like$/.test(r)), `sent: ${sent.join(", ")}`);
+
+      // A request that fails is said to have failed, not shown as an empty search.
+      globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
+      await type("anything");
+      await settle(() => text().includes("Couldn't load remixes"), "a failed request says so");
+      assert.ok(!text().includes("No remix matches that search."));
+    } finally {
+      await act(async () => root.unmount());
+      globalThis.fetch = realFetch;
+    }
   });
 
   test("R4 with nothing to show, the page says so, and does not point to a Remix button the app does not have", async () => {
