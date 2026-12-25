@@ -370,7 +370,7 @@ ${error ? `<p role="alert" style="color:#b00020">${error}</p>` : ""}
 <form method="POST" action="/api/auth/verify-email">
 <input type="hidden" name="token" value="${token}">
 ${next ? `<input type="hidden" name="next" value="${next.replaceAll("&", "&amp;")}">` : ""}
-<label>Password<br><input type="password" name="password" minlength="6" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<label>Password<br><input type="password" name="password" minlength="6" autocomplete="new-password" required style="box-sizing:border-box;width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
 <button type="submit" style="padding:.5rem 1rem">Verify email</button>
 </form></body></html>`;
 }
@@ -381,12 +381,19 @@ ${next ? `<input type="hidden" name="next" value="${next.replaceAll("&", "&amp;"
  * the address is proven by the emailed token, and the password is established by the same person
  * in the POST below -- never taken from whoever created the account (P2-1).
  */
-router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
+// Every answer of GET and POST /auth/verify-email, form, error, 503 or a limiter's 429, is a page or reply whose request carries
+// the token: the same no-script, no-referrer, no-store headers as password recovery (GPT, #1536, 2026-12-21 15:38 ET). Set ahead
+// of the limiter, so no branch, the limiter's included, can leave them out.
+const serverPageHeaders = (_req: Request, res: Response, next: NextFunction) => {
+  setServerPageHeaders(res);
+  next();
+};
+
+router.get("/auth/verify-email", serverPageHeaders, verifyEmailPageLimiter, async (req, res) => {
   const { token } = req.query;
   if (typeof token !== "string" || !VERIFY_TOKEN_SHAPE.test(token)) {
     return res.status(400).send("Invalid verification link");
   }
-  res.set("Cache-Control", "no-store");
   res.type("html").send(verifyEmailPage(token, verificationCheckoutReturn(req.query.next)));
 });
 
@@ -394,7 +401,7 @@ router.get("/auth/verify-email", verifyEmailPageLimiter, async (req, res) => {
  * POST /auth/verify-email  { token, password }
  * Redeems the token and sets the account password atomically.
  */
-router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
+router.post("/auth/verify-email", serverPageHeaders, verifyEmailLimiter, async (req, res) => {
   try {
     const { token, password } = req.body ?? {};
     const next = verificationCheckoutReturn(req.body?.next);
@@ -403,7 +410,6 @@ router.post("/auth/verify-email", verifyEmailLimiter, async (req, res) => {
       return res.status(400).send("Invalid verification link");
     }
     if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-      res.set("Cache-Control", "no-store");
       return res
         .status(400)
         .type("html")
