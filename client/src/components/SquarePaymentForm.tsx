@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle, CreditCard, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
 
 type SquareCard = Awaited<ReturnType<NonNullable<Awaited<ReturnType<typeof createSquarePayments>>>["card"]>>;
 
@@ -23,6 +24,8 @@ export default function SquarePaymentForm({
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server's typed new-commerce refusal: every retry is refused the same way, and no card was charged, so Pay stays off.
+  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
   const [card, setCard] = useState<SquareCard | null>(null);
   const submitting = useRef(false);
   const { toast } = useToast();
@@ -104,6 +107,14 @@ export default function SquarePaymentForm({
 
         const paymentData = await paymentResponse.json();
 
+        // Refused before Square was sent anything for this order (server/routes/payments.ts): not a failed payment.
+        if (isCheckoutUnavailable(paymentResponse.status, paymentData)) {
+          setCheckoutUnavailable(true);
+          setError(CHECKOUT_UNAVAILABLE_MESSAGE);
+          toast({ title: "Checkout isn't available", description: CHECKOUT_UNAVAILABLE_MESSAGE });
+          return;
+        }
+
         if (paymentResponse.ok && paymentData.ok && paymentData.payment?.status === "COMPLETED") {
           toast({
             title: "✓ Payment successful!",
@@ -177,7 +188,7 @@ export default function SquarePaymentForm({
 
             <Button
               onClick={handlePayment}
-              disabled={isProcessing || !card}
+              disabled={isProcessing || !card || checkoutUnavailable}
               className="w-full bg-orange-500 hover:bg-orange-600"
             >
               {isProcessing ? (
@@ -185,6 +196,8 @@ export default function SquarePaymentForm({
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   Processing...
                 </>
+              ) : checkoutUnavailable ? (
+                "Checkout unavailable"
               ) : (
                 `Pay $${amount.toFixed(2)}`
               )}
