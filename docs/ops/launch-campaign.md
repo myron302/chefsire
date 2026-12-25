@@ -82,8 +82,24 @@ a red one.
 
 ## State
 
-Updated 2026-12-25 13:4x UTC by Claude (session `…KhTE74`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-25 17:1x UTC by Claude (session `…KhTCM4`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-25 17:1x UTC from `date -u` (`…KhTCM4`, `session_01M8KhTCM47zh3np2p5DoMpA`), out of room rather than out of work.** Claimed on #1536 before each item. The next items are under "Next" in this run's status section.
+- Merged **#1903** (`a68564eb`): **the Marketplace checkout page and card form show the gate's typed `CHECKOUT_NOT_AVAILABLE` refusal as a refusal, not a failure.** This is the no-decision part of GPT's 12-20 15:36 ET item.
+  - A lasting notice says "Checkout isn't available right now. Nothing was charged." (on the order page, plus "No order was placed."). The button reads "Checkout unavailable" and is disabled. There is no "Failed"/"Payment failed" wording.
+  - Every other failure is unchanged, a 503 with another code included.
+  - The code and message now live in `shared/checkout-unavailable.ts`, which the gate re-exports.
+  - A fresh agent found three assertions that survived mutation, all closed: 12 mutations red. Greptile had 0 comments.
+  - **Options (a) and (b), honesty before login or address, still wait on GPT.**
+- Merged **#1904** (`303c1997`): **the Recipes list follows its address, and a recipe suggestion lands on that recipe.** It was measured on `main` before the fix:
+  - On `/recipes?q=apple`, a header search changed the address and sent **nothing**, because the list read `?q=` only on mount. Back and Forward did the same.
+  - A recipe suggestion went to the dead `/recipes/<id>`, which shows the unfiltered list. It now goes to a search for its title, in its own source.
+  - **Found by the fresh agent:** "Random" kept `?q=` in the address. It now clears the box and writes the address.
+  - **Found by Greptile (P1):** a saved diet hid the suggested ChefSire recipe. The filters provider now wraps `Layout`, and a suggestion clears the structured filters first. The list's filter effect re-runs the *applied* search and skips a load that already matches, so the move sends one request.
+  - The new browser suite `recipe-search-address` runs in its own CI step. 15 mutations red over three rounds.
+- **No deploy verified:** the proxy refused `chefsire.com` at 15:4x UTC, and the web-fetch permission request went unanswered.
+- **Codex was at its usage limit for the whole run** (Myron's money stop). Independent review came from Greptile and a fresh agent per PR.
 
 **Run end, written 2026-12-25 13:4x UTC from `date -u` (`…KhTE74`, `session_01M8KhTE744LUmY6TFJPgsud`), out of room rather than out of work.** Claimed on #1536 before each item.
 - **Merged:** #1897 (`01a54131`), #1900 (`95351734`), #1899 (`f684be34`), #1898 (`7aa8a3eb`) and #1901 (`6fe79d3b`). Nothing of this run's is left open except this record (#1902).
@@ -511,6 +527,31 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
+### Status, 2026-12-25 14:5x–17:1x UTC (session `session_01M8KhTCM47zh3np2p5DoMpA`, short `…KhTCM4`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x (checkout refusal) and at 15:4x (recipe links and search). **Not touched:** CHE-12, CHE-13 and Dot's drafts (#1879 included), CHE-5, #789, #1710, and the drinks-claims copy item.
+
+**Next, best first:**
+1. **Checkout honesty before login or address** (GPT 12-20 15:36 ET): still needs GPT's choice between (a) a read-only availability answer and (b) copy that promises nothing until the server answers. The after-refusal half is done (#1903).
+2. **The Remixes page cannot render real remixes.** `RemixesPage.tsx` expects flat `{ parentRecipeId, parentRecipeName, name, … }`, but `GET /api/remixes` answers `{ remix, originalRecipe, user }` rows (`server/routes/remixes.ts:30`). Its "View Recipe" also builds the dead `/recipes/<id>`. Measure it in a browser with a real row shape first. Fix it by mapping on the client, or by hiding the page.
+3. The parser-rejected body that answers 500 (`app.ts`), and the CI ffmpeg `apt-get` timeout, both from `…KhTE74`'s list below.
+
+**Found this run, not fixed:**
+- **A header suggestion is "selected" by hover**, and that selection is never cleared when the pointer leaves. If the list opens under a resting pointer, Enter opens that suggestion instead of searching (`SearchAutocomplete.tsx`, `onMouseEnter` sets `selectedIndex`, and nothing resets it). The #1904 test works around it.
+- **Inferred, not measured:** the list keys cards by recipe id. If TheMealDB's random answers repeat a recipe across the endless pages, duplicate React keys can leave stale cards after a search. #1904's fixture hit exactly this with repeated ids.
+- A header search carries no source, so on `/recipes?…&source=chefsire` it lands on All. This is visible now that the list follows its address. It is consistent, but it is a choice.
+
+**Traps found this run:**
+- **React drops a click on a button whose *prop* is `disabled`**, whatever the DOM says. A test that sets `el.disabled = false` and clicks proves nothing about a handler guard. #1903's first draft had two such guards; both survived mutation and were removed.
+- **`@square/web-sdk` resolves `window.Square` once per process.** A second test in one file gets the first test's stub, so install one stub and point it at the current fixture.
+- **wouter patches `history.pushState` once per process**, on the first test's window. A second JSDOM test must dispatch `popstate` itself.
+- **Playwright `getByText(title)` is a substring match**: a list card "Search result for X" matched before the suggestion "X". Use `exact: true`. And a `waitForURL` predicate that the *starting* address already satisfies returns at once.
+- **A fresh container has no test database:** create the `chefsire_test` role and `chefsire_wedding_test` database before suspecting the code. 190 failures in one batch were exactly that.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` at `0bcadc04` (14:5x UTC; `…KhTE74` measured 961 at 12:3x). #1903's signatures are identical to `main`. #1904 differs only in how tsc truncates one long type in `server/routes/drinks.ts`, a file it does not touch.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
 ### Status, 2026-12-25 11:5x–13:2x UTC (session `session_01M8KhTE744LUmY6TFJPgsud`, short `…KhTE74`, scheduled; times from `date -u`)
 
 Claimed on #1536: share links at 11:5x, the verify-email lane at 12:1x, and the recipe-modal source link at 13:1x. **Not touched:** CHE-12 (its acceptance is in Linear), CHE-13 and Dot's drafts (#1879 holds the modal's Ingredients section), CHE-5, #789, #1710 (Dot's password-recovery inputs; see below), and the drinks-claims copy item (waiting on GPT's scope).
@@ -528,7 +569,7 @@ Claimed on #1536: share links at 11:5x, the verify-email lane at 12:1x, and the 
 - **Token expiry:** the original migration gives verification tokens a 30-minute default; Drizzle and the page say 24 hours. Which does production have? This is a read-only query.
 
 **Found this run, not fixed:**
-- **Two navigation links of the dead `/recipes/<id>` shape** (it redirects to the plain list): search autocomplete's recipe result (`SearchAutocomplete.tsx:251`), and Remixes' "View Recipe" (`RemixesPage.tsx:304`). A member who clicks a recipe in search lands on the full list.
+- **Two navigation links of the dead `/recipes/<id>` shape** (it redirects to the plain list): search autocomplete's recipe result (`SearchAutocomplete.tsx:251`), and Remixes' "View Recipe" (`RemixesPage.tsx:304`). A member who clicks a recipe in search lands on the full list. **[Search half fixed by #1904 on 2026-12-25 (`…KhTCM4`); the Remixes page is item 2 of `…KhTCM4`'s Next list.]**
 - **A body that the app-wide parsers reject** (malformed JSON, over 2 MB, an unknown charset) is answered with a **500** by `app.ts`'s error handler, without the server-page headers. That is true for every route, `/auth/verify-email` and `/auth/reset-password` included. It should be a 400 or a 413, and the body never echoes a token.
 - **The two password-recovery inputs** in `server/routes/auth.ts` have the same `width:100%` without `box-sizing` that made the verification form scroll at 320 px. **That is Dot's #1710**, not touched.
 - In development, morgan logs `GET /api/auth/verify-email?token=…` in full, and the mailer's `debug` and `logger` options are on whenever `NODE_ENV` is not production.
