@@ -1,0 +1,197 @@
+/**
+ * "Resend Email" on /verify-email worked only from the address signup left in sessionStorage (GPT, #1536, 2026-12-20 16:36 ET).
+ * With no stored address (a new tab, a closed tab, a link from login) it said "Email not found. Please sign up again" and sent
+ * nothing; with storage refused it said "Failed to resend email" and sent nothing. Signing up again cannot help: the username is
+ * taken, and a repeat signup with the same address is answered with the generic success and sends nothing. Login had no way there.
+ *
+ * Now the page asks for the address when no stored one is usable, sends it to the unchanged rate-limited, generic endpoint with the
+ * validated checkout return, and never puts the address in the URL or stores it. Login links to the page.
+ *
+ *  E1  `storedVerificationEmail` is null for a missing, blank or refused value, and the trimmed address otherwise;
+ *  E2  the real page in Chromium at 320, 390 and 1280 px, with storage EMPTY, REFUSED (throws) and SEEDED:
+ *      - empty or refused: an email field is shown; submitting it blank or malformed shows an inline message and sends nothing;
+ *        a typed address is sent exactly once, with the checkout return from `?next=`, and the generic confirmation shows;
+ *      - seeded: no field; one click sends the stored address;
+ *      - a 429, a 500 and a network failure each show an inline message (never an alert), and the button works again after;
+ *      - the address never appears in the URL, nothing is written to storage, and nothing overflows sideways;
+ *  E3  the real login page links to /verify-email, carrying a validated `?next=` and nothing else.
+ */
+import assert from "node:assert/strict";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { storedVerificationEmail } from "./verify-email";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const ORIGIN = "https://chefsire.test";
+const NEXT = "/checkout?productId=product-id&quantity=2";
+const GENERIC = "If verification is needed, look for a link in your inbox or spam folder.";
+
+test("E1: the stored address is read safely", () => {
+  assert.equal(storedVerificationEmail(() => null), null);
+  assert.equal(storedVerificationEmail(() => "   "), null);
+  assert.equal(storedVerificationEmail(() => { throw new DOMException("denied", "SecurityError"); }), null);
+  assert.equal(storedVerificationEmail(() => "  member@example.test "), "member@example.test");
+});
+
+async function bundle(entry: string) {
+  const esbuild = await import("esbuild");
+  const built = await esbuild.build({
+    stdin: { contents: entry, resolveDir: path.join(ROOT, "client/src"), loader: "tsx" },
+    bundle: true, write: false, format: "iife", jsx: "automatic", platform: "browser",
+    alias: { "@": path.join(ROOT, "client/src"), "@shared": path.join(ROOT, "shared") },
+    define: { "process.env.NODE_ENV": '"production"', "import.meta.env": "{}" }, logLevel: "silent",
+    loader: { ".png": "dataurl", ".svg": "dataurl", ".jpg": "dataurl", ".webp": "dataurl" },
+  });
+  return built.outputFiles[0].text;
+}
+
+type Storage = "empty" | "refused" | "seeded";
+// Init scripts are strings: tsx compiles functions with keepNames, and the `__name(...)` that adds does not exist in the page.
+const storageScript = (mode: Storage) => `
+  window.__alerts = [];
+  window.alert = (m) => { window.__alerts.push(String(m)); };
+  window.__writes = [];
+  const real = window.sessionStorage;
+  const wrap = (s) => ({
+    getItem: (k) => s.getItem(k), removeItem: (k) => s.removeItem(k), clear: () => s.clear(), key: (i) => s.key(i),
+    get length() { return s.length; },
+    setItem: (k, v) => { window.__writes.push(k + "=" + v); s.setItem(k, v); },
+  });
+  ${mode === "refused"
+    ? `Object.defineProperty(window, "sessionStorage", { configurable: true, get() { throw new DOMException("The operation is insecure.", "SecurityError"); } });`
+    : `Object.defineProperty(window, "sessionStorage", { configurable: true, value: wrap(real) });`}
+  ${mode === "seeded" ? `real.setItem("pendingVerificationEmail", "stored@example.test");` : ""}
+  const origLocalSet = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) { if (this === window.localStorage) window.__writes.push("local:" + k + "=" + v); return origLocalSet.call(this, k, v); };
+`;
+
+test("E2: the page resends with a typed address when none is stored, and with the stored one otherwise, at 320, 390 and 1280 px", async () => {
+  const script = await bundle(`
+    import React from "react";
+    import { createRoot } from "react-dom/client";
+    import VerifyEmailPage from "@/pages/auth/verify-email";
+    createRoot(document.getElementById("root")).render(React.createElement(VerifyEmailPage));
+  `);
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      for (const mode of ["empty", "refused", "seeded"] as Storage[]) {
+        const where = `${mode} storage at ${width}px`;
+        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        const sent: any[] = [];
+        let answer: "ok" | "429" | "500" | "abort" = "ok";
+        await page.addInitScript(storageScript(mode));
+        await page.route("**/*", async (route) => {
+          const req = route.request();
+          const url = new URL(req.url());
+          if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+          if (url.pathname === "/api/auth/resend-verification" && req.method() === "POST") {
+            sent.push(JSON.parse(req.postData() ?? "null"));
+            if (answer === "abort") return route.abort("failed");
+            if (answer === "429") return route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "Too many requests. Please try again later." }) });
+            if (answer === "500") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Failed" }) });
+            return route.fulfill({ contentType: "application/json", body: JSON.stringify({ message: `Check your email. ${GENERIC}` }) });
+          }
+          if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+          return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
+        });
+        const start = `${ORIGIN}/verify-email?next=${encodeURIComponent(NEXT)}`;
+        await page.goto(start);
+        const button = page.locator('[data-testid="button-resend-email"]');
+        await button.waitFor({ timeout: 15_000 });
+        const field = page.locator('[data-testid="input-resend-email"]');
+        const problem = page.locator('[data-testid="text-resend-problem"]');
+        const confirmation = page.getByText(GENERIC);
+
+        if (mode === "seeded") {
+          assert.equal(await field.count(), 0, `${where}: no field when an address is stored`);
+        } else {
+          assert.equal(await field.isVisible(), true, `${where}: the page asks for the address`);
+          // Blank, then malformed: an inline message, and nothing sent.
+          await button.click();
+          await problem.waitFor({ timeout: 5_000 });
+          await field.fill("not-an-address");
+          await button.click();
+          assert.match(await problem.innerText(), /email address you signed up with/i, `${where}: a malformed address is refused inline`);
+          assert.equal(sent.length, 0, `${where}: nothing is sent for a blank or malformed address`);
+          await field.fill("  typed@example.test ");
+        }
+        const address = mode === "seeded" ? "stored@example.test" : "typed@example.test";
+
+        // Each failure shows an inline message, sends once, and leaves the button usable.
+        for (const [kind, words] of [["429", /too many requests/i], ["500", /couldn't send/i], ["abort", /check your connection/i]] as const) {
+          answer = kind;
+          const before = sent.length;
+          await button.click();
+          await page.waitForFunction((src) => new RegExp(src, "i").test(document.querySelector('[data-testid="text-resend-problem"]')?.textContent ?? ""), words.source, { timeout: 5_000 });
+          assert.equal(sent.length, before + 1, `${where}: a ${kind} answer came from exactly one request`);
+          assert.equal(await button.isEnabled(), true, `${where}: the button works again after a ${kind}`);
+        }
+
+        answer = "ok";
+        const before = sent.length;
+        await button.click();
+        await confirmation.first().waitFor({ timeout: 5_000 });
+        assert.equal(sent.length, before + 1, `${where}: one request`);
+        assert.deepEqual(sent.at(-1), { email: address, checkoutReturn: NEXT }, `${where}: the address and the validated checkout return`);
+        assert.equal(await problem.count(), 0, `${where}: no problem shown after success`);
+
+        assert.equal(page.url(), start, `${where}: the URL is unchanged`);
+        assert.ok(!page.url().includes("example.test"), `${where}: the address is not in the URL`);
+        const leftovers = await page.evaluate(`({ alerts: window.__alerts, writes: window.__writes })`) as { alerts: string[]; writes: string[] };
+        assert.deepEqual(leftovers.alerts, [], `${where}: no alert`);
+        assert.deepEqual(leftovers.writes, [], `${where}: nothing written to storage`);
+        const layout = await page.evaluate(`({ viewport: window.innerWidth, scroll: document.documentElement.scrollWidth,
+          right: Math.max(...[...document.querySelectorAll('[data-testid="button-resend-email"], [data-testid="input-resend-email"]')].map((e) => e.getBoundingClientRect().right)) })`) as { viewport: number; scroll: number; right: number };
+        assert.ok(layout.scroll <= layout.viewport, `${where}: the page scrolls sideways (${layout.scroll} > ${layout.viewport})`);
+        assert.ok(layout.right <= layout.viewport, `${where}: the field or button runs off screen (${layout.right} > ${layout.viewport})`);
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("E3: the login page links to /verify-email, carrying a validated next and nothing else", async () => {
+  const script = await bundle(`
+    import React from "react";
+    import { createRoot } from "react-dom/client";
+    import { UserContext } from "@/contexts/UserContext";
+    import Login from "@/pages/auth/login";
+    const noop = () => {};
+    const value = { user: null, loading: false, login: async () => ({ ok: true }), logout: noop, signup: async () => ({ ok: true }),
+      updateUser: noop, refreshUser: async () => {}, sessionStatus: "anonymous", retrySession: noop };
+    createRoot(document.getElementById("root")).render(React.createElement(UserContext.Provider, { value }, React.createElement(Login)));
+  `);
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch();
+  try {
+    const cases: [string, string][] = [
+      ["/login", "/verify-email"],
+      [`/login?next=${encodeURIComponent(NEXT)}`, `/verify-email?next=${encodeURIComponent(NEXT)}`],
+      ["/login?next=https%3A%2F%2Fevil.example%2F&email=member%40example.test", "/verify-email"],
+    ];
+    for (const width of [320, 1280]) {
+      for (const [from, want] of cases) {
+        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        await page.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+          if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+          return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
+        });
+        await page.goto(`${ORIGIN}${from}`);
+        const link = page.locator('[data-testid="link-resend-verification"]');
+        await link.waitFor({ timeout: 15_000 });
+        assert.equal(await link.getAttribute("href"), want, `${from} at ${width}px`);
+        assert.equal(await link.isVisible(), true, `${from} at ${width}px: the link is visible`);
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});

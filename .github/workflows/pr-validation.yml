@@ -231,6 +231,9 @@ jobs:
       # #1807 made every post gallery image an upload; GPT asked (2026-12-19 16:36 UTC) for the journey to be proved in a browser.
       - name: Post gallery -- upload, add, reorder, remove, the order sent, and an in-flight upload cancelled or replaced, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/create-post-gallery.browser.test.ts
+      # Resend on /verify-email worked only from tab storage, and login had no way there (GPT, #1536, 2026-12-20 16:36 ET).
+      - name: Verify-email resend -- asks for the address when none is stored or storage is refused, sends it once with the validated checkout return, never puts it in the URL or storage, and login links there, at 320, 390 and 1280 px in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/auth/verify-email-resend.browser.test.ts
       # The filters page promised to exclude allergens across all recipes, and Apply dropped the search; the server reads neither.
       - name: Recipe filters -- no allergen exclusion or control the server ignores is offered, and Apply keeps the search and shows the applied filters, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-filters-honesty.browser.test.ts

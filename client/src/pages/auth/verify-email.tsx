@@ -1,41 +1,65 @@
 // client/src/pages/verify-email.tsx
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Crown, Mail, CheckCircle2, Sparkles, ArrowRight } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { authEntryLink } from '@/lib/auth-entry';
 import { verificationCheckoutReturn } from '@shared/verification-checkout-return';
 
+/**
+ * The address signup left in this tab, or null when there is none or the browser refuses storage. Reading sessionStorage can throw
+ * (storage disabled, some private modes), and a missing value is normal after a new tab, a closed tab, or a link from login.
+ */
+export function storedVerificationEmail(read: () => string | null = () => sessionStorage.getItem("pendingVerificationEmail")): string | null {
+  try {
+    const value = read()?.trim();
+    return value ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function VerifyEmailPage() {
   const [, setLocation] = useLocation();
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Read once. With no usable stored address the page asks for one, rather than sending the member back to sign up again
+  // (GPT, #1536, 2026-12-20 16:36 ET). What they type stays in this component: it is never put in the address bar or stored.
+  const [stored] = useState(() => storedVerificationEmail());
+  const [typed, setTyped] = useState("");
   const search = window.location.search;
 
-  const handleResendEmail = async () => {
+  const handleResendEmail = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    setProblem(null);
+    const email = (stored ?? typed).trim();
+    if (!EMAIL_SHAPE.test(email)) {
+      setProblem("Enter the email address you signed up with.");
+      return;
+    }
     setResending(true);
     try {
-      // Get email from sessionStorage (set during signup)
-      const email = sessionStorage.getItem('pendingVerificationEmail');
-      
-      if (!email) {
-        alert('Email not found. Please sign up again.');
-        return;
-      }
-
       const response = await fetch('/api/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, checkoutReturn: verificationCheckoutReturn(new URLSearchParams(search).get('next')) }),
       });
 
+      if (response.status === 429) {
+        setProblem("Too many requests. Please wait a few minutes and try again.");
+        return;
+      }
       if (!response.ok) {
-        throw new Error('Failed to resend email');
+        setProblem("We couldn't send that just now. Please try again.");
+        return;
       }
 
       setResent(true);
       setTimeout(() => setResent(false), 5000);
-    } catch (error) {
-      alert('Failed to resend email. Please try again.');
+    } catch {
+      setProblem("We couldn't send that just now. Check your connection and try again.");
     } finally {
       setResending(false);
     }
@@ -135,12 +159,36 @@ export default function VerifyEmailPage() {
               </div>
             )}
 
-            <div className="text-center space-y-4">
+            <form className="text-center space-y-4" onSubmit={handleResendEmail} noValidate>
               <p className="text-yellow-200 text-sm">Didn't receive the email?</p>
+              {!stored && (
+                <div className="text-left">
+                  <label htmlFor="resend-email" className="block text-yellow-100 text-sm mb-1">
+                    Email address you signed up with
+                  </label>
+                  <input
+                    id="resend-email"
+                    type="email"
+                    name="email"
+                    autoComplete="email"
+                    required
+                    maxLength={255}
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    className="block w-full box-border px-4 py-3 bg-white/20 border border-yellow-300/50 rounded-2xl text-white placeholder-yellow-100/60 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                    placeholder="you@example.com"
+                    data-testid="input-resend-email"
+                  />
+                </div>
+              )}
+              {problem && (
+                <p role="alert" className="text-sm text-red-200" data-testid="text-resend-problem">{problem}</p>
+              )}
               <button
-                onClick={handleResendEmail}
+                type="submit"
                 disabled={resending || resent}
                 className="inline-flex items-center justify-center px-6 py-3 border border-yellow-400 text-yellow-100 rounded-2xl hover:bg-yellow-400/20 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                data-testid="button-resend-email"
               >
                 {resending ? (
                   <>
@@ -154,7 +202,7 @@ export default function VerifyEmailPage() {
                   </>
                 )}
               </button>
-            </div>
+            </form>
 
             {/* Important Note */}
             <div className="bg-orange-500/20 border border-orange-400 rounded-2xl p-4">
