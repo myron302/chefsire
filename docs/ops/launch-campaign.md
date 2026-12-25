@@ -97,7 +97,8 @@ that section before trusting any **MET** here.
   - The filters page now offers only what the server reads (`q`, cuisines, diets, meal types). The allergen, allergen-free, health-label, difficulty, cook-time, spoons, only-recipes and sort controls are removed.
   - **Root cause found by Greptile:** `/recipes/filters` was outside the filters provider, so **nothing chosen on that page ever reached the list.**
   - Apply and the list's own search write `?q=` and `?source=`. A "Filtered by" bar describes the request on screen.
-  - Ten browser checks run on the built client's real routes, plus one StrictMode check. Eleven mutations were each red.
+  - **A second, server-side cause, also found by Greptile:** `searchLocalRecipes` ignored cuisines, diets and meal types, so ChefSire's own recipes were never filtered. They now match `cuisine` and `meal_type`. A diet choice matches no ChefSire recipe, because none records a diet. Proved by the new `recipe-search-filters.postgres.test.ts`.
+  - Eleven browser checks run on the built client's real routes, plus one StrictMode check. Twelve mutations were each red.
 - **Codex is at its usage limit again** (on #1893, 08:58 UTC), which is Myron's money stop. Independent review this run came from Greptile and a fresh agent (said on each PR).
 - **No deploy verified:** the proxy refused `chefsire.com` at 09:42 UTC. No schema, row or environment change.
 
@@ -507,7 +508,7 @@ Claimed on #1536 at 08:5x (the takeover of #1848 to #1850, and the allergen filt
 - **Greptile reviews this repository now**, on every push, as review comments. Read them: on three PRs Codex had passed, it found a real gap in each.
 - **A test that builds its own provider tree can hide a routing defect.** #1893's first test put both pages under one provider and passed while the real app lost every choice. Test the built client's routes (`dist/public`, as `site-info-links` does).
 - **`run-ci-batch` counts tests statically.** `(cond ? test : test.skip)(…)` reads as "declares no test". Use `const browserTest = cond ? test : test.skip`.
-- **A build rewrites `client/src/generated/*.json` and `server/generated/*.json`.** Run `git checkout -- client/src/generated server/generated` after every `npm run build`, and **never `git checkout -- client` with uncommitted work**: this run lost a fix that way and redid it.
+- **A build rewrites `client/src/generated/*.json` and `server/generated/*.json`.** These hold real recipe data that some work updates on purpose (the image campaign does). So read `git diff` on them after `npm run build`, and reset only what the build changed by accident. **Never `git checkout -- client` with uncommitted work**: this run lost a fix that way and redid it.
 - **React StrictMode (development) repeats mount effects.** A "skip the first run" ref must be reset in the mount effect's cleanup.
 
 **Measured 2026-12-25:** `tsc --noEmit` is **961** on #1893's branch, the same as the 2026-12-20 measurement on `main`.
