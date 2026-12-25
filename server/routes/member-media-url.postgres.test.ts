@@ -465,8 +465,11 @@ if (!PG_URL) {
 
   // A cleared dish photo is accepted and stored as null over HTTP, so the refusal above is not "every photo value fails".
   test("POST /api/competitions/:id/submit accepts a cleared dish photo", async () => {
-    const g = await CASES["POST /api/competitions/:id/submit finalDishPhotoUrl"].setup();
     for (const cleared of [null, ""]) {
+      // A fresh participant each time, holding an upload, so each value must clear a photo that is really there.
+      const g = await CASES["POST /api/competitions/:id/submit finalDishPhotoUrl"].setup();
+      const [held] = (await local.query(`SELECT final_dish_photo_url FROM competition_participants WHERE user_id = $1`, [g.as])).rows;
+      assert.ok(held?.final_dish_photo_url, `fixture for ${String(cleared)} holds no photo to clear`);
       const res = await call(g.method, g.path, g.as, { dishTitle: "Carbonara", finalDishPhotoUrl: cleared });
       assert.equal(res.status, 200, `${String(cleared)}: ${res.status} ${res.text}`);
       const [row] = (await local.query(`SELECT final_dish_photo_url FROM competition_participants WHERE user_id = $1`, [g.as])).rows;
