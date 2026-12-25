@@ -9,17 +9,19 @@
  * the owner's "Share" item on Profile's Photos and Bites grids, and the Reviews page's "Copy link" button, which built the same URL by
  * hand. All of them said "Link copied" or "Post shared successfully!". `getRecipeShareUrl` built `/recipes/<id>`, which has no page
  * either (App.tsx redirects it to the plain list, so the recipe shared is not the one opened), and had no caller; it is removed too.
- * Two in-app links of that `/recipes/<id>` shape remain (SearchAutocomplete, RemixesPage): they are navigation, not sharing, and are
- * recorded in docs/ops/launch-campaign.md as found, not fixed. Profile's owner menu also held a "Like" item that toasted "Like added!" and
+ * Two in-app links of that `/recipes/<id>` shape remain (SearchAutocomplete, RemixesPage): they are navigation, not sharing, so they
+ * are reported on #1897 as found, not fixed. Profile's owner menu also held a "Like" item that toasted "Like added!" and
  * sent nothing; it is removed too, as the same false success in the same menu.
  *
  * L1  no client source builds an in-app `/posts/<id>` link, and the removed helpers are gone (a source guard, so a
  *     new caller is covered too); the guard recognises the shapes it was written for;
- * L2  every share address the client still builds from `window.location.origin` reaches a real page on the BUILT client (dist/public,
- *     as CI builds it): a fresh signed-out load of each shape renders neither NotFound nor a redirect to some other address;
+ * L2  every share address the client still builds from the page's origin (every form L1 recognises) opens, on the BUILT client
+ *     (dist/public, as CI builds it), the content it names: not NotFound, not a redirect, not the page's own "not found" for a missing
+ *     target. Each shape has a real fixture, and the removed /posts/ and /recipes/ shapes and a missing drink must fail the same check;
  * L3  the real Feed, Profile and Reviews pages, bundled and rendered in Chromium, offer no post share or copy-link control to a guest,
  *     to another member, or to the post's owner; the owner's menus hold exactly Edit and Delete; a guest and another member get no
- *     empty "..." menu; and nothing on the page writes to the clipboard or calls the share sheet.
+ *     empty "..." menu; and clicking every button on each page writes nothing to the clipboard, calls no share sheet, and announces
+ *     no copy or share.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -41,24 +43,47 @@ async function sources(dir: string): Promise<string[]> {
   return out;
 }
 
-// An in-app page address for one post by id: "/posts/<expr>" as a template or a concatenation, not under /api.
-const DEAD_LINK = /(?<![A-Za-z0-9_/])(?:\$\{[^}]*\}|["'`])\/posts\/(?:\$\{|["'`]\s*\+)/;
+// An in-app page address for one post by id: "/posts/<expr>" or "posts/<expr>" (resolved against the origin), as a template or a
+// concatenation, not under /api.
+const DEAD_LINK = /(?<![A-Za-z0-9_/])(?:\$\{[^}]*\}\/?|["'`]\/?)posts\/(?:\$\{|["'`]\s*\+)/;
 const REMOVED_HELPER = /\b(getPostShareUrl|getRecipeShareUrl)\b/;
-// A link built for someone else to open: the page's origin followed by a path.
-const ORIGIN_LINK = /\$\{\s*window\.location\.origin\s*\}(\/[^`"'\s]*)/g;
 
-test("L1: no client source builds a /posts/<id> page link, and the removed share helpers are gone", async () => {
+/**
+ * The ways client source builds an address from the page's origin, each with the path it appends. A line that mentions the origin
+ * in any OTHER way fails L1 until it is added here or to ORIGIN_PASSED_ON, so L2 cannot silently miss a new kind of share link.
+ */
+const ORIGIN_FORMS: RegExp[] = [
+  /\$\{\s*(?:window\.)?(?:location\.)?origin\s*\}(\/[^`"'\s]*)/g, // `${window.location.origin}/path` or `${origin}/path`
+  /(?:window\.)?location\.origin\s*\+\s*["'`](\/[^"'`]*)["'`]/g, // location.origin + "/path"
+  /new URL\(\s*["'`](\/?[^"'`$]*)["'`]\s*,\s*(?:window\.)?location\.origin/g, // new URL("/path", location.origin)
+];
+// Lines that hand the origin to a builder found by ORIGIN_FORMS, or that build an address L2 cannot sample, each with the page it reaches.
+const ORIGIN_PASSED_ON: { file: string; contains: string; why: string }[] = [
+  { file: "client/src/components/NutritionMealPlanner.tsx", contains: "origin: typeof window !== 'undefined' ? window.location.origin : ''", why: "passed to buildPlannerDashboardViewModel, whose `${origin}/meal-planner/shared/...` ORIGIN_FORMS finds" },
+  { file: "client/src/pages/auth/signup.tsx", contains: 'new URL(authEntryLink("/verify-email", search), window.location.origin)', why: "/verify-email plus the page's own query, which auth-entry tests cover" },
+];
+const MENTIONS_ORIGIN = /\blocation\.origin\b|\$\{\s*origin\s*\}/;
+
+test("L1: no client source builds a /posts/<id> page link, the removed share helpers are gone, and every origin-built address is one L2 checks", async () => {
   const files = await sources(path.join(ROOT, "client/src"));
   assert.ok(files.length > 100, `walked the client sources (${files.length})`);
   const found: string[] = [];
+  const unrecognised: string[] = [];
   for (const file of files) {
     const rel = path.relative(ROOT, file);
     (await readFile(file, "utf8")).split("\n").forEach((line, i) => {
       if (/^\s*(\/\/|\*)/.test(line)) return; // comments may name what was removed, and why
       if (DEAD_LINK.test(line) || REMOVED_HELPER.test(line)) found.push(`${rel}:${i + 1}: ${line.trim()}`);
+      if (MENTIONS_ORIGIN.test(line)
+        && !ORIGIN_FORMS.some((form) => new RegExp(form.source).test(line))
+        && !ORIGIN_PASSED_ON.some((p) => p.file === rel && line.includes(p.contains))) unrecognised.push(`${rel}:${i + 1}: ${line.trim()}`);
     });
   }
   assert.deepEqual(found, []);
+  assert.deepEqual(unrecognised, [], "an address is built from the origin in a form L2 does not sample: add the form to ORIGIN_FORMS or the line to ORIGIN_PASSED_ON");
+  for (const p of ORIGIN_PASSED_ON) {
+    assert.ok((await readFile(path.join(ROOT, p.file), "utf8")).includes(p.contains), `ORIGIN_PASSED_ON is stale: ${p.file} no longer has ${p.contains}`);
+  }
   // The guard must recognise every shape this change removed, and leave the API calls and real pages alone.
   for (const dead of [
     "  return `${window.location.origin}/posts/${postId}`;",
@@ -67,25 +92,34 @@ test("L1: no client source builds a /posts/<id> page link, and the removed share
     "const shareUrl = getPostShareUrl(post.id);",
     'setLocation("/posts/" + post.id)',
     "href={`/posts/${post.id}`}",
+    'new URL("posts/" + post.id, window.location.origin + "/").href',
+    "`${origin}/posts/${id}`",
   ]) assert.ok(DEAD_LINK.test(dead) || REMOVED_HELPER.test(dead), `the guard misses: ${dead}`);
   for (const fine of [
     "fetch(`/api/posts/${post.id}/likes`)",
     'apiRequest("DELETE", `/api/posts/${post.id}`)',
+    'fetch("/api/posts/" + id)',
     "`${window.location.origin}/drinks/recipe/${encodeURIComponent(slug)}`",
     '<Route path="/recipes/filters" component={RecipesFiltersPage} />',
     'navigate("/recipes")',
   ]) assert.ok(!DEAD_LINK.test(fine) && !REMOVED_HELPER.test(fine), `the guard flags a live address: ${fine}`);
+  // An origin form the shape list does not know is reported, not ignored.
+  const odd = 'const u = location.origin.concat("/x/", id);';
+  assert.ok(MENTIONS_ORIGIN.test(odd) && !ORIGIN_FORMS.some((form) => new RegExp(form.source).test(odd)), "an unknown origin form would be reported");
 });
 
-/** Every `${window.location.origin}/...` address in client source, with each `${...}` replaced by a sample value. */
+/** Every address client source builds from the origin (ORIGIN_FORMS), with each `${...}` replaced by a sample value. */
 async function originLinkShapes(): Promise<{ where: string; shape: string }[]> {
   const out: { where: string; shape: string }[] = [];
   for (const file of await sources(path.join(ROOT, "client/src"))) {
     const text = await readFile(file, "utf8");
-    for (const m of text.matchAll(ORIGIN_LINK)) {
-      const line = text.slice(0, m.index).split("\n").length;
-      const shape = m[1].replace(/\$\{[^}]*\}/g, "sample-1").split(/[?#]/)[0];
-      out.push({ where: `${path.relative(ROOT, file)}:${line}`, shape });
+    for (const form of ORIGIN_FORMS) {
+      for (const m of text.matchAll(new RegExp(form.source, "g"))) {
+        const line = text.slice(0, m.index).split("\n").length;
+        let shape = m[1].replace(/\$\{[^}]*\}/g, "sample-1").split(/[?#]/)[0];
+        if (!shape.startsWith("/")) shape = `/${shape}`;
+        out.push({ where: `${path.relative(ROOT, file)}:${line}`, shape });
+      }
     }
   }
   return out;
@@ -98,10 +132,15 @@ if (!built) console.log("# dist/public/index.html is missing (run `npm run build
 const builtTest = built ? test : test.skip;
 
 /** Serves the built client with SPA fallback, as client/public/.htaccess does; the API answers as it would to a stranger. */
-function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+function serveDist(api: (pathname: string) => unknown = () => undefined): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
-    if (pathname.startsWith("/api/")) { res.writeHead(401, { "content-type": "application/json" }).end("{}"); return; }
+    if (pathname.startsWith("/api/")) {
+      const body = api(pathname);
+      if (body === undefined) res.writeHead(401, { "content-type": "application/json" }).end("{}");
+      else res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
+      return;
+    }
     let file = path.join(DIST, pathname);
     if (!path.resolve(file).startsWith(DIST)) { res.writeHead(403).end(); return; }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
@@ -115,28 +154,72 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   }));
 }
 
-builtTest("L2: every share address the client builds reaches a real page on the built client, not NotFound or a redirect", async () => {
+/**
+ * What each share address must open. "Not NotFound and not a redirect" is not enough on its own: a drink page answers a missing
+ * recipe with its own "Recipe not found", under the same address (Greptile on #1897). So every shape L1 finds needs an entry here,
+ * with a REAL value for each `${...}`, the API answers that destination needs, and words that only the right content shows. A new
+ * share shape fails L2 until it has one.
+ */
+const SHARED_WEEK = {
+  weekStart: "2026-12-21", weekEnd: "2026-12-27", weekAnchor: "2026-12-21", sharer: { id: "owner-1", displayName: "Owner One", username: "owner1" },
+  plannedMeals: {}, readiness: { status: "ready", plannedSlots: 0, totalSlots: 21, plannedCoveragePct: 0 },
+  grocery: { totalItems: 0, purchasedItems: 0, completionPct: 0 }, prep: { status: "none", note: "" },
+  nutritionHighlights: { plannedMealsCount: 0, totalCalories: 0, totalProtein: 0, avgCaloriesPerPlannedDay: 0, avgProteinPerPlannedDay: 0 },
+};
+const DESTINATIONS: Record<string, { open: string; shows: RegExp; api?: Record<string, unknown> }> = {
+  "/nutrition/campaigns": { open: "/nutrition/campaigns", shows: /Browse by nutrition goal/ },
+  "/drinks/recipe/sample-1": { open: "/drinks/recipe/classic-cold-brew", shows: /Classic Cold Brew/ },
+  "/meal-planner/shared/sample-1": {
+    open: "/meal-planner/shared/share-token-1", shows: /Public Weekly Meal Plan Snapshot/,
+    api: { "/api/meal-planner/week/shared/share-token-1": SHARED_WEEK },
+  },
+};
+// Each of these must FAIL the same checks, or the checks could not see the defect they are for.
+const MUST_FAIL: { open: string; why: RegExp; shows: RegExp }[] = [
+  { open: "/posts/sample-1", why: /NotFound/, shows: /./ }, // the address this change removed
+  { open: "/drinks/recipe/no-such-drink-1", why: /does not show/, shows: /Classic Cold Brew/ }, // a missing drink: the page says "Recipe not found"
+  { open: "/recipes/sample-1", why: /redirects/, shows: /./ }, // the removed getRecipeShareUrl's shape
+];
+
+builtTest("L2: every share address the client builds opens the content it names on the built client: not NotFound, a redirect or a missing target", async () => {
   const shapes = await originLinkShapes();
-  assert.ok(shapes.length >= 2, `found the client's share addresses (${JSON.stringify(shapes)})`);
+  assert.ok(shapes.length >= 3, `found the client's share addresses (${JSON.stringify(shapes)})`);
+  const missing = [...new Set(shapes.map((s) => s.shape))].filter((shape) => !DESTINATIONS[shape]);
+  assert.deepEqual(missing, [], `share shapes with no DESTINATIONS entry (${shapes.filter((s) => missing.includes(s.shape)).map((s) => s.where).join(", ")})`);
+  const unused = Object.keys(DESTINATIONS).filter((shape) => !shapes.some((s) => s.shape === shape));
+  assert.deepEqual(unused, [], "DESTINATIONS entries no client source builds any more");
+
+  const apis = Object.assign({}, ...Object.values(DESTINATIONS).map((d) => d.api ?? {}));
   const { chromium } = await import("playwright");
-  const site = await serveDist();
+  const site = await serveDist((pathname) => apis[pathname]);
   const browser = await chromium.launch();
-  try {
-    // The proof that the check can see the defect: the address this change removed renders NotFound on the same build.
-    const probes = [...shapes, { where: "removed getPostShareUrl", shape: "/posts/sample-1", expectNotFound: true } as const];
-    for (const s of probes) {
-      const page = await browser.newPage();
-      await page.goto(`${site.baseUrl}${s.shape}`);
-      // Wait until the app has rendered something past its loading fallback, then read it.
+  /** Loads an address fresh and says what is wrong with it, or "" when it opened the expected content in place. */
+  const problem = async (open: string, shows: RegExp): Promise<string> => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${site.baseUrl}${open}`);
       await page.waitForFunction(() => (document.body?.innerText ?? "").trim().length > 40, undefined, { timeout: 60_000 });
       await page.waitForLoadState("networkidle");
+      // A page that fetches still settles after the network does; give it until its content appears, but not forever.
+      await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), shows.source, { timeout: 10_000 }).catch(() => {});
       const text = await page.locator("body").innerText();
-      if ("expectNotFound" in s) assert.match(text, /404 Page Not Found/, `the check cannot see a dead link: ${s.shape} rendered a page`);
-      else {
-        assert.doesNotMatch(text, /404 Page Not Found/, `${s.where} builds ${s.shape}, which renders NotFound`);
-        assert.equal(new URL(page.url()).pathname, s.shape, `${s.where} builds ${s.shape}, which redirects elsewhere`);
-      }
+      if (/404 Page Not Found/.test(text)) return "renders NotFound";
+      if (new URL(page.url()).pathname !== open) return `redirects to ${new URL(page.url()).pathname}`;
+      if (!shows.test(text)) return `does not show ${shows}`;
+      return "";
+    } finally {
       await page.close();
+    }
+  };
+  try {
+    for (const [shape, d] of Object.entries(DESTINATIONS)) {
+      const wrong = await problem(d.open, d.shows);
+      const where = shapes.filter((s) => s.shape === shape).map((s) => s.where).join(", ");
+      assert.equal(wrong, "", `${where} builds ${shape}; ${d.open} ${wrong}`);
+    }
+    for (const bad of MUST_FAIL) {
+      const wrong = await problem(bad.open, bad.shows);
+      assert.match(wrong, bad.why, `the check cannot see a dead share: ${bad.open} passed (${JSON.stringify(wrong)})`);
     }
   } finally {
     await browser.close();
@@ -210,15 +293,19 @@ test("L3: Feed, Profile and Reviews offer no post share or copy-link control to 
       const who = viewer ? viewer.id : "guest";
       const context = await browser.newContext();
       const page = await context.newPage();
-      await page.addInitScript((v) => {
-        (window as any).__viewer = v;
-        (window as any).__shared = [];
+      // A plain string, not a function: tsx compiles a callback with esbuild's keepNames, and the `__name(...)` it adds does not exist
+      // in the page, so a function here threw before installing anything (found by an independent review of #1897).
+      await page.addInitScript(`
+        window.__viewer = ${JSON.stringify(viewer)};
+        window.__shared = [];
         // Anything that would hand a link to someone else is recorded, so "nothing was shared" is a fact and not an absence of toasts.
-        const record = (kind: string) => (arg: unknown) => { (window as any).__shared.push({ kind, arg }); return Promise.resolve(); };
+        const record = (kind) => (arg) => { window.__shared.push({ kind, arg: String(arg) }); return Promise.resolve(); };
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: record("clipboard"), write: record("clipboard") } });
         Object.defineProperty(navigator, "share", { configurable: true, value: record("share") });
+        document.execCommand = (cmd) => { window.__shared.push({ kind: "execCommand", arg: String(cmd) }); return true; };
         window.confirm = () => false;
-      }, viewer);
+        window.__recorderInstalled = true;
+      `);
       await page.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== ORIGIN) return route.fulfill({ status: 404, body: "" });
@@ -233,15 +320,47 @@ test("L3: Feed, Profile and Reviews offer no post share or copy-link control to 
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><div id="root"></div><script src="/app.js"></script>` });
       });
 
-      // No control on the page may be a share or copy-link control, by its text, its title or its accessible name.
+      // No control on the page may be a share or copy-link control: by its text, title or accessible name, or by a share, link or
+      // copy icon when it has no words at all.
       const shareControls = () => page.evaluate(() => Array.from(document.querySelectorAll("button, a, [role=menuitem]"))
-        .map((el) => [el.textContent ?? "", el.getAttribute("title") ?? "", el.getAttribute("aria-label") ?? ""].join(" | ").trim())
-        .filter((t) => /share|copy link|📤/i.test(t) && !/share (a|your) (first )?recipe/i.test(t)));
+        .map((el) => {
+          const words = [el.textContent ?? "", el.getAttribute("title") ?? "", el.getAttribute("aria-label") ?? ""].join(" | ").trim();
+          const icons = Array.from(el.querySelectorAll("svg")).map((svg) => svg.getAttribute("class") ?? "").join(" ");
+          return `${words} [${icons}]`;
+        })
+        .filter((t) => /share|copy link|copy url|📤|lucide-(share|link|copy|send|clipboard)/i.test(t) && !/share (a|your) (first )?recipe/i.test(t)));
       const shared = () => page.evaluate(() => (window as any).__shared as unknown[]);
+      // Click every button the page offers (Delete is answered "no" by the stubbed confirm) and fail if any of them copied or shared
+      // something, or announced that it had. A control with no recognisable label is still caught this way.
+      const clickEverything = async (where: string, ready: string) => {
+        const start = page.url();
+        const clicked: string[] = [];
+        for (let i = 0; i < 120; i++) {
+          const buttons = page.locator("button:visible");
+          const count = await buttons.count();
+          if (i >= count) break;
+          const button = buttons.nth(i);
+          const label = ((await button.getAttribute("data-testid")) ?? (await button.innerText().catch(() => ""))).trim().slice(0, 40);
+          await button.click({ timeout: 2_000, noWaitAfter: true }).catch(() => {});
+          clicked.push(label);
+          await page.waitForTimeout(60);
+          const text = await page.locator("body").innerText();
+          assert.doesNotMatch(text, /link copied|copied to clipboard|shared successfully|post shared/i, `${where}: clicking "${label}" claimed a share`);
+          await page.keyboard.press("Escape");
+          if (page.url() !== start) {
+            await page.goto(start);
+            await page.waitForSelector(ready, { timeout: 30_000 });
+          }
+        }
+        assert.ok(clicked.length >= 3, `${where}: clicked the page's buttons (${clicked.length})`);
+        assert.deepEqual(await shared(), [], `${where}: clicking every button copied or shared something`);
+      };
 
       // Feed: the post card.
       await page.goto(`${ORIGIN}/feed`);
       await page.waitForSelector(`[data-testid="button-save-${PHOTO.id}"]`, { timeout: 30_000 });
+      assert.equal(await page.evaluate(() => (window as any).__recorderInstalled === true && String(navigator.clipboard.writeText).includes("__shared")), true,
+        "the clipboard recorder is installed, so an empty record means nothing was copied");
       assert.deepEqual(await shareControls(), [], `feed as ${who}: a share control is offered`);
       // The card's "..." menu exists only for the owner, and holds Edit and Delete.
       const cardMenu = page.locator(`[data-testid="button-post-menu-${PHOTO.id}"]`);
@@ -253,11 +372,13 @@ test("L3: Feed, Profile and Reviews offer no post share or copy-link control to 
       } else {
         assert.equal(await cardMenu.count(), 0, `feed as ${who}: an empty ... menu is offered`);
       }
+      await clickEverything(`feed as ${who}`, `[data-testid="button-save-${PHOTO.id}"]`);
 
       // Profile: the owner's Photos and Bites grids.
       await page.goto(`${ORIGIN}/profile/${OWNER.id}`);
       await page.waitForSelector('[data-testid="tab-photos"]', { timeout: 30_000 });
-      await page.waitForFunction((alt) => !!document.querySelector(`img[alt="${alt}"], [data-testid="button-post-options-photo-1"]`) || document.body.innerText.includes(alt), PHOTO.caption, { timeout: 15_000 }).catch(() => {});
+      // The photo itself must be on screen before its absence of controls means anything.
+      await page.waitForSelector(`img[src$="/uploads/${PHOTO.id}.png"]`, { timeout: 15_000 });
       assert.deepEqual(await shareControls(), [], `profile photos as ${who}: a share control is offered`);
       const photoMenu = page.locator(`[data-testid="button-post-options-${PHOTO.id}"]`);
       if (viewer?.id === OWNER.id) {
@@ -269,6 +390,8 @@ test("L3: Feed, Profile and Reviews offer no post share or copy-link control to 
         assert.equal(await photoMenu.count(), 0, `profile photos as ${who}: the owner's menu is offered`);
       }
       await page.locator('[data-testid="tab-bites"]').click();
+      // As for the photo: every viewer must see the bite itself before the absence of its controls means anything.
+      await page.waitForSelector(`[src$="/uploads/${BITE.id}.mp4"]`, { state: "attached", timeout: 15_000 });
       const biteMenu = page.locator(`[data-testid="button-bite-options-${BITE.id}"]`);
       if (viewer?.id === OWNER.id) {
         await biteMenu.waitFor({ timeout: 10_000 });
@@ -279,11 +402,13 @@ test("L3: Feed, Profile and Reviews offer no post share or copy-link control to 
         assert.equal(await biteMenu.count(), 0, `profile bites as ${who}: the owner's menu is offered`);
       }
       assert.deepEqual(await shareControls(), [], `profile bites as ${who}: a share control is offered`);
+      await clickEverything(`profile as ${who}`, '[data-testid="tab-photos"]');
 
       // Reviews: the review card.
       await page.goto(`${ORIGIN}/reviews`);
       await page.waitForFunction(() => document.body.innerText.includes("Corner Bistro"), undefined, { timeout: 30_000 });
       assert.deepEqual(await shareControls(), [], `reviews as ${who}: a share or copy-link control is offered`);
+      await clickEverything(`reviews as ${who}`, "body");
 
       assert.deepEqual(await shared(), [], `as ${who}: something was copied or shared`);
       await context.close();
