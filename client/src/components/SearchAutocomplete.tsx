@@ -10,6 +10,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { resolveCanonicalPetFoodSlug } from "@/data/pet-food/canonical";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
+import { recipesListHref } from "@/pages/recipes/lib/recipeSearchApi";
+import { useOptionalRecipesFilters } from "@/pages/recipes/useRecipesFilters";
 
 interface AutocompleteResult {
   users: Array<{
@@ -64,6 +66,7 @@ function normalizeDrinkName(value: string): string {
 
 export default function SearchAutocomplete() {
   const [, setLocation] = useLocation();
+  const recipeFilters = useOptionalRecipesFilters();
   const [searchText, setSearchText] = useState("");
   const [results, setResults] = useState<AutocompleteResult | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -248,7 +251,13 @@ export default function SearchAutocomplete() {
     }
 
     if (item.type === "recipe") {
-      setLocation(`/recipes/${item.id}`);
+      // No page opens one recipe from its address: `/recipes/<id>` fell to the catch-all and showed the unfiltered list.
+      // Search for this recipe's own title instead, in its own source, so it is on the page the member lands on.
+      const source = item.source === "chefsire" || item.source === "external" ? item.source : "all";
+      // Saved filters would hide it: the suggestions ignore them, and a diet matches no ChefSire recipe (Greptile, #1904).
+      // Cleared before the move, so the list's one render sees the new address and no filters together.
+      recipeFilters?.setState((state) => ({ ...state, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }));
+      setLocation(recipesListHref(String(item.title ?? ""), source));
       return;
     }
 

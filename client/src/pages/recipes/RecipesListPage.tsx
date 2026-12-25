@@ -1,6 +1,6 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Loader2, LayoutGrid, List } from "lucide-react";
 import type { ContentSourceFilter } from "@shared/content-source";
@@ -21,6 +21,11 @@ import {
   recipesListHref,
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
+
+function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
+  const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
+  return keys.every((key) => JSON.stringify(a[key] ?? []) === JSON.stringify(b[key] ?? []));
+}
 
 type RecipeLoad =
   | { kind: "random"; source: ContentSourceFilter }
@@ -43,6 +48,7 @@ export default function RecipesListPage() {
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
   const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
   const [, setLocation] = useLocation();
+  const addressSearch = useSearch();
   const filterEffectArmed = React.useRef(false);
 
   const activeFilters = React.useMemo(
@@ -93,6 +99,25 @@ export default function RecipesListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The address is the search, after arrival too. The header's search box (SearchAutocomplete) and Back/Forward change
+  // `?q=` and `?source=` while this page stays mounted, because `/recipes?q=a` and `/recipes?q=b` are the same route. Before
+  // this, the address said one search and the list showed another. The page's own box and source buttons write the address
+  // AND start their load, so an address that already matches the applied load is not loaded twice.
+  React.useEffect(() => {
+    const applied = appliedLoad.current;
+    if (!applied) return; // the mount effect above has not run yet, or was disarmed: it reads the address itself
+    const term = getQueryTermFromUrlSearch(addressSearch);
+    const source = getSourceFilterFromUrlParam(new URLSearchParams(addressSearch).get("source"));
+    const appliedTerm = applied.kind === "search" ? applied.term : "";
+    if (term === appliedTerm && source === applied.source) return;
+    setQ(term);
+    setFilterQuery(term);
+    setSourceFilter(source);
+    if (term || hasStructuredFilters) startNewSearch(term, source);
+    else startRandom(source);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressSearch]);
+
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {
     // Skip only the mount-time run: the initial effect above already started the first request. Every later change restarts
@@ -103,11 +128,19 @@ export default function RecipesListPage() {
       return;
     }
 
-    if (q.trim() || hasStructuredFilters) {
-      startNewSearch(q, sourceFilter);
+    // Re-run the search that is applied, not the box: when the header opens a recipe it moves the address and clears the
+    // filters in one render, and the address effect above has already searched with both. `q` here is still the old term.
+    const applied = appliedLoad.current;
+    const term = applied ? (applied.kind === "search" ? applied.term : "") : q.trim();
+    const source = applied?.source ?? sourceFilter;
+    if (applied?.kind === "search" && applied.term === term && sameRecipeSearchFilters(applied.filters, activeFilters)) return;
+    if (applied?.kind === "random" && !term && !hasStructuredFilters) return;
+
+    if (term || hasStructuredFilters) {
+      startNewSearch(term, source);
     } else {
       // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
-      startRandom(sourceFilter);
+      startRandom(source);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
@@ -215,6 +248,15 @@ export default function RecipesListPage() {
     else startRandom();
   };
 
+  // "Random" shows unfiltered recipes, so the search goes from the box and the address with it. Before, the address kept the
+  // old `?q=`: a header search for that same term then changed nothing, and Back did not bring the search back.
+  const handleRandom = () => {
+    setQ("");
+    setFilterQuery("");
+    setLocation(recipesListHref("", sourceFilter), { replace: true });
+    startRandom();
+  };
+
   const handleSourceChange = (source: ContentSourceFilter) => {
     setSourceFilter(source);
     setLocation(recipesListHref(q, source), { replace: true });
@@ -252,7 +294,7 @@ export default function RecipesListPage() {
           setFilterQuery(nextQ);
         }}
         onSearch={handleSearchClick}
-        onRandom={() => startRandom()}
+        onRandom={handleRandom}
         onSourceChange={handleSourceChange}
       />
 
