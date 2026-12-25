@@ -30,9 +30,19 @@ Plain answers are enough; "yes", "no" or "change X" to each.
 1. **Before launch, should search engines be told to stay away entirely?** (Draft A below.) Today nothing tells them to.
    Telling them to stay away does not remove pages they have already seen, and it would have to be swapped for Draft B
    on launch day.
-2. **At launch, is Draft B the right list of pages to keep out of search?** In particular:
-   - **Member profiles** (`/profile/...`): should a member's profile be findable on Google? Draft B keeps them out.
-   - **Member photos** (`/uploads/...`): should Google Images index them? Draft B keeps them out.
+2. **At launch, is Draft B the right list of pages search engines should not read?** In particular:
+   - **Member profiles** (`/profile/...`): should Google read a member's profile? Draft B tells it not to.
+   - **Member photos** (`/uploads/...`): should Google Images read them? Draft B tells it not to.
+
+   **Please read this before answering.** A `robots.txt` line only stops search engines *reading* a page. It does **not**
+   keep the page out of search results. If another site links to a blocked profile or photo, Google can still list its
+   address (usually with no preview), because it never read the page that would have told it otherwise.
+
+   Keeping a page **out of results** needs a "do not index" signal (`noindex`) on the page itself, or in its response
+   header. The search engine also has to be **allowed to read** the page, or it never sees that signal. So for anything
+   that must not appear in search at all, the answer is `noindex` without a `Disallow` line, not Draft B. ChefSire's
+   staff site already does this. If you want profiles or photos kept out of results, say so, and the `noindex` work
+   becomes part of the launch step below.
 3. **Is the description below right, or what should it say instead?** It is the line search results show under the name.
 4. **Are the page titles below right?**
 5. **Should Terms and Privacy be listed in the sitemap?** Draft C leaves them out until the real documents are published
@@ -157,6 +167,9 @@ This is the engineering side, for whichever run does it. None of it is done.
   generic, as Draft D is.
 - Titles need a small per-page setting (`document.title`). It changes the browser tab and history too, which helps members
   regardless of search.
+- If Myron wants pages kept out of search **results** (question 2), they need `noindex` (a `<meta name="robots">` tag or an
+  `X-Robots-Tag` header, which is the only option for images) and must NOT also be listed in Draft B, or the signal is
+  never read.
 - Tests to add with it: the two files are served with `text/plain` and `application/xml`, not the app page; every sitemap
   address renders real content signed-out; no address in the sitemap is matched by a `Disallow` line; and the staff host
   still answers `noindex`.
