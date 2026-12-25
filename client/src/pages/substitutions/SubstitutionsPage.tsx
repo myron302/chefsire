@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Search, X } from "lucide-react";
 
 type Swap = {
@@ -170,7 +170,28 @@ export default function SubstitutionsPage() {
     };
   }, [term, diet, retry]);
 
-  async function loadMoreDirect() {
+  const directRecovery = useRef<HTMLButtonElement>(null);
+  const relatedRecovery = useRef<HTMLButtonElement>(null);
+  const recoveryFocus = useRef<{ lane: "direct" | "related"; trigger: HTMLButtonElement } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = recoveryFocus.current;
+    if (!pending) return;
+    const target = pending.lane === "direct" ? directRecovery.current : relatedRecovery.current;
+    if (!target) return;
+    recoveryFocus.current = null;
+    // The stale button may have been removed by this render. Don't override
+    // a choice the user made while waiting for the request.
+    if ((document.activeElement === document.body || document.activeElement === pending.trigger)
+      && target.closest("details")?.open) target.focus();
+  }, [pageError, relatedError]);
+
+  function refreshSwaps(keyboardActivated: boolean) {
+    if (keyboardActivated) search.current?.focus();
+    setRetry((count) => count + 1);
+  }
+
+  async function loadMoreDirect(trigger: HTMLButtonElement) {
     const cursor = results?.directPage?.nextCursor;
     if (!cursor || pageRequest.current) return;
     const controller = new AbortController();
@@ -184,6 +205,7 @@ export default function SubstitutionsPage() {
       const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 409) {
+        if (document.activeElement === trigger) recoveryFocus.current = { lane: "direct", trigger };
         setPageError("changed");
         return;
       }
@@ -204,7 +226,7 @@ export default function SubstitutionsPage() {
     }
   }
 
-  async function loadMoreRelated() {
+  async function loadMoreRelated(trigger: HTMLButtonElement) {
     const cursor = results?.relatedPage?.nextCursor;
     if (!cursor || relatedRequest.current) return;
     const controller = new AbortController();
@@ -218,6 +240,7 @@ export default function SubstitutionsPage() {
       const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 409) {
+        if (document.activeElement === trigger) recoveryFocus.current = { lane: "related", trigger };
         setRelatedError("changed");
         return;
       }
@@ -314,10 +337,10 @@ export default function SubstitutionsPage() {
             <summary className="cursor-pointer py-2 text-sm font-semibold text-purple-800">Show {moreDirect.length} more direct swaps</summary>
             <div className={grid}>{moreDirect.map((swap) => <SwapCard key={swap.id} swap={swap} focus={focusSwapId === swap.id} />)}</div>
             {pageError === "changed" ? <p role="alert" className="mt-3 text-sm text-slate-700">
-              These swaps changed while you were browsing. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Refresh swaps</button>
+              These swaps changed while you were browsing. <button type="button" ref={directRecovery} className={quiet} onClick={(event) => refreshSwaps(event.detail === 0)}>Refresh swaps</button>
             </p> : results?.directPage?.nextCursor && <div className="mt-3">
               {pageError === "retry" && <p role="alert" className="text-sm text-slate-700">Couldn’t load more swaps. The ones already shown are still available.</p>}
-              <button type="button" className={pill} disabled={loadingMore} onClick={() => void loadMoreDirect()}>
+              <button type="button" className={pill} aria-disabled={loadingMore} onClick={(event) => void loadMoreDirect(event.currentTarget)}>
                 {loadingMore ? "Loading more swaps…" : pageError === "retry" ? "Try loading more again" : "Load more direct swaps"}
               </button>
             </div>}
@@ -329,10 +352,10 @@ export default function SubstitutionsPage() {
           <p className="mt-2 text-sm text-slate-700">These replace a different ingredient. They aren’t recommendations for replacing {term}.</p>
           <div className={grid}>{results.related.map((swap) => <SwapCard key={swap.id} swap={swap} focus={focusRelatedId === swap.id} />)}</div>
           {relatedError === "changed" ? <p role="alert" className="mt-3 text-sm text-slate-700">
-            Related matches changed while you were browsing. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Refresh related matches</button>
+            Related matches changed while you were browsing. <button type="button" ref={relatedRecovery} className={quiet} onClick={(event) => refreshSwaps(event.detail === 0)}>Refresh related matches</button>
           </p> : results.relatedPage?.nextCursor && <div className="mt-3">
             {relatedError === "retry" && <p role="alert" className="text-sm text-slate-700">Couldn’t load more related matches. The ones already shown are still available.</p>}
-            <button type="button" className={pill + " min-h-11"} disabled={loadingRelated} onClick={() => void loadMoreRelated()}>
+            <button type="button" className={pill + " min-h-11"} aria-disabled={loadingRelated} onClick={(event) => void loadMoreRelated(event.currentTarget)}>
               {loadingRelated ? "Loading related matches…" : relatedError === "retry" ? "Try loading related matches again" : "Load more related matches"}
             </button>
           </div>}
