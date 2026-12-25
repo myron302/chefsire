@@ -78,7 +78,7 @@ export const substitutions = pgTable(
       .references(() => substitutionIngredients.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
     components: jsonb("components")
-      .$type<{ item: string; amount?: number; unit?: string; note?: string }[]>()
+      .$type<{ item: string; amount?: number | string; unit?: string; note?: string }[]>()
       .default(sql`'[]'::jsonb`)
       .notNull(),
     method: jsonb("method")
