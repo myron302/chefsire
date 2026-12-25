@@ -69,14 +69,9 @@ export const DIETARY = [
   "Low-Sodium",
   "Low-Sugar",
   "Low-FODMAP",
-  // Allergens / restrictions
-  "Gluten-Free",
-  "Lactose-Free",
-  "Dairy-Free",
-  "Egg-Free",
-  "Nut-Free",
-  "Soy-Free",
-  "Shellfish-Free",
+  // No allergen-free choices ("Gluten-Free", "Nut-Free", "Shellfish-Free", ...): the server can only match a recipe's own
+  // free-text tags, which nobody checks, and a missing tag is not an absent allergen. Offering them read as a safety filter
+  // (GPT, #1536, 2026-12-20 18:36 ET). Bring them back only with verified ingredient data.
   // Religious
   "Halal",
   "Kosher",

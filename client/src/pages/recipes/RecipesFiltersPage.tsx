@@ -3,7 +3,6 @@ import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Slider } from "@/components/ui/slider";
 import { ChevronLeft, Filter, X } from "lucide-react";
 
 import { useRecipesFilters } from "./useRecipesFilters";
@@ -11,10 +10,9 @@ import {
   CUISINES,
   MEAL_TYPES,
   DIETARY,
-  ALLERGENS,
-  DIFFICULTY,
   ETHNICITY_REGIONS,
 } from "./filters.catalog";
+import { recipesListHref } from "./lib/recipeSearchApi";
 
 /** Small selectable chip */
 function Chip({
@@ -85,21 +83,18 @@ export default function RecipesFiltersPage() {
   const isSelected = (key: keyof typeof state, val: string) =>
     (state[key] as string[]).includes(val);
 
+  // The list page reads the search from its address, so Apply carries it there. Only the filters the
+  // server applies (search, cuisines and ethnicities, dietary, meal types) are offered on this page.
   const applyAndBack = () => {
-    setLocation("/recipes");
+    setLocation(recipesListHref(state.q));
   };
-
-  const maxCookTimeLabel =
-    state.maxCookTime != null ? `${state.maxCookTime} min` : "Any";
-  const minSpoonsLabel =
-    state.minSpoons != null ? String(state.minSpoons) : "Any";
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-5">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" onClick={() => setLocation("/recipes")} className="px-2">
+          <Button variant="ghost" onClick={applyAndBack} className="px-2" aria-label="Back to recipes">
             <ChevronLeft className="w-5 h-5" />
           </Button>
           <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
@@ -243,141 +238,8 @@ export default function RecipesFiltersPage() {
                 ))}
               </div>
             </Section>
-
-            {/* Allergens */}
-            <Section
-              title="Exclude Allergens"
-              right={
-                state.allergens.length > 0 ? (
-                  <button
-                    className="text-xs underline text-muted-foreground"
-                    onClick={() => setState((s) => ({ ...s, allergens: [] }))}
-                  >
-                    Clear
-                  </button>
-                ) : null
-              }
-            >
-              <div className="flex flex-wrap gap-2">
-                {ALLERGENS.map((a) => (
-                  <Chip
-                    key={a}
-                    label={a}
-                    selected={isSelected("allergens", a)}
-                    onToggle={() => toggleIn("allergens", a)}
-                  />
-                ))}
-              </div>
-            </Section>
           </Card>
 
-          {/* Advanced */}
-          <Card className="p-4 space-y-5">
-            {/* Difficulty + Only recipes */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <Section title="Difficulty">
-                <div className="flex flex-wrap gap-2">
-                  {/* “Any” plus Easy/Medium/Hard */}
-                  <Chip
-                    label="Any"
-                    selected={!state.difficulty}
-                    onToggle={() => setState((s) => ({ ...s, difficulty: "" }))}
-                  />
-                  {DIFFICULTY.map((d) => (
-                    <Chip
-                      key={d}
-                      label={d}
-                      selected={state.difficulty === d.toLowerCase()}
-                      onToggle={() =>
-                        setState((s) => ({
-                          ...s,
-                          difficulty: s.difficulty === d.toLowerCase() ? "" : (d.toLowerCase() as typeof s.difficulty),
-                        }))
-                      }
-                    />
-                  ))}
-                </div>
-              </Section>
-
-              <Section title="Content Type">
-                <div className="flex flex-wrap gap-2">
-                  <Chip
-                    label="Only recipes (hide non-recipe posts)"
-                    selected={state.onlyRecipes}
-                    onToggle={() => setState((s) => ({ ...s, onlyRecipes: !s.onlyRecipes }))}
-                    className="w-full text-left"
-                  />
-                </div>
-              </Section>
-            </div>
-
-            {/* Cook time */}
-            <Section title={`Max Cook Time: ${maxCookTimeLabel}`}>
-              <Slider
-                min={5}
-                max={240}
-                step={5}
-                value={[state.maxCookTime ?? 60]}
-                onValueChange={([v]) => setState((s) => ({ ...s, maxCookTime: v }))}
-              />
-              <div className="mt-2">
-                <button
-                  className="text-xs underline text-muted-foreground"
-                  onClick={() => setState((s) => ({ ...s, maxCookTime: null }))}
-                >
-                  Clear max time
-                </button>
-              </div>
-            </Section>
-
-            {/* Spoons */}
-            <Section title={`Minimum Rating (Spoons): ${minSpoonsLabel}`}>
-              <Slider
-                min={0}
-                max={5}
-                step={1}
-                value={[state.minSpoons ?? 0]}
-                onValueChange={([v]) => setState((s) => ({ ...s, minSpoons: v }))}
-              />
-              <div className="mt-2">
-                <button
-                  className="text-xs underline text-muted-foreground"
-                  onClick={() => setState((s) => ({ ...s, minSpoons: null }))}
-                >
-                  Clear rating
-                </button>
-              </div>
-            </Section>
-
-            {/* Sort */}
-            <Section title="Sort By">
-              <div className="flex flex-wrap gap-2">
-                {(["relevance", "newest", "rating", "popularity"] as const).map((opt) => (
-                  <Chip
-                    key={opt}
-                    label={
-                      opt === "relevance"
-                        ? "Relevance"
-                        : opt === "newest"
-                        ? "Newest"
-                        : opt === "rating"
-                        ? "Rating"
-                        : "Popularity"
-                    }
-                    selected={state.sortBy === opt}
-                    onToggle={() => setState((s) => ({ ...s, sortBy: opt }))}
-                  />
-                ))}
-              </div>
-            </Section>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={reset}>
-                Reset
-              </Button>
-              <Button onClick={applyAndBack}>Apply</Button>
-            </div>
-          </Card>
         </div>
 
         {/* Sticky summary (desktop) */}
@@ -391,13 +253,7 @@ export default function RecipesFiltersPage() {
               <Row label="Cuisines" value={state.cuisines.join(", ") || "—"} />
               <Row label="Ethnicities" value={state.ethnicities.join(", ") || "—"} />
               <Row label="Dietary" value={state.dietary.join(", ") || "—"} />
-              <Row label="Allergens" value={state.allergens.join(", ") || "—"} />
               <Row label="Meal Types" value={state.mealTypes.join(", ") || "—"} />
-              <Row label="Difficulty" value={state.difficulty || "Any"} />
-              <Row label="Max Cook Time" value={maxCookTimeLabel} />
-              <Row label="Min Spoons" value={minSpoonsLabel} />
-              <Row label="Only Recipes" value={state.onlyRecipes ? "Yes" : "No"} />
-              <Row label="Sort By" value={state.sortBy} />
             </div>
 
             <div className="mt-4 flex items-center gap-2">
@@ -416,8 +272,10 @@ export default function RecipesFiltersPage() {
             </h3>
             <ul className="text-sm text-muted-foreground list-disc pl-5 space-y-1">
               <li>Pick a cuisine + meal type to tighten results.</li>
-              <li>Use allergens to exclude ingredients across all recipes.</li>
-              <li>Set “Only recipes” to hide non-recipe posts.</li>
+              <li>
+                Dietary and cuisine labels come from each recipe&apos;s own details. They are not a safety check,
+                so always read the ingredient list.
+              </li>
             </ul>
           </Card>
         </div>

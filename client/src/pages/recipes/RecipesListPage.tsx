@@ -17,6 +17,7 @@ import {
   fetchSearchRecipes,
   getSourceFilterFromUrlParam,
   hasRecipeSearchFilters,
+  describeRecipeSearchFilters,
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
@@ -39,7 +40,7 @@ export default function RecipesListPage() {
   const firstRequest = React.useRef<AbortController | null>(null);
   const nextRequest = React.useRef<AbortController | null>(null);
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
-  const { state: filterState, setQ: setFilterQuery } = useRecipesFilters();
+  const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
 
   const activeFilters = React.useMemo(
     () => ({
@@ -52,6 +53,7 @@ export default function RecipesListPage() {
   );
 
   const hasStructuredFilters = hasRecipeSearchFilters(activeFilters);
+  const appliedFilterLabels = describeRecipeSearchFilters(activeFilters);
 
   // initial load: read ?q=, run search or random
   React.useEffect(() => {
@@ -87,6 +89,9 @@ export default function RecipesListPage() {
 
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, sourceFilter);
+    } else {
+      // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
+      startRandom(sourceFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
@@ -230,6 +235,29 @@ export default function RecipesListPage() {
         onRandom={() => startRandom()}
         onSourceChange={handleSourceChange}
       />
+
+      {appliedFilterLabels.length > 0 ? (
+        <div
+          data-testid="recipes-applied-filters"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+        >
+          <span className="font-medium">Filtered by</span>
+          {appliedFilterLabels.map((label) => (
+            <span key={label} className="rounded-full border bg-background px-2 py-0.5">
+              {label}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="ml-auto text-xs underline text-muted-foreground"
+            onClick={() =>
+              setFilterState((s) => ({ ...s, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }))
+            }
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : null}
 
       <RecipesResults
         loading={loading}

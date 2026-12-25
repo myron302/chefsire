@@ -231,6 +231,9 @@ jobs:
       # #1807 made every post gallery image an upload; GPT asked (2026-12-19 16:36 UTC) for the journey to be proved in a browser.
       - name: Post gallery -- upload, add, reorder, remove, the order sent, and an in-flight upload cancelled or replaced, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/create-post-gallery.browser.test.ts
+      # The filters page promised to exclude allergens across all recipes, and Apply dropped the search; the server reads neither.
+      - name: Recipe filters -- no allergen exclusion or control the server ignores is offered, and Apply keeps the search and shows the applied filters, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-filters-honesty.browser.test.ts
       # Rows written before #1807 can hold an outside image address; rendering it tells that host every viewer's IP and browser.
       - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover, Bite, duet or review photo, store logo, banner or url() colour, catering picture or competition dish photo with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
         run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts client/src/components/duet-review-media.browser.test.ts client/src/pages/store/storefront-media.browser.test.ts client/src/components/catering/catering-media.browser.test.ts client/src/pages/competitions/competition-photo.browser.test.ts
