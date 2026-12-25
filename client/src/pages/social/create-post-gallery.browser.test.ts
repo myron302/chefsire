@@ -62,10 +62,17 @@ test("post gallery: upload, add, reorder, remove, submit order, and an in-flight
     const arrivedResolvers = new Map<string, () => void>();
     for (const name of ["held-late.png", "held-replaced.png"]) heldArrived.set(name, new Promise((r) => arrivedResolvers.set(name, r)));
     // Bounded: if a change stops an upload being sent, fail and say which, rather than hang until CI kills the job.
-    const arrived = (name: string) => Promise.race([
-      heldArrived.get(name)!,
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`upload ${name} never reached the server`)), 10_000)),
-    ]);
+    const arrived = async (name: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          heldArrived.get(name)!,
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`upload ${name} never reached the server`)), 10_000); }),
+        ]);
+      } finally {
+        clearTimeout(timer); // or a passing run waits out the timer after the browser has closed
+      }
+    };
     // Release a held upload and wait until the browser has read the whole answer, then two frames for the page's own handler
     // (its res.json() and React's commit) to run, so "the late answer changed nothing" is checked after the answer was handled.
     const releaseAndSettle = async (name: string) => {
