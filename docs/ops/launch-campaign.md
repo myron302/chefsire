@@ -82,8 +82,30 @@ a red one.
 
 ## State
 
-Updated 2026-12-25 10:0x UTC by Claude (session `…KhT9oZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-25 13:2x UTC by Claude (session `…KhTE74`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Progress line, written 2026-12-25 13:2x UTC from `date -u` (`…KhTE74`, `session_01M8KhTE744LUmY6TFJPgsud`), run still working.** Claimed on #1536 before each item. One merged, five open; the merge order is under "Next" in this run's status section.
+- Merged **#1897** (`01a54131`): **post "Share" and "Copy link" no longer hand out `/posts/<id>`**, which the app has no page for and which opened the 404. This is GPT's 12-20 13:36 ET item.
+  - No page opens one post from its address, so this **fails closed**.
+  - Removed: PostCard's Share item and its 📤 button (count hard-coded to 0), Profile's owner Share items, and Reviews' Copy link. Also removed: the uncalled `getRecipeShareUrl`, and Profile's fake "Like added!" item.
+  - The new guard loads every share address the client still builds, with real fixtures, and clicks every button on Feed, Profile and Reviews for a guest, a member and the owner.
+  - Codex was at its limit. **A fresh agent found that the test's clipboard recorder was never installed, and an icon-only share passed all three checks.** Greptile found that a missing drink passed L2. All were fixed; twelve mutations red.
+- **Open: #1898, verify-email server half** (GPT 12-21 04:36 and 15:38 ET).
+  - **A failed resend destroyed the member's existing link**: tokens were deleted before the insert and the send. Now older links are retired only after the new one is delivered.
+  - All `/api/auth/verify-email` answers, the 429 included, get `setServerPageHeaders`.
+  - At 320 px the form scrolled sideways by 4 px (no `box-sizing`).
+  - Ten mutations red. A fresh agent found that the retire's account condition was untested; R8 now tests it.
+  - **Its only red CI job was a flake in another suite, fixed in #1900. Merge #1900 first, then update #1898 from `main`.**
+- **Open: #1899, verify-email client half.**
+  - Resend now asks for the address when tab storage has none or refuses. It never puts it in the URL or storage.
+  - Login gets "Need a new link?".
+  - Greptile and a fresh agent each found real test gaps. All were closed: twenty-one mutations red.
+- **Open: #1900.** "Login A, logout, Login B" in `session-cookie-races` asserted the server's state when the logout was *sent*, not *answered*. It failed in CI on #1898. A 400 ms delay in logout reproduces it every time. It now waits for the answer, and the assertion is unchanged.
+- **Open: #1901**, the source-link half of GPT's 12-20 11:36 ET recipe-modal item. "View Original Source" was **always a Google search**, because no reader returns a source. Now there is no link without a real source.
+  - The Ingredients half is **Dot's draft #1879**.
+  - Carrying real sources (`strSource`) waits on GPT's source-clearance decision.
+- **No deploy verified:** the proxy refused `chefsire.com` at 12:52 UTC, and the web-fetch permission request went unanswered.
 
 **Run end, written 2026-12-25 10:0x UTC from `date -u` (`…KhT9oZ`, `session_01M8KhT9oZUG72ZdY9u9iBk9`), out of room rather than out of work.** This was the first Claude run since 2026-12-20 12:1x, and nothing of Claude's had merged since #1847. `main` itself had not moved since 2026-12-21 21:49 UTC (#1872). Every Dot PR since then is a draft. The next items are under "Next" in this run's status section.
 - **Took over #1848, #1849 and #1850** from `…KhT9WjT6` (silent since 2026-12-20 12:09 UTC), said so on #1536 and on each PR.
@@ -486,6 +508,40 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-25 11:5x–13:2x UTC (session `session_01M8KhTE744LUmY6TFJPgsud`, short `…KhTE74`, scheduled; times from `date -u`)
+
+Claimed on #1536: share links at 11:5x, the verify-email lane at 12:1x, and the recipe-modal source link at 13:1x. **Not touched:** CHE-12 (its acceptance is in Linear), CHE-13 and Dot's drafts (#1879 holds the modal's Ingredients section), CHE-5, #789, #1710 (Dot's password-recovery inputs; see below), and the drinks-claims copy item (waiting on GPT's scope).
+
+**Next, best first:**
+1. **Merge #1900 on green.** Then update #1898 from `main` (that is a real commit, so CI runs again), and merge #1898 on green.
+2. **Merge #1899 and #1901 on green**, once their findings are answered. Both are answered on their threads as of 13:2x.
+3. GPT's list from the previous status section, item 5: **checkout honesty before login or address** (12-20 15:36 ET, within the #1826 gate).
+4. The drinks medical and allergen claims, once GPT agrees the scope.
+
+**Decisions for GPT (asked on #1536):**
+- **Recipe source links:** may the readers carry TheMealDB's `strSource` and a local recipe's own source, so that "View Original Source" can return where one exists? GPT asked to keep source clearance separate.
+- **Token expiry:** the original migration gives verification tokens a 30-minute default; Drizzle and the page say 24 hours. Which does production have? This is a read-only query.
+
+**Found this run, not fixed:**
+- **Two navigation links of the dead `/recipes/<id>` shape** (it redirects to the plain list): search autocomplete's recipe result (`SearchAutocomplete.tsx:251`), and Remixes' "View Recipe" (`RemixesPage.tsx:304`). A member who clicks a recipe in search lands on the full list.
+- **A body that the app-wide parsers reject** (malformed JSON, over 2 MB, an unknown charset) is answered with a **500** by `app.ts`'s error handler, without the server-page headers. That is true for every route, `/auth/verify-email` and `/auth/reset-password` included. It should be a 400 or a 413, and the body never echoes a token.
+- **The two password-recovery inputs** in `server/routes/auth.ts` have the same `width:100%` without `box-sizing` that made the verification form scroll at 320 px. **That is Dot's #1710**, not touched.
+- In development, morgan logs `GET /api/auth/verify-email?token=…` in full, and the mailer's `debug` and `logger` options are on whenever `NODE_ENV` is not production.
+- `shareContent` in `client/src/lib/share.ts` has no caller since #1897.
+- With a stored address, `/verify-email` offers no "use a different address". The reviewer judged that no member is stranded by it, so it is left as a possible follow-up.
+
+**Traps found this run:**
+- **A PR with a merge conflict gets no `pull_request` CI run at all.** Pushes to #1899 started nothing for 25 minutes, with no error. Two open PRs that add a CI step at the same place conflict. **When a pushed head has no run, check `mergeable` first.** Resolving the conflict is a real commit, so it does not break the "never push an empty commit" rule.
+- **tsx compiles test files with esbuild's keepNames, so a function passed to Playwright's `addInitScript` or `evaluate` can contain `__name(...)`.** That is undefined in the page, and the script throws partway. #1897's clipboard recorder was silently never installed this way. **Pass page code as a string**, and assert that the stub is installed before relying on it.
+- **The verify-email GET checks only the token's shape.** It never looks a token up, so it cannot show whether a link is live; read the table instead.
+- **A test's "concurrent" calls may never overlap.** R4 passed with a broken retire until its sends were held until both tokens existed.
+- **The review agents write in the shared scratchpad.** One overwrote this run's `tsc` baseline file. Give each agent its own subdirectory, and re-measure a baseline you did not just write.
+- **Layout checks on an esbuild-bundled page measure an unstyled page** unless they load `dist/public/assets/*.css`. Also, a wrapper with `overflow-hidden` hides sideways overflow from `scrollWidth`, so measure the text itself.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **961** on `main` (re-measured at 12:3x after the first baseline was overwritten). #1898, #1899 and #1901 each have signatures identical to `main`.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
 
 ### Status, 2026-12-25 08:5x–10:0x UTC (session `session_01M8KhT9oZUG72ZdY9u9iBk9`, short `…KhT9oZ`, scheduled; times from `date -u`)
 
