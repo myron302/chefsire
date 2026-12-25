@@ -645,6 +645,15 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/password-reset.postgres.test.ts
+      # A resend that failed (token insert or mail) destroyed the member's existing link, and the token-bearing verify-email answers
+      # lacked the server-page headers (GPT, #1536, 2026-12-21 04:36 and 15:38 ET). R7 renders the real form, so it needs Chromium.
+      - name: Install Chromium for the verification form check
+        run: npx playwright install --with-deps chromium
+      - name: Verification links -- a failed resend keeps the member's existing link, a successful one retires it, racing resends leave a delivered link, and every verify-email answer carries the server-page headers; the form fits at 320, 390 and 1280 px
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/verification-link-recovery.postgres.test.ts
       - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
         env:
           # Builds its own production-shaped database, like the sweeps above.
