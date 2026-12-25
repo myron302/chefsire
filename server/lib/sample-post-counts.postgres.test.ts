@@ -135,7 +135,9 @@ if (!PG_URL) {
     const local = await connectLocalPg();
     const schema = await import("../../shared/schema");
     const { storage } = await import("../storage");
-    const tables = "recipes, comments, likes, posts, users";
+    // Trending applies the post and club-recipe visibility rules (2026-12-25), which read follows, clubs and club_memberships; production has
+    // all three, so this fixture does too. Without them the query fails on an empty database (CI's) and passes on one a neighbour left them in.
+    const tables = "recipes, comments, likes, posts, follows, club_memberships, clubs, users";
     try {
       await local.query(`
         DROP TABLE IF EXISTS ${tables} CASCADE;
@@ -144,6 +146,9 @@ if (!PG_URL) {
         ${ddl(schema.likes, "likes")};
         ${ddl(schema.comments, "comments")};
         ${ddl(schema.recipes, "recipes")};
+        ${ddl(schema.follows, "follows")};
+        ${ddl(schema.clubs, "clubs")};
+        ${ddl(schema.clubMemberships, "club_memberships")};
       `);
       const [demoAuthor] = SAMPLE_AUTHOR_IDS;
       const [samplePostId] = SAMPLE_POST_IDS;

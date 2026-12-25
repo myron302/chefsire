@@ -711,6 +711,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/pantry-household-privacy.postgres.test.ts
+      # Trending and pantry matches filtered by date (or nothing) and then capped, so anyone was shown private accounts', suspended accounts' and private clubs' recipes.
+      - name: Trending recipes and pantry matches list only recipes the caller may see, filtered before the rank and the cap
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/trending-pantry-recipe-visibility.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test

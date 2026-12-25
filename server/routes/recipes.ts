@@ -241,11 +241,12 @@ router.get("/random", optionalAuth, async (req, res) => {
  * GET /api/recipes/trending
  * Returns top recipes by likes/reviews (DB-based)
  */
-router.get("/trending", async (req, res) => {
+// optionalAuth: which posts may trend depends on who is looking (a private account's approved followers, a private club's members).
+router.get("/trending", optionalAuth, async (req, res) => {
   noStore(res);
   try {
     const limit = parseNumberParam(req.query.limit, DEFAULT_TRENDING_LIMIT);
-    const recipes = await storage.getTrendingRecipes(limit);
+    const recipes = await storage.getTrendingRecipes(limit, viewerIdFrom(req));
     // Each recipe's post carries its author as the whole joined `users` row -- password hash, email, phone. This list is public.
     res.json({ ok: true, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
   } catch (err: any) {
