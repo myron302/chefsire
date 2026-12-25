@@ -227,8 +227,10 @@ if (!PG_URL) {
 
   test("X5 no answer, to the entitled party or an attacker, carries a password hash, or another member's phone or email", async () => {
     assert.equal(ONLY, undefined, "XWRITE_ONLY is set: only one module's cases ran");
-    // Every member row carries the canaries (test-support/secret-canary.ts), as the GET sweep's P3 does for reads. Not vacuous: these
-    // answers did name a fixture member (the created or changed row, its author, the relation), so a joined users row would have been seen.
+    // Every member row carries the canaries (test-support/secret-canary.ts), as the GET sweep's P3 does for reads. The floor counts answers
+    // that contain a fixture member's id anywhere (a row's user_id, an author, sometimes only an echoed path): a sign that the scan is
+    // looking at real answers, not proof that each held a joined users row. Only PARAMETERISED writes are cases here; a parameterless
+    // create's successful answer is not seen by this suite.
     const filled = await local.query(`SELECT count(*) FILTER (WHERE password LIKE '%' || $1 || '%' AND phone LIKE '+1860555%')::int AS canaried, count(*)::int AS n FROM users WHERE id = ANY($2)`, [canary.marker, Object.values(U)]);
     assert.deepEqual(filled.rows[0], { canaried: Object.values(U).length, n: Object.values(U).length }, "the suite's members must all carry the canaries, or a leak of theirs is invisible");
     console.log(`[cross-member-write X5] ${answersNamingAMember} answers named a fixture member; ${leaks.length} leaks`);

@@ -294,8 +294,10 @@ if (!PG_URL) {
   });
 
   test("C1 no write answer carries a password hash, or another member's phone or email, to a member or an anonymous caller", async () => {
-    // Not vacuous: the caller's own member row carries the canaries, and these answers did name the caller (a created row's user_id, a
-    // profile), so a write that answered the whole users row would have been seen.
+    // What this can see, said plainly: an empty body succeeds on very few writes (4 of 870 answers named their member, 2026-12-25), so a
+    // write that leaks only on SUCCESS is mostly out of its reach here. The cross-member suites' X5 see the successes of parameterised
+    // writes; a parameterless create (POST /api/remixes, /api/posts, ...) answering with valid input is seen by NEITHER yet (record).
+    // The floor counts answers that contain the caller's id anywhere, which is not the same as a joined users row.
     const { rows } = await local.query(`SELECT count(*)::int AS n FROM users WHERE password LIKE '%' || $1 || '%' AND phone LIKE '+1860555%'`, [canary.marker]);
     assert.ok(rows[0].n >= writes.length, `only ${rows[0].n} members carry the canaries -- the trigger did not fill them`);
     console.log(`[write-sweep C1] ${writes.length * 2} answers, ${namedCaller} named their member; ${leaks.length} leaks`);
