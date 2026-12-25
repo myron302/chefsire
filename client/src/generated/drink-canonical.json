@@ -18627,7 +18627,7 @@
         "id": "rum-1",
         "name": "Mojito",
         "description": "Refreshing Cuban classic with mint and lime",
-        "image": "/images/drinks/potent-potables/premium/mojito.svg",
+        "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
         "spiritType": "White Rum",
         "origin": "Havana, Cuba",
         "glassware": "Highball Glass",
@@ -20918,7 +20918,7 @@
         "id": "tequila-1",
         "name": "Classic Margarita",
         "description": "The perfect balance of tequila, lime, and orange liqueur",
-        "image": "/images/drinks/potent-potables/premium/margarita.svg",
+        "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
         "spiritType": "Blanco Tequila",
         "origin": "Mexico",
         "glassware": "Margarita Glass",
@@ -41399,7 +41399,7 @@
         "id": "rum-1",
         "name": "Mojito",
         "description": "Refreshing Cuban classic with mint and lime",
-        "image": "/images/drinks/potent-potables/premium/mojito.svg",
+        "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
         "spiritType": "White Rum",
         "origin": "Havana, Cuba",
         "glassware": "Highball Glass",
@@ -43690,7 +43690,7 @@
         "id": "tequila-1",
         "name": "Classic Margarita",
         "description": "The perfect balance of tequila, lime, and orange liqueur",
-        "image": "/images/drinks/potent-potables/premium/margarita.svg",
+        "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
         "spiritType": "Blanco Tequila",
         "origin": "Mexico",
         "glassware": "Margarita Glass",
@@ -45543,5 +45543,5 @@
       }
     }
   },
-  "generatedAt": "2026-12-25T22:28:30.589Z"
+  "generatedAt": "2026-12-25T23:25:37.438Z"
 }

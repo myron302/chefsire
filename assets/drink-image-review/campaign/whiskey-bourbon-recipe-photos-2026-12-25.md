@@ -41,3 +41,14 @@ Twelve photos, one per recipe on `/drinks/potent-potables/whiskey-bourbon`, in
 The Hot Drinks page's Hot Toddy is the same drink (bourbon or whiskey, honey, lemon, hot
 water, cinnamon, cloves), and it is the one the canonical `/drinks/recipe/hot-toddy` page
 uses, so it gets the same photo.
+
+## Added the same day: the hub's two other featured cocktails
+
+Myron pointed out (18:23 ET) that the Margarita and Mojito featured cards on `/drinks/potent-potables`
+still showed cartoon glasses. Both were made and captured the same way and wired to those cards and
+their canonical recipe pages.
+
+| Recipe | File | Setting |
+| --- | --- | --- |
+| Classic Margarita (Tequila & Mezcal) | `recipes/tequila-mezcal/classic-margarita.webp` | hacienda terrace, afternoon; salt rim, lime wheel, a few ice cubes |
+| Mojito (Rum) | `recipes/rum/mojito.webp` | Havana street cafe; highball, mint, lime, soda |

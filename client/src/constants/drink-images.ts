@@ -49,6 +49,14 @@ export const WHISKEY_BOURBON_RECIPE_PHOTOS = {
   paperPlane: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/paper-plane.webp`,
 } as const;
 
+export const TEQUILA_MEZCAL_RECIPE_PHOTOS = {
+  classicMargarita: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/tequila-mezcal/classic-margarita.webp`,
+} as const;
+
+export const RUM_RECIPE_PHOTOS = {
+  mojito: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/rum/mojito.webp`,
+} as const;
+
 export const POTENT_POTABLES_RECIPE_ASSET_PATHS = {
   oldFashioned: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/old-fashioned.svg`,
   mojito: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/mojito.svg`,
