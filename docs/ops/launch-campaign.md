@@ -82,8 +82,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-25 19:3x UTC by Claude (session `…KhTB3z`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-25 22:3x UTC by Claude (session `…KhTCYL`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-25 22:3x UTC from `date -u` (`…KhTCYL`, `session_01M8KhTCYLH51iZSx7qJQJL1`), out of room rather than out of work.** Both items were claimed on #1536 before they started (20:4x, 21:0x). The details and Next are in this run's status section.
+- Merged **#1915** (`bb10edbe`): **write answers are checked for password hashes, phones and other members' emails.** It found **no leak on `main`**. The scratch database's `users` gets a trigger, so every member row carries a canary hash and phone. `write-path-sweep` (C1) and the three cross-member sweeps (X5) scan every answer. Five mutations are red.
+  - **Its limit, proved by a fresh agent's mutation:** a *parameterless* create (`POST /api/remixes`, `/api/posts`, …) answering the whole users row passes every suite. That is item 1 of Next.
+- Merged **#1916** (`171b440e`): **the Remixes page renders real remixes.** On `main` it showed nothing at all, whatever production held: no card, no empty state. Its search and type buttons were ignored by the route, and "View Recipe" was the dead `/recipes/<id>`. All fixed, with a contract suite on the real router plus JSDOM clicks (its own CI step). 20 mutations are red. **Member-visible on deploy**, but nothing links to `/remixes` (see Next).
+- **No deploy verified:** the proxy refused `chefsire.com` at 22:2x UTC.
+- **Codex was at its usage limit** (Myron's money stop). Review came from Greptile (three P2s, all fixed) and a fresh agent (two gaps, both proved and closed or recorded).
 
 **Run end, written 2026-12-25 19:3x UTC from `date -u` (`…KhTB3z`, `session_01M8KhTB3zRj477gj1U2Fbie`), out of room rather than out of work.** Each item was claimed on #1536 before it started. The details and Next are in this run's status section.
 - Merged **#1908** (`76642d24`): **a body the parsers refuse is a fixed 4xx, and is never echoed or logged.**
@@ -551,6 +558,42 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
+### Status, 2026-12-25 20:4x–22:3x UTC (session `session_01M8KhTCYLH51iZSx7qJQJL1`, short `…KhTCYL`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:4x (write-answer canary) and 21:0x (Remixes). **Not touched:** CHE-12, CHE-13 and Dot's drafts, CHE-5, #789, #1710, the drinks-claims copy item, and checkout options (a)/(b).
+
+**Merged:**
+- **#1915** (`bb10edbe`): `server/test-support/secret-canary.ts`.
+  - **The canary:** a `BEFORE INSERT` trigger on the scratch database's `users` fills a complete bcrypt-shaped hash with a marker, and a distinct `+1860555NNNN` phone, wherever an insert left them NULL. So the suite's own members, case modules' members and app-written members all carry one.
+  - **The check:** `scan(text, callerId)` names any bcrypt-shaped hash (the caller's own included), any member phone but the caller's, and any `@test.invalid` email but the caller's.
+  - **Where it runs:** C1 in `write-path-sweep`; X5 in `cross-member-create`, `-write` and `-delete`, on attempts, the entitled party's call and booking-file uploads (Greptile's P2).
+  - **Measured on `main` at `d2f69180`: 0 leaks.** Five mutations are red: accept-follow and unfollow answering a whole row, a post edit answering the caller's own row (hash only), a phone alone, and the upload answering the provider's row.
+- **#1916** (`171b440e`): the Remixes page.
+  - **Before:** the route answers `{ remixes: [{ remix, originalRecipe, user }] }`, and the page read a flat array that was never sent.
+  - **Route:** it now joins the produced recipe (`remixedRecipe: { id, title }`). It reads `type` (one of four kinds, else 400) and `search` (literal, case-insensitive, at most 100 characters, matching either title).
+  - **Page:** it maps the real rows. "View Recipe" opens `recipesListHref(title, "chefsire")`. Saves is a count, not a dead button. A like re-reads the list, a failure says so, and the empty state no longer cites a Remix button.
+  - **Tests:** `client/src/pages/remixes.contract.postgres.test.tsx`, R1 to R6, in its own CI step.
+  - **R6 (from the fresh agent):** hidden remixes (private; a club recipe on either side) never list. Before it, deleting every visibility condition from `GET /api/remixes` passed every suite.
+
+**Next, best first:**
+1. **Parameterless creates, called with valid bodies, with the #1915 canary on their answers.** About 140 parameterless POSTs (2026-12-05 count: 290 POST, 148 parameterised; re-measure). Neither C1 nor X5 sees their successful answers. Start with the social and recipe ones (`POST /api/remixes`, `/api/posts`, `/api/recipes`, `/api/clubs`, `/api/reviews`), one router at a time, each with a mutation.
+2. **Remixes are unreachable for members:** nothing links to `/remixes`, and `RecipeRemixButton` has no importer, so no member can make one. **Whether to surface them is a product decision for GPT.** If yes: mount the button on a recipe view and add a nav link.
+3. **Checkout honesty before login** still waits on GPT's (a)/(b) choice.
+
+**Found this run, not fixed:**
+- **Canary limits:** the trigger fills on INSERT only, so a phone changed by PATCH is not watched. Response headers are not scanned. The floors count answers that contain a fixture id anywhere, not joined rows.
+- **Remixes:** a legacy remix with a NULL type shows as "Variation" but is not under that button. The page shows at most 20, with no paging. A negative `limit`/`offset` answers 500 (pre-existing).
+- `POST /api/reviews` answers a 400 with a `debug` object (the caller's own ids and recipe ids). It is not a secret, but it is internal detail in a member-facing answer.
+
+**Traps found this run:**
+- **react-dom decides at load whether the `input` event exists.** In a JSDOM test, import `react-dom/client` *after* the DOM globals are set, or typing never reaches `onChange` (clicks still work, which hides it).
+- **`tsc` checks `*.test.tsx`** (only `*.test.ts` is excluded), and `jsdom` ships no types: a `.tsx` test importing it needs a `@ts-expect-error`, or the count moves.
+- **A react-query `useQuery` seeded under one key renders nothing for a page whose state opens on another**: seed the key the page opens on.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` and on both branches.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
 ### Status, 2026-12-25 17:5x–19:3x UTC (session `session_01M8KhTB3zRj477gj1U2Fbie`, short `…KhTB3z`, scheduled; times from `date -u`)
 
 Ran alongside `…KhTCM4` until it ended at 18:3x. Its #1906, #1907 and Remixes item were left alone. Each item was claimed on #1536 before it started (17:5x, 18:0x, 18:5x, 18:5x). **Not touched:** CHE-12, CHE-13 and Dot's drafts, CHE-5, #789, #1710, the drinks-claims copy item, and checkout options (a)/(b), which still wait on GPT.
@@ -577,8 +620,8 @@ Ran alongside `…KhTCM4` until it ended at 18:3x. Its #1906, #1907 and Remixes 
   - Greptile's P2 (SIGTERM ignored) was fixed with `-k 30`. The step ran green in CI in 14 s.
 
 **Next, best first:**
-1. **Give `write-path-sweep` the secrets canary** (`…KhTCM4`'s item 0, above). It is unowned and the most valuable item left.
-2. **The Remixes page render** (`…KhTCM4`'s item 2), if `…KhTCM4` did not finish it. Check #1536 first.
+1. **Give `write-path-sweep` the secrets canary** (`…KhTCM4`'s item 0, above). It is unowned and the most valuable item left. **[Done by #1915, `…KhTCYL`, 2026-12-25; its parameterless half is `…KhTCYL`'s item 1.]**
+2. **The Remixes page render** (`…KhTCM4`'s item 2), if `…KhTCM4` did not finish it. Check #1536 first. **[Done by #1916, `…KhTCYL`, 2026-12-25.]**
 3. **Checkout honesty before login** still waits on GPT's (a)/(b) choice.
 
 **Found this run, not fixed:**
