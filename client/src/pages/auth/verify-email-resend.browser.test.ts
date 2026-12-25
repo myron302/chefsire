@@ -115,6 +115,18 @@ browserTest("E2: the page resends with a typed address when none is stored, and 
         const problem = page.locator('[data-testid="text-resend-problem"]');
         // Its own selector: the same words are also in the page's standing instructions, visible before any request (Greptile).
         const confirmation = page.locator('[data-testid="text-resend-sent"]');
+        // The words themselves must be on screen, not only their box: the page's wrapper has overflow-hidden, so text running past
+        // the edge is clipped without making the page scroll (found by an independent review of #1899).
+        const textOnScreen = async (selector: string, what: string) => {
+          const r = await page.evaluate(`(() => {
+            const el = document.querySelector(${JSON.stringify(selector)});
+            const range = document.createRange(); range.selectNodeContents(el);
+            const rects = [...range.getClientRects()];
+            return { viewport: window.innerWidth, left: Math.min(...rects.map((x) => x.left)), right: Math.max(...rects.map((x) => x.right)),
+              clipped: el.scrollWidth > el.clientWidth + 1 };
+          })()`) as { viewport: number; left: number; right: number; clipped: boolean };
+          assert.ok(r.left >= 0 && r.right <= r.viewport && !r.clipped, `${what} runs off screen (${JSON.stringify(r)})`);
+        };
         const styled = await page.evaluate(`getComputedStyle(document.querySelector('[data-testid="button-resend-email"]')).borderTopWidth`);
         assert.equal(styled, "1px", `${where}: the built stylesheet is applied`);
 
@@ -140,24 +152,47 @@ browserTest("E2: the page resends with a typed address when none is stored, and 
           await button.click();
           await page.waitForFunction((src) => new RegExp(src, "i").test(document.querySelector('[data-testid="text-resend-problem"]')?.textContent ?? ""), words.source, { timeout: 5_000 });
           assert.equal(sent.length, before + 1, `${where}: a ${kind} answer came from exactly one request`);
+          assert.equal(await problem.getAttribute("role"), "alert", `${where}: the ${kind} message is announced`);
+          await textOnScreen('[data-testid="text-resend-problem"]', `${where}: the ${kind} message`);
           assert.equal(await button.isEnabled(), true, `${where}: the button works again after a ${kind}`);
         }
 
         answer = "ok";
         const before = sent.length;
         assert.equal(await confirmation.count(), 0, `${where}: no confirmation before a resend succeeds`);
-        await button.click();
+        // With a field, submit it the way a member would on a phone keyboard: Enter in the field.
+        if (mode === "seeded") await button.click();
+        else await field.press("Enter");
         await confirmation.waitFor({ timeout: 5_000 });
         assert.match(await confirmation.innerText(), new RegExp(GENERIC.replace(/[.]/g, "\\.")), `${where}: the generic confirmation`);
         assert.equal(sent.length, before + 1, `${where}: one request`);
         assert.deepEqual(sent.at(-1), { email: address, checkoutReturn: NEXT }, `${where}: the address and the validated checkout return`);
+        assert.equal(await confirmation.getAttribute("role"), "status", `${where}: the confirmation is announced`);
+        await textOnScreen('[data-testid="text-resend-sent"]', `${where}: the confirmation`);
+        // Nothing more goes out afterwards (a late duplicate would not be counted by the check just above).
+        await page.waitForTimeout(800);
+        assert.equal(sent.length, before + 1, `${where}: exactly one request, even after a pause`);
         assert.equal(await problem.count(), 0, `${where}: no problem shown after success`);
 
         assert.equal(page.url(), start, `${where}: the URL is unchanged`);
         assert.ok(!page.url().includes("example.test"), `${where}: the address is not in the URL`);
         const leftovers = await page.evaluate(`({ alerts: window.__alerts, writes: window.__writes })`) as { alerts: string[]; writes: string[] };
         assert.deepEqual(leftovers.alerts, [], `${where}: no alert`);
-        assert.deepEqual(leftovers.writes, [], `${where}: nothing written to storage`);
+        assert.deepEqual(leftovers.writes, [], `${where}: nothing written to storage through setItem`);
+        // And by any other route: a property write to storage, history state, a cookie, or the page's own address. The seeded
+        // address is in sessionStorage because the test put it there; anywhere else, or any trace of a typed one, is a leak.
+        const kept = await page.evaluate(`(() => {
+          let session = "";
+          try { session = JSON.stringify(Object.fromEntries(Object.entries(window.sessionStorage))); } catch (e) { session = "(refused)"; }
+          return { local: JSON.stringify(Object.fromEntries(Object.entries(window.localStorage))), session,
+            history: JSON.stringify(history.state ?? null), cookie: document.cookie, href: location.href, length: history.length };
+        })()`) as Record<string, string | number>;
+        const seeded = JSON.stringify({ pendingVerificationEmail: "stored@example.test" });
+        for (const [key, value] of Object.entries(kept)) {
+          if (key === "length") continue;
+          const text = key === "session" && mode === "seeded" ? String(value).replace(seeded, "{}") : String(value);
+          assert.ok(!/(typed|stored)@example\.test|typed%40|stored%40/.test(text), `${where}: the address is kept in ${key}: ${text}`);
+        }
         const layout = await page.evaluate(`({ viewport: window.innerWidth, scroll: document.documentElement.scrollWidth,
           right: Math.max(...[...document.querySelectorAll('[data-testid="button-resend-email"], [data-testid="input-resend-email"]')].map((e) => e.getBoundingClientRect().right)) })`) as { viewport: number; scroll: number; right: number };
         assert.ok(layout.scroll <= layout.viewport, `${where}: the page scrolls sideways (${layout.scroll} > ${layout.viewport})`);
