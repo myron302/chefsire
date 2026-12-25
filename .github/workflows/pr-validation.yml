@@ -694,6 +694,10 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs client/src/components/cook-together-duets.contract.postgres.test.tsx
+      - name: The Remixes page renders what GET /api/remixes really answers, and its type buttons and search narrow it
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/remixes.contract.postgres.test.tsx
       - name: A shared week's routes work as the first request on a fresh database -- every reader creates meal_plan_week_shares, not only the week planner
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
