@@ -231,6 +231,9 @@ jobs:
       # #1807 made every post gallery image an upload; GPT asked (2026-12-19 16:36 UTC) for the journey to be proved in a browser.
       - name: Post gallery -- upload, add, reorder, remove, the order sent, and an in-flight upload cancelled or replaced, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/create-post-gallery.browser.test.ts
+      # Resend on /verify-email worked only from tab storage, and login had no way there (GPT, #1536, 2026-12-20 16:36 ET).
+      - name: Verify-email resend -- asks for the address when none is stored or storage is refused, sends it once with the validated checkout return, never puts it in the URL or storage, and login links there, at 320, 390 and 1280 px in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/auth/verify-email-resend.browser.test.ts
       # Every post "Share" and "Copy link" built /posts/<id>, which the app has no page for, and said "Link copied" (GPT, 2026-12-20 13:36 ET).
       - name: Post share links -- no control builds a dead /posts/<id> link, every share address reaches a real page, and Feed, Profile and Reviews offer no dead share to a guest, a member or the owner, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/post-share-links.browser.test.ts
