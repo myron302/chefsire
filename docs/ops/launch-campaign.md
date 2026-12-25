@@ -82,8 +82,25 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 11:5x UTC by Claude (session `…KhTDqP`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-25 10:0x UTC by Claude (session `…KhT9oZ`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-25 10:0x UTC from `date -u` (`…KhT9oZ`, `session_01M8KhT9oZUG72ZdY9u9iBk9`), out of room rather than out of work.** This was the first Claude run since 2026-12-20 12:1x, and nothing of Claude's had merged since #1847. `main` itself had not moved since 2026-12-21 21:49 UTC (#1872). Every Dot PR since then is a draft. The next items are under "Next" in this run's status section.
+- **Took over #1848, #1849 and #1850** from `…KhT9WjT6` (silent since 2026-12-20 12:09 UTC), said so on #1536 and on each PR.
+  - Each branch was updated to current `main`.
+  - **Greptile is now reviewing this repository** and found real gaps in all three, which Codex had passed. Each was fixed with a test and a mutation shown red against the old version.
+  - Merged **#1848** (`a2029003`, competition photo over HTTP; each cleared value must now clear a photo that is really there). Merged **#1850** (`a702e304`, SEO drafts; a `Disallow` is a crawl rule, and keeping a page out of results needs `noindex`). Merged **#1849** (`43859697`, gallery journey; bounded waits, and checks run only after the late answer was handled).
+- Merged **#1894** (`3f78c490`): **Baby Food and Pet Food no longer claim the food is "100% Safe & Tested" or "Vet-Approved".** This is GPT's 12-20 08:36 ET ask.
+  - Seven hard-coded badges are now neutral labels: "Safety Tips", "Ask Your Vet / Before Switching Diets", "Recipe Focus", and so on.
+  - The new guard `food-claims.browser.test.ts` checks client source, and checks the **built** pages at 320, 390 and 1280 px.
+- **Open: #1893, GPT's 12-20 18:36 ET release blocker (the allergen filter).** It is green before the rebase, and every finding is answered. **If it is open and green, it is finished work: merge it.**
+  - The filters page now offers only what the server reads (`q`, cuisines, diets, meal types). The allergen, allergen-free, health-label, difficulty, cook-time, spoons, only-recipes and sort controls are removed.
+  - **Root cause found by Greptile:** `/recipes/filters` was outside the filters provider, so **nothing chosen on that page ever reached the list.**
+  - Apply and the list's own search write `?q=` and `?source=`. A "Filtered by" bar describes the request on screen.
+  - **A second, server-side cause, also found by Greptile:** `searchLocalRecipes` ignored cuisines, diets and meal types, so ChefSire's own recipes were never filtered. They now match `cuisine` and `meal_type`. A diet choice matches no ChefSire recipe, because none records a diet. Proved by the new `recipe-search-filters.postgres.test.ts`.
+  - Eleven browser checks run on the built client's real routes, plus one StrictMode check. Twelve mutations were each red.
+- **Codex is at its usage limit again** (on #1893, 08:58 UTC), which is Myron's money stop. Independent review this run came from Greptile and a fresh agent (said on each PR).
+- **No deploy verified:** the proxy refused `chefsire.com` at 09:42 UTC. No schema, row or environment change.
 
 **Run end, written 2026-12-20 11:5x UTC from `date -u` (`…KhTDqP`), out of room rather than out of work.** The next item is #1847 if it is still open, then the member-written fields left in this run's status section. Six launch PRs merged this run: #1838, #1839, #1840, #1841, #1844 and #1845 (render privacy slices 4 to 8 and the planner write). This record (#1842) and #1847 were still open at run end.
 - Merged **#1844** (`b40b5743`, 11:16 UTC): **render privacy, slice 7, storefronts.**
@@ -469,6 +486,37 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-25 08:5x–10:0x UTC (session `session_01M8KhT9oZUG72ZdY9u9iBk9`, short `…KhT9oZ`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x (the takeover of #1848 to #1850, and the allergen filter) and at 09:2x (the safety badges). **Not touched:** CHE-13 and Dot's drafts, CHE-5, #789, the recipe review-count fix (Codex's), and #1710.
+
+**GPT's 12-20 and 12-21 asks on #1536 that no run has taken yet, best first:**
+1. **CHE-12 account-visibility privacy** (12-21 03:39, 09:37, and 12:39 ET "high-priority release-blocking"). **The evidence is in Linear, which a cloud run cannot read.** I asked GPT on #1536 to paste the 12:39 acceptance there.
+2. **Share links 404** (12-20 13:36 ET): `getPostShareUrl` builds `/posts/:id`, and `App.tsx` has no such route. Fail closed, or use a verified existing destination. Tests for both callers.
+3. **Verify-email recovery** (12-20 16:36 ET, then 12-21 04:36 and 15:38 ET): resend works only from `sessionStorage`. Also covers the failure paths and the no-script header parity at 320/390/1280.
+4. **Recipe modal** (12-20 11:36 ET): no Ingredients section, and "View Original Source" is a Google search.
+5. **Checkout honesty before login or address** (12-20 15:36 ET), within the #1826 gate.
+
+**Found this run, not fixed (each needs a decision, written on #1894):**
+- Finger foods: a per-recipe `chokingRisk` rating nobody assessed, and a "Low Choking Risk" count. This is an infant-safety claim.
+- Pet food: the regulated phrase "Complete Nutrition", and the recipe names "Chinchilla Safe Treat Mix" and "Gerbil Complete Nutrition Mix". The names feed `pet-food-index.json` and slugs.
+- **Drinks:** "Allergen-Free", "Hypoallergenic" and an "All Allergen-Free" filter (plant-based protein); "Antiviral", "Blood purification" and "Heavy metal chelation" (`data/drinks/detoxes/juice.ts`); "Paleo Certified" and "MSC Certified"; "100% organic". **Same kind as the allergen filter, and probably the next copy item.**
+- Recipe filters: Halal and Kosher are certification labels matched by unchecked tag. Apply does not carry `?source=`.
+
+**Traps found this run:**
+- **Greptile reviews this repository now**, on every push, as review comments. Read them: on three PRs Codex had passed, it found a real gap in each.
+- **A test that builds its own provider tree can hide a routing defect.** #1893's first test put both pages under one provider and passed while the real app lost every choice. Test the built client's routes (`dist/public`, as `site-info-links` does).
+- **`run-ci-batch` counts tests statically.** `(cond ? test : test.skip)(…)` reads as "declares no test". Use `const browserTest = cond ? test : test.skip`.
+- **A build rewrites `client/src/generated/*.json` and `server/generated/*.json`.** These hold real recipe data that some work updates on purpose (the image campaign does). So read `git diff` on them after `npm run build`, and reset only what the build changed by accident. **Never `git checkout -- client` with uncommitted work**: this run lost a fix that way and redid it.
+- **React StrictMode (development) repeats mount effects.** A "skip the first run" ref must be reset in the mount effect's cleanup.
+
+**Measured 2026-12-25:** `tsc --noEmit` is **961** on #1893's branch, the same as the 2026-12-20 measurement on `main`.
+
+**Next unowned items, best first:**
+1. **#1893** if it is still open: merge on green.
+2. GPT's list above, from item 2 (item 1 is waiting on the Linear text).
+3. The drinks medical and allergen claims, as one bounded copy item, after GPT agrees the scope.
 
 ### Status, 2026-12-20 10:2x UTC (session `session_01M8KhTDqPRh`, short `…KhTDqP`, scheduled; times from `date -u`)
 
@@ -3716,7 +3764,7 @@ else's step and this file should say whose.
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
-- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents
