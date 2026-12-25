@@ -1,6 +1,7 @@
 /**
  * The one refusal the new-commerce gate (server/lib/new-commerce-gate.ts) answers when a new purchase may not start: the purchase
- * routes send it as `{ code, error }` with status 503, before any order row, payment row or Square call for that purchase.
+ * routes send it as `{ code, error }` with status 503, before that request writes anything or calls Square. For a new Marketplace
+ * order that means no order row exists; for a capture, the unpaid order already exists and no new payment is attempted.
  *
  * Kept here so the pages that read it and the server that writes it cannot drift. The message promises only what is true at that
  * moment: nothing was charged. A page that receives the code must not offer the same click again, because the gate answers the same

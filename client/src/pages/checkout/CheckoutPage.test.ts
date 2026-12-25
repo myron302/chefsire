@@ -144,6 +144,10 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal is shown on the page, says nothing 
       if (url === "/api/orders/checkout") {
         const body = JSON.parse(String(options?.body));
         orders.push(body);
+        if (body.productId === "wrong-status") {
+          // The code alone is not the refusal: only the gate's 503 carries it.
+          return Response.json({ ok: false, code: "CHECKOUT_NOT_AVAILABLE", error: "Something else went wrong" }, { status: 500 });
+        }
         if (body.productId === "refused") {
           return Response.json({ ok: false, code: "CHECKOUT_NOT_AVAILABLE", error: "Checkout isn't available right now. Nothing was charged." }, { status: 503 });
         }
@@ -191,6 +195,7 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal is shown on the page, says nothing 
     assert.ok(!dom.window.document.querySelector("[data-payment-order]"), "no payment form for a refused checkout");
     assert.equal(fixture.toasts.length, 1);
     assert.equal(fixture.toasts[0].title, "Checkout isn't available");
+    assert.equal(fixture.toasts[0].description, "Checkout isn't available right now. Nothing was charged. No order was placed.");
     assert.doesNotMatch(JSON.stringify(fixture.toasts), /fail/i, "a refusal before anything was written is not a failed order");
     await act(async () => refused.click());
     assert.equal(orders.length, 1, "the refused checkout is never sent again");
@@ -206,6 +211,16 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal is shown on the page, says nothing 
     assert.equal(orders.length, 2);
     assert.ok(!dom.window.document.querySelector("[data-checkout-unavailable]"), "only the typed code is the gate's refusal");
     assert.equal(button("Continue to Payment")?.disabled, false, "another failure stays retryable");
+    assert.equal(fixture.toasts.at(-1).title, "Failed to create order");
+
+    await act(async () => {
+      dom.window.history.pushState(null, "", "/checkout?productId=wrong-status&quantity=1");
+      dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"));
+    });
+    await act(async () => button("Continue to Payment")!.click());
+    assert.equal(orders.length, 3);
+    assert.ok(!dom.window.document.querySelector("[data-checkout-unavailable]"), "the code with another status is not the gate's refusal");
+    assert.equal(button("Continue to Payment")?.disabled, false);
     assert.equal(fixture.toasts.at(-1).title, "Failed to create order");
   } finally {
     await act(async () => root.unmount());

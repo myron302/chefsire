@@ -107,7 +107,7 @@ export default function SquarePaymentForm({
 
         const paymentData = await paymentResponse.json();
 
-        // Refused before Square was sent anything for this order (server/routes/payments.ts): not a failed payment.
+        // Refused before this request sent Square anything (server/routes/payments.ts, a fresh capture only): not a failed payment.
         if (isCheckoutUnavailable(paymentResponse.status, paymentData)) {
           setCheckoutUnavailable(true);
           setError(CHECKOUT_UNAVAILABLE_MESSAGE);
@@ -180,7 +180,7 @@ export default function SquarePaymentForm({
         ) : (
           <>
             {error && (
-              <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
+              <div role={checkoutUnavailable ? "status" : undefined} className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
                 <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-red-800">{error}</p>
               </div>

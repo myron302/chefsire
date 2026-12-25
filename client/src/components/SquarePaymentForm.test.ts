@@ -121,10 +121,16 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal says the card was not charged and t
   const root = createRoot(dom.window.document.querySelector("#root")!);
   try {
     const { default: SquarePaymentForm } = await import("./SquarePaymentForm");
-    await act(async () => root.render(React.createElement(SquarePaymentForm, {
-      orderId: "order-fixture", amount: 10, onPaymentSuccess: () => assert.fail("a refusal is never a success"),
-      onPaymentError: (message: string) => errors.push(message),
-    })));
+    const { useToast } = await import("@/hooks/use-toast");
+    // Renders the toast titles the form raised, from the app's real toast store.
+    const ToastProbe = () => React.createElement("output", { id: "toasts" }, useToast().toasts.map((t) => String(t.title)).join("|"));
+    await act(async () => root.render(React.createElement(React.Fragment, null,
+      React.createElement(SquarePaymentForm, {
+        orderId: "order-fixture", amount: 10, onPaymentSuccess: () => assert.fail("a refusal is never a success"),
+        onPaymentError: (message: string) => errors.push(message),
+      }),
+      React.createElement(ToastProbe))));
+    const toasts = () => dom.window.document.querySelector("#toasts")!.textContent;
     for (let i = 0; i < 30 && attachments === 0; i++) {
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
     }
@@ -138,6 +144,7 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal says the card was not charged and t
     assert.equal(pay().disabled, false, "another refusal stays retryable");
     assert.equal(pay().textContent, "Pay $10.00");
     assert.deepEqual(errors, ["Marketplace payment capture cannot be verified"]);
+    assert.match(toasts()!, /Payment failed/);
 
     await act(async () => pay().click());
     assert.equal(calls, 2);
@@ -146,6 +153,8 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal says the card was not charged and t
     assert.doesNotMatch(text(), /Payment failed|cannot be verified/, "the old failure must not remain beside the refusal");
     assert.equal(pay().disabled, true, "Pay must not be offered after the gate's refusal");
     assert.equal(pay().textContent, "Checkout unavailable");
+    assert.match(toasts()!, /Checkout isn't available/);
+    assert.doesNotMatch(toasts()!, /Payment failed/, "the refusal is not toasted as a failed payment");
     assert.deepEqual(errors, ["Marketplace payment capture cannot be verified"], "the refusal is not reported as a payment error");
     await act(async () => pay().click());
     assert.equal(calls, 2, "the refused capture is never sent again");
