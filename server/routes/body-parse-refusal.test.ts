@@ -15,7 +15,8 @@
  *      and the refusal WAS logged, by kind, so this is not passing because the request never reached the handler;
  *  B3  every POST, PUT, PATCH and DELETE route the live app serves, called with malformed JSON holding a canary (in the body, and in
  *      every path parameter): 400 with the fixed body. The staff portal's routes are called on its own host;
- *  B4  a well-formed body is untouched: it reaches its route, which answers in its own words.
+ *  B4  a well-formed body is untouched: a probe route right after the parsers receives exactly the body sent, and rawBody is the
+ *      exact bytes (the Square signature checks read it).
  *
  * No database: the pool's two doors are replaced by ones that fail, as in error-detail-sweep.test.ts. A parser refusal happens before
  * any route runs, so nothing here should reach them at all, and B3 asserts that it did not.
@@ -32,6 +33,11 @@ import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 import { classifyBodyParseRefusal, markParserErrors } from "../lib/body-parse-refusal";
 
 const CANARY = `cs_body_canary_${randomBytes(6).toString("hex")}`;
+// V8 quotes only about ten characters around a JSON fault, and body-parser copies the charset and content-encoding header values into
+// its messages, so a long canary can never show whether the parser's MESSAGE reached the log. This one is short enough to be quoted
+// whole, is placed right at the fault and in those header values, and is matched case-insensitively (body-parser upper-cases a charset).
+// Found by the independent review on #1908: with only the long canary, logging the message stayed green.
+const SHORT = `Q${randomBytes(3).toString("hex")}z`;
 const OPS = "ops.body-parse-refusal.invalid";
 process.env.OPS_HOST = OPS;
 process.env.DATABASE_URL = "postgres://u:p@body-parse-refusal.invalid/none";
@@ -102,6 +108,8 @@ function assertRefused(name: string, r: Sent, status: 400 | 413 | 415, type: str
   // B2, for this request: the refusal was logged by kind, and nothing logged carries the request.
   assert.ok(r.log.includes(`[request body refused] ${type} (${status})`), `${name}: refusal not logged by kind: ${r.log.slice(0, 300)}`);
   assert.ok(!r.log.includes(CANARY), `${name}: the log carries the request: ${r.log.slice(0, 400)}`);
+  assert.ok(!r.log.toLowerCase().includes(SHORT.toLowerCase()), `${name}: the log carries the request (short canary): ${r.log.slice(0, 400)}`);
+  assert.ok(!r.text.toLowerCase().includes(SHORT.toLowerCase()), `${name}: the answer echoes the request (short canary)`);
 }
 
 // What a wrapped parser passes on: run the error through markParserErrors exactly as app.ts does.
@@ -116,7 +124,9 @@ test("B0 only what a wrapped parser passed on is a refusal; its 4xx are the call
   assert.deepEqual(classifyBodyParseRefusal(fromParser(e("entity.parse.failed", 400))), { status: 400, kind: "entity.parse.failed", error: FIXED[400], clientFault: true });
   assert.equal(classifyBodyParseRefusal(fromParser(e("entity.too.large", 413)))?.status, 413);
   assert.equal(classifyBodyParseRefusal(fromParser(e("charset.unsupported", 415)))?.status, 415);
-  assert.equal(classifyBodyParseRefusal(fromParser(e("entity.verify.failed", 403)))?.status, 403);
+  assert.deepEqual(classifyBodyParseRefusal(fromParser(e("entity.verify.failed", 403))), { status: 403, kind: "entity.verify.failed", error: "The request body was refused.", clientFault: true });
+  // A 4xx with no message of its own is answered as the generic 400, not with its own status.
+  assert.deepEqual(classifyBodyParseRefusal(fromParser(e("x.other", 422))), { status: 400, kind: "x.other", error: FIXED[400], clientFault: true });
   // zlib's error for a gzip body that does not inflate: body-parser gives it a status and no type.
   assert.deepEqual(classifyBodyParseRefusal(fromParser(Object.assign(new Error("incorrect header check"), { code: "Z_DATA_ERROR", status: 400 }))), { status: 400, kind: "Z_DATA_ERROR", error: FIXED[400], clientFault: true });
   // body-parser's own server-side faults stay server errors.
@@ -146,6 +156,12 @@ test("B1 each kind of refused body, on the token-bearing auth routes, is a fixed
     assertRefused(`${path} too many form fields`, await send("POST", path, form, `token=${CANARY}&` + Array.from({ length: 1001 }, (_, i) => `f${i}=1`).join("&")), 413, "parameters.too.many");
     assertRefused(`${path} unknown charset`, await send("POST", path, { "content-type": "application/json; charset=x-unknown" }, `{"token":"${CANARY}"}`), 415, "charset.unsupported");
     assertRefused(`${path} unknown content encoding`, await send("POST", path, { ...json, "content-encoding": "x-unknown" }, `{"token":"${CANARY}"}`), 415, "encoding.unsupported");
+    // The short canary, where the parser's message would quote it: at a JSON fault, as a strict-mode top-level string, and in the two
+    // header values body-parser copies into its messages.
+    assertRefused(`${path} short secret at the fault`, await send("POST", path, json, `{"t":"x","p":${SHORT}}`), 400, "entity.parse.failed");
+    assertRefused(`${path} short top-level string`, await send("POST", path, json, `"${SHORT}"`), 400, "entity.parse.failed");
+    assertRefused(`${path} short secret as the charset`, await send("POST", path, { "content-type": `application/json; charset=${SHORT}` }, `{"t":"x"}`), 415, "charset.unsupported");
+    assertRefused(`${path} short secret as the content encoding`, await send("POST", path, { ...json, "content-encoding": SHORT }, `{"t":"x"}`), 415, "encoding.unsupported");
     // A gzip body that does not inflate.
     assertRefused(`${path} broken gzip`, await send("POST", path, { ...json, "content-encoding": "gzip" }, Buffer.from(`\x1f\x8b\x08\x00${CANARY}`, "latin1")), 400, "Z_DATA_ERROR");
   }
@@ -184,11 +200,34 @@ test("B3 every write route of the live app, the staff portal's on its own host, 
   assert.equal(queries, before, "a refused body reached the database");
 });
 
-test("B4 a well-formed body is untouched: it reaches its route, which answers in its own words", async () => {
+test("B4 a well-formed body is untouched: the route receives exactly what was sent, and rawBody is the exact bytes", async () => {
+  // A probe route spliced in directly after the two parsers, so it sees what every real route sees (Square's signature checks read
+  // rawBody). The independent review on #1908 found the first B4 passed with the wrapper emptying every body and with rawBody removed.
+  const appStack = (app as unknown as { _router: { stack: Array<{ handle: any }> } })._router.stack;
+  const nameOf = (l: { handle: any }) => (l.handle?.[Symbol.for("chefsire.asyncOriginal")] ?? l.handle)?.name;
+  const at = appStack.findIndex((l) => nameOf(l) === "urlencodedParserMarked");
+  assert.ok(at > 0 && nameOf(appStack[at - 1]) === "jsonParserMarked", `the two wrapped parsers are not where app.ts puts them: ${appStack.map(nameOf).join(", ")}`);
+  const express = (await import("express")).default;
+  const probe = express.Router();
+  probe.post("/__body-echo", (req, res) => res.json({ body: req.body, rawBody: (req as any).rawBody ?? null }));
+  app.use(probe);
+  const layer = appStack.pop()!;
+  appStack.splice(at + 1, 0, layer);
+  try {
+    const json = JSON.stringify({ token: "abc", n: 2, nested: { a: [1, "é"] } });
+    const j = await send("POST", "/__body-echo", { "content-type": "application/json; charset=utf-8" }, json);
+    assert.equal(j.status, 200, j.text);
+    assert.deepEqual(JSON.parse(j.text), { body: JSON.parse(json), rawBody: json });
+    const form = "token=abc&n=2&x%5By%5D=%C3%A9";
+    const f = await send("POST", "/__body-echo", { "content-type": "application/x-www-form-urlencoded" }, form);
+    assert.equal(f.status, 200, f.text);
+    assert.deepEqual(JSON.parse(f.text), { body: { token: "abc", n: "2", x: { y: "é" } }, rawBody: form });
+    assert.ok(!j.log.includes("[request body refused]") && !f.log.includes("[request body refused]"), "a well-formed body was logged as refused");
+  } finally {
+    appStack.splice(appStack.indexOf(layer), 1);
+  }
+  // And a real route still answers a well-formed body in its own words.
   const r = await send("POST", "/api/auth/verify-email", { "content-type": "application/json" }, JSON.stringify({ token: "short" }));
   assert.notEqual(r.status, 500);
   assert.ok(!Object.values(FIXED).some((m) => r.text.includes(m)), `a well-formed body was refused: ${r.status} ${r.text.slice(0, 200)}`);
-  assert.ok(!r.log.includes("[request body refused]"), "a well-formed body was logged as refused");
-  const f = await send("POST", "/api/auth/verify-email", { "content-type": "application/x-www-form-urlencoded" }, "token=short");
-  assert.ok(!Object.values(FIXED).some((m) => f.text.includes(m)), `a well-formed form was refused: ${f.status} ${f.text.slice(0, 200)}`);
 });
