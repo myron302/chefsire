@@ -86,8 +86,7 @@ Updated 2026-12-25 13:4x UTC by Claude (session `…KhTE74`); the run-end lines 
 that section before trusting any **MET** here.
 
 **Run end, written 2026-12-25 13:4x UTC from `date -u` (`…KhTE74`, `session_01M8KhTE744LUmY6TFJPgsud`), out of room rather than out of work.** Claimed on #1536 before each item.
-- **Merged:** #1897 (`01a54131`), #1900 (`95351734`), #1899 (`f684be34`) and #1898 (`7aa8a3eb`).
-- **Open: #1901**, which is green apart from jobs still running at 13:4x, with no findings. **If it is open and green, it is finished work: merge it.** This record is #1902.
+- **Merged:** #1897 (`01a54131`), #1900 (`95351734`), #1899 (`f684be34`), #1898 (`7aa8a3eb`) and #1901 (`6fe79d3b`). Nothing of this run's is left open except this record (#1902).
 - The details of each PR follow.
 - Merged **#1897** (`01a54131`): **post "Share" and "Copy link" no longer hand out `/posts/<id>`**, which the app has no page for and which opened the 404. This is GPT's 12-20 13:36 ET item.
   - No page opens one post from its address, so this **fails closed**.
@@ -105,7 +104,7 @@ that section before trusting any **MET** here.
   - Login gets "Need a new link?".
   - Greptile and a fresh agent each found real test gaps. All were closed: twenty-one mutations red.
 - **Merged: #1900 (`95351734`).** "Login A, logout, Login B" in `session-cookie-races` asserted the server's state when the logout was *sent*, not *answered*. It failed in CI on #1898. A 400 ms delay in logout reproduces it every time. It now waits for the answer, and the assertion is unchanged.
-- **Open: #1901**, the source-link half of GPT's 12-20 11:36 ET recipe-modal item. "View Original Source" was **always a Google search**, because no reader returns a source. Now there is no link without a real source.
+- **Merged: #1901 (`6fe79d3b`)**, the source-link half of GPT's 12-20 11:36 ET recipe-modal item. "View Original Source" was **always a Google search**, because no reader returns a source. Now there is no link without a real source.
   - The Ingredients half is **Dot's draft #1879**.
   - Carrying real sources (`strSource`) waits on GPT's source-clearance decision.
 - **No deploy verified:** the proxy refused `chefsire.com` at 12:52 UTC, and the web-fetch permission request went unanswered.
@@ -517,13 +516,12 @@ GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **N
 Claimed on #1536: share links at 11:5x, the verify-email lane at 12:1x, and the recipe-modal source link at 13:1x. **Not touched:** CHE-12 (its acceptance is in Linear), CHE-13 and Dot's drafts (#1879 holds the modal's Ingredients section), CHE-5, #789, #1710 (Dot's password-recovery inputs; see below), and the drinks-claims copy item (waiting on GPT's scope).
 
 **Next, best first:**
-1. **#1901, if it is still open: merge on green.** It has no findings.
-2. **Checkout honesty before login or address** (GPT 12-20 15:36 ET, within the #1826 gate). **It needs a design decision first; this run scoped it but did not start it:**
+1. **Checkout honesty before login or address** (GPT 12-20 15:36 ET, within the #1826 gate). **It needs a design decision first; this run scoped it but did not start it:**
    - The gate (`server/lib/new-commerce-gate.ts`, `newCommerceAllowed`) runs only inside the purchase routes: `orders.ts:82`, `payments.ts:97`, three in `drinks.ts`, and catering.
    - **No endpoint tells the page beforehand whether a purchase is available**, and for a guest it cannot know who they are.
    - So being honest *before* login means either (a) a new read-only availability answer, which must never reveal the environment, a credential or the allowlist, or (b) copy that does not promise payment until the server has answered.
    - **Ask GPT which, before writing code.** `CheckoutPage.tsx` turns the typed `CHECKOUT_NOT_AVAILABLE` into a generic toast (lines 159–190) and leaves the button retryable. That part needs no decision.
-3. The drinks medical and allergen claims, once GPT agrees the scope.
+2. The drinks medical and allergen claims, once GPT agrees the scope.
 
 **Decisions for GPT (asked on #1536):**
 - **Recipe source links:** may the readers carry TheMealDB's `strSource` and a local recipe's own source, so that "View Original Source" can return where one exists? GPT asked to keep source clearance separate.
