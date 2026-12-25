@@ -78,6 +78,18 @@ if (!PG_URL) {
       remix_type: "dietary_conversion", changes: JSON.stringify({ notes: "Swapped the cream for cashews." }), likes_count: 7, saves_count: 3 });
     await insert("recipe_remixes", { original_recipe_id: pie, remixed_recipe_id: await recipe("Cardamom Pear Pie"), user_id: ids.other,
       remix_type: "ingredient_swap", changes: JSON.stringify({}), likes_count: 2, saves_count: 0 });
+    // Two the viewer may not see, both matching R6's searches: a remix its maker keeps private, and a remix of a private club's recipe
+    // (recipe-visibility.ts), which the viewer is not in. They must never reach the list, by search or by type.
+    await insert("recipe_remixes", { original_recipe_id: soup, remixed_recipe_id: await recipe("Hidden Private Tomato Soup"), user_id: ids.remixer,
+      remix_type: "ingredient_swap", is_public: false });
+    const club = await insert("clubs", { creator_id: ids.other, name: `Remix club ${tag}`, is_public: false });
+    await insert("club_memberships", { club_id: club.id, user_id: ids.other, role: "owner" });
+    const clubRecipe = (await insert("recipes", { title: "Secret Club Grandma Stew", ingredients: JSON.stringify(["x"]), instructions: JSON.stringify(["y"]), origin_club_id: club.id })).id;
+    await insert("recipe_remixes", { original_recipe_id: clubRecipe, remixed_recipe_id: await recipe("Remix Of The Secret Stew"), user_id: ids.other,
+      remix_type: "ingredient_swap" });
+    // And the other side: a public recipe remixed INTO a private club's recipe.
+    const clubRemix = (await insert("recipes", { title: "Secret Club Pear Remix", ingredients: JSON.stringify(["x"]), instructions: JSON.stringify(["y"]), origin_club_id: club.id })).id;
+    await insert("recipe_remixes", { original_recipe_id: pie, remixed_recipe_id: clubRemix, user_id: ids.other, remix_type: "ingredient_swap" });
   });
 
   test.after(async () => {
@@ -215,6 +227,19 @@ if (!PG_URL) {
       await act(async () => root.unmount());
       globalThis.fetch = realFetch;
     }
+  });
+
+  test("R6 a remix the viewer may not see is never listed: not by default, not by type, not by searching for it or what it remixes", async () => {
+    const titles = async (path: string) => (await get(path)).remixes.map((r: any) => r.remixedRecipe.title).sort();
+    assert.deepEqual(await titles(remixListPath("all", "")), ["Cardamom Pear Pie", "Smoky Vegan Tomato Soup"]);
+    assert.deepEqual(await titles(remixListPath("ingredient_swap", "")), ["Cardamom Pear Pie"]);
+    for (const term of ["hidden", "secret", "tomato"]) {
+      assert.deepEqual((await titles(remixListPath("all", term))).filter((t: string) => /Hidden|Secret/.test(t)), [], `search ${term}`);
+    }
+    assert.deepEqual(await titles(remixListPath("all", "grandma")), ["Smoky Vegan Tomato Soup"], "the private club's Grandma Stew is not searchable");
+    // Not vacuous: the club's own member does see its remix.
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${remixListPath("all", "secret")}`, { headers: testAuthHeader(ids.other) });
+    assert.deepEqual((await res.json()).remixes.map((r: any) => r.remixedRecipe.title).sort(), ["Remix Of The Secret Stew", "Secret Club Pear Remix"]);
   });
 
   test("R4 with nothing to show, the page says so, and does not point to a Remix button the app does not have", async () => {

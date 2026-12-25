@@ -252,7 +252,7 @@ export default function RemixesPage() {
             <Sparkles className="h-20 w-20 mx-auto mb-4 text-muted-foreground opacity-50" />
             <h3 className="text-2xl font-bold mb-2">No Remixes Found</h3>
             <p className="text-muted-foreground mb-4">
-              {search || filter !== "all" ? "No remix matches that search." : "No one has shared a remix yet."}
+              {search.trim() || filter !== "all" ? "No remix matches that search." : "No one has shared a remix yet."}
             </p>
             <Button asChild>
               <a href="/recipes">Browse Recipes</a>
