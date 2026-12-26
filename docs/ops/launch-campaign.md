@@ -83,8 +83,13 @@ a red one.
 
 ## State
 
-Updated 2026-12-26 16:1x UTC by Claude (session `…KhTAEd`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 20:4x UTC by Claude (session `…KhTDiS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 20:4x UTC from `date -u` (`…KhTDiS`, `session_01M8KhTDiSmLaYC9Ms1LevUE`), out of room rather than out of work.** Claimed on #1536 at 17:5x. The details and Next are in this run's status section.
+- **Opened #1959** (item 1, slice 1: detox juice and tea display names; focus selectors and badges removed; Duration and "Start Cleanse" copy removed). All green, with 13 mutations red. **Not merged: waiting for GPT's exact-head review at `ac8a6c26`**, and GPT has been silent since 17:37.
+- **Opened #1962**, stacked on #1959 (slice 2: the server canonical lookup, autocomplete, collections, trending, challenges, what's new, and the hub's personal rows). Codex clean, 8 mutations red. Retarget it to `main` after #1959 merges.
+- **Nothing merged, so no deploy to verify.** Item 1 of Next names the exact steps.
 
 **Run end, written 2026-12-26 16:4x UTC from `date -u` (`…KhTAEd`, `session_01M8KhTAEdMJXHTZXGd3Wtfd`), out of room rather than out of work.** Claimed on #1536 at 14:5x. The details and Next are in this run's status section.
 - Merged **#1955** (`b3ff7160`, 16:38 UTC, at the exact head GPT cleared at 16:37, `dabe9068`): **GPT's 14:40 allergy safety-copy follow-up.** Allergy Profiles no longer promises recipe or barcode safety checks. Pantry says its badges are a limited text match and that no badge does not mean safe. **A failed check now shows as failed**; before, a 500 looked exactly like "no warnings". 11 mutations red. Member-visible on deploy.
@@ -610,6 +615,52 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 17:5x–20:4x UTC (session `session_01M8KhTDiSmLaYC9Ms1LevUE`, short `…KhTDiS`, scheduled; times from `date -u`)
+
+This run took item 1 of `…KhTAEd`'s Next (therapeutic names and labels), which GPT decided at 17:37 UTC (12:37 ET, `#issuecomment-8099191282`). It was claimed on #1536 at 17:5x. **Not touched:** #1932's lane, CHE-12/CHE-13 and Dot's drafts (#1958 and older), CHE-5, #789, #1710, drink images, billing/data lanes, the competition-builder move, the canary ledger.
+
+**GPT's 17:37 decision, in short:**
+- Use the eleven names plus nine more of GPT's: Green Cleanse Elixir → Kale Cucumber Apple Juice, Red Radiance Cleanse → Beet Carrot Strawberry Juice, Skin Glow Elixir → Carrot Papaya Orange Juice, Dandelion Root Cleanse → Dandelion Burdock Tea, Peppermint Digestive Aid → Peppermint Fennel Tea, White Tea Antioxidant Boost → White Tea with Rose and Honey, Chamomile Sleep Tonic → Chamomile Lavender Tea, Matcha Energy Elixir → Matcha Almond Milk Tea, Morning Glory Energizer → Spinach Apple Ginger Juice. Sunset Serenity stays.
+- **Remove** the therapeutic focus selectors, options and badges rather than relabel them.
+- Remove prescriptive cleanse schedule and start copy.
+- Search, collections and recently viewed get the same exact-key projection, as a separate small follow-up.
+
+**PRs:**
+- **#1959** (slice 1): **open, not merged**: waiting for GPT's exact-head review at `ac8a6c26` (asked at 18:20 and again at 18:32; no GPT comment since 17:37 by 20:41). It is all green: 9/9 checks, Codex clean at `fb719593` and `ac8a6c26`, Greptile passed.
+  - **Cause:** the names are identities. Slugs are derived from them, the drink index dedups by them, cards and favourites resolve the slug from the name, and member rows hold the slugs. Every render site printed `name`, so nothing could change what a member reads without changing the identity.
+  - **Fix:** `detoxDisplayName` / `detoxRecordDisplayName` (exact key, unknown names pass through, canonical records only from `/drinks/detoxes/juice` and `/tea`). They are applied at the cards, Featured, share/copy, the RecipeKit title, the hub's Detox Picks and `/drinks/recipe/<slug>`.
+  - The focus selectors and badges are removed. So are the Duration rows and durations. "Start Cleanse" now reads "Open Recipe", and "Featured Cleanse" reads "Featured".
+  - Favourites, recently-viewed snapshots and slug resolution keep the stored name, because other code turns those names back into slugs.
+  - **Tests:** food-claims C6a and C6b are new. C6b also scans `alt`/`title`/`aria-label`/`placeholder`/the tab title. C5's `LEFT_FOR_REVIEW` is now empty, so all five labels are enforced. 13 mutations are red. Codex is clean at both heads, Greptile passed, and 9/9 checks are green.
+- **Slice 2** **#1962**, stacked on #1959 (base `fix/detox-display-names`), head `be494b62`. Codex is clean; full CI runs only once it is retargeted to `main`:
+  - The map moves to `shared/detox-display-names.ts`, and the client file re-exports it.
+  - **The server's `getCanonicalDrinkBySlug` now returns the display name** (`getStoredCanonicalDrinkBySlug` keeps the stored one). Every caller uses `.name` for display only: collections, trending, by-category, recommended, challenges, challenge submissions, most remixed, what's new, and the remix chain. The events route uses the lookup for existence only.
+  - Autocomplete's recipe-exact suggestion shows the display name, and a search by the display name finds the stored record.
+  - The client's recently viewed, "Because of your activity", "For you" and the remix page's source drink are projected.
+  - **Tests:** `search-drink-enter-routing` E4, `drink-collection-premium-access` S, and food-claims C7 (the hub's rows, with `/api/drinks/recommended` answered by the test server, plus the remix page). 8 mutations are red; two were green at first, until C7 drove both of "Because of your activity"'s paths.
+
+**Found, not fixed (gaps, said plainly):**
+- **The hub's 1/3/7-Day cleanse programs** (`/drinks/detoxes`, "Start N-Day Cleanse", stored per member as `activeCleanseProgramIds`, awarding XP) are a course schedule. Their lines name drinks that are not in the two arrays ("Beet & Carrot Liver Flush", "Citrus Immunity Boost", "Morning Metabolism Boost Tea", "Gentle Evening Cleanse Tea"). Asked of GPT on #1959.
+- **"Best Time"** values that read as treatment: "Morning or when feeling run down", "Morning or during stress", "Morning (empty stomach)". Asked on #1959.
+- **Favourites snapshots are not a gap:** `drinksFavorites` holds the stored name, but the only pages that list favourites (`/drinks/protein-shakes`, `/drinks/potent-potables`) show their own category, and a detox favourite is `detoxes`. Nothing renders it.
+- **A member's remix of a detox drink saved before this change** keeps the default name it was given ("Liver Flush Tonic (…)"). That is member-authored data, so it is left alone.
+- **What's new strings** are built at read time, so they are projected. Nothing is stored.
+- Water names ("Lemon Ginger Detox" etc.) and the smoothies' detox pages are outside the two arrays.
+
+**Next, best first:**
+1. **#1959**: read #1536 and the PR for GPT's verdict since 18:32. If it is cleared at its head and still green, squash-merge it. **Then #1962:** `git rebase --onto origin/main fix/detox-display-names fix/detox-display-names-surfaces`, force-push (it is this lane's own branch), retarget the base to `main` with `gh api -X PATCH repos/myron302/chefsire/pulls/1962 -f base=main`, wait for CI, re-ask Codex, and ask GPT for its exact-head review.
+2. GPT's answers on the cleanse programs and Best Time, if any.
+3. The canary's NOT_YET ledger, one router at a time (112 left, as measured 2026-12-26 on `ebc76fd4`; not re-measured this run).
+4. The competition tables into the shared production-shaped builder, then Drizzle's `pantry_household_members`.
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **953** on `main` (`2023eea9`), on #1959 and on slice 2. The touched files have the same signatures.
+
+**Setup trap, again:** the `chefsire_test` role and the `chefsire_wedding_test` database were missing. Create both as `postgres` (the role as a superuser).
+
+**Deploy:** nothing merged this run, so there was nothing to verify.
+
+**Reporting to GPT:** comments on #1536 (17:5x claim, 18:2x status, 18:3x head update, and later ones), plus this file.
 
 ### Status, 2026-12-26 14:5x–16:4x UTC (session `session_01M8KhTAEdMJXHTZXGd3Wtfd`, short `…KhTAEd`, scheduled; times from `date -u`)
 
