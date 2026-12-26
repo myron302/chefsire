@@ -1,0 +1,372 @@
+{
+  "schema_version": 1,
+  "batch": "IMG-034-043",
+  "owner_publication_approval": "pending",
+  "integration": "review_only",
+  "paid_api_requests": 0,
+  "accepted_count": 8,
+  "generated_count": 10,
+  "recipe_source_commit": "2f7b396cebfef7c73f6b13d737d2105d0857161d",
+  "generation_plan": "assets/drink-image-review/campaign/generation-plan.json",
+  "quality_rules": "assets/drink-image-review/campaign/next-ten-review-plan.json",
+  "duplicate_review": {
+    "exact_hash_collisions": 0,
+    "historical_perceptual_hash_count": 38,
+    "difference_hash_comparisons": 332,
+    "threshold": 8,
+    "closest_distance": 20,
+    "flags": []
+  },
+  "images": [
+    {
+      "id": "IMG-034",
+      "subject": "Workout Drinks",
+      "destination": "client/public/images/drinks/hub/workout-drinks.webp",
+      "status": "accepted_for_review",
+      "review": "One coherent category scene. Orange sports drink, cocoa recovery shake and beet-citrus drink have distinct colors and appropriate vessels. Beet and orange match the category recipes.",
+      "source": {
+        "path": "client/src/data/drinks/workout-drinks/pre-workout.ts",
+        "sha256": "cdf8b0c8c11332d9e809bf95bdb9c69bbf33e392cbd18c83fcf745c723a051be",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "cdf8b0c8c11332d9e809bf95bdb9c69bbf33e392cbd18c83fcf745c723a051be"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "fcd0c23a1ce275252fc793286d4cc9fc8424810a338a5f18193434fe2699cacd",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "a1b23d2f489be65eaa154f56ad296897ae2761f699a97e65fb16da0a7ec52f3a"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-034.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 196422,
+        "sha256": "30abf39fde05e4c6a9a984fccbbd589f3840caf109a6893ae52433c9ee09ff58",
+        "dhash": "6dec1dceb5b4f14c"
+      }
+    },
+    {
+      "id": "IMG-035",
+      "subject": "Cold Brew",
+      "destination": "client/public/images/drinks/caffeinated/cold-brew.webp",
+      "status": "accepted_for_review",
+      "review": "Classic Cold Brew. Dark translucent coffee over clear ice in a straight-sided tumbler, with no dairy or garnish.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/cold-brew.ts",
+        "sha256": "666ef1c2e1d2095aff45a15466f1ff7309b6c0a89b2b0f52720310eef5fb5a94",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "666ef1c2e1d2095aff45a15466f1ff7309b6c0a89b2b0f52720310eef5fb5a94"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "292beaff5fb63847fa577cd6ddcd214001a603483c2195238a68f16997d623a2",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "75e6520f8a7a2235ee1b7e7e44b7ce371d3948524779c404d009c4c0453ba65e"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-035.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 195528,
+        "sha256": "ddcb03bb4865004feccff7f7d67fff2e8ce814f9b4946721ef6af7ad2e621ae2",
+        "dhash": "a1e3977ce677edec"
+      }
+    },
+    {
+      "id": "IMG-036",
+      "subject": "Espresso Drinks",
+      "destination": "client/public/images/drinks/caffeinated/espresso-drinks.webp",
+      "status": "accepted_for_review",
+      "review": "Classic Espresso Shot. White demitasse, espresso and hazelnut crema with no milk or extra topping.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/espresso.ts",
+        "sha256": "4d347636b074dbc8f9500ec6c820d459ce46d91cb3c3f5f633861dea0bf50a5b",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "4d347636b074dbc8f9500ec6c820d459ce46d91cb3c3f5f633861dea0bf50a5b"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "f36c4b4488142cf978f46be2afc1afaf439d0c0674119b3cdd44c76d990c20c8",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "b9dbe12b228a45c4e88b8b0e6f0cc9cc72092d2d72117cf977ec236663417463"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-036.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 147542,
+        "sha256": "269f86cc4270fa7285579f4d8f7aeb3c01374e74eb2d33df266fe95da62b338f",
+        "dhash": "714c5c162686cc60"
+      }
+    },
+    {
+      "id": "IMG-037",
+      "subject": "Lattes & Cappuccinos",
+      "destination": "client/public/images/drinks/caffeinated/lattes-and-cappuccinos.webp",
+      "status": "regenerate_in_later_batch",
+      "review": "Regenerate. The smaller cappuccino shows brown powder dusting on the foam. The source Cappuccino lists espresso, steamed milk and foam only.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/lattes.ts",
+        "sha256": "da7cb7627275f703120be01e9040c8f5e896e95b8590ec3d4afe78ad5522743b",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "da7cb7627275f703120be01e9040c8f5e896e95b8590ec3d4afe78ad5522743b"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "67557aa860858b97bab362a283365d2436fe70350ab8f5dd39f677c17db6168f",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "84f533344b8fac4dae649e0035e78e32897f2952f1a2133b133d2e877f3ef7d4"
+      },
+      "output": null
+    },
+    {
+      "id": "IMG-038",
+      "subject": "Matcha",
+      "destination": "client/public/images/drinks/caffeinated/matcha.webp",
+      "status": "accepted_for_review",
+      "review": "Classic Matcha Latte. Natural green matcha and milk in a clear mug with fine foam, matcha powder and a whisk.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/matcha.ts",
+        "sha256": "aa15b17527dce25c3085c06117dbbb9c7123af3be8b86ba717f9b101abfcf50d",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "aa15b17527dce25c3085c06117dbbb9c7123af3be8b86ba717f9b101abfcf50d"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "ac9e689cb3579457b13560484fee8a3172af6c4e1a3a2b66d5c182f42e554bad",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "ece6b88e2bdb2579c4779d264925ae3010d871585566ccf07e0f1ddc8a33e33b"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-038.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 188066,
+        "sha256": "6c4f755dbc58868e27fd81b61f5bd26ff4177eed36fb8253ffb71ae8c130a3e1",
+        "dhash": "5f5f0d98d3b97e3f"
+      }
+    },
+    {
+      "id": "IMG-039",
+      "subject": "Specialty Coffee",
+      "destination": "client/public/images/drinks/caffeinated/specialty-coffee.webp",
+      "status": "accepted_for_review",
+      "review": "Affogato. Two vanilla scoops and an espresso pour in a clear dessert glass with no extra topping.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/specialty.ts",
+        "sha256": "59b1db423f217e8c785ebd387fb6814731d107b944b2843bd19e09b26b5444aa",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "59b1db423f217e8c785ebd387fb6814731d107b944b2843bd19e09b26b5444aa"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "436d7bf21e170865bc883ba27d2fc347eaf2761eea5f1112e26cb7fb191c68d3",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "ee20dd156ba05709d0149fc33995ac922dad26b4ea620a48cebf0d482052fd90"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-039.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 195052,
+        "sha256": "b93a8428e793f6461b0df8d31b6f63b8cd50efce754b9aa17ffa76846a592992",
+        "dhash": "e6e6e64bcac555f1"
+      }
+    },
+    {
+      "id": "IMG-040",
+      "subject": "Tea",
+      "destination": "client/public/images/drinks/caffeinated/tea.webp",
+      "status": "accepted_for_review",
+      "review": "Plain hot black tea as a category representative. Amber infusion, glass cup and teapot, loose leaves and gentle brewing steam. The photo depicts the brewed tea base before any milk is added.",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/tea.ts",
+        "sha256": "229670fe3155443d097c47ee756b6381a3b3156294e8042eebe595af4798b25c",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "229670fe3155443d097c47ee756b6381a3b3156294e8042eebe595af4798b25c"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "30319084ee8a5ab867b0c073ae01a96ae8e47f6c4d5d9570f30040beba847afd",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "5cf525c267872d7bab8ecf6d5747da9716c573f52ede1b703c621a4fa47c2c81"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-040.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 219728,
+        "sha256": "9e7951a46901592fe5532d3e2fe35f0b779d73ffedab8905edcd3bfd106ef7dd",
+        "dhash": "cd89eeb6b393313e"
+      }
+    },
+    {
+      "id": "IMG-041",
+      "subject": "Beef Protein",
+      "destination": "client/public/images/drinks/protein-shakes/beef-protein.webp",
+      "status": "accepted_for_review",
+      "review": "Primal Strength Formula. Cocoa-brown shake in a clear unbranded shaker with plain protein powder on the side.",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/beef.ts",
+        "sha256": "29e799f5ed9b6d86e24009f142bb0e74339615169eff632309cf242a51b16829",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "29e799f5ed9b6d86e24009f142bb0e74339615169eff632309cf242a51b16829"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "e1d528e31c3f72c106e88270826732a0bedc264cb8fd00dde50f9fd83fb457e4",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "96a0ca207708cdf143890019c8da01a77fd2a61ec4bc09ecd261f2afa49ea720"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-041.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 150084,
+        "sha256": "378210a61eab6a2ccd1dad55736c42263f91d93765de72ef955f54938bcc9195",
+        "dhash": "7f371f1f9353d6dd"
+      }
+    },
+    {
+      "id": "IMG-042",
+      "subject": "Casein",
+      "destination": "client/public/images/drinks/protein-shakes/casein.webp",
+      "status": "accepted_for_review",
+      "review": "Midnight Muscle Recovery. Pale vanilla casein shake in a straight glass with powder and a vanilla pod as ingredient context.",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/casein.ts",
+        "sha256": "e74e2d22495f3d2ae396c6d4381780c51f836cafc292e8e7711f73faef10be65",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "e74e2d22495f3d2ae396c6d4381780c51f836cafc292e8e7711f73faef10be65"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "8e62e782f3e43c39029ce3fe805af803f98a00b4775ecc5a0269fef8954f5a84",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "ba0da18a0e0ce5acd900317f84fbc925ac4a682f29bc429c825de47d238100d9"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-034-043/IMG-042.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 164360,
+        "sha256": "6071d032a1393a935d423ce008fbbe66a1b55907b1ccdb90c8a40c6a52a1a4ba",
+        "dhash": "d38c4e2e2a886041"
+      }
+    },
+    {
+      "id": "IMG-043",
+      "subject": "Collagen",
+      "destination": "client/public/images/drinks/protein-shakes/collagen.webp",
+      "status": "regenerate_in_later_batch",
+      "review": "Regenerate. Beauty Boost Berry contains mixed berries, but the image adds a prominent mint sprig that the recipe does not use.",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/collagen.ts",
+        "sha256": "1e340f1a073a2b0c0f564b0c4b543c0059cc586dce79133b1c4751058d908588",
+        "scope": "category representative; not an individual recipe image",
+        "verified_sha256": "1e340f1a073a2b0c0f564b0c4b543c0059cc586dce79133b1c4751058d908588"
+      },
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "prompt_sha256": "8085795df806462ab468b83dc8a0fbeff9bc81caae26c6d2ab0b4b3d0cc2be97",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "3ac8ba3dbc18733574505b9bbfd18f8d30d6d96cdb70246063337a0d1d7f25ca"
+      },
+      "output": null
+    }
+  ]
+}
