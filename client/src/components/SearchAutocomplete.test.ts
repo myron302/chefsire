@@ -144,12 +144,23 @@ test("autocomplete binds suggestions and submit navigation to current input and 
       await submit();
       return destinations.at(-1);
     };
-    assert.equal(await enterWith("tea", mixedTea), "/drinks?q=tea", "an ambiguous drink query must not open one category");
-    assert.equal(await enterWith("tea", { ...mixedTea, drinks: mixedTea.drinks.filter((d) => d.matchKind === "external") }), "/drinks?q=tea",
-      "an external drink's best-guess route is not an exact match either");
+    // Each case types new text, so each makes (and is answered by) its own request (Greptile, #1924).
+    const requests = () => pending.length;
+    let sent = requests();
+    assert.equal(await enterWith("tea", mixedTea), "/recipes?q=tea", "an ambiguous drink query must not open one category");
+    assert.equal(requests(), sent + 1);
+    sent = requests();
+    const externalOnly = { ...mixedTea, query: "green tea", recipes: [], users: [], drinks: mixedTea.drinks.filter((d) => d.matchKind === "external") };
+    assert.equal(await enterWith("green tea", externalOnly), "/recipes?q=green%20tea", "an external drink's best-guess route is not an exact match either");
+    assert.equal(requests(), sent + 1);
+    // A non-exact drink match does not outrank a review the query names.
+    const withReview = { ...mixedTea, query: "tea house", reviews: [{ id: "rv", type: "review", name: "Tea House", route: "/reviews?q=Tea%20House" }] };
+    assert.equal(await enterWith("tea house", withReview), "/reviews?q=Tea%20House");
     // ...while the one exact, unambiguous category still opens directly.
     const exactCoffee = { ...mixedTea, query: "coffee", drinks: [{ ...mixedTea.drinks[1], exact: true }, { ...mixedTea.drinks[0], id: "x", exact: false }] };
+    sent = requests();
     assert.equal(await enterWith("coffee", exactCoffee), "/drinks/caffeinated");
+    assert.equal(requests(), sent + 1);
 
     await type("failure"); await debounce();
     await act(async () => pending.at(-1)!.resolve(Response.json({ error: "unavailable" }, { status: 503 })));

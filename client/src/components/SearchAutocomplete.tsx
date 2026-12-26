@@ -184,9 +184,12 @@ export default function SearchAutocomplete() {
 
     // Submit priority:
     // 1) exact drink recipe hit (from generated index)
-    // 2) drink category route
+    // 2) the drink category the server marked as the one exact, unambiguous match
     // 3) reviews route
     // 4) recipes fallback
+    // A drink match that is neither does not decide Enter at all. It used to open the first category ("tea", which Caffeinated and
+    // Detoxes both claim, opened /drinks/detoxes by the length of its address), or /drinks?q=, which does not apply the query
+    // (DrinksPage reads it from wouter's useLocation, which has no query string; #1924). The typed recipes list follows ?q=.
     if (has?.drinks?.length) {
       const exactDrink = has.drinks.find(
         (d) => d.matchKind === "recipe-exact" && typeof d.route === "string" && d.route
@@ -196,9 +199,7 @@ export default function SearchAutocomplete() {
         return;
       }
 
-      // Only a category the server marked as the one exact, unambiguous match. A broad or tied query ("tea": Caffeinated and
-      // Detoxes both claim it) used to open whichever route ranked first, silently; it now gets the typed drinks list for what was
-      // typed, as any other non-exact drink query does. A suggestion the member CHOSE is opened by the keyboard/click path instead.
+      // A suggestion the member CHOSE is opened by the keyboard/click path instead, whatever it is.
       const drinkCategory = has.drinks.find(
         (d) => d.matchKind === "category" && d.exact === true && typeof d.route === "string" && d.route
       );
@@ -206,9 +207,6 @@ export default function SearchAutocomplete() {
         setLocation(drinkCategory.route);
         return;
       }
-
-      setLocation(`/drinks?q=${safeQ}`);
-      return;
     }
 
     if (has?.reviews?.length) {
