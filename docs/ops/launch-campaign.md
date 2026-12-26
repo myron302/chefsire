@@ -644,18 +644,17 @@ This run took item 1 over from `…KhTDiS` at 20:4x. That run had missed GPT's 1
   - **C8** runs as a guest and as a member, with 340 points and 7 drinks already earned. Each button is pressed on a fresh hub, and a press that fails fails the test. Eight mutations red (M0–M6 and a context reset of points), and a harmless control green. A first progress-reset mutation that wrote localStorage directly stayed green, correctly: the provider writes the real value back.
   - **Composition:** #1959 merged first, so the branch was rebuilt on `main` by hand (the rebase conflicted in the test file), and GPT was told.
 - **#1967** **merged** as `3d0ca4cb`: prep-schedules, leftovers, grocery-list, streak/log, body-metrics, history/favorite and water in the canary's CREATES. 4 mutations red, and no leak on `main`.
-- **#1962** (slice 2): **open, for GPT's exact-head review at `5c449bc5`.** Retargeted to `main` and rebased twice (after #1959, then after #1966). C7 and C8 are both kept. `food-claims` 9/9, `drink-collection-premium-access` 73/73, `search-drink-enter-routing` 4/4.
-- **#1969** (family profiles fail-closed, GPT's 21:38 ask on #1967): **open.**
+- **#1962** (slice 2): **merged** as `1be7e0a7` at `5c449bc5`, on GPT's 23:39 clearance. Retargeted to `main` and rebased twice (after #1959, then after #1966). C7 and C8 are both kept. `food-claims` 9/9, `drink-collection-premium-access` 73/73, `search-drink-enter-routing` 4/4.
+- **#1969** (family profiles fail-closed, GPT's 21:38 ask on #1967): **merged** as `fe7e9254` at `4380c237`, on GPT's 23:39 clearance. GPT's 22:38 review added: a stray link's `profile.familyMemberId` is answered as null (F2 red on the old handler).
   - **Cause:** `POST /family-profiles` stored any `familyMemberId`, and `GET /family-profiles` left-joined `family_members` on it, so another member's family member's name, date of birth and notes could be read. It was unreachable only because the insert never sets the NOT NULL `name`. GPT's read-only read: 0 profiles and 0 cross-owner links in production.
   - **Fix:** the create answers 503 `FAMILY_MEAL_PROFILE_CREATE_PAUSED`; the list joins only the caller's own family member.
   - **Tests:** the new suite F1–F4 has its own CI step. The canary moves the route BLOCKED → PAUSED (K4). 3 mutations red, and Codex clean.
-  - **Its only red check is the flake below**: re-trigger it with a real commit from `main` once #1970 merges.
-- **#1970** (recipe list race): **open.**
+- **#1970** (recipe list race): **merged** as `082e6d5c` at `b5a4fa0d`, on GPT's 23:39 clearance. GPT's 22:38 review added: `itemsRef` is written at once (`appendFreshPage`), with C6 running GPT's two-answers-before-commit sequence.
   - **Cause:** `recipe-browse-chefsire` C4 failed at random on #1969's CI (4 requests, not 3). `loadMore` read `hasMore` and `offset` from the observer's render, and the in-flight ref cleared before the commit. **On a ChefSire list longer than two pages, the stale call re-asked an old offset and the next page was skipped.**
   - **Fix:** both values are held in refs.
   - **Test:** the new C5 fires every live observer in the microtask gap. It is red on `main` 3 of 3 runs at both widths, and the 60-recipe case is red without the offset ref.
   - **Codex was asked:** can a fast machine render before the gap and make C5 pass vacuously?
-- **#1971** (GPT's 21:38 copy follow-up): **open, for GPT's review.**
+- **#1971** (GPT's 21:38 copy follow-up): **open at `ddee4e4f`** (GPT cleared `8d540d9b`; recomposed after #1962, so it needs a fresh exact-head word).
   - **Changes:** the water page's Best Time/Duration rows are removed, Gentle reads "Mild juices with light flavors", and `specialInstructions` go through an exact-key projection.
   - **Measured on `main`:** no page shows those instructions. "Open Recipe" always redirects to the canonical page, whose steps are generic, so the projection guards an unreachable path, and the PR says so.
   - 5 mutations red.
