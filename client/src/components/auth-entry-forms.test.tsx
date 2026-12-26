@@ -393,7 +393,12 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     assert.equal(view.root.findByType("h2").children.join(""), "Check your email");
     const resend = view.root.findAllByType("button").find((node) => node.children.includes("Resend Email"));
     assert.ok(resend);
-    await act(async () => { await resend.props.onClick(); });
+    // "Resend Email" is the submit button of the resend form (which asks for the address when the tab has none), so the request
+    // starts from the form's submit, not from an onClick on the button.
+    assert.equal(resend.props.type, "submit");
+    const form = view.root.findAllByType("form").find((node) => node.findAllByType("button").includes(resend));
+    assert.ok(form, "the button submits the resend form");
+    await act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
     assert.deepEqual(p.alerts, []);
     assert.deepEqual(p.requests.map(({ url }) => url), ["/api/auth/resend-verification"]);
     const { method, body } = p.requests[0].init;

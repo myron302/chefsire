@@ -7,6 +7,75 @@ const fixture = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head><body><main id="fixture"></main><script type="module" src="/src/pages/substitutions/SubstitutionsPage.browser.fixture.tsx"></script></body></html>`;
 
+test("Cook opens valid ingredient deep links without changing ordinary or malformed searches", { timeout: 60_000 }, async (t) => {
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4515, strictPort: true },
+    plugins: [{
+      name: "chef-cook-deep-link-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url?.split("?")[0] !== "/substitutions") return next();
+          try {
+            // The fixture must render even when the address-bar query has invalid UTF-8.
+            const html = await server.transformIndexHtml("/substitutions", fixture);
+            res.setHeader("Content-Type", "text/html");
+            res.end(html);
+          } catch (err) {
+            next(err);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const width of [390, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      const requested: string[] = [];
+      await page.route("**/api/substitutions?*", (route) => {
+        const request = route.request();
+        assert.equal(request.method(), "GET");
+        const q = new URL(request.url()).searchParams.get("q")!;
+        requested.push(q);
+        return route.fulfill({ json: { ingredient: q, direct: [
+          { id: q, ingredient: q, text: "Fixture swap", components: [], method: null, ratio: null, context: null,
+            dietTags: [], allergenFlags: [], provenance: [] },
+        ], related: [], suggestion: null, supportedDietTags: ["vegan"] } });
+      });
+      const link = "http://127.0.0.1:4515/substitutions";
+      const input = page.getByLabel("Ingredient to replace", { exact: true });
+      for (const [suffix, term] of [["?q=Buttermilk", "Buttermilk"], ["?q=Cr%C3%A8me%20fra%C3%AEche", "Crème fraîche"], ["?q=50%25+cocoa&other=%ZZ", "50% cocoa"]]) {
+        const before = requested.length;
+        await page.goto(link + suffix);
+        await page.getByRole("heading", { name: "Swaps for " + term }).waitFor();
+        assert.equal(await input.inputValue(), term);
+        assert.deepEqual(requested.slice(before), [term]);
+        assert.equal(await page.getByRole("checkbox", { name: "Vegan" }).isChecked(), false);
+      }
+      for (const suffix of ["", "?q=%20", "?q=A", "?q=Egg&q=Milk", "?q=" + "a".repeat(81), "?q=Egg%00", "?q=%E0%A4", "?q=%ZZ", "?q=Egg%2", "?q=Egg%09", "?q=%09Egg", "?q=Egg&%71=Milk", "?diet=vegan"]) {
+        const before = requested.length;
+        await page.goto(link + suffix);
+        assert.equal(await input.inputValue(), "");
+        // Test the absence of a scheduled API call beyond the search debounce.
+        await page.waitForTimeout(350);
+        assert.equal(requested.length, before);
+      }
+      await page.goto(link + "?q=Egg%20%26%20milk");
+      await page.getByRole("heading", { name: "Swaps for Egg & milk" }).waitFor();
+      await input.fill("Miso");
+      await page.getByRole("heading", { name: "Swaps for Miso" }).waitFor();
+      assert.equal(await input.inputValue(), "Miso");
+      assert.equal(new URL(page.url()).searchParams.get("q"), "Egg & milk");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_000 }, async (t) => {
   const preview = await createServer({
     server: { host: "127.0.0.1", port: 4513, strictPort: true },
@@ -34,6 +103,16 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   const page = await context.newPage();
   const requests: URL[] = [];
   const base = { id: "m1", ingredient: "Miso", text: "Soy sauce", ratio: "1 tsp for 1 tbsp", context: "Soup", components: [{ item: "soy sauce", amount: 1, unit: "tsp" }], method: {}, dietTags: [], allergenFlags: ["soy"], provenance: [{ source: "reviewed-pilot" }] };
+  const measuredWithoutRatio = {
+    ...base, id: "m3", ingredient: "Fixture ingredient (1 piece)", text: "Measured preview swap", ratio: "",
+    components: [{ item: "fixture powder", amount: 0.25, unit: "cup" }],
+    allergenFlags: [],
+  };
+  const incompleteMeasure = {
+    ...base, id: "m4", text: "Incomplete preview swap", ratio: "",
+    components: [{ item: "fixture powder", amount: 2 }],
+    allergenFlags: [],
+  };
   let nextOutcome: "ok" | "error" | "changed" | "hold" = "error";
   const firstDirect = Array.from({ length: 24 }, (_, idx) => ({
     ...base, id: `chili-${idx + 1}`, ingredient: "Chili powder", text: `Direct swap ${idx + 1}`,
@@ -100,7 +179,7 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
       ? { ingredient: null, direct: [], related: [], suggestion: "buttermilk" }
       : url.searchParams.has("diet")
         ? { ingredient: "Miso", direct: [], related: [], suggestion: null }
-        : { ingredient: "Miso", direct: [base, { ...base, id: "m2", text: "Umeboshi purée (general)", ratio: "", method: {}, components: [{ item: "Umeboshi purée" }], provenance: [{ source: "substitution_pairs.json" }] }], related: [{ ...base, id: "r1", ingredient: "Soy sauce", text: "Miso" }], suggestion: null };
+        : { ingredient: "Miso", direct: [base, { ...base, id: "m2", text: "Umeboshi purée (general)", ratio: "", method: {}, components: [{ item: "Umeboshi purée" }], provenance: [{ source: "substitution_pairs.json" }] }, measuredWithoutRatio, incompleteMeasure], related: [{ ...base, id: "r1", ingredient: "Soy sauce", text: "Miso" }], suggestion: null };
     await route.fulfill({ json: { ...response, supportedDietTags: ["dairy-free"] } });
   });
   await page.goto("http://127.0.0.1:4513/_cook-search-test");
@@ -111,7 +190,15 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.equal(requests.at(-1)?.searchParams.get("view"), "cook");
   const direct = page.getByRole("region", { name: "Swaps for Miso", exact: true });
   assert.ok(await direct.getByText("Ratio: 1 tsp for 1 tbsp", { exact: true }).isVisible());
-  assert.ok(await direct.getByText("Ratio not available", { exact: true }).isVisible());
+  const unmeasuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Umeboshi purée", exact: true }) });
+  assert.ok(await unmeasuredCard.getByText("Ratio not available", { exact: true }).isVisible());
+  const measuredCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Measured preview swap", exact: true }) });
+  assert.ok(await measuredCard.getByText("Replacing Fixture ingredient (1 piece)", { exact: true }).isVisible());
+  assert.ok(await measuredCard.getByText("0.25 cup fixture powder", { exact: true }).isVisible());
+  assert.ok(await measuredCard.getByText("No separate ratio is listed. See the measured ingredients below.", { exact: true }).isVisible());
+  assert.equal(await measuredCard.getByRole("button", { name: /copy ratio/i }).count(), 0);
+  const incompleteCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Incomplete preview swap", exact: true }) });
+  assert.ok(await incompleteCard.getByText("Ratio not available", { exact: true }).isVisible());
   const soyCard = direct.getByRole("article").filter({ has: page.getByRole("heading", { name: "Soy sauce", exact: true }) });
   assert.equal(await soyCard.count(), 1);
   assert.ok(await soyCard.getByText("Listed allergen warnings: soy", { exact: false }).isVisible());
@@ -148,8 +235,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.ok(await old.isVisible());
 
   nextOutcome = "changed";
-  await chili.getByRole("button", { name: "Try loading more again", exact: true }).tap();
-  await chili.getByRole("button", { name: "Refresh swaps", exact: true }).tap();
+  const directRetry = chili.getByRole("button", { name: "Try loading more again", exact: true });
+  await directRetry.focus();
+  await page.keyboard.press("Enter");
+  const directRefresh = chili.getByRole("button", { name: "Refresh swaps", exact: true });
+  await directRefresh.waitFor();
+  assert.ok(await directRefresh.evaluate((el) => el === document.activeElement), "stale direct cursor moves keyboard focus to Refresh");
+  await page.keyboard.press("Enter");
+  assert.ok(await input.evaluate((el) => el === document.activeElement), "refresh returns keyboard focus to search");
   await expand.tap();
   nextOutcome = "ok";
   await more.tap();
@@ -197,6 +290,18 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await input.fill("kosher salt");
   await preserving.waitFor({ state: "hidden" });
 
+  const clearJel = page.getByRole("note", { name: "Check the ClearJel type" });
+  for (const query of ["ClearJel", "instant clear jel", "cook-type ClearJel", "clear jel for canning"]) {
+    await input.fill(query);
+    await clearJel.getByText(/not interchangeable/).waitFor();
+    assert.deepEqual(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]), [390, 390]);
+  }
+  for (const query of ["cornstarch", "clear jelly", "instant clearjel substitute"]) {
+    await input.fill(query);
+    await clearJel.waitFor({ state: "hidden" });
+  }
+
+
   await input.fill("Related test");
   const relatedSummary = page.getByText("Related and reverse matches (24)", { exact: true });
   const relatedDirect = page.getByRole("region", { name: "Swaps for Related test", exact: true });
@@ -216,8 +321,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await page.getByRole("alert").getByText("Couldn’t load more related matches.", { exact: false }).waitFor();
   assert.ok(await firstRelated.isVisible());
   relatedOutcome = "changed";
-  await page.getByRole("button", { name: "Try loading related matches again", exact: true }).tap();
-  await page.getByRole("button", { name: "Refresh related matches", exact: true }).tap();
+  const relatedRetry = page.getByRole("button", { name: "Try loading related matches again", exact: true });
+  await relatedRetry.focus();
+  await page.keyboard.press("Enter");
+  const relatedRefresh = page.getByRole("button", { name: "Refresh related matches", exact: true });
+  await relatedRefresh.waitFor();
+  assert.ok(await relatedRefresh.evaluate((el) => el === document.activeElement), "stale related cursor moves keyboard focus to Refresh");
+  await page.keyboard.press("Enter");
+  assert.ok(await input.evaluate((el) => el === document.activeElement), "refresh returns keyboard focus to search");
   await relatedSummary.tap();
   relatedOutcome = "ok";
   await moreRelated.tap();
@@ -243,4 +354,74 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   releaseRelated();
   assert.equal(await recoveredRelated.count(), 0);
   assert.equal(await moreRelated.count(), 0);
+});
+
+test("Cook shows exact Egg allergen notes without changing dietary matches", { timeout: 60_000 }, async (t) => {
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4516, strictPort: true },
+    plugins: [{
+      name: "chef-cook-egg-allergen-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url !== "/_cook-search-test") return next();
+          try {
+            const html = await server.transformIndexHtml("/_cook-search-test", fixture);
+            res.setHeader("Content-Type", "text/html");
+            res.end(html);
+          } catch (err) {
+            next(err);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const seed = { ingredient: "Egg", context: "baking", method: null, ratio: null, allergenFlags: [], provenance: [] };
+  const tofu = { ...seed, id: "224c6edb-70ae-4d17-8933-4ac9b682c2c0", text: "0.25 cup silken tofu, pureed (baking)",
+    components: [{ item: "silken tofu, pureed", amount: 0.25, unit: "cup" }], dietTags: ["vegan"] };
+  const almond = { ...seed, id: "7953b4cb-f40c-4144-b55d-b58b23d67584", text: "0.5 cup almond butter (baking)",
+    components: [{ item: "almond butter", amount: 0.5, unit: "cup" }], dietTags: ["gluten-free"] };
+  for (const width of [390, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      await page.route("**/api/substitutions?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const diet = params.get("diet");
+        // Same IDs with changed data, plus a separate row with the same text, must not inherit a note.
+        const direct = params.get("q") === "Changed fixture"
+          ? [{ ...tofu, text: tofu.text + " (updated)" }, { ...almond, components: [{ item: "sunflower seed butter" }] },
+            { ...tofu, id: "another-tofu" }]
+          : diet === "vegan" ? [tofu] : diet === "gluten-free" ? [almond] : [tofu, almond];
+        return route.fulfill({ json: { ingredient: "Egg", direct, related: [], suggestion: null, supportedDietTags: ["vegan", "gluten-free"] } });
+      });
+      await page.goto("http://127.0.0.1:4516/_cook-search-test");
+      const input = page.getByLabel("Ingredient to replace", { exact: true });
+      const soyNote = page.getByText("Silken tofu is usually soy-based.", { exact: false });
+      const almondNote = page.getByText("Almond butter contains almonds", { exact: false });
+      await input.fill("Egg");
+      await soyNote.waitFor();
+      await almondNote.waitFor();
+      assert.equal(await page.getByText("They aren’t allergy screening.", { exact: false }).isVisible(), true);
+      await page.getByRole("checkbox", { name: "Vegan", exact: true }).check();
+      await page.getByText("1 direct swap, 0 related", { exact: true }).waitFor();
+      assert.equal(await soyNote.count(), 1);
+      assert.equal(await almondNote.count(), 0);
+      await page.getByRole("button", { name: "Clear dietary filters" }).click();
+      await almondNote.waitFor();
+      await page.getByRole("checkbox", { name: "Gluten-free", exact: true }).check();
+      await page.getByText("1 direct swap, 0 related", { exact: true }).waitFor();
+      assert.equal(await almondNote.count(), 1);
+      assert.equal(await soyNote.count(), 0);
+      await page.getByRole("button", { name: "Clear dietary filters" }).click();
+      await input.fill("Changed fixture");
+      await page.getByText("3 direct swaps, 0 related", { exact: true }).waitFor();
+      assert.equal(await almondNote.count() + await soyNote.count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+      await page.close();
+    }
+  }
 });
