@@ -18,7 +18,7 @@ if (!PG_URL) {
   const local = await connectLocalPg();
   const schema = await import("../../shared/schema");
   await local.query(`
-    DROP TABLE IF EXISTS users, posts, recipes, recipe_saves, clubs, club_memberships, club_posts CASCADE;
+    DROP TABLE IF EXISTS users, posts, recipes, recipe_saves, clubs, club_memberships, club_posts, follows CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.posts, "posts")};
     ${ddl(schema.recipes, "recipes")};
@@ -26,6 +26,7 @@ if (!PG_URL) {
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.clubPosts, "club_posts")};
+    ${ddl(schema.follows, "follows")};
   `);
   const { default: clubsRouter } = await import("./clubs");
   const { default: recipesRouter } = await import("./recipes");
@@ -47,7 +48,7 @@ if (!PG_URL) {
   const origin = async (id: string) => (await local.query(`SELECT origin_club_id FROM recipes WHERE id = $1`, [id])).rows[0].origin_club_id;
 
   test.beforeEach(async () => {
-    await local.query(`TRUNCATE users, posts, recipes, recipe_saves, clubs, club_memberships, club_posts CASCADE`);
+    await local.query(`TRUNCATE users, posts, recipes, recipe_saves, clubs, club_memberships, club_posts, follows, account_status CASCADE`);
     for (const name of ["owner", "member", "outsider", "author", "pubowner"]) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
     }
@@ -225,6 +226,108 @@ if (!PG_URL) {
     assert.equal(r.json.post.recipeId, null);
     assert.ok(!r.text.includes(recipe.priv));
     assert.equal((await local.query(`SELECT recipe_id FROM club_posts WHERE id = $1`, [hist])).rows[0].recipe_id, recipe.priv, "stored link untouched");
+  });
+
+  // The author's account (GPT, #1536, 2026-12-25 20:36 ET). A recipe linked to its author's post follows that author's account, as
+  // the post does: private -> owner and approved followers; suspended -> owner only. Unlinked recipes are untouched.
+  const AUTH = `${MARK}-acct`;
+  const authorRecipe = async (who: string, title: string) => {
+    const post = (await local.query(`INSERT INTO posts (user_id, caption, image_url) VALUES ($1, 'p', 'i.jpg') RETURNING id`, [ids[who]])).rows[0].id;
+    return (await local.query(`INSERT INTO recipes (post_id, title, ingredients, instructions) VALUES ($1, $2, '["a"]'::jsonb, '["b"]'::jsonb) RETURNING id`, [post, title])).rows[0].id as string;
+  };
+  const acctSearch = async (viewer?: string, pageSize = 100) =>
+    (await RecipeService.searchLocalRecipes(db, { q: AUTH, viewerId: viewer ? ids[viewer] : null, pageSize })).map((r: any) => r.title).sort();
+  const httpTitles = async (path: string, viewer?: string) => {
+    const r = await call("GET", path, viewer);
+    assert.equal(r.status, 200, r.text);
+    return ((r.json.items ?? r.json.results ?? []) as any[]).map((i) => i.title).filter((t: string) => t?.startsWith(AUTH)).sort();
+  };
+  const setupAccounts = async () => {
+    for (const name of ["priv", "fan", "susp"]) {
+      ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
+    }
+    await local.query(`UPDATE users SET is_private = true WHERE id = $1`, [ids.priv]);
+    await local.query(`INSERT INTO follows (follower_id, following_id) VALUES ($1, $2), ($1, $3)`, [ids.fan, ids.priv, ids.susp]);
+    // The hidden ones are written first: with no match ranking (trigram search off), a page is read in table order, so a filter
+    // applied after the limit would hand back hidden rows (A2).
+    const r = {
+      priv: await authorRecipe("priv", `${AUTH}-priv`),
+      susp: await authorRecipe("susp", `${AUTH}-susp`),
+      open: await authorRecipe("author", `${AUTH}-open`),
+      unlinked: (await local.query(`INSERT INTO recipes (title, ingredients, instructions) VALUES ($1, '["a"]'::jsonb, '["b"]'::jsonb) RETURNING id`, [`${AUTH}-unlinked`])).rows[0].id as string,
+    };
+    await local.query(`INSERT INTO account_status (user_id, status) VALUES ($1, 'suspended')`, [ids.susp]);
+    return r;
+  };
+  const OPEN = [`${AUTH}-open`, `${AUTH}-unlinked`];
+
+  test("A1: a private author's linked recipe is hidden from anon and strangers in search, random and saves; owner and approved followers see it", async () => {
+    const r = await setupAccounts();
+    for (const viewer of [undefined, "outsider", "member"]) assert.deepEqual(await acctSearch(viewer), OPEN, `search as ${viewer ?? "anon"}`);
+    assert.deepEqual(await acctSearch("priv"), [...OPEN, `${AUTH}-priv`].sort(), "the author sees their own");
+    assert.deepEqual(await acctSearch("fan"), [...OPEN, `${AUTH}-priv`].sort(), "an approved follower sees it");
+    // Over HTTP, through the routes members use, ChefSire source only (no outside provider).
+    assert.deepEqual(await httpTitles(`/api/recipes/search?q=${AUTH}&source=chefsire`), OPEN);
+    assert.deepEqual(await httpTitles(`/api/recipes/search?q=${AUTH}&source=chefsire`, "outsider"), OPEN);
+    assert.deepEqual(await httpTitles(`/api/recipes/search?q=${AUTH}&source=chefsire`, "fan"), [...OPEN, `${AUTH}-priv`].sort());
+    // Random mixes up to three local recipes WITH a picture, drawn from ten candidates, and only when it has three. So every
+    // account recipe gets a picture, two more open ones make the draw possible, and ten draws without a hidden title are proof:
+    // were the hidden two among the six candidates, ten draws of three would miss both with probability (4/20)^10.
+    await authorRecipe("author", `${AUTH}-open2`); await authorRecipe("pubowner", `${AUTH}-open3`);
+    await local.query(`UPDATE recipes SET image_url = '/uploads/r.png' WHERE title LIKE $1`, [`${AUTH}-%`]);
+    for (const viewer of [undefined, "outsider"]) {
+      const seen = new Set<string>();
+      for (let i = 0; i < 10; i += 1) for (const t of await httpTitles(`/api/recipes/random?source=chefsire&count=50`, viewer)) seen.add(t);
+      assert.ok(seen.size > 0, `random as ${viewer ?? "anon"} draws local recipes at all`);
+      assert.ok(!seen.has(`${AUTH}-priv`) && !seen.has(`${AUTH}-susp`), `random as ${viewer ?? "anon"}: ${[...seen]}`);
+    }
+    // Direct id: a stranger cannot save it (same 404 as a missing recipe); the follower can.
+    assert.equal((await call("POST", `/api/recipes/${r.priv}/save`, "outsider")).status, 404);
+    assert.equal((await call("POST", `/api/recipes/${r.priv}/save`, "fan")).status, 201);
+    assert.ok((await call("GET", "/api/recipes/users/me/saved-recipes", "fan")).text.includes(`${AUTH}-priv`));
+  });
+
+  test("A2: hidden recipes are removed before the page limit, not after", async () => {
+    await setupAccounts();
+    // A page of two must still hold the two visible ones, and a page of one one of them.
+    assert.deepEqual(await acctSearch("outsider", 2), OPEN);
+    const one = await acctSearch(undefined, 1);
+    assert.equal(one.length, 1);
+    assert.ok(OPEN.includes(one[0]), one[0]);
+  });
+
+  test("A3: a suspended author's recipe is hidden from everyone but its author, followers included", async () => {
+    const r = await setupAccounts();
+    for (const viewer of [undefined, "outsider", "fan"]) assert.ok(!(await acctSearch(viewer)).includes(`${AUTH}-susp`), `as ${viewer ?? "anon"}`);
+    assert.ok((await acctSearch("susp")).includes(`${AUTH}-susp`), "the author still sees their own");
+    assert.equal((await call("POST", `/api/recipes/${r.susp}/save`, "fan")).status, 404);
+  });
+
+  test("A4: the rule is read each time: going public shows it, going private hides a saved copy, and a removed follow hides it", async () => {
+    const r = await setupAccounts();
+    // A stranger saves the open recipe; then its author goes private: the saved list stops showing it.
+    assert.equal((await call("POST", `/api/recipes/${r.open}/save`, "outsider")).status, 201);
+    await local.query(`UPDATE users SET is_private = true WHERE id = $1`, [ids.author]);
+    assert.ok(!(await call("GET", "/api/recipes/users/me/saved-recipes", "outsider")).text.includes(`${AUTH}-open`), "saved readback re-checks");
+    assert.deepEqual(await acctSearch(), [`${AUTH}-unlinked`]);
+    // The private author goes public: everyone sees it at once.
+    await local.query(`UPDATE users SET is_private = false WHERE id = $1`, [ids.priv]);
+    assert.ok((await acctSearch()).includes(`${AUTH}-priv`));
+    assert.equal((await call("POST", `/api/recipes/${r.priv}/save`, "outsider")).status, 201);
+    // Private again, and the follower unfollowed: hidden from the former follower.
+    await local.query(`UPDATE users SET is_private = true WHERE id = $1`, [ids.priv]);
+    await local.query(`DELETE FROM follows WHERE follower_id = $1 AND following_id = $2`, [ids.fan, ids.priv]);
+    assert.ok(!(await acctSearch("fan")).includes(`${AUTH}-priv`));
+    // Stored data never changed: the recipe rows and their post links are as written.
+    assert.equal((await local.query(`SELECT count(*)::int AS n FROM recipes WHERE title LIKE $1 AND post_id IS NOT NULL`, [`${AUTH}-%`])).rows[0].n, 3);
+  });
+
+  test("A5: a private author's recipe shared into a public club by a stranger stays hidden; a public recipe shared into a private club stays public", async () => {
+    const r = await setupAccounts();
+    await local.query(`INSERT INTO club_memberships (club_id, user_id, role) VALUES ($1, $2, 'member')`, [club.public, ids.outsider]);
+    assert.equal((await shareExisting("outsider", "public", r.priv)).status >= 400, true, "a hidden recipe cannot be shared by someone who cannot see it");
+    await shareExisting("member", "private", r.open);
+    assert.deepEqual(await acctSearch(), OPEN);
   });
 
   test("every recipe read surface applies the shared visibility rule", () => {
