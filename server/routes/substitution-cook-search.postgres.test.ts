@@ -523,6 +523,48 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
   {
+    const pantryQueries = [
+      ["extra-virgin olive oil", "extra virgin olive oil"],
+      ["red-wine vinegar", "red wine vinegar"],
+      ["white-wine vinegar", "white wine vinegar"],
+      ["apple-cider vinegar", "apple cider vinegar"],
+      ["rice-wine vinegar", "rice wine vinegar"],
+      ["garbanzo beans", "garbanzo bean"],
+      ["chili flakes", "chili flake"],
+      ["red pepper flakes", "red pepper flake"],
+      ["canned tomatoes", "canned tomato"],
+      ["crushed tomatoes", "crushed tomato"],
+      ["pears", "pear"],
+      ["dried pears", "dried pear"],
+      ["dried figs", "dried fig"],
+      ["prunes", "prune"],
+      ["raspberries", "raspberry"],
+    ];
+    for (const [index, [query, owner]] of pantryQueries.entries()) {
+      const id = `fixture-pantry-names-${index}`;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [id, owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Pantry fixture','["vegetarian"]')`, [id + "-swap", id]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegan")).direct, []);
+      const exact = id + "-exact";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [exact + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(owner, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+    }
+    for (const query of ["aged red-wine vinegar", "seasoned rice-wine vinegar", "roasted garbanzo beans",
+      "Korean chili flakes", "smoked red pepper flakes", "diced canned tomatoes", "fire-roasted crushed tomatoes", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+      assert.deepEqual((await lookup(query)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-pantry-names-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-pantry-names-%';
+    `);
+  }
+
+  {
     for (const singular of ["mape", "chestnut", "water chestnut"]) {
       const owner = "fixture-mape-name-" + singular.replaceAll(" ", "-");
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
@@ -1048,6 +1090,34 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
+
+  // The two directions of the imported ClearJel pair conflate different products.
+  {
+    const imports = [{"id":"1405ad25-151a-4ae7-8cff-056d0116c864","ingredientId":"503ad447-0fd9-4e95-92f0-f2cb6ddcbc48","text":"instant clearjel (general)","signature":"clearjel => instant clearjel | context:general","context":"general","components":[{"item":"instant clearjel"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c0aec959","ingredient_processed_id":"176ab25d","substitution_original_id":"718a9c45","substitution_processed_id":"a8bbc434"}],"owner":"clearjel"},{"id":"a0fd0841-f50c-4013-bf39-67789ff23dd0","ingredientId":"fc787d2a-3d35-4359-a026-3d54bb6c77bb","text":"clearjel (general)","signature":"instant clearjel => clearjel | context:general","context":"general","components":[{"item":"clearjel"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"718a9c45","ingredient_processed_id":"a8bbc434","substitution_original_id":"c0aec959","substitution_processed_id":"176ab25d"}],"owner":"instant clearjel"}];
+    for (const row of imports) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+        VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),($8,$2,'Different baking fixture',$8,'baking','','[]','[]')`,
+        [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),row.id+"-control"]);
+    }
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id IN ($1,$2) ORDER BY id", imports.map(row=>row.id))).rows;
+    const before = await snapshot();
+    for (const row of imports) {
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),[row.id+"-control"]);
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),[row.id+"-control"]);
+      assert.ok(!(await lookup(row.components[0].item)).related.some(x=>x.id===row.id));
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),[row.id+"-control"]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
+      assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
+    }
+  }
 
   // The two live olive-oil cards were plain catalog-import artifacts. Keep
   // other candidates and any subsequent authored change on the same ID.

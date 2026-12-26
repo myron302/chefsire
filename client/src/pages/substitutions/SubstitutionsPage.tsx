@@ -317,8 +317,9 @@ export default function SubstitutionsPage() {
   const firstDirect = results?.direct.slice(0, 5) ?? [];
   const moreDirect = results?.direct.slice(5) ?? [];
   const noResults = results && !results.direct.length && !results.related.length;
-  const saltTerm = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
-  const preservingSaltSearch = saltTerm === "pickling salt" || saltTerm === "canning salt";
+  const normalizedTerm = term.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+  const preservingSaltSearch = normalizedTerm === "pickling salt" || normalizedTerm === "canning salt";
+  const clearJelSearch = /^(?:(?:regular|instant|cook[- ]type) )?clear ?jel(?: for canning)?$/.test(normalizedTerm);
   const grid = "mt-3 grid min-w-0 gap-3 sm:grid-cols-2";
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50">
@@ -370,6 +371,12 @@ export default function SubstitutionsPage() {
           <aside role="note" aria-labelledby="preserving-salt-note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-slate-900">
             <h2 id="preserving-salt-note" className="font-semibold">Preserving food?</h2>
             <p>For canning, fermenting or curing, use the type and amount of salt in a tested recipe. General swaps below aren’t preservation instructions.</p>
+          </aside>
+        )}
+        {clearJelSearch && (
+          <aside role="note" aria-labelledby="clearjel-note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-slate-900">
+            <h2 id="clearjel-note" className="font-semibold">Check the ClearJel type</h2>
+            <p>Regular and instant ClearJel are not interchangeable. For home canning, use only the starch and amount specified in a tested canning recipe.</p>
           </aside>
         )}
         {noResults && <p className="rounded-lg border border-slate-200 p-4">

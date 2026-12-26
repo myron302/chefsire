@@ -396,3 +396,35 @@ test("five reviewed catalog spelling gaps use exact aliases without widening qua
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+test("reviewed pantry spellings do not collapse ingredient forms or varieties", () => {
+  const pairs = [
+    ["extra-virgin olive oil", "extra virgin olive oil"],
+    ["red-wine vinegar", "red wine vinegar"],
+    ["white-wine vinegar", "white wine vinegar"],
+    ["apple-cider vinegar", "apple cider vinegar"],
+    ["rice-wine vinegar", "rice wine vinegar"],
+    ["garbanzo beans", "garbanzo bean"],
+    ["chili flakes", "chili flake"],
+    ["red pepper flakes", "red pepper flake"],
+    ["canned tomatoes", "canned tomato"],
+    ["crushed tomatoes", "crushed tomato"],
+    ["pears", "pear"],
+    ["dried pears", "dried pear"],
+    ["dried figs", "dried fig"],
+    ["prunes", "prune"],
+    ["raspberries", "raspberry"],
+  ];
+  for (const [q, owner] of pairs) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
+    assert.equal(cookIngredientFallback(owner), owner);
+    if (q.includes("-")) assert.equal(cookIngredientFallback(q.replace("-", "‑")), owner);
+  }
+  for (const q of ["olive oil", "virgin olive oil", "light olive oil", "red wine", "white wine",
+    "wine vinegar", "seasoned rice vinegar", "balsamic vinegar", "cider vinegar", "dried chickpeas",
+    "garbanzo bean flour", "korean chili flakes", "aleppo pepper flakes", "smoked red pepper flakes",
+    "tomatoes canned in juice", "fire-roasted crushed tomatoes", "cornflour", "cornstarch",
+    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
