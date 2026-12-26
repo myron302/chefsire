@@ -207,7 +207,7 @@ export default function VerifyEmailPage() {
             {/* Important Note */}
             <div className="bg-orange-500/20 border border-orange-400 rounded-2xl p-4">
               <p className="text-orange-200 text-xs text-center">
-                ⚠️ You must verify your email before you can log in to your account. The link expires in 24 hours.
+                ⚠️ You must verify your email before you can log in to your account. The link expires in 30 minutes.
               </p>
             </div>
 
