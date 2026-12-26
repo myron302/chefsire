@@ -8,6 +8,10 @@
  * cannot stand behind. The pages' own advice ("consult your veterinarian", "consult your pediatrician") is guidance, not a
  * claim, and stays.
  *
+ * Extended 2026-12-26 (`…KhTCAB`, GPT's 2026-12-25 17:36 ET bounded copy-only item): the Finger Foods page rated every recipe
+ * "Low Risk" for choking and counted them in a "Low Choking Risk" tile, with nothing behind the rating; and three protein shakes were
+ * "Hypoallergenic" or "Allergen-Free". Advice about choking hazards (the toddler and baby-food tips) is guidance, not a rating, and stays.
+ *
  * C1  no client source states one of these claims (a source guard, so a new page is covered too);
  * C2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 320, 390 and 1280 px, show none of them, show their neutral labels instead, and
  *     the new labels do not overflow the page sideways.
@@ -31,6 +35,14 @@ const CLAIM = new RegExp(
     String.raw`\b100%\s*safe\b`,
     String.raw`\bcertified organic\b`,
     String.raw`\b(fda|aafco)[- ]approved\b`,
+    // A choking-risk rating, not advice about hazards.
+    String.raw`\b(low|no|zero|minimal|reduced)\s+choking[- ]risk\b`,
+    String.raw`\bchokingRisk\b`,
+    String.raw`\bhypoallergenic\b`,
+    // "Allergen-Free" anywhere, in source or rendered text, unless negated ("does not mean allergen-free", "No allergen-free
+    // choices"). "Dairy-Free" and the like name an ingredient left out and are not matched. (Codex and Greptile on #1938: the first
+    // version required quotes around it, so it missed a bare JSX label and every rendered page.)
+    String.raw`(?<!(not mean|\bno) )\ballergen[- ]free\b`,
   ].join("|"),
   "i",
 );
@@ -62,10 +74,14 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   }
   assert.deepEqual(found, []);
   // The guard itself must recognise the shapes it was written for.
-  for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved"]) {
+  for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved",
+    "Low Choking Risk", "chokingRisk: 'Low',", "Hypoallergenic blend", "benefits: ['Easy Digestion', 'Allergen-Free']",
+    "<Badge>Allergen-Free</Badge>", "All Allergen-Free", "Allergen-Free"]) {
     assert.match(shape, CLAIM, shape);
   }
-  for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs"]) {
+  for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs",
+    "avoid high choking-risk foods", "Choking Hazards", "Dairy-Free", "an unlisted warning does not mean allergen-free",
+    "// No allergen-free choices (\"Gluten-Free\", ...)"]) {
     assert.doesNotMatch(advice, CLAIM, advice);
   }
   // The split tile this PR removed from /pet-food, and the advice that must stay allowed.
@@ -77,9 +93,13 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   }
 });
 
-const PAGES: { route: string; expect: RegExp[] }[] = [
+/** `tabs`: buttons to click after the page loads, each followed by the same claim check (Greptile on #1938: the removed benefit labels
+ * were under "Protein Types", which the default view never shows). */
+const PAGES: { route: string; expect: RegExp[]; tabs?: { button: string; expect: RegExp }[] }[] = [
   { route: "/recipes/baby-food", expect: [/Safety Tips/] },
   { route: "/recipes/baby-food/purees", expect: [/Organic/] },
+  { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/] },
+  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }] },
   { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
   { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
   { route: "/pet-food/cats", expect: [/Taurine/] },
@@ -125,6 +145,12 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
         assert.doesNotMatch(text, /404 Page Not Found/, `${p.route} rendered`);
         assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
         for (const want of p.expect) assert.match(text, want, `${p.route} at ${width}px shows its label`);
+        for (const tab of p.tabs ?? []) {
+          await page.getByRole("button", { name: tab.button }).first().click();
+          await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), tab.expect.source, { timeout: 30_000 });
+          const tabText = await page.locator("body").innerText();
+          assert.deepEqual(tabText.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} "${tab.button}" at ${width}px shows a blanket claim`);
+        }
         // The tiles that changed must not run past the screen edge.
         const overflow = await page.evaluate(() => {
           const bad: string[] = [];
@@ -138,6 +164,44 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
         });
         assert.deepEqual(overflow, [], `${p.route} at ${width}px: a new label overflows`);
       }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+/**
+ * C3 (GPT on #1938, 2026-12-26 06:38 UTC): the plant-based shakes' allergen selector is gone. It matched hand-written `allergenFree`
+ * tags that the ingredients contradict (shakes tagged nut-free call for almond or cashew milk), so "Nut-Free" could list a shake made
+ * with nuts. At each width no Dairy-/Soy-/Gluten-/Nut-Free option exists, and search, protein type and goal still narrow the list.
+ */
+(built ? test : test.skip)("C3: the plant-based shakes offer no allergen filter, and their other filters still work", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.goto(`${site.baseUrl}/drinks/protein-shakes/plant-based`);
+      await page.getByText("Hemp Heart Hero").first().waitFor({ timeout: 60_000 });
+      const options = await page.locator("select option").allInnerTexts();
+      assert.ok(options.includes("All Protein Types") && options.includes("All Goals"), `the other selectors are there at ${width}px: ${options.join(" | ")}`);
+      assert.deepEqual(options.filter((o) => /(dairy|soy|gluten|nut|allergen)[- ]?free/i.test(o)), [], `no allergen option at ${width}px`);
+      const shown = async () => page.evaluate(() => document.body.innerText);
+      const search = page.getByPlaceholder("Search plant-based proteins...");
+      await search.fill("hemp");
+      await page.waitForFunction(() => !document.body.innerText.includes("Pea Power Green Machine"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Hemp Heart Hero/, `search still narrows at ${width}px`);
+      await search.fill("");
+      await page.locator("select").filter({ hasText: "All Protein Types" }).selectOption("soy");
+      await page.waitForFunction(() => !document.body.innerText.includes("Hemp Heart Hero"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Soy Supreme Classic/, `protein type still narrows at ${width}px`);
+      await page.locator("select").filter({ hasText: "All Protein Types" }).selectOption("");
+      await page.locator("select").filter({ hasText: "All Goals" }).selectOption("Weight Management");
+      await page.waitForFunction(() => !document.body.innerText.includes("Pea Power Green Machine"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Rice & Quinoa Complete/, `goal still narrows at ${width}px`);
       await page.close();
     }
   } finally {

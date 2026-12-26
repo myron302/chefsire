@@ -46,7 +46,6 @@ const fingerFoodRecipes = [
     reviews: 2134,
     freezable: true,
     featured: true,
-    chokingRisk: 'Low',
     gripStyle: 'Strip',
     tips: 'Perfect size for baby to hold. Soft enough to gum but sturdy enough not to break apart.'
   },
@@ -89,7 +88,6 @@ const fingerFoodRecipes = [
     reviews: 1567,
     freezable: true,
     featured: true,
-    chokingRisk: 'Low',
     gripStyle: 'Pinch',
     tips: 'Great for batch cooking! Freeze individually wrapped. Perfect pincer grasp practice.'
   },
@@ -129,7 +127,6 @@ const fingerFoodRecipes = [
     reviews: 2890,
     freezable: true,
     featured: true,
-    chokingRisk: 'Low',
     gripStyle: 'Strip',
     tips: 'No added sugar needed! Naturally sweet and soft. Great for breakfast or snacks.'
   },
@@ -170,7 +167,6 @@ const fingerFoodRecipes = [
     reviews: 1234,
     freezable: true,
     featured: false,
-    chokingRisk: 'Low',
     gripStyle: 'Pinch',
     tips: 'Great way to introduce cruciferous vegetables! Soft interior, slightly crispy outside.'
   },
@@ -210,7 +206,6 @@ const fingerFoodRecipes = [
     reviews: 987,
     freezable: false,
     featured: false,
-    chokingRisk: 'Low',
     gripStyle: 'Pinch',
     tips: 'Overcook the pasta - it should be very soft! Spiral shape is easier to pick up than tubes.'
   },
@@ -249,7 +244,6 @@ const fingerFoodRecipes = [
     reviews: 1456,
     freezable: false,
     featured: true,
-    chokingRisk: 'Low',
     gripStyle: 'Strip',
     tips: 'Leave the skin on - gives baby something to hold! Choose firm avocado so it doesn\'t mush.'
   },
@@ -290,7 +284,6 @@ const fingerFoodRecipes = [
     reviews: 1789,
     freezable: true,
     featured: true,
-    chokingRisk: 'Low',
     gripStyle: 'Pinch',
     tips: 'Keep them small and moist. Hidden veggie adds moisture. Great iron source!'
   },
@@ -329,7 +322,6 @@ const fingerFoodRecipes = [
     reviews: 1123,
     freezable: false,
     featured: false,
-    chokingRisk: 'Low',
     gripStyle: 'Strip',
     tips: 'Must be very soft! Baby should be able to mash with gums. Great for teething.'
   }
@@ -427,17 +419,11 @@ export default function FingerFoodsPage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
           <Card>
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-green-600">{fingerFoodRecipes.length}</div>
               <div className="text-sm text-gray-600">Total Recipes</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-blue-600">{fingerFoodRecipes.filter(r => r.chokingRisk === 'Low').length}</div>
-              <div className="text-sm text-gray-600">Low Choking Risk</div>
             </CardContent>
           </Card>
           <Card>
@@ -587,13 +573,6 @@ export default function FingerFoodsPage() {
                         Freezable
                       </Badge>
                     )}
-                    <Badge className={`text-xs ${
-                      recipe.chokingRisk === 'Low' 
-                        ? 'bg-green-500 text-white' 
-                        : 'bg-yellow-500 text-white'
-                    }`}>
-                      {recipe.chokingRisk} Risk
-                    </Badge>
                   </div>
                   <div className="absolute bottom-3 right-3">
                     <Badge className="bg-white text-green-800 text-xs">
