@@ -66,6 +66,8 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const action = swap.method?.action?.trim();
   const context = !fromPairs && swap.context && swap.context.toLowerCase() !== "general" ? swap.context : null;
   const components = (swap.components ?? []).filter((part) => part?.item);
+  const hasMeasuredComponent = components.some((part) =>
+    typeof part.amount === "number" && Number.isFinite(part.amount) && part.amount > 0 && !!part.unit?.trim());
   const showComponents = components.length > 1 || components.some((part) => part.amount != null || part.unit || part.note)
     || (components.length === 1 && components[0].item.toLowerCase() !== text.toLowerCase());
   const verified = EXACT_ALLERGEN_NOTES.get(swap.id);
@@ -95,7 +97,7 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
           {copyState === "copied" && <span role="status" className="sr-only">Ratio copied.</span>}
           {copyState === "failed" && <p role="status" className="w-full text-sm">Couldn’t copy. You can select the ratio above.</p>}
         </div>
-      ) : <p className="mt-2 text-sm text-slate-600">Ratio not available</p>}
+      ) : <p className="mt-2 text-sm text-slate-600">{hasMeasuredComponent ? "No separate ratio is listed. See the measured ingredients below." : "Ratio not available"}</p>}
       {showComponents && (
         <ul aria-label="Swap ingredients" className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
           {components.map((part, index) => <li key={index}>
