@@ -290,8 +290,8 @@ export default function BabyFoodHub() {
                 <div className="text-sm text-gray-600">Total Recipes</div>
               </div>
               <div className="bg-white rounded-lg p-4 shadow-sm">
-                <div className="text-2xl font-bold text-green-600">100%</div>
-                <div className="text-sm text-gray-600">Safe & Tested</div>
+                <div className="text-2xl font-bold text-green-600">{safetyTips.length}</div>
+                <div className="text-sm text-gray-600">Safety Tips</div>
               </div>
               <div className="bg-white rounded-lg p-4 shadow-sm">
                 <div className="text-2xl font-bold text-purple-600">4</div>

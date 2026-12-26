@@ -169,6 +169,11 @@ export function RecipesFiltersProvider({ children }: { children: React.ReactNode
  * in-memory context so the page keeps rendering while wiring gets fixed.
  * This avoids a "white page" in production.
  */
+/** The provider's filters, or undefined outside it, for components that may render without one (and must not get a local copy). */
+export function useOptionalRecipesFilters(): RecipesFiltersContextType | undefined {
+  return useContext(Ctx);
+}
+
 export function useRecipesFilters(): RecipesFiltersContextType {
   const ctx = useContext(Ctx);
   if (ctx) return ctx;

@@ -1,6 +1,6 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Loader2, LayoutGrid, List } from "lucide-react";
 import type { ContentSourceFilter } from "@shared/content-source";
@@ -17,8 +17,15 @@ import {
   fetchSearchRecipes,
   getSourceFilterFromUrlParam,
   hasRecipeSearchFilters,
+  describeRecipeSearchFilters,
+  recipesListHref,
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
+
+function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
+  const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
+  return keys.every((key) => JSON.stringify(a[key] ?? []) === JSON.stringify(b[key] ?? []));
+}
 
 type RecipeLoad =
   | { kind: "random"; source: ContentSourceFilter }
@@ -39,7 +46,10 @@ export default function RecipesListPage() {
   const firstRequest = React.useRef<AbortController | null>(null);
   const nextRequest = React.useRef<AbortController | null>(null);
   const appliedLoad = React.useRef<RecipeLoad | null>(null);
-  const { state: filterState, setQ: setFilterQuery } = useRecipesFilters();
+  const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
+  const [, setLocation] = useLocation();
+  const addressSearch = useSearch();
+  const filterEffectArmed = React.useRef(false);
 
   const activeFilters = React.useMemo(
     () => ({
@@ -52,6 +62,10 @@ export default function RecipesListPage() {
   );
 
   const hasStructuredFilters = hasRecipeSearchFilters(activeFilters);
+  // The bar describes the request that produced what is on screen, not the saved choices: "Random" (or any unfiltered load)
+  // shows unfiltered recipes, and must not sit under "Filtered by" while the choices are still saved for the filters page.
+  const [shownFilters, setShownFilters] = React.useState<RecipeSearchFilters | undefined>(undefined);
+  const appliedFilterLabels = describeRecipeSearchFilters(shownFilters);
 
   // initial load: read ?q=, run search or random
   React.useEffect(() => {
@@ -65,12 +79,17 @@ export default function RecipesListPage() {
       setQ(urlQuery);
       setFilterQuery(urlQuery);
       startNewSearch(urlQuery, source);
-    } else if (hasStructuredFilters) {
-      startNewSearch("", source);
     } else {
-      startRandom(source); // initial random
+      // The address is the search: arriving with none clears the saved one, or the filters page would bring back a search
+      // from an earlier visit and Apply would run it again (Greptile, #1893).
+      setFilterQuery("");
+      if (hasStructuredFilters) startNewSearch("", source);
+      else startRandom(source); // initial random
     }
     return () => {
+      // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
+      // filter-effect run must be skipped like the first, or it starts a random load over the address's search.
+      filterEffectArmed.current = false;
       firstRequest.current?.abort();
       nextRequest.current?.abort();
       firstRequest.current = null;
@@ -80,13 +99,48 @@ export default function RecipesListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The address is the search, after arrival too. The header's search box (SearchAutocomplete) and Back/Forward change
+  // `?q=` and `?source=` while this page stays mounted, because `/recipes?q=a` and `/recipes?q=b` are the same route. Before
+  // this, the address said one search and the list showed another. The page's own box and source buttons write the address
+  // AND start their load, so an address that already matches the applied load is not loaded twice.
+  React.useEffect(() => {
+    const applied = appliedLoad.current;
+    if (!applied) return; // the mount effect above has not run yet, or was disarmed: it reads the address itself
+    const term = getQueryTermFromUrlSearch(addressSearch);
+    const source = getSourceFilterFromUrlParam(new URLSearchParams(addressSearch).get("source"));
+    const appliedTerm = applied.kind === "search" ? applied.term : "";
+    if (term === appliedTerm && source === applied.source) return;
+    setQ(term);
+    setFilterQuery(term);
+    setSourceFilter(source);
+    if (term || hasStructuredFilters) startNewSearch(term, source);
+    else startRandom(source);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressSearch]);
+
   // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
   React.useEffect(() => {
-    // Don't override the initial request with the mount-time filter effect.
-    if (firstRequest.current) return;
+    // Skip only the mount-time run: the initial effect above already started the first request. Every later change restarts
+    // the load, even while a request is in flight, which startFirstPage aborts. Returning early while one was in flight let a
+    // "Clear filters" pressed before the filtered answer arrived show that filtered answer under no "Filtered by" bar.
+    if (!filterEffectArmed.current) {
+      filterEffectArmed.current = true;
+      return;
+    }
 
-    if (q.trim() || hasStructuredFilters) {
-      startNewSearch(q, sourceFilter);
+    // Re-run the search that is applied, not the box: when the header opens a recipe it moves the address and clears the
+    // filters in one render, and the address effect above has already searched with both. `q` here is still the old term.
+    const applied = appliedLoad.current;
+    const term = applied ? (applied.kind === "search" ? applied.term : "") : q.trim();
+    const source = applied?.source ?? sourceFilter;
+    if (applied?.kind === "search" && applied.term === term && sameRecipeSearchFilters(applied.filters, activeFilters)) return;
+    if (applied?.kind === "random" && !term && !hasStructuredFilters) return;
+
+    if (term || hasStructuredFilters) {
+      startNewSearch(term, source);
+    } else {
+      // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
+      startRandom(source);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
@@ -100,6 +154,7 @@ export default function RecipesListPage() {
     firstRequest.current = controller;
     nextRequest.current = null;
     appliedLoad.current = intent;
+    setShownFilters(intent.kind === "search" ? intent.filters : undefined);
     setLoadingLabel(intent.kind === "search"
       ? (intent.term ? `Searching for “${intent.term}”…` : "Searching recipes…")
       : "Loading recipes…");
@@ -186,13 +241,25 @@ export default function RecipesListPage() {
   // ---- Handlers
   const handleSearchClick = () => {
     setFilterQuery(q);
+    // The address holds the applied search, so Back, reload and the filters page's Apply all agree with what is shown.
+    setLocation(recipesListHref(q, sourceFilter), { replace: true });
     if (q.trim()) startNewSearch(q);
     else if (hasStructuredFilters) startNewSearch("");
     else startRandom();
   };
 
+  // "Random" shows unfiltered recipes, so the search goes from the box and the address with it. Before, the address kept the
+  // old `?q=`: a header search for that same term then changed nothing, and Back did not bring the search back.
+  const handleRandom = () => {
+    setQ("");
+    setFilterQuery("");
+    setLocation(recipesListHref("", sourceFilter), { replace: true });
+    startRandom();
+  };
+
   const handleSourceChange = (source: ContentSourceFilter) => {
     setSourceFilter(source);
+    setLocation(recipesListHref(q, source), { replace: true });
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, source);
     } else {
@@ -227,9 +294,32 @@ export default function RecipesListPage() {
           setFilterQuery(nextQ);
         }}
         onSearch={handleSearchClick}
-        onRandom={() => startRandom()}
+        onRandom={handleRandom}
         onSourceChange={handleSourceChange}
       />
+
+      {appliedFilterLabels.length > 0 ? (
+        <div
+          data-testid="recipes-applied-filters"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+        >
+          <span className="font-medium">Filtered by</span>
+          {appliedFilterLabels.map((label) => (
+            <span key={label} className="rounded-full border bg-background px-2 py-0.5">
+              {label}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="ml-auto text-xs underline text-muted-foreground"
+            onClick={() =>
+              setFilterState((s) => ({ ...s, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }))
+            }
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : null}
 
       <RecipesResults
         loading={loading}

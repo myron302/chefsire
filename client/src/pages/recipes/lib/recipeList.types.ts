@@ -1,6 +1,7 @@
 export type RecipeItem = {
   id: string;
   title: string;
+  ingredients?: unknown;
 
   // images (varies by mapper)
   image?: string | null;

@@ -11,6 +11,8 @@
  *  M1 a signed-in member who sends an empty body never gets a 5xx: a malformed request is the caller's mistake and is answered 4xx.
  *     Every exception is named in KNOWN_5XX with its reason, matched exactly, so the list can only shrink.
  *  M2 a write aimed at ids that exist nowhere never claims success, except the idempotent ones named in SUCCEEDS_ON_MISSING.
+ *  C1 no answer, to either caller, carries a password hash (anyone's, the caller's own included), or another member's phone or email.
+ *     Every member row carries a canary of each (test-support/secret-canary.ts), as the GET sweep's P3 does for reads.
  *
  * Its first run found eight writes that answered 500 to an empty body (adaptive planner x3, direct messages x2, payments x2, editing a
  * post); they are fixed in the same change, and are why server/lib/parse-request-body.ts exists. M2 found four more that answered 200
@@ -161,9 +163,14 @@ if (!PG_URL) {
   test("write-path sweep (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
 } else {
   const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
+  const { installSecretCanary } = await import("../test-support/secret-canary");
   const scratch = await cloneProductionShapedDatabase(PG_URL, "write_sweep");
   const local = new pg.Pool({ ...scratch.config, max: 8 });
   local.on("error", () => undefined);
+  // Before any member row exists, so every one of them carries a password hash and a phone (C1).
+  const canary = await installSecretCanary(local, randomUUID().slice(0, 8));
+  const leaks: string[] = [];
+  let namedCaller = 0;
   process.env.DATABASE_URL ||= "postgres://u:p@write-sweep.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
@@ -186,10 +193,14 @@ if (!PG_URL) {
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
-    const call = async (method: string, url: string, headers: Record<string, string>) => {
+    const call = async (route: string, method: string, url: string, caller: string | null, headers: Record<string, string>) => {
       try {
         const r = await fetch(base() + url, { method, headers: { ...headers, "content-type": "application/json" }, body: "{}", redirect: "manual", signal: AbortSignal.timeout(15_000) });
-        return { status: r.status, text: (await r.text()).replace(/\s+/g, " ").slice(0, 200) };
+        const full = await r.text();
+        // The whole answer, not the 200 characters kept for messages: a joined row's hash can sit anywhere in it.
+        for (const what of await canary.scan(full, caller)) leaks.push(`${route} as ${caller ? "its member" : "anonymous"} -> ${r.status}: ${what}`);
+        if (caller && full.includes(caller)) namedCaller += 1;
+        return { status: r.status, text: full.replace(/\s+/g, " ").slice(0, 200) };
       } catch (error) {
         return { status: 0, text: String(error).slice(0, 200) };
       }
@@ -200,7 +211,7 @@ if (!PG_URL) {
       const url = path.replace(/:[A-Za-z_]+/g, () => randomUUID());
       const member = `write-sweep-${randomUUID().slice(0, 12)}`;
       await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $1::text, $1::text || '@test.invalid', $1::text)`, [member]);
-      results.set(route, { anon: await call(method, url, {}), member: await call(method, url, testAuthHeader(member)) });
+      results.set(route, { anon: await call(route, method, url, null, {}), member: await call(route, method, url, member, testAuthHeader(member)) });
     }
   });
 
@@ -280,6 +291,18 @@ if (!PG_URL) {
     }
     assert.equal(checkoutRefusals, 3, "the three drinks checkouts were reached with Square unconfigured, so this is not vacuous");
     assert.deepEqual(wrong, []);
+  });
+
+  test("C1 no write answer carries a password hash, or another member's phone or email, to a member or an anonymous caller", async () => {
+    // What this can see, said plainly: an empty body succeeds on very few writes (4 of 870 answers named their member, 2026-12-25), so a
+    // write that leaks only on SUCCESS is mostly out of its reach here. The cross-member suites' X5 see the successes of parameterised
+    // writes; a parameterless create (POST /api/remixes, /api/posts, ...) answering with valid input is seen by NEITHER yet (record).
+    // The floor counts answers that contain the caller's id anywhere, which is not the same as a joined users row.
+    const { rows } = await local.query(`SELECT count(*)::int AS n FROM users WHERE password LIKE '%' || $1 || '%' AND phone LIKE '+1860555%'`, [canary.marker]);
+    assert.ok(rows[0].n >= writes.length, `only ${rows[0].n} members carry the canaries -- the trigger did not fill them`);
+    console.log(`[write-sweep C1] ${writes.length * 2} answers, ${namedCaller} named their member; ${leaks.length} leaks`);
+    assert.ok(namedCaller >= 3, `only ${namedCaller} answers named their own member -- the check is looking at almost nothing`);
+    assert.deepEqual(leaks, []);
   });
 
   test("S1 no request registered or removed a write route after the walk", () => {

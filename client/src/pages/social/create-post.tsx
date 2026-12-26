@@ -1070,6 +1070,7 @@ export default function CreatePost() {
                                   className="h-8 w-8"
                                   onClick={() => moveImage(index, -1)}
                                   disabled={isUploading || index === 0}
+                                  aria-label={`Move image ${index + 1} earlier`}
                                 >
                                   <ChevronLeft className="h-4 w-4" />
                                 </Button>
@@ -1080,6 +1081,7 @@ export default function CreatePost() {
                                   className="h-8 w-8"
                                   onClick={() => moveImage(index, 1)}
                                   disabled={isUploading || index === orderedImages.length - 1}
+                                  aria-label={`Move image ${index + 1} later`}
                                 >
                                   <ChevronRight className="h-4 w-4" />
                                 </Button>
@@ -1090,6 +1092,7 @@ export default function CreatePost() {
                                   className="h-8 w-8"
                                   onClick={() => removeImageAt(index)}
                                   disabled={isUploading}
+                                  aria-label={`Remove image ${index + 1}`}
                                 >
                                   <X className="h-4 w-4" />
                                 </Button>
