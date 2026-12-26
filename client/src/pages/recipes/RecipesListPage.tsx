@@ -54,8 +54,15 @@ export default function RecipesListPage() {
   itemsRef.current = items;
   const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
-  const [hasMore, setHasMore] = React.useState(true);
-  const [offset, setOffset] = React.useState(0); // used only for the applied search
+  // `hasMore` and `offset` are also kept in refs, set at the moment they are decided. `loadMore` runs from an observer built in an
+  // earlier render, and a stale copy of either let it ask again after the end (or repeat a page's offset) when the observer fired
+  // before the page re-rendered (recipe-browse-chefsire C5; it made C4 fail at random on CI, #1969).
+  const [hasMore, setHasMoreState] = React.useState(true);
+  const hasMoreRef = React.useRef(true);
+  const setHasMore = (value: boolean) => { hasMoreRef.current = value; setHasMoreState(value); };
+  const [offset, setOffsetState] = React.useState(0); // used only for the applied search
+  const offsetRef = React.useRef(0);
+  const setOffset = (value: number) => { offsetRef.current = value; setOffsetState(value); };
   const [loadingLabel, setLoadingLabel] = React.useState("Loading recipes…");
   const firstRequest = React.useRef<AbortController | null>(null);
   const nextRequest = React.useRef<AbortController | null>(null);
@@ -227,7 +234,7 @@ export default function RecipesListPage() {
 
   async function loadMore() {
     const intent = appliedLoad.current;
-    if (loading || !hasMore || firstRequest.current || nextRequest.current || !intent) return;
+    if (loading || !hasMoreRef.current || firstRequest.current || nextRequest.current || !intent) return;
     const controller = new AbortController();
     nextRequest.current = controller;
     setIsFetchingNext(true);
@@ -238,7 +245,7 @@ export default function RecipesListPage() {
         ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
         : await fetchSearchRecipes({
             term: intent.term,
-            pageOffset: offset,
+            pageOffset: offsetRef.current,
             pageSize: DEFAULT_PAGE_SIZE,
             source: intent.source,
             filters: intent.filters,
@@ -249,7 +256,7 @@ export default function RecipesListPage() {
       const fresh = uniqueById(next).filter((item) => !shown.has(String(item.id)));
       setItems((prev) => [...prev, ...fresh]);
       if (intent.kind === "search") {
-        setOffset((prev) => prev + next.length);
+        setOffset(offsetRef.current + next.length);
         setHasMore(next.length === DEFAULT_PAGE_SIZE);
       } else if (!fresh.length) {
         // A random page that brings nothing new is the end: the provider (or ChefSire's own recipes, with the provider off) has no

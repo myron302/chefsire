@@ -13,6 +13,10 @@
  *       after that, however far the visitor scrolls;
  *   C3  "Random" under ChefSire is one request for a sample, with a repeated id shown once, and scrolling asks nothing more;
  *   C4  the random list for every source still asks for more as it scrolls, but stops when a page brings nothing new.
+ *   C5  it stops even when the scroll observer fires before the page has re-rendered with the end (`…KhTCFm`, 2026-12-26). C4 failed
+ *       on CI at random (#1969: 4 requests, not 3): `loadMore` read `hasMore` from the render that built the observer, and cleared the
+ *       in-flight request at once while `hasMore = false` waited for the next commit, so an intersection in that gap asked once more.
+ *       C5 opens that gap on purpose: right after the page that brings nothing new has been read, every live observer fires.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -53,7 +57,7 @@ const LOCAL = Array.from({ length: 30 }, (_, i) => {
   return { id: `cs-${n}`, title: `Local recipe ${n}`, imageUrl: i % 3 ? null : `/uploads/recipe-${n}.jpg`, source: "chefsire" };
 });
 
-async function open(page: Page) {
+async function open(page: Page, local: { id: string; title: string; imageUrl: string | null; source: string }[] = LOCAL) {
   const api: URL[] = [];
   let providerPage = 0;
   await page.route("**/api/recipes/**", async (route) => {
@@ -64,7 +68,7 @@ async function open(page: Page) {
       if (source !== "chefsire" || url.searchParams.get("q")) return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "unexpected search" }) });
       const offset = Number(url.searchParams.get("offset"));
       const size = Number(url.searchParams.get("pageSize"));
-      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source, total: LOCAL.length, items: LOCAL.slice(offset, offset + size) }) });
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, source, total: local.length, items: local.slice(offset, offset + size) }) });
     }
     if (url.pathname === "/api/recipes/random") {
       if (source === "chefsire") {
@@ -162,3 +166,100 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     }
   });
 }
+
+// C5: the gap between "this page brought nothing new" and the re-render that ends the list. Every IntersectionObserver the page makes is
+// tracked, and once the third random answer has been read, a chain of microtasks (which the app's own continuation finishes inside, and
+// which runs before React's next render, a macrotask) ends by firing every live observer as if its sentinel came into view.
+const observerGap = (needle: string, nth: number) => `
+  (() => {
+    const live = new Set();
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(cb, opts) { super(cb, opts); this.__cb = cb; this.__targets = []; live.add(this); }
+      observe(t) { this.__targets.push(t); return super.observe(t); }
+      disconnect() { live.delete(this); return super.disconnect(); }
+    };
+    window.__gapFired = 0;
+    const fireLive = () => { window.__gapFired += 1; for (const o of live) for (const t of o.__targets) o.__cb([{ isIntersecting: true, target: t }], o); };
+    const nativeFetch = window.fetch.bind(window);
+    let randoms = 0;
+    window.fetch = async (input, init) => {
+      const res = await nativeFetch(input, init);
+      const url = String(typeof input === "string" ? input : input.url);
+      if (url.includes(${JSON.stringify(needle)}) && ++randoms === ${nth}) {
+        const json = res.json.bind(res);
+        res.json = async () => {
+          const value = await json();
+          let p = Promise.resolve();
+          for (let i = 0; i < 40; i += 1) p = p.then(() => undefined);
+          p.then(fireLive);
+          return value;
+        };
+      }
+      return res;
+    };
+  })();
+`;
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  browserTest(`the random list ends even when the observer fires before the end is rendered (${viewport.width}px)`, async () => {
+    const { chromium } = await import("playwright");
+    const site = await serveDist();
+    const browser = await chromium.launch();
+    try {
+      const context = await browser.newContext({ viewport });
+      await context.addInitScript(observerGap("/api/recipes/random", 3));
+      const page = await context.newPage();
+      const { randoms } = await open(page);
+      await page.goto(`${site.baseUrl}/recipes`);
+      await page.getByText("Provider recipe 1-0", { exact: true }).waitFor({ timeout: 60_000 });
+      await scrollToEnd(page, 8);
+      await page.waitForFunction(() => (window as unknown as { __gapFired: number }).__gapFired > 0, undefined, { timeout: 15_000 });
+      await page.waitForTimeout(1_000);
+      await scrollToEnd(page, 4);
+      const titles = await cardTitles(page);
+      assert.equal(titles.length, 48, `two pages of fresh recipes: ${titles.length}`);
+      assert.equal(new Set(titles).size, titles.length, "no duplicate cards");
+      assert.equal(randoms().length, 3, `the third page brings nothing new, so no observer may ask again: ${randoms().length}`);
+      await context.close();
+
+      // The same gap on ChefSire's finite list: its last page (6 of 30) ends it, so no observer may ask again, or repeat an offset.
+      const finite = await browser.newContext({ viewport });
+      await finite.addInitScript(observerGap("/api/recipes/search", 2));
+      const page2 = await finite.newPage();
+      const { searches } = await open(page2);
+      await page2.goto(`${site.baseUrl}/recipes?source=chefsire`);
+      await page2.getByText("Local recipe 01", { exact: true }).waitFor({ timeout: 60_000 });
+      await scrollToEnd(page2, 6);
+      await page2.waitForFunction(() => (window as unknown as { __gapFired: number }).__gapFired > 0, undefined, { timeout: 15_000 });
+      await page2.waitForTimeout(1_000);
+      await scrollToEnd(page2, 4);
+      assert.deepEqual(await cardTitles(page2), LOCAL.map((r) => r.title), "every visible recipe once, in the list's order");
+      assert.deepEqual(searches().map((u) => u.searchParams.get("offset")), ["0", "24"], `one request per page, none after the end: ${searches().join(", ")}`);
+      await finite.close();
+
+      // A longer list (60): the gap after a FULL page. A stale observer there repeated the page's offset and then added it again,
+      // so the next page was skipped. Every recipe once, at offsets 0, 24 and 48.
+      const LONG = Array.from({ length: 60 }, (_, i) => ({ id: `cl-${i + 1}`, title: `Local recipe ${String(i + 1).padStart(2, "0")}`, imageUrl: null, source: "chefsire" }));
+      const long = await browser.newContext({ viewport });
+      await long.addInitScript(observerGap("/api/recipes/search", 2));
+      const page3 = await long.newPage();
+      const longApi = await open(page3, LONG);
+      await page3.goto(`${site.baseUrl}/recipes?source=chefsire`);
+      await page3.getByText("Local recipe 01", { exact: true }).waitFor({ timeout: 60_000 });
+      for (let i = 0; i < 4; i += 1) {
+        await scrollToEnd(page3, 4);
+        await page3.waitForTimeout(500);
+      }
+      await page3.getByText("No more recipes to load").waitFor({ timeout: 15_000 });
+      assert.ok(await page3.evaluate(() => (window as unknown as { __gapFired: number }).__gapFired > 0), "the gap was opened");
+      assert.deepEqual(await cardTitles(page3), LONG.map((r) => r.title), "every recipe of the longer list once, in order");
+      assert.deepEqual(longApi.searches().map((u) => u.searchParams.get("offset")), ["0", "24", "48"], `each page once: ${longApi.searches().join(", ")}`);
+      await long.close();
+    } finally {
+      await browser.close();
+      await site.close();
+    }
+  });
+}
+
