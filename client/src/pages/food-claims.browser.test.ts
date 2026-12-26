@@ -39,8 +39,10 @@ const CLAIM = new RegExp(
     String.raw`\b(low|no|zero|minimal|reduced)\s+choking[- ]risk\b`,
     String.raw`\bchokingRisk\b`,
     String.raw`\bhypoallergenic\b`,
-    // "Allergen-Free" as a label of its own; "Dairy-Free" and the like name an ingredient left out and are not matched.
-    String.raw`["'\x60]allergen[- ]free["'\x60]`,
+    // "Allergen-Free" anywhere, in source or rendered text, unless negated ("does not mean allergen-free", "No allergen-free
+    // choices"). "Dairy-Free" and the like name an ingredient left out and are not matched. (Codex and Greptile on #1938: the first
+    // version required quotes around it, so it missed a bare JSX label and every rendered page.)
+    String.raw`(?<!(not mean|\bno) )\ballergen[- ]free\b`,
   ].join("|"),
   "i",
 );
@@ -73,11 +75,13 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   assert.deepEqual(found, []);
   // The guard itself must recognise the shapes it was written for.
   for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved",
-    "Low Choking Risk", "chokingRisk: 'Low',", "Hypoallergenic blend", "benefits: ['Easy Digestion', 'Allergen-Free']"]) {
+    "Low Choking Risk", "chokingRisk: 'Low',", "Hypoallergenic blend", "benefits: ['Easy Digestion', 'Allergen-Free']",
+    "<Badge>Allergen-Free</Badge>", "All Allergen-Free", "Allergen-Free"]) {
     assert.match(shape, CLAIM, shape);
   }
   for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs",
-    "avoid high choking-risk foods", "Choking Hazards", "Dairy-Free"]) {
+    "avoid high choking-risk foods", "Choking Hazards", "Dairy-Free", "an unlisted warning does not mean allergen-free",
+    "// No allergen-free choices (\"Gluten-Free\", ...)"]) {
     assert.doesNotMatch(advice, CLAIM, advice);
   }
   // The split tile this PR removed from /pet-food, and the advice that must stay allowed.
@@ -89,11 +93,13 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   }
 });
 
-const PAGES: { route: string; expect: RegExp[] }[] = [
+/** `tabs`: buttons to click after the page loads, each followed by the same claim check (Greptile on #1938: the removed benefit labels
+ * were under "Protein Types", which the default view never shows). */
+const PAGES: { route: string; expect: RegExp[]; tabs?: { button: string; expect: RegExp }[] }[] = [
   { route: "/recipes/baby-food", expect: [/Safety Tips/] },
   { route: "/recipes/baby-food/purees", expect: [/Organic/] },
   { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/] },
-  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/] },
+  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }] },
   { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
   { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
   { route: "/pet-food/cats", expect: [/Taurine/] },
@@ -139,6 +145,12 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
         assert.doesNotMatch(text, /404 Page Not Found/, `${p.route} rendered`);
         assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
         for (const want of p.expect) assert.match(text, want, `${p.route} at ${width}px shows its label`);
+        for (const tab of p.tabs ?? []) {
+          await page.getByRole("button", { name: tab.button }).first().click();
+          await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), tab.expect.source, { timeout: 30_000 });
+          const tabText = await page.locator("body").innerText();
+          assert.deepEqual(tabText.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} "${tab.button}" at ${width}px shows a blanket claim`);
+        }
         // The tiles that changed must not run past the screen edge.
         const overflow = await page.evaluate(() => {
           const bad: string[] = [];

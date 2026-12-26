@@ -419,7 +419,7 @@ export default function PlantBasedProteinPage() {
                   {fitnessGoals.map(goal => (<option key={goal.id} value={goal.name}>{goal.name}</option>))}
                 </select>
                 <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={selectedAllergen} onChange={(e) => setSelectedAllergen(e.target.value)}>
-                  <option value="">All Allergen-Free</option>
+                  <option value="">All Shakes</option>
                   <option value="Dairy">Dairy-Free</option>
                   <option value="Soy">Soy-Free</option>
                   <option value="Gluten">Gluten-Free</option>
