@@ -10,7 +10,8 @@
  *   F1 the create is paused: for another member's family member, the caller's own, and a missing one, it answers 503 with
  *      FAMILY_MEAL_PROFILE_CREATE_PAUSED and writes nothing;
  *   F2 a profile row that already points at another member's family member (one could predate the pause) lists with
- *      `familyMember: null`, and the answer carries none of that family member's name, notes, date of birth or id;
+ *      `familyMember: null` and `familyMemberId: null`, and the answer carries none of that family member's name, notes, date of birth
+ *      or id (GPT on #1969: the profile's own `familyMemberId` still named it); the stored row is unchanged;
  *   F3 the owner's own control still works: a profile on the caller's own family member lists with that family member joined;
  *   F4 one member's list never holds another member's profiles, and a caller who is not signed in gets 401.
  *
@@ -112,9 +113,13 @@ if (!PG_URL) {
       const row = (r.json?.profiles ?? []).find((p: any) => p?.profile?.id === stray);
       assert.ok(row, `the stray profile is still Alice's to see: ${r.text.slice(0, 400)}`);
       assert.equal(row.familyMember, null, `Bob's family member is joined: ${JSON.stringify(row.familyMember)}`);
-      for (const secret of [BOB_CHILD.name, BOB_CHILD.notes, "2019-04-17", bob]) {
+      assert.ok("familyMemberId" in row.profile && row.profile.familyMemberId === null, `the profile names a family member: ${JSON.stringify(row.profile)}`);
+      for (const secret of [BOB_CHILD.name, BOB_CHILD.notes, "2019-04-17", bob, bobChild]) {
         assert.ok(!r.text.includes(secret), `the answer carries "${secret}"`);
       }
+      // The stored row is unchanged: only the answer omits the link.
+      const stored = (await local.query("SELECT family_member_id FROM family_meal_profiles WHERE id = $1", [stray])).rows[0];
+      assert.equal(stored.family_member_id, bobChild, "the stored link is unchanged");
     } finally {
       await local.query("DELETE FROM family_meal_profiles WHERE id = $1", [stray]);
     }
@@ -129,6 +134,7 @@ if (!PG_URL) {
       assert.ok(row, `Alice's own profile is listed: ${r.text.slice(0, 400)}`);
       assert.equal(row.familyMember?.id, aliceChild, `her own family member is joined: ${JSON.stringify(row.familyMember)}`);
       assert.equal(row.familyMember?.name, `Alicechild ${tag}`);
+      assert.equal(row.profile.familyMemberId, aliceChild, "her own link is kept");
     } finally {
       await local.query("DELETE FROM family_meal_profiles WHERE id = $1", [own]);
     }

@@ -788,7 +788,7 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
       })
       .from(familyMealProfiles)
       // Only ever the caller's own family member: a profile that points at anyone else's (none can be made now, but a row may predate
-      // the pause) lists with `familyMember: null` and discloses nothing.
+      // the pause) lists with `familyMember: null` and `familyMemberId: null`, and discloses nothing, not even the other id.
       .leftJoin(
         familyMembers,
         and(eq(familyMealProfiles.familyMemberId, familyMembers.id), eq(familyMembers.userId, userId))
@@ -800,7 +800,10 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
         )
       );
 
-    res.json({ profiles });
+    // A link that did not pass the owner-bound join is not answered (GPT on #1969): the stored row is unchanged.
+    res.json({
+      profiles: profiles.map((row) => (row.familyMember ? row : { ...row, profile: { ...row.profile, familyMemberId: null } })),
+    });
   } catch (error) {
     console.error("Error fetching family profiles:", error);
     res.status(500).json({ message: "Failed to fetch family profiles" });
