@@ -52,3 +52,10 @@ their canonical recipe pages.
 | --- | --- | --- |
 | Classic Margarita (Tequila & Mezcal) | `recipes/tequila-mezcal/classic-margarita.webp` | hacienda terrace, afternoon; salt rim, lime wheel, a few ice cubes |
 | Mojito (Rum) | `recipes/rum/mojito.webp` | Havana street cafe; highball, mint, lime, soda |
+
+## Added the same day: Tequila & Mezcal category banner
+
+Myron reported (19:05 ET) that the Tequila & Mezcal stock picture was blurred. It was the Unsplash photo
+`photo-1556855810-ac404aa91e85`, which in the card and banner crop showed only out-of-focus bar lights and
+no drink. It is replaced by `heroes/tequila-mezcal.webp` (1452×817): a salt-rimmed Paloma and a clay copita
+of mezcal with citrus and an agave leaf, made and captured the same way.

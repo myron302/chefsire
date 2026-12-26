@@ -255,9 +255,9 @@ export const drinkCategoryHeroVisuals: Record<string, DrinkCategoryHeroVisual> =
     positionClass: 'object-center',
   },
   '/drinks/potent-potables/tequila-mezcal': {
-    image: `https://images.unsplash.com/photo-1556855810-ac404aa91e85?${PREMIUM_DRINK_HERO_BASE_PARAMS}`,
+    image: '/images/drinks/potent-potables/heroes/tequila-mezcal.webp',
     fallbackImage: NEUTRAL_PREMIUM_DRINK_HERO_IMAGE,
-    alt: 'Premium tequila cocktail with citrus and agave-inspired warmth',
+    alt: 'A salt-rimmed Paloma and a clay copita of mezcal with citrus and agave',
     displayName: 'Tequila & Mezcal',
     mood: 'Agave citrus',
     description: 'Bright lime, mineral green tones, sunlit agave warmth, and a polished cantina feel.',
