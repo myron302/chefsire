@@ -125,9 +125,11 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+// The filters provider lives above the app's routes (see App), not here: /recipes/filters is a separate route, and a
+// provider inside this section was replaced on every move between it and the list, so choices made there never arrived.
 function RecipesSection() {
   return (
-    <RecipesFiltersProvider>
+    <>
       <Switch>
         <Route path="/recipes/baby-food/purees" component={BabyFoodPurees} />
         <Route path="/recipes/baby-food/mashed" component={BabyFoodMashed} />
@@ -148,7 +150,7 @@ function RecipesSection() {
           <Redirect to="/recipes" />
         </Route>
       </Switch>
-    </RecipesFiltersProvider>
+    </>
   );
 }
 
@@ -173,6 +175,9 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <UserProvider>
+          {/* Above Layout: the header's search (SearchAutocomplete) clears saved filters when it opens one recipe. Above Suspense
+              too: a lazy route that suspends must not reset the recipe filters. */}
+          <RecipesFiltersProvider>
           <Layout>
             <ErrorBoundary>
               <React.Suspense fallback={<AppRouteFallback />}>
@@ -437,6 +442,7 @@ export default function App() {
             <Toaster />
             {shouldShowDebugConsole() && <DebugConsole />}
           </Layout>
+          </RecipesFiltersProvider>
         </UserProvider>
       </TooltipProvider>
     </QueryClientProvider>

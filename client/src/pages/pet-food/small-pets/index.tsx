@@ -531,7 +531,7 @@ export default function SmallPetsPage() {
             <div className="bg-white/10 backdrop-blur rounded-xl p-4">
               <Shield className="h-8 w-8 mb-2" />
               <div className="text-2xl font-bold">High Fiber</div>
-              <div className="text-sm text-emerald-100">Healthy & Safe</div>
+              <div className="text-sm text-emerald-100">Recipe Focus</div>
             </div>
           </div>
         </div>

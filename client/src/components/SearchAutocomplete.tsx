@@ -10,6 +10,8 @@ import { useToast } from "@/components/ui/use-toast";
 import { resolveCanonicalPetFoodSlug } from "@/data/pet-food/canonical";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
+import { recipesListHref } from "@/pages/recipes/lib/recipeSearchApi";
+import { useOptionalRecipesFilters } from "@/pages/recipes/useRecipesFilters";
 
 interface AutocompleteResult {
   users: Array<{
@@ -36,6 +38,8 @@ interface AutocompleteResult {
     category?: string;
     route?: string;
     matchKind?: "recipe-exact" | "category" | "external";
+    /** On a category: the server's one exact, unambiguous match for the query, the only route Enter opens unchosen. */
+    exact?: boolean;
     source?: "chefsire" | "external" | string;
     type: "drink";
   }>;
@@ -64,11 +68,14 @@ function normalizeDrinkName(value: string): string {
 
 export default function SearchAutocomplete() {
   const [, setLocation] = useLocation();
+  const recipeFilters = useOptionalRecipesFilters();
   const [searchText, setSearchText] = useState("");
   const [results, setResults] = useState<AutocompleteResult | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<ContentSourceFilter>("all");
+  // The KEYBOARD's choice only (ArrowUp/ArrowDown). Hover is a visual highlight (`hover:bg-muted`) and never sets it: it used to,
+  // and nothing cleared it, so a list that opened under a resting pointer made Enter open that suggestion instead of searching.
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -177,9 +184,12 @@ export default function SearchAutocomplete() {
 
     // Submit priority:
     // 1) exact drink recipe hit (from generated index)
-    // 2) drink category route
+    // 2) the drink category the server marked as the one exact, unambiguous match
     // 3) reviews route
     // 4) recipes fallback
+    // A drink match that is neither does not decide Enter at all. It used to open the first category ("tea", which Caffeinated and
+    // Detoxes both claim, opened /drinks/detoxes by the length of its address), or /drinks?q=, which does not apply the query
+    // (DrinksPage reads it from wouter's useLocation, which has no query string; #1924). The typed recipes list follows ?q=.
     if (has?.drinks?.length) {
       const exactDrink = has.drinks.find(
         (d) => d.matchKind === "recipe-exact" && typeof d.route === "string" && d.route
@@ -189,24 +199,14 @@ export default function SearchAutocomplete() {
         return;
       }
 
+      // A suggestion the member CHOSE is opened by the keyboard/click path instead, whatever it is.
       const drinkCategory = has.drinks.find(
-        (d) => d.matchKind === "category" && typeof d.route === "string" && d.route
+        (d) => d.matchKind === "category" && d.exact === true && typeof d.route === "string" && d.route
       );
       if (drinkCategory?.route) {
         setLocation(drinkCategory.route);
         return;
       }
-
-      const fallbackDrinkRoute = has.drinks.find(
-        (d) => typeof d.route === "string" && d.route
-      )?.route;
-      if (fallbackDrinkRoute) {
-        setLocation(fallbackDrinkRoute);
-        return;
-      }
-
-      setLocation(`/drinks?q=${safeQ}`);
-      return;
     }
 
     if (has?.reviews?.length) {
@@ -248,7 +248,13 @@ export default function SearchAutocomplete() {
     }
 
     if (item.type === "recipe") {
-      setLocation(`/recipes/${item.id}`);
+      // No page opens one recipe from its address: `/recipes/<id>` fell to the catch-all and showed the unfiltered list.
+      // Search for this recipe's own title instead, in its own source, so it is on the page the member lands on.
+      const source = item.source === "chefsire" || item.source === "external" ? item.source : "all";
+      // Saved filters would hide it: the suggestions ignore them, and a diet matches no ChefSire recipe (Greptile, #1904).
+      // Cleared before the move, so the list's one render sees the new address and no filters together.
+      recipeFilters?.setState((state) => ({ ...state, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }));
+      setLocation(recipesListHref(String(item.title ?? ""), source));
       return;
     }
 
@@ -393,7 +399,6 @@ export default function SearchAutocomplete() {
                       <button
                         key={user.id}
                         onClick={() => handleResultClick(user)}
-                        onMouseEnter={() => setSelectedIndex(globalIndex)}
                         className={cn(
                           "w-full px-3 py-2 flex items-center space-x-3 hover:bg-muted transition-colors text-left",
                           selectedIndex === globalIndex && "bg-muted"
@@ -436,7 +441,6 @@ export default function SearchAutocomplete() {
                       <button
                         key={String(recipe.id)}
                         onClick={() => handleResultClick(recipe)}
-                        onMouseEnter={() => setSelectedIndex(globalIndex)}
                         className={cn(
                           "w-full px-3 py-2 flex items-center space-x-3 hover:bg-muted transition-colors text-left",
                           selectedIndex === globalIndex && "bg-muted"
@@ -480,7 +484,6 @@ export default function SearchAutocomplete() {
                       <button
                         key={review.id}
                         onClick={() => handleResultClick(review)}
-                        onMouseEnter={() => setSelectedIndex(globalIndex)}
                         className={cn(
                           "w-full px-3 py-2 flex items-center space-x-3 hover:bg-muted transition-colors text-left",
                           selectedIndex === globalIndex && "bg-muted"
@@ -514,7 +517,6 @@ export default function SearchAutocomplete() {
                       <button
                         key={`${drink.id}-${index}`}
                         onClick={() => handleResultClick(drink)}
-                        onMouseEnter={() => setSelectedIndex(globalIndex)}
                         className={cn(
                           "w-full px-3 py-2 flex items-center space-x-3 hover:bg-muted transition-colors text-left",
                           selectedIndex === globalIndex && "bg-muted"
@@ -566,7 +568,6 @@ export default function SearchAutocomplete() {
                       <button
                         key={pf.id}
                         onClick={() => handleResultClick(pf)}
-                        onMouseEnter={() => setSelectedIndex(globalIndex)}
                         className={cn(
                           "w-full px-3 py-2 flex items-center space-x-3 hover:bg-muted transition-colors text-left",
                           selectedIndex === globalIndex && "bg-muted"

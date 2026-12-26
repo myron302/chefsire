@@ -1,6 +1,6 @@
 import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigramOrder } from "../lib/search-trigram";
 // server/services/recipe.service.ts
-import { eq, desc, and, or, sql, ilike } from "drizzle-orm";
+import { eq, desc, and, or, sql, ilike, inArray } from "drizzle-orm";
 import { recipes, posts, users, type Recipe, type InsertRecipe, type PostWithUser } from "@shared/schema";
 import { recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { outboundSignal } from "../lib/outbound-timeout";
@@ -106,6 +106,17 @@ export class RecipeService {
       let query = db.select().from(recipes);
       // Club-created recipes are visible per the club's privacy; merely being shared into a club changes nothing.
       const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, searchParams.viewerId)];
+
+      // The structured filters, applied to ChefSire recipes as to TheMealDB's. Before this they were accepted and ignored, so a
+      // ChefSire recipe appeared under any "Filtered by" choice (Greptile, #1893). `recipes` holds a cuisine and a meal type, matched
+      // case-insensitively like TheMealDB's area and category. It holds no diet at all, so a diet choice matches no ChefSire recipe
+      // rather than all of them.
+      const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+      const cuisines = wanted(searchParams.cuisines);
+      const mealTypes = wanted(searchParams.mealTypes);
+      if (wanted(searchParams.diets).length) return [];
+      if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
+      if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
 
       if (searchParams.q) {
         const pattern = enabled ? literalContains(q!) : `%${searchParams.q}%`;

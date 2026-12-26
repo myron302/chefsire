@@ -50,8 +50,17 @@ const SETUP_COMMANDS = new Set([
   "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg",
   // The same install with the runner image's packages.microsoft.com apt source removed first (it answered 403 on
   // 2026-12-12 and failed `apt-get update`). The only files it can delete are apt source lists naming that host, so
-  // it cannot touch a test or the wrapper. Listed exactly, like every setup command.
-  "for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f \"$source\"; done\nsudo apt-get update -qq\nsudo apt-get install -y -qq ffmpeg",
+  // it cannot touch a test or the wrapper. Since 2026-12-25 each apt-get is bounded by `timeout` with one retry, and the
+  // second failure exits 1 (on #1901 an unbounded apt-get hung 18 minutes until the job limit cancelled every later
+  // step). Listed exactly, like every setup command.
+  "for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f \"$source\"; done\n" +
+    "for attempt in 1 2; do\n" +
+    "  if sudo timeout -k 30 120 apt-get update -qq && sudo timeout -k 30 240 apt-get install -y -qq ffmpeg; then break; fi\n" +
+    "  if [ \"$attempt\" = 2 ]; then echo \"::error::apt-get could not install ffmpeg in two bounded attempts\"; exit 1; fi\n" +
+    "  echo \"::warning::apt-get attempt $attempt did not finish; retrying once\"\n" +
+    "  sleep 15\n" +
+    "done\n" +
+    "ffmpeg -version | head -n 1",
   // #1540, condition 2's floor, REPORTING ONLY: it reads test files and prints, and exits 0 without `--ci`. What fails CI
   // for it is its own suite, which runs through the wrapper like any other. Listed exactly, so `--ci`, a different
   // script, or extra shell on the line is still refused.

@@ -1,22 +1,45 @@
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "../db/index.js";
+import { accountHidden } from "./account-hidden-sql.js";
 import { clubReadableToViewer } from "./club-visibility.js";
 
 /**
- * The one visibility rule for a recipe, used by every read surface.
+ * The one visibility rule for a recipe, used by every read surface. A recipe is hidden from a viewer when either holds:
  *
- * A recipe is ordinary (visible to everyone) unless `recipes.origin_club_id` says it was created for a club. A club-created
- * recipe is visible to everyone while that club is public, and otherwise only to the club's creator and its members. Being
- * referenced by a club post says nothing: sharing a recipe into a club neither hides it nor exposes it.
+ * 1. **Club origin.** `recipes.origin_club_id` says it was created for a club, and that club is not readable to the viewer (a
+ *    private club: only its creator and members). Being referenced by a club post says nothing: sharing a recipe into a club
+ *    neither hides it nor exposes it.
+ * 2. **Its author's account.** `recipes.post_id` links it to the author's own post, and that author's content is not readable to
+ *    the viewer, by the same account rule posts follow (`canViewUserContent`, lib/post-visibility.ts): the author always sees it;
+ *    nobody else sees a suspended, deactivated or closed account's; a private account's is open only to approved followers (a
+ *    `follows` row, which for a private account exists only once a request is accepted). Nothing in the schema records a separate
+ *    consent to publish a private member's recipe, so it follows the account (GPT, #1536, 2026-12-25 20:36 ET: a conservative
+ *    launch choice, not a new setting).
+ *
+ * A recipe with no post (imported or catalogue rows) and no club origin is visible to everyone, as before. Nothing is stored:
+ * the rule is read each time, so an account going public, or a follow being accepted, shows the recipe at once.
  */
 export function recipeVisibleToViewer(recipeId: SQL | string, viewerId?: string | null): SQL {
   const id = typeof recipeId === "string" ? sql`${recipeId}` : recipeId;
-  return sql`NOT EXISTS (
+  const viewer = viewerId || null;
+  const authorUnreadable = viewer
+    ? sql`rp.user_id <> ${viewer} AND (
+        ${accountHidden(sql`rp.user_id`)}
+        OR (ru.is_private IS TRUE AND NOT EXISTS (SELECT 1 FROM follows rf WHERE rf.follower_id = ${viewer} AND rf.following_id = rp.user_id))
+      )`
+    : sql`(${accountHidden(sql`rp.user_id`)} OR ru.is_private IS TRUE)`;
+  return sql`(NOT EXISTS (
     SELECT 1 FROM recipes rv
     WHERE rv.id = ${id}
       AND rv.origin_club_id IS NOT NULL
       AND NOT ${clubReadableToViewer(sql`rv.origin_club_id`, viewerId)}
-  )`;
+  ) AND NOT EXISTS (
+    SELECT 1 FROM recipes rv
+    JOIN posts rp ON rp.id = rv.post_id
+    JOIN users ru ON ru.id = rp.user_id
+    WHERE rv.id = ${id}
+      AND ${authorUnreadable}
+  ))`;
 }
 
 /**

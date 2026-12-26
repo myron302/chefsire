@@ -18,7 +18,7 @@ import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { otherDrinkHubs } from '../data/detoxes';
 import { sortByName } from '@/lib/sort-by-name';
-import { getDrinkCategoryHeroVisual, POTENT_POTABLES_CATEGORY_ASSET_PATHS } from '@/constants/drink-images';
+import { getDrinkCategoryHeroVisual, POTENT_POTABLES_CATEGORY_ASSET_PATHS, WHISKEY_BOURBON_RECIPE_PHOTOS, TEQUILA_MEZCAL_RECIPE_PHOTOS, RUM_RECIPE_PHOTOS } from '@/constants/drink-images';
 
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
 const m = (amount: number | string, unit: string, item: string, note: string = ''): Measured => ({ amount, unit, item, note });
@@ -305,7 +305,7 @@ const sortedPotentPotablesSubcategories = sortByName(potentPotablesSubcategories
 const featuredCocktails = [
   {
     id: 'featured-1', name: "Old Fashioned", spirit: "Whiskey", difficulty: "Easy", rating: 4.9, reviews: 5234, time: "5 min", prepTime: 5,
-    image: POTENT_POTABLES_CATEGORY_ASSET_PATHS.whiskeyBourbon,
+    image: WHISKEY_BOURBON_RECIPE_PHOTOS.oldFashioned,
     tags: ['Classic', 'Strong', 'Sophisticated'],
     ingredients: ['2 oz Bourbon', '1 Sugar Cube', '2 dashes Angostura Bitters', 'Orange Peel', 'Maraschino Cherry', '1 Large Ice Cube'],
     instructions: 'Muddle sugar cube with bitters in glass. Add bourbon and large ice cube. Stir gently. Express orange peel over drink and garnish with cherry.',
@@ -313,7 +313,7 @@ const featuredCocktails = [
   },
   {
     id: 'featured-2', name: "Margarita", spirit: "Tequila", difficulty: "Easy", rating: 4.8, reviews: 4892, time: "3 min", prepTime: 3,
-    image: POTENT_POTABLES_CATEGORY_ASSET_PATHS.tequilaMezcal,
+    image: TEQUILA_MEZCAL_RECIPE_PHOTOS.classicMargarita,
     tags: ['Citrus', 'Refreshing', 'Party'],
     ingredients: ['2 oz Tequila', '1 oz Fresh Lime Juice', '0.75 oz Triple Sec', '0.5 oz Simple Syrup', 'Salt for rim', 'Lime Wheel'],
     instructions: 'Rim glass with salt. Shake tequila, lime juice, triple sec, and simple syrup with ice. Strain into glass with fresh ice. Garnish with lime wheel.',
@@ -321,7 +321,7 @@ const featuredCocktails = [
   },
   {
     id: 'featured-3', name: "Mojito", spirit: "Rum", difficulty: "Medium", rating: 4.7, reviews: 3654, time: "7 min", prepTime: 7,
-    image: POTENT_POTABLES_CATEGORY_ASSET_PATHS.rum,
+    image: RUM_RECIPE_PHOTOS.mojito,
     tags: ['Minty', 'Refreshing', 'Summer'],
     ingredients: ['2 oz White Rum', '10 Fresh Mint Leaves', '0.75 oz Fresh Lime Juice', '0.5 oz Simple Syrup', 'Soda Water', 'Mint Sprig', 'Lime Wedge'],
     instructions: 'Muddle mint leaves with lime juice and simple syrup. Add rum and ice. Top with soda water. Stir gently. Garnish with mint sprig and lime wedge.',
