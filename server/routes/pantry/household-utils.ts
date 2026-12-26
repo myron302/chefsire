@@ -36,7 +36,7 @@ export async function getHouseholdInfoForUser(userId: string) {
   }
 
   const members = await db.execute(sql`
-    SELECT m.user_id, m.role, u.username, u.email
+    SELECT m.user_id, m.role, u.username
     FROM pantry_household_members m
     JOIN users u ON u.id = m.user_id
     WHERE m.household_id = ${householdId}
@@ -54,7 +54,6 @@ export async function getHouseholdInfoForUser(userId: string) {
       userId: String(r.user_id),
       role: String(r.role),
       username: r.username ?? null,
-      email: r.email ?? null,
     })),
   };
 }

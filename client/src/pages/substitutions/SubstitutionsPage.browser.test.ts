@@ -148,8 +148,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   assert.ok(await old.isVisible());
 
   nextOutcome = "changed";
-  await chili.getByRole("button", { name: "Try loading more again", exact: true }).tap();
-  await chili.getByRole("button", { name: "Refresh swaps", exact: true }).tap();
+  const directRetry = chili.getByRole("button", { name: "Try loading more again", exact: true });
+  await directRetry.focus();
+  await page.keyboard.press("Enter");
+  const directRefresh = chili.getByRole("button", { name: "Refresh swaps", exact: true });
+  await directRefresh.waitFor();
+  assert.ok(await directRefresh.evaluate((el) => el === document.activeElement), "stale direct cursor moves keyboard focus to Refresh");
+  await page.keyboard.press("Enter");
+  assert.ok(await input.evaluate((el) => el === document.activeElement), "refresh returns keyboard focus to search");
   await expand.tap();
   nextOutcome = "ok";
   await more.tap();
@@ -216,8 +222,14 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await page.getByRole("alert").getByText("Couldn’t load more related matches.", { exact: false }).waitFor();
   assert.ok(await firstRelated.isVisible());
   relatedOutcome = "changed";
-  await page.getByRole("button", { name: "Try loading related matches again", exact: true }).tap();
-  await page.getByRole("button", { name: "Refresh related matches", exact: true }).tap();
+  const relatedRetry = page.getByRole("button", { name: "Try loading related matches again", exact: true });
+  await relatedRetry.focus();
+  await page.keyboard.press("Enter");
+  const relatedRefresh = page.getByRole("button", { name: "Refresh related matches", exact: true });
+  await relatedRefresh.waitFor();
+  assert.ok(await relatedRefresh.evaluate((el) => el === document.activeElement), "stale related cursor moves keyboard focus to Refresh");
+  await page.keyboard.press("Enter");
+  assert.ok(await input.evaluate((el) => el === document.activeElement), "refresh returns keyboard focus to search");
   await relatedSummary.tap();
   relatedOutcome = "ok";
   await moreRelated.tap();

@@ -14,7 +14,6 @@ import PostCard from "@/components/post-card";
 import MediaCarousel from "@/components/posts/MediaCarousel";
 import { PolicyImg, PolicyVideo } from "@/components/ui/policy-img";
 import CommentsSection from "./CommentsSection";
-import { shareContent, getPostShareUrl } from "@/lib/share";
 import {
   Image,
   ChefHat,
@@ -518,44 +517,6 @@ export default function Profile() {
                               <li>
                                 <button
                                   className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const shareUrl = getPostShareUrl(post.id);
-                                    const result = await shareContent({
-                                      title: post.caption || "Check out this post!",
-                                      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-                                      url: shareUrl,
-                                    });
-                                    if (result.success) {
-                                      if (result.method === 'share') {
-                                        toast({ description: "Post shared successfully!" });
-                                      } else if (result.method === 'clipboard') {
-                                        toast({ description: "Link copied to clipboard!" });
-                                      }
-                                    } else if (result.method !== 'cancelled') {
-                                      toast({ variant: "destructive", description: "Failed to share" });
-                                    }
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Share
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toast({ description: "Like added!" });
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Like
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setEditingPost(post);
@@ -666,44 +627,6 @@ export default function Profile() {
                         {openMenuId === post.id && (
                           <div className="absolute right-0 mt-2 w-44 bg-white border rounded shadow-md">
                             <ul className="p-1">
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const shareUrl = getPostShareUrl(post.id);
-                                    const result = await shareContent({
-                                      title: post.caption || "Check out this post!",
-                                      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-                                      url: shareUrl,
-                                    });
-                                    if (result.success) {
-                                      if (result.method === 'share') {
-                                        toast({ description: "Post shared successfully!" });
-                                      } else if (result.method === 'clipboard') {
-                                        toast({ description: "Link copied to clipboard!" });
-                                      }
-                                    } else if (result.method !== 'cancelled') {
-                                      toast({ variant: "destructive", description: "Failed to share" });
-                                    }
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Share
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toast({ description: "Like added!" });
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Like
-                                </button>
-                              </li>
                               <li>
                                 <button
                                   className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
