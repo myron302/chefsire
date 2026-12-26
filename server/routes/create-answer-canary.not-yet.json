@@ -9,8 +9,6 @@
  "/api/allergies/product-allergens",
  "/api/allergies/profiles",
  "/api/allergies/substitutions",
- "/api/analytics/log-recipe-timing",
- "/api/analytics/update-taste-profile",
  "/api/auth/change-password",
  "/api/auth/forgot-password",
  "/api/auth/login",
