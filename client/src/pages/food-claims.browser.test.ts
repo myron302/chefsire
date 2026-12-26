@@ -864,6 +864,11 @@ test("C9a: the instruction projection drops treatment timing and claims, keeps p
   // Preparation kept, claim gone.
   assert.equal(detoxInstructionDisplay("Add kefir after juicing for probiotic benefits"), "Add kefir after juicing");
   assert.equal(detoxInstructionDisplay("Add black pepper to enhance turmeric absorption"), "Add a pinch of black pepper");
+  // All four, so that no preparation step can be dropped to null unnoticed (Greptile on #1971).
+  assert.equal(detoxInstructionDisplay("Add chia seeds after juicing for fiber benefits"), "Add chia seeds after juicing");
+  assert.equal(detoxInstructionDisplay("Drink immediately after juicing for maximum enzyme activity"), "Drink immediately after juicing");
+  const steps = DETOX_INSTRUCTIONS_PROJECTED.filter((k) => detoxInstructionDisplay(k) !== null);
+  assert.equal(steps.length, 4, `four preparation steps are kept: ${steps.join(" | ")}`);
   // Cautions and plain preparation pass through exactly.
   for (const keep of ["Consult a healthcare provider before starting any cleanse", "Stain alert: beet juice can temporarily color urine", "Do not oversteep to avoid bitterness", "Best fresh; drink soon after juicing"]) {
     assert.ok(stored.includes(keep), `"${keep}" is stored`);
