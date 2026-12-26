@@ -53,7 +53,8 @@ const CLAIM = new RegExp(
     String.raw`(?<!(not mean|\bno) )\ballergen[- ]free\b`,
     // Certification or verification (GPT, #1536 07:38 UTC). "Organic" and "Non-GMO" alone are badges only when they stand alone; see
     // CERT_BADGE.
-    String.raw`\b(msc|usda|paleo|keto|vegan|kosher|halal|gluten[- ]free|non[- ]gmo)[- ]certified\b`,
+    // "Paleo Approved" and "Non-GMO Verified" too (Codex and Greptile on #1947: the first version knew only "… Certified").
+    String.raw`\b(msc|usda|paleo|keto|vegan|kosher|halal|gluten[- ]free|non[- ]gmo|organic|fair[- ]trade)[- ](certified|approved|verified)\b`,
     String.raw`\b(lab|third[- ]party|clinically|independently)[- ]tested\b`,
     String.raw`\b(hormone|antibiotic)[- ]free\b`,
     String.raw`\bquality[- ]assured\b`,
@@ -83,8 +84,11 @@ const BARE_SAFE_BADGE = />\s*(100%\s*|guaranteed\s*|totally\s*|completely\s*)?sa
 // 'Fair Trade', 'Non-GMO'). Inside an ingredient ("1 medium organic sweet potato", 'Organic Pea Protein Isolate') or advice ("Choose
 // organic ingredients when possible") it is not matched. Case-sensitive "Fair Trade" keeps a code comment's "a fair trade for" out.
 const CERT_WORD = String.raw`(?:(?:certified\s+)?organic|non[- ]gmo|fair[- ]trade|certified)`;
-const CERT_BADGE_LINE = new RegExp(String.raw`^\s*${CERT_WORD}\s*$`, "i");
-const CERT_BADGE_LITERAL = new RegExp(String.raw`(['"\`>])\s*${CERT_WORD}\s*\1|['"\`>]\s*${CERT_WORD}\s*<`, "i");
+// Decoration around the word (a check mark, an emoji, a bullet) does not make it an ingredient: "✓ Organic" and "🌱 Non-GMO" are badges
+// (Codex on #1947). Anything with a letter or digit beside it ("Organic Pea Protein Isolate", "4 medium organic carrots") is not.
+const DECOR = String.raw`[^\p{L}\p{N}'"\x60<>]*`;
+const CERT_BADGE_LINE = new RegExp(String.raw`^${DECOR}${CERT_WORD}${DECOR}$`, "iu");
+const CERT_BADGE_LITERAL = new RegExp(String.raw`['"\x60>]${DECOR}${CERT_WORD}${DECOR}['"\x60<]`, "iu");
 // The data shapes that fed those badges: a `certifications` list, an `organic` flag, and the Organic filter's state.
 const CERT_FIELD = /\bcertifications\??\s*:|\.certifications\b|\borganic\s*:\s*(true|false)\b|\.organic\b|\bshowOrganic\b/;
 
@@ -123,11 +127,13 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
     "'Hormone-Free'", "'Antibiotic-Free'", "'Quality Assured'", "    certifications: ['Organic', 'Fair Trade', 'Vegan', 'Sprouted'],", "'Organic'", "'Non-GMO'", "'Fair Trade'",
     "                        Organic", "<Badge>Organic</Badge>", "    organic: true,", "{recipe.organic && (", "const [showOrganic, setShowOrganic] = useState(false);",
     "{shake.certifications.map((cert: string) => (", "certifications?: string[];", "Organic Options", "Show Organic Only",
-    "description: '100% organic fruits, herbs, and vegetables'", "Certified Organic"]) {
+    "description: '100% organic fruits, herbs, and vegetables'", "Certified Organic",
+    "'Paleo Approved'", "<Badge>✓ Organic</Badge>", "✓ Organic", "🌱 Non-GMO", "Organic ✔", "<Badge>Non-GMO Verified</Badge>", "Non-GMO Verified", "'Fair Trade Certified'"]) {
     assert.ok(isCertClaim(shape), shape);
   }
   for (const advice of ["'1 medium organic sweet potato',", "ingredients: ['Organic Pea Protein Isolate', 'Natural Vanilla'],", "<li>• Choose organic ingredients when possible</li>",
-    "// which is a fair trade for a", "'Vegan'", "'Gluten-Free'", "name: 'Organic Sweet Potato Puree',", "Freezable", "Vegetarian"]) {
+    "// which is a fair trade for a", "'Vegan'", "'Gluten-Free'", "name: 'Organic Sweet Potato Puree',", "Freezable", "Vegetarian",
+    "'4 medium organic carrots',", "Payment verified. Your bundle is unlocked.", "<Badge variant=\"secondary\">Verified purchase</Badge>", "Verified buyer"]) {
     assert.ok(!isCertClaim(advice), advice);
   }
 });
@@ -142,16 +148,33 @@ const PAGES: { route: string; expect: RegExp[]; absent?: RegExp[]; tabs?: { butt
   { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
   { route: "/recipes/baby-food/mashed", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
   { route: "/recipes/baby-food/toddler", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
-  { route: "/drinks/protein-shakes/collagen", expect: [/Open Recipe/], absent: [/MSC Certified/, /Lab Tested/, /Third-Party Tested/, /Hormone-Free/, /Quality Assured/, /^Non-GMO$/m, /^Organic$/m] },
-  { route: "/drinks/protein-shakes/beef", expect: [/Open Recipe/], absent: [/Paleo Certified/] },
+  { route: "/drinks/protein-shakes/collagen", expect: [/Open Recipe/], tabs: [{ button: "Featured", expect: /Featured Collagen/ }], absent: [/MSC Certified/, /Lab Tested/, /Third-Party Tested/, /Hormone-Free/, /Quality Assured/, /^Non-GMO$/m, /^Organic$/m] },
+  { route: "/drinks/protein-shakes/beef", expect: [/Open Recipe/], absent: [/Paleo Certified/, /Paleo Approved/] },
   { route: "/drinks/detoxes", expect: [/Simple Ingredients/], absent: [/100% organic/i, /Natural Ingredients/] },
-  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], absent: [/^Organic$/m, /^Non-GMO$/m, /^Fair Trade$/m], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }] },
+  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], absent: [/^Organic$/m, /^Non-GMO$/m, /^Fair Trade$/m], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }, { button: "Featured", expect: /Featured Plant Protein/ }] },
   { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
   { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
   { route: "/pet-food/cats", expect: [/Taurine/] },
   { route: "/pet-food/birds", expect: [/Fresh Foods/] },
   { route: "/pet-food/small-pets", expect: [/High Fiber/] },
 ];
+/** Every rendered text node that is a certification badge on its own. Lines are not enough: inline badges share a line with their
+ * neighbours ("Featured Collagen✓ Organic"), so a badge built at run time passed a line check (#1947, found by mutation). */
+async function certBadgeTexts(page: import("playwright").Page): Promise<string[]> {
+  return page.evaluate(({ source, flags }) => {
+    const re = new RegExp(source, flags);
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const tag = node.parentElement?.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE") continue;
+      const text = (node.nodeValue ?? "").trim();
+      if (text && re.test(text)) found.push(text);
+    }
+    return found;
+  }, { source: CERT_BADGE_LINE.source, flags: CERT_BADGE_LINE.flags });
+}
+
 const DIST = path.join(ROOT, "dist", "public");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json" };
 const built = fs.existsSync(path.join(DIST, "index.html"));
@@ -192,11 +215,14 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
         assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line) || CERT_BADGE_LINE.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
         for (const want of p.expect) assert.match(text, want, `${p.route} at ${width}px shows its label`);
         for (const gone of p.absent ?? []) assert.doesNotMatch(text, gone, `${p.route} at ${width}px still shows ${gone}`);
+        assert.deepEqual(await certBadgeTexts(page), [], `${p.route} at ${width}px renders a certification badge`);
         for (const tab of p.tabs ?? []) {
           await page.getByRole("button", { name: tab.button }).first().click();
           await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), tab.expect.source, { timeout: 30_000 });
           const tabText = await page.locator("body").innerText();
           assert.deepEqual(tabText.split("\n").filter((line) => CLAIM.test(line) || CERT_BADGE_LINE.test(line)), [], `${p.route} "${tab.button}" at ${width}px shows a blanket claim`);
+          for (const gone of p.absent ?? []) assert.doesNotMatch(tabText, gone, `${p.route} "${tab.button}" at ${width}px still shows ${gone}`);
+          assert.deepEqual(await certBadgeTexts(page), [], `${p.route} "${tab.button}" at ${width}px renders a certification badge`);
         }
         // The tiles that changed must not run past the screen edge.
         const overflow = await page.evaluate(() => {
