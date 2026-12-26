@@ -41,7 +41,10 @@ const PG_URL = process.env.CS_TEST_PG_URL;
 
 type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
 type Create = {
-  /** Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe, $6 caller's post). */
+  /**
+   * Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe,
+   * $6 caller's post, $7 the id `names` read from the answer).
+   */
   persisted: string;
   body: (f: Fixture) => Record<string, unknown>; names: (f: Fixture, json: any) => string };
 
@@ -66,8 +69,9 @@ const CREATES: Record<string, Create> = {
     names: (f) => f.otherRecipe,
   },
   "/api/duets/create": { persisted: "SELECT count(*) FROM recipe_duets WHERE duet_user_id = $1 AND original_recipe_id = $5", body: (f) => ({ originalRecipeId: f.otherRecipe, originalUserId: f.other, duetImageUrl: "/uploads/canary-duet.png", caption: "duet" }), names: (f) => f.otherRecipe },
-  // The create writes the competition AND the caller's host participant row; both must exist. Its answer is `{ id }`.
-  "/api/competitions": { persisted: "SELECT count(*) FROM competitions c JOIN competition_participants p ON p.competition_id = c.id AND p.user_id = $1 AND p.role = 'host' WHERE c.creator_id = $1 AND c.title = 'Canary cook-off'",
+  // The create writes the competition AND the caller's host participant row; both must exist, and the `{ id }` it answers must be that
+  // competition's (Greptile on #1936: the participant's id, or an invented one, passed before).
+  "/api/competitions": { persisted: "SELECT count(*) FROM competitions c JOIN competition_participants p ON p.competition_id = c.id AND p.user_id = $1 AND p.role = 'host' WHERE c.id = $7 AND c.creator_id = $1 AND c.title = 'Canary cook-off'",
     body: () => ({ title: "Canary cook-off", themeName: "soup", timeLimitMinutes: 30, minOfficialVoters: 2 }), names: (_f, j) => String(j?.id ?? "") },
   "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
 };
@@ -148,9 +152,9 @@ if (!PG_URL) {
       const id = create.names(f, json);
       // Proof the create really ran (Codex and Greptile, #1928): the row it writes for this caller exists, which an answer that merely
       // echoes the body, or invents an id, cannot fake.
-      // All six are typed up front, so a query that uses only some of them still runs.
-      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text) ${create.persisted}`;
-      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost])).rows[0].count);
+      // All seven are typed up front, so a query that uses only some of them still runs.
+      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text) ${create.persisted}`;
+      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost, id])).rows[0].count);
       results.set(route, { status: r.status, text: text.replace(/\s+/g, " ").slice(0, 300), named: Boolean(id) && text.includes(id), rows, leaks: await canary.scan(text, caller) });
     }
   });
