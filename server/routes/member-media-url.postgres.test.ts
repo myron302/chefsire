@@ -27,6 +27,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
+import { buildDeclaredCompetitionTables } from "../test-support/competition-tables";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const R2_BASE = "https://media.chefsire.test";
@@ -342,93 +343,10 @@ if (!PG_URL) {
     },
   };
 
-  /**
-   * The two competition tables, in the shape the route's Drizzle declaration (server/db/competitions.ts) selects and writes.
-   *
-   * WHY HERE AND NOT IN production-shaped-database.ts. That file is not in the drizzle push (drizzle.config.ts pushes only
-   * shared/schema.ts and shared/schema.dm.ts), so the production-shaped clone has server/drizzle/0002's older `competitions`
-   * (no `creator_id`) and no `competition_participants` at all. Production differs: GPT's read-only metadata read on
-   * 2026-12-19 16:36 UTC (#1536) found `competitions.creator_id` varchar NOT NULL and
-   * `competition_participants.final_dish_photo_url` text nullable. That is two columns, not the whole table, so this is a
-   * scoped fixture rather than a claim in the shared builder about every competition column production has.
-   *
-   * Replacing 0002's table drops the foreign keys 0002's competition_entries and competition_votes hold on it, in this
-   * suite's scratch database only. Nothing here reads those tables.
-   */
+  /** The two competition tables in their declared (and production's) shape: see test-support/competition-tables.ts. */
   let competitionTablesBuilt: Promise<void> | undefined;
   function competitionTables() {
-    return (competitionTablesBuilt ??= (async () => {
-      await local.query(`
-        DROP TABLE IF EXISTS competitions CASCADE;
-        CREATE TABLE competitions (
-          id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
-          creator_id varchar NOT NULL,
-          title text,
-          theme_name text,
-          recipe_id varchar,
-          status text NOT NULL DEFAULT 'upcoming',
-          is_private boolean NOT NULL DEFAULT false,
-          time_limit_minutes integer NOT NULL DEFAULT 60,
-          min_official_voters integer NOT NULL DEFAULT 3,
-          start_time timestamp,
-          end_time timestamp,
-          judging_closes_at timestamp,
-          video_recording_url text,
-          winner_participant_id varchar,
-          is_official boolean NOT NULL DEFAULT false,
-          created_at timestamp NOT NULL DEFAULT now(),
-          updated_at timestamp NOT NULL DEFAULT now()
-        );
-        CREATE TABLE IF NOT EXISTS competition_participants (
-          id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
-          competition_id varchar NOT NULL,
-          user_id varchar NOT NULL,
-          role text NOT NULL DEFAULT 'competitor',
-          dish_title text,
-          dish_description text,
-          final_dish_photo_url text,
-          total_score integer,
-          placement integer,
-          created_at timestamp NOT NULL DEFAULT now(),
-          updated_at timestamp NOT NULL DEFAULT now()
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS uniq_competition_user ON competition_participants (competition_id, user_id);
-      `);
-      // The hand-written DDL above must be exactly the declaration, or this fixture has drifted from what the route reads and
-      // writes, and the 200s below would be about a different table. Compared: each column's SQL type, nullability and default
-      // (the submit insert omits `id`, `created_at` and `updated_at`), the primary key, and every unique index (the upsert's
-      // ON CONFLICT target needs one). Non-unique indexes change no answer, so they are not compared. Codex on #1848: the first
-      // version compared names and nullability only, and dropping `uniqCompUser` from the declaration left this suite green.
-      const { getTableConfig, PgDialect } = await import("drizzle-orm/pg-core");
-      const { is, SQL } = await import("drizzle-orm");
-      const dialect = new PgDialect();
-      const { competitions, competitionParticipants } = await import("../db/competitions");
-      const udt: Record<string, string> = { varchar: "varchar", text: "text", integer: "int4", boolean: "bool", timestamp: "timestamp" };
-      const bareDefault = (value: string | null) => (value == null ? "none" : value.replace(/::[a-z ]+$/i, "").replace(/^'(.*)'$/, "$1"));
-      for (const table of [competitions, competitionParticipants]) {
-        const config = getTableConfig(table);
-        const declared = config.columns.map((c) => {
-          const def = c.default === undefined ? "none" : is(c.default, SQL) ? dialect.sqlToQuery(c.default).sql : String(c.default);
-          return `${c.name}:${udt[c.getSQLType()] ?? c.getSQLType()}:${c.notNull ? "NO" : "YES"}:${def}${c.primary ? ":pk" : ""}`;
-        }).sort();
-        const built = (await local.query(
-          `SELECT c.column_name, c.udt_name, c.is_nullable, c.column_default,
-                  EXISTS (SELECT 1 FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-                           WHERE i.indrelid = $2::regclass AND i.indisprimary AND a.attname = c.column_name) AS pk
-             FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = $1`, [config.name, `public.${config.name}`],
-        )).rows.map((r) => `${r.column_name}:${r.udt_name}:${r.is_nullable}:${bareDefault(r.column_default)}${r.pk ? ":pk" : ""}`).sort();
-        assert.deepEqual(built, declared, `${config.name}: the fixture's columns differ from server/db/competitions.ts`);
-        const declaredUnique = config.indexes.filter((i) => i.config.unique)
-          .map((i) => i.config.columns.map((col: any) => col.name).join(",")).sort();
-        const builtUnique = (await local.query(
-          `SELECT string_agg(a.attname, ',' ORDER BY k.ord) AS cols
-             FROM pg_index i CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-             JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-            WHERE i.indrelid = $1::regclass AND i.indisunique AND NOT i.indisprimary GROUP BY i.indexrelid`, [`public.${config.name}`],
-        )).rows.map((r) => r.cols).sort();
-        assert.deepEqual(builtUnique, declaredUnique, `${config.name}: the fixture's unique indexes differ from server/db/competitions.ts`);
-      }
-    })());
+    return (competitionTablesBuilt ??= buildDeclaredCompetitionTables(local));
   }
 
   for (const [name, c] of Object.entries(CASES)) {

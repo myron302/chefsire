@@ -19,7 +19,10 @@
  * The other members the creates touch (the author of the post liked, the member followed or messaged, the recipe's owner) are public
  * accounts with complete rows, so a joined row of theirs carries their canary too.
  *
- * Measured 2026-12-26 (`…KhTDPs`) on `main` at 67fb0a94: 144 parameterless POST paths; this calls 13 social and recipe ones (a fourteenth, competitions, is BLOCKED below).
+ * Measured 2026-12-26 (`…KhTDPs`) on `main` at 67fb0a94: 144 parameterless POST paths; this calls 13 social and recipe ones. Since
+ * 2026-12-26 (`…KhTCAB`) it also calls `POST /api/competitions`, on the competition tables in their declared shape, which GPT's read-only
+ * catalogue read (04:37 UTC) found production has (test-support/competition-tables.ts). Before, the clone held 0002's older table and the
+ * create answered 409, so it was listed as BLOCKED and its answer was never scanned.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -38,7 +41,10 @@ const PG_URL = process.env.CS_TEST_PG_URL;
 
 type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
 type Create = {
-  /** Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe, $6 caller's post). */
+  /**
+   * Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe,
+   * $6 caller's post, $7 the id `names` read from the answer).
+   */
   persisted: string;
   body: (f: Fixture) => Record<string, unknown>; names: (f: Fixture, json: any) => string };
 
@@ -63,6 +69,10 @@ const CREATES: Record<string, Create> = {
     names: (f) => f.otherRecipe,
   },
   "/api/duets/create": { persisted: "SELECT count(*) FROM recipe_duets WHERE duet_user_id = $1 AND original_recipe_id = $5", body: (f) => ({ originalRecipeId: f.otherRecipe, originalUserId: f.other, duetImageUrl: "/uploads/canary-duet.png", caption: "duet" }), names: (f) => f.otherRecipe },
+  // The create writes the competition AND the caller's host participant row; both must exist, and the `{ id }` it answers must be that
+  // competition's (Greptile on #1936: the participant's id, or an invented one, passed before).
+  "/api/competitions": { persisted: "SELECT count(*) FROM competitions c JOIN competition_participants p ON p.competition_id = c.id AND p.user_id = $1 AND p.role = 'host' WHERE c.id = $7 AND c.creator_id = $1 AND c.title = 'Canary cook-off'",
+    body: () => ({ title: "Canary cook-off", themeName: "soup", timeLimitMinutes: 30, minOfficialVoters: 2 }), names: (_f, j) => String(j?.id ?? "") },
   "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
 };
 
@@ -75,9 +85,7 @@ const CREATES: Record<string, Create> = {
  * names what would move it into CREATES.
  */
 const BLOCKED: Record<string, string> = {
-  "/api/competitions":
-    "the production-shaped competitions table (server/drizzle/0002) has no creator_id, which the route's Drizzle table writes, so the " +
-    "create answers 409; known since 2026-12-05 and waiting on the read-only information_schema query in launch-campaign.md",
+  // Empty since 2026-12-26: `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
 };
 
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
@@ -94,6 +102,9 @@ if (!PG_URL) {
   local.on("error", () => undefined);
   // Before any member row exists, so every one of them carries a password hash and a phone.
   const canary = await installSecretCanary(local, randomUUID().slice(0, 8));
+  // Production's competition tables, not 0002's (see test-support/competition-tables.ts); checked against the declaration first.
+  const { buildDeclaredCompetitionTables } = await import("../test-support/competition-tables");
+  await buildDeclaredCompetitionTables(local);
   process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
@@ -141,9 +152,9 @@ if (!PG_URL) {
       const id = create.names(f, json);
       // Proof the create really ran (Codex and Greptile, #1928): the row it writes for this caller exists, which an answer that merely
       // echoes the body, or invents an id, cannot fake.
-      // All six are typed up front, so a query that uses only some of them still runs.
-      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text) ${create.persisted}`;
-      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost])).rows[0].count);
+      // All seven are typed up front, so a query that uses only some of them still runs.
+      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text) ${create.persisted}`;
+      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost, id])).rows[0].count);
       results.set(route, { status: r.status, text: text.replace(/\s+/g, " ").slice(0, 300), named: Boolean(id) && text.includes(id), rows, leaks: await canary.scan(text, caller) });
     }
   });
