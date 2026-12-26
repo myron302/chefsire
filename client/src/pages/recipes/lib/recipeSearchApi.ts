@@ -36,6 +36,31 @@ export function getQueryTermFromUrlSearch(urlSearch: string): string {
   return search || "";
 }
 
+/** The Recipes list address for a search: the list page reads `?q=` on arrival, so a search typed on the filters page survives Apply. */
+export function recipesListHref(term: string, source: ContentSourceFilter = "all"): string {
+  const params = new URLSearchParams();
+  const q = term.trim();
+  if (q) params.set("q", q);
+  if (source !== "all") params.set("source", source); // the list reads ?source= on arrival too
+  const query = params.toString();
+  return query ? `/recipes?${query}` : "/recipes";
+}
+
+/** What the applied structured filters are, in words, for the list page to show. Empty when none apply. */
+export function describeRecipeSearchFilters(filters?: RecipeSearchFilters): string[] {
+  if (!filters) return [];
+  const out: string[] = [];
+  const add = (label: string, list?: string[]) => {
+    const values = (list || []).map((x) => x.trim()).filter(Boolean);
+    if (values.length) out.push(`${label}: ${values.join(", ")}`);
+  };
+  add("Cuisines", filters.cuisines);
+  add("Ethnicities", filters.ethnicities);
+  add("Dietary", filters.dietary);
+  add("Meal types", filters.mealTypes);
+  return out;
+}
+
 export function hasRecipeSearchFilters(filters?: RecipeSearchFilters): boolean {
   if (!filters) return false;
   return !!(

@@ -10,8 +10,9 @@ export function isHouseholdManagerRole(role: unknown) {
   return role === "owner" || role === "admin";
 }
 
-export function getUserDisplayName(user: { username?: unknown; email?: unknown }) {
-  return user.username || user.email;
+/** A member as other members may see them: the username, never the email address (usernames are NOT NULL). */
+export function getUserDisplayName(user: { username?: unknown }) {
+  return String(user.username ?? "This member");
 }
 
 function normalizeItemName(name: unknown) {

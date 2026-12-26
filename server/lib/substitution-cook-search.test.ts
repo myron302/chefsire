@@ -383,6 +383,81 @@ test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
   }
 });
 
+test("five reviewed catalog spelling gaps use exact aliases without widening qualifiers", () => {
+  for (const [input, expected] of [
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
+  for (const input of ["chocolate dragées", "frosted cornflake crumbs", "ground fennel seeds",
+    "fresh lima beans", "dried lima beans", "frozen lingonberries", "lingonberry preserves"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
+test("reviewed pantry spellings do not collapse ingredient forms or varieties", () => {
+  const pairs = [
+    ["extra-virgin olive oil", "extra virgin olive oil"],
+    ["red-wine vinegar", "red wine vinegar"],
+    ["white-wine vinegar", "white wine vinegar"],
+    ["apple-cider vinegar", "apple cider vinegar"],
+    ["rice-wine vinegar", "rice wine vinegar"],
+    ["garbanzo beans", "garbanzo bean"],
+    ["chili flakes", "chili flake"],
+    ["red pepper flakes", "red pepper flake"],
+    ["canned tomatoes", "canned tomato"],
+    ["crushed tomatoes", "crushed tomato"],
+    ["pears", "pear"],
+    ["dried pears", "dried pear"],
+    ["dried figs", "dried fig"],
+    ["prunes", "prune"],
+    ["raspberries", "raspberry"],
+  ];
+  for (const [q, owner] of pairs) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
+    assert.equal(cookIngredientFallback(owner), owner);
+    if (q.includes("-")) assert.equal(cookIngredientFallback(q.replace("-", "‑")), owner);
+  }
+  for (const q of ["olive oil", "virgin olive oil", "light olive oil", "red wine", "white wine",
+    "wine vinegar", "seasoned rice vinegar", "balsamic vinegar", "cider vinegar", "dried chickpeas",
+    "garbanzo bean flour", "korean chili flakes", "aleppo pepper flakes", "smoked red pepper flakes",
+    "tomatoes canned in juice", "fire-roasted crushed tomatoes", "cornflour", "cornstarch",
+    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+    assert.equal(cookIngredientFallback(q), q);
+  }
+});
+
+test("literal quantity and use phrasing keeps the original qualified owner", () => {
+  for (const [query, owner] of [
+    ["all-purpose flour for thickening", "all-purpose flour (for thickening)"],
+    ["fresh herbs", "herbs (fresh)"],
+    ["one clove of garlic", "garlic (1 clove)"],
+    ["1 clove garlic", "garlic (1 clove)"],
+    ["beef or chicken broth", "broth (beef or chicken)"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), owner);
+  for (const query of ["two cloves of garlic", "dried herbs", "all-purpose flour for baking", "chicken broth", "beef broth"]) {
+    assert.equal(cookIngredientFallback(query), query);
+  }
+});
+
+test("literal alternate wording preserves ingredient form and qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["thyme (fresh)", "fresh thyme"],
+    ["thyme (dried)", "dried thyme"],
+    ["basil (fresh)", "fresh basil"],
+    ["basil (dried)", "dried basil"],
+    ["yogurt (plain)", "plain yogurt"],
+    ["evaporated milk (skim)", "evaporated skim milk"],
+    ["whole-wheat pastry flour", "whole wheat pastry flour"],
+    ["gluten-free flour", "gluten free flour"],
+  ]) assert.equal(cookIngredientFallback(alias), canonical);
+  for (const noAlias of ["basil (canned)", "thyme (ground)", "gluten-free pastry flour", "evaporated milk (whole)"]) {
+    assert.equal(cookIngredientFallback(noAlias), noAlias);
+  }
+});
+
 
 test("Dutch-process cocoa aliases keep the process qualifier and never claim natural cocoa", () => {
   for (const q of ["Dutch-process cocoa", "Dutch-process cocoa powder", "Dutch process cocoa powder",

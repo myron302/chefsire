@@ -504,7 +504,7 @@ r.post("/household/invite", requireAuth, async (req, res) => {
 
     // Find the target user by email, userId, or username
     const userSearch = await db.execute(sql`
-      SELECT id, username, email
+      SELECT id, username
       FROM users
       WHERE id = ${emailOrUserId} OR email = ${emailOrUserId} OR username = ${emailOrUserId}
       LIMIT 1
@@ -567,10 +567,11 @@ r.post("/household/invite", requireAuth, async (req, res) => {
     res.json({
       ok: true,
       message: `Invite sent to ${getUserDisplayName(targetUser)}`,
+      // Never the email: any member can create a household and become its owner, so returning it turned any username or id into
+      // that member's email address (2026-12-25, `…KhTCM4`).
       user: {
         id: targetUser.id,
         username: targetUser.username,
-        email: targetUser.email,
       },
     });
   } catch (e: any) {
@@ -598,8 +599,7 @@ r.get("/household/invites", requireAuth, async (req, res) => {
         i.status,
         i.created_at,
         h.name AS household_name,
-        u.username AS invited_by_username,
-        u.email AS invited_by_email
+        u.username AS invited_by_username
       FROM pantry_household_invites i
       JOIN pantry_households h ON h.id = i.household_id
       JOIN users u ON u.id = i.invited_by_user_id
