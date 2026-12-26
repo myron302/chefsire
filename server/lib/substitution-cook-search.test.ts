@@ -441,3 +441,19 @@ test("literal quantity and use phrasing keeps the original qualified owner", () 
     assert.equal(cookIngredientFallback(query), query);
   }
 });
+
+test("literal alternate wording preserves ingredient form and qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["thyme (fresh)", "fresh thyme"],
+    ["thyme (dried)", "dried thyme"],
+    ["basil (fresh)", "fresh basil"],
+    ["basil (dried)", "dried basil"],
+    ["yogurt (plain)", "plain yogurt"],
+    ["evaporated milk (skim)", "evaporated skim milk"],
+    ["whole-wheat pastry flour", "whole wheat pastry flour"],
+    ["gluten-free flour", "gluten free flour"],
+  ]) assert.equal(cookIngredientFallback(alias), canonical);
+  for (const noAlias of ["basil (canned)", "thyme (ground)", "gluten-free pastry flour", "evaporated milk (whole)"]) {
+    assert.equal(cookIngredientFallback(noAlias), noAlias);
+  }
+});
