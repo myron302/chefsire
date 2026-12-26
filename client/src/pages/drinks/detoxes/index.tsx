@@ -56,7 +56,7 @@ export default function DetoxesHub() {
 
   const cleanseBenefits = [
     { icon: Droplets, title: 'Hydration', description: 'Flush toxins with optimal hydration' },
-    { icon: Leaf, title: 'Natural Ingredients', description: '100% organic fruits, herbs, and vegetables' },
+    { icon: Leaf, title: 'Simple Ingredients', description: 'Made from fruits, herbs, and vegetables' },
     { icon: Zap, title: 'Energy Boost', description: 'Feel revitalized and refreshed' },
     { icon: Heart, title: 'Organ Support', description: 'Support liver, kidney, and digestive health' },
     { icon: Sparkles, title: 'Clear Skin', description: 'Achieve glowing, radiant complexion' },

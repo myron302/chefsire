@@ -103,8 +103,8 @@ export const beefProteinShakes = [
     fitnessGoal: 'General Wellness',
     absorptionTime: '50-80 minutes',
     leucineContent: '2.0g',
-    tags: ['Paleo Certified', 'Clean Ingredients', 'Iron Rich', 'General Wellness'],
-    benefits: ['Paleo Approved', 'Clean Ingredients', 'Natural Energy', 'Iron Rich'],
+    tags: ['Clean Ingredients', 'Iron Rich', 'General Wellness'],
+    benefits: ['Clean Ingredients', 'Natural Energy', 'Iron Rich'],
     ingredients: ['Grass-Fed Beef Protein', 'Vanilla Bean Extract', 'Stevia', 'Himalayan Salt'],
     recipe: {
       servings: 1,

@@ -36,7 +36,6 @@ export const collagenShakes = [
     bestTime: 'Morning',
     primaryBenefit: 'Skin Health',
     ageGroup: 'All Ages',
-    certifications: ['Grass-Fed', 'Pasture-Raised', 'Non-GMO'],
     recipe: {
       servings: 1,
       measurements: [
@@ -86,7 +85,6 @@ export const collagenShakes = [
     bestTime: 'Post-Workout',
     primaryBenefit: 'Joint Health',
     ageGroup: '30+',
-    certifications: ['Free-Range', 'Hormone-Free', 'Antibiotic-Free'],
     recipe: {
       servings: 1,
       measurements: [
@@ -136,7 +134,6 @@ export const collagenShakes = [
     bestTime: 'Morning',
     primaryBenefit: 'Premium Absorption',
     ageGroup: 'All Ages',
-    certifications: ['Wild-Caught', 'MSC Certified', 'Sustainable'],
     recipe: {
       servings: 1,
       measurements: [
@@ -185,7 +182,6 @@ export const collagenShakes = [
     bestTime: 'Anytime',
     primaryBenefit: 'Complete Support',
     ageGroup: 'All Ages',
-    certifications: ['Multi-Source', 'Third-Party Tested', 'Quality Assured'],
     recipe: {
       servings: 1,
       measurements: [
@@ -235,7 +231,6 @@ export const collagenShakes = [
     bestTime: 'Morning',
     primaryBenefit: 'Vegan Alternative',
     ageGroup: 'All Ages',
-    certifications: ['Vegan', 'Non-GMO', 'Organic', 'Plant-Based'],
     recipe: {
       servings: 1,
       measurements: [
@@ -285,7 +280,6 @@ export const collagenShakes = [
     bestTime: 'Evening',
     primaryBenefit: 'Anti-Aging',
     ageGroup: '35+',
-    certifications: ['Premium Grade', 'Lab Tested', 'Luxury'],
     recipe: {
       servings: 1,
       measurements: [
