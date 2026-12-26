@@ -22,7 +22,8 @@
  * Measured 2026-12-26 (`…KhTDPs`) on `main` at 67fb0a94: 144 parameterless POST paths; this calls 13 social and recipe ones. Since
  * 2026-12-26 (`…KhTCAB`) it also calls `POST /api/competitions`, on the competition tables in their declared shape, which GPT's read-only
  * catalogue read (04:37 UTC) found production has (test-support/competition-tables.ts). Before, the clone held 0002's older table and the
- * create answered 409, so it was listed as BLOCKED and its answer was never scanned.
+ * create answered 409, so it was listed as BLOCKED and its answer was never scanned. And the seven pantry household creates (PANTRY below),
+ * each prepared through the real routes so that another member is in the household whose answer lists its members.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -40,13 +41,69 @@ import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 const PG_URL = process.env.CS_TEST_PG_URL;
 
 type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
+/** A call made through the real routes while preparing a create's state; it must succeed, or preparing failed. */
+type Call = (as: string, path: string, body?: Record<string, unknown>) => Promise<any>;
 type Create = {
   /**
    * Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe,
-   * $6 caller's post, $7 the id `names` read from the answer).
+   * $6 caller's post, $7 the id `names` read from the answer, $8 what `prepare` returned, or '').
    */
   persisted: string;
-  body: (f: Fixture) => Record<string, unknown>; names: (f: Fixture, json: any) => string };
+  /** State the create needs first (a household to join, an item to sync), made through the real routes; returns one id or code. */
+  prepare?: (f: Fixture, call: Call) => Promise<string>;
+  body: (f: Fixture, x: string) => Record<string, unknown>; names: (f: Fixture, json: any, x: string) => string };
+
+/**
+ * The pantry household (2026-12-26, `…KhTCAB`). Its answers list the household's members, a join of `users`, which is where #1907 found
+ * one member's email handed to another. Each one that answers members is prepared so that ANOTHER member is in the household, so a
+ * member serializer that let `users` columns through would put that member's canary hash, phone and email in the answer.
+ */
+const householdOf = async (owner: string, call: Call, name: string) =>
+  (await call(owner, "/api/pantry/household", { name })).household as { id: string; inviteCode: string };
+const PANTRY: Record<string, Create> = {
+  "/api/pantry/items": { persisted: "SELECT count(*) FROM pantry_items WHERE id = $7 AND user_id = $1 AND name = 'Canary flour'",
+    body: () => ({ name: "Canary flour", quantity: 2, unit: "cup" }), names: (_f, j) => String(j?.id ?? "") },
+  "/api/pantry/household": { persisted: "SELECT count(*) FROM pantry_household_members m JOIN pantry_households h ON h.id = m.household_id WHERE m.user_id = $1 AND m.role = 'owner' AND h.owner_id = $1 AND h.id = $7 AND h.name = 'Canary home'",
+    body: () => ({ name: "Canary home" }), names: (_f, j) => String(j?.household?.id ?? "") },
+  // The other member owns the household; the caller's answer lists them.
+  "/api/pantry/household/join": { persisted: "SELECT count(*) FROM pantry_household_members m JOIN pantry_households h ON h.id = m.household_id WHERE m.user_id = $1 AND m.role = 'member' AND h.owner_id = $2 AND h.id = split_part($8, ' ', 1)",
+    prepare: async (f, call) => { const h = await householdOf(f.other, call, "Other's home"); return `${h.id} ${h.inviteCode}`; },
+    // The answer must list the other member: the join is only a leak test if someone else's row is in it.
+    body: (_f, x) => ({ inviteCode: x.split(" ")[1] }), names: (f, j, x) => (j?.members?.some((m: any) => m.userId === f.other) ? x.split(" ")[0] : "") },
+  "/api/pantry/household/invite": { persisted: "SELECT count(*) FROM pantry_household_invites WHERE invited_by_user_id = $1 AND invited_user_id = $2 AND household_id = $8 AND status = 'pending'",
+    prepare: async (f, call) => (await householdOf(f.caller, call, "Caller's home")).id,
+    body: (f) => ({ emailOrUserId: f.other }), names: (f) => f.other },
+  // A leave writes an absence: the other's household is still there, and the caller is no longer in it.
+  "/api/pantry/household/leave": { persisted: "SELECT count(*) FROM pantry_households h WHERE h.id = $8 AND h.owner_id = $2 AND NOT EXISTS (SELECT 1 FROM pantry_household_members m WHERE m.household_id = h.id AND m.user_id = $1)",
+    prepare: async (f, call) => {
+      const h = await householdOf(f.other, call, "Other's home");
+      await call(f.caller, "/api/pantry/household/join", { inviteCode: h.inviteCode });
+      return h.id;
+    },
+    body: () => ({}), names: () => '"ok":true' },
+  "/api/pantry/household/sync": { persisted: "SELECT count(*) FROM pantry_items WHERE id = $8 AND user_id = $1 AND household_id IS NOT NULL",
+    prepare: async (f, call) => {
+      const h = await householdOf(f.other, call, "Other's home");
+      await call(f.caller, "/api/pantry/household/join", { inviteCode: h.inviteCode });
+      return String((await call(f.caller, "/api/pantry/items", { name: "Canary oats" })).id);
+    },
+    body: () => ({}), names: () => '"moved":1' },
+  // The other member's "Canary rice" is already in the household; the caller's own one is the incoming duplicate, kept as well.
+  "/api/pantry/household/resolve-duplicates": { persisted: "SELECT count(*) FROM pantry_items WHERE id = split_part($8, ' ', 1) AND user_id = $1 AND household_id IS NOT NULL",
+    prepare: async (f, call) => {
+      const h = await householdOf(f.other, call, "Other's home");
+      await call(f.other, "/api/pantry/items", { name: "Canary rice" });
+      await call(f.other, "/api/pantry/household/sync");
+      await call(f.caller, "/api/pantry/household/join", { inviteCode: h.inviteCode });
+      const mine = String((await call(f.caller, "/api/pantry/items", { name: "Canary rice" })).id);
+      const theirs = (await call(f.caller, "/api/pantry/household/sync")).duplicates?.[0];
+      const existingId = String(theirs?.existingId ?? theirs?.existing?.id ?? "");
+      assert.ok(existingId, `the caller's sync reported no duplicate: ${JSON.stringify(theirs)}`);
+      return `${mine} ${existingId}`;
+    },
+    body: (_f, x) => ({ decisions: [{ incomingId: x.split(" ")[0], existingId: x.split(" ")[1], action: "keepBoth" }] }),
+    names: () => '"kept":1' },
+};
 
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
 const CREATES: Record<string, Create> = {
@@ -74,6 +131,7 @@ const CREATES: Record<string, Create> = {
   "/api/competitions": { persisted: "SELECT count(*) FROM competitions c JOIN competition_participants p ON p.competition_id = c.id AND p.user_id = $1 AND p.role = 'host' WHERE c.id = $7 AND c.creator_id = $1 AND c.title = 'Canary cook-off'",
     body: () => ({ title: "Canary cook-off", themeName: "soup", timeLimitMinutes: 30, minOfficialVoters: 2 }), names: (_f, j) => String(j?.id ?? "") },
   "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
+  ...PANTRY,
 };
 
 /**
@@ -105,6 +163,10 @@ if (!PG_URL) {
   // Production's competition tables, not 0002's (see test-support/competition-tables.ts); checked against the declaration first.
   const { buildDeclaredCompetitionTables } = await import("../test-support/competition-tables");
   await buildDeclaredCompetitionTables(local);
+  // As pantry-household-privacy does: production's pantry_household_members has `created_at` (household-utils orders by it), while
+  // Drizzle declares `joined_at`, so on a database built from Drizzle every household route answers 500. The record's open schema
+  // question (launch-campaign.md, `pantry_household_members`); this changes only this suite's scratch copy.
+  await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT now()`);
   process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
@@ -126,6 +188,16 @@ if (!PG_URL) {
   const recipeOn = async (postId: string, title: string) =>
     (await local.query(`INSERT INTO recipes (post_id, title, ingredients, instructions) VALUES ($1, $2, '["a"]'::jsonb, '["b"]'::jsonb) RETURNING id`, [postId, title])).rows[0].id as string;
 
+  const prepCall: Call = async (as, path, body = {}) => {
+    const r = await fetch(base() + path, {
+      method: "POST", headers: { ...testAuthHeader(as), "content-type": "application/json" }, body: JSON.stringify(body),
+      redirect: "manual", signal: AbortSignal.timeout(15_000),
+    });
+    const text = await r.text();
+    assert.ok(r.ok, `preparing: POST ${path} as ${as} -> ${r.status}: ${text.slice(0, 300)}`);
+    return JSON.parse(text);
+  };
+
   const results = new Map<string, { status: number; text: string; named: boolean; rows: number; leaks: string[] }>();
 
   test.before(async () => {
@@ -140,7 +212,8 @@ if (!PG_URL) {
       const caller = await member("canary-caller");
       const callerPost = await post(caller);
       const f: Fixture = { other, otherPost, otherComment, otherRecipe, caller, callerPost };
-      let body = create.body(f);
+      const x = create.prepare ? await create.prepare(f, prepCall) : "";
+      let body = create.body(f, x);
       if (body.remixedRecipeId === "__CALLER_RECIPE__") body = { ...body, remixedRecipeId: await recipeOn(await post(caller), "Caller's remix") };
       const r = await fetch(base() + route, {
         method: "POST", headers: { ...testAuthHeader(caller), "content-type": "application/json" }, body: JSON.stringify(body),
@@ -149,12 +222,12 @@ if (!PG_URL) {
       const text = await r.text();
       let json: unknown = null;
       try { json = JSON.parse(text); } catch { /* not JSON */ }
-      const id = create.names(f, json);
+      const id = create.names(f, json, x);
       // Proof the create really ran (Codex and Greptile, #1928): the row it writes for this caller exists, which an answer that merely
       // echoes the body, or invents an id, cannot fake.
-      // All seven are typed up front, so a query that uses only some of them still runs.
-      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text) ${create.persisted}`;
-      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost, id])).rows[0].count);
+      // All eight are typed up front, so a query that uses only some of them still runs.
+      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text) ${create.persisted}`;
+      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost, id, x])).rows[0].count);
       results.set(route, { status: r.status, text: text.replace(/\s+/g, " ").slice(0, 300), named: Boolean(id) && text.includes(id), rows, leaks: await canary.scan(text, caller) });
     }
   });
