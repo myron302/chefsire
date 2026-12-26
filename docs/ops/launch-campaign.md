@@ -655,7 +655,7 @@ This run took `…KhTD1h`'s two follow-ups, which it handed to the next run at 1
 
 **Measured 2026-12-26:** `tsc --noEmit` reports **953** on `main` (`ebc76fd4`) and on #1955. The one error in a touched file (`pantry/index.tsx`, `setActiveTab` with a `string`) is the same signature on `main`.
 
-**Setup note:** this run needed no database (the new suite is browser-only). `npm ci` and `npx vite build` are enough. Do not run `npm run build`, which regenerates the index files.
+**Setup note:** this run needed no database (the new suite is browser-only). Run `npm ci` and `npx vite build` before the suite. Do not run `npm run build`, which regenerates the index files. **Chromium:** the scheduled-run containers come with Chromium and a matching Playwright, so do not run `playwright install` there (another version will not find that browser). Anywhere else, run `npx playwright install --with-deps chromium` first, as CI does.
 
 **Deploy:** **not verified.** The proxy refused `chefsire.com` at 16:38 UTC. **#1955 is member-visible once deployed:** a signed-in look at `/allergies` (the subtitle reads "Keep a record of your family's allergens") and `/pantry` (the note above the inventory) would close it. Both need a member session, so that is a GPT or Myron check, not a public smoke.
 
