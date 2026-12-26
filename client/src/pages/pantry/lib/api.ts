@@ -29,8 +29,12 @@ export async function fetchAllergenWarnings() {
   const res = await fetch("/api/allergies/pantry/check", {
     credentials: "include",
   });
-  if (!res.ok) return { warnings: [] };
-  return res.json();
+  // A failed check is a failure, never "no warnings": an empty list here would show every item without a badge, which a member
+  // could read as a clean result. Throwing lets the page say the check failed.
+  if (!res.ok) throw new Error(`Allergen check failed (${res.status})`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.warnings)) throw new Error("Allergen check answered without a warnings list");
+  return data;
 }
 
 export async function fetchPantryHousehold() {

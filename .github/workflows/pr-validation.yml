@@ -258,6 +258,9 @@ jobs:
       # GPT's acceptance on #1930: the checklist must be measured at phone width, not only rendered.
       - name: Profile checklist -- on a synthetic owner's profile at 320, 390 and 1280 px it counts only supported fields, its Add button is on screen, uncovered and opens Settings, and the page does not scroll sideways, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/components/profile-completion.browser.test.ts
+      # GPT, #1536, 2026-12-26 09:40 ET: Allergy Profiles promised recipe and barcode safety checks no page runs, and a failed Pantry check showed as "no warnings".
+      - name: Allergen wording -- Pantry says its badges are a limited text match, a failed or malformed check shows as failed with a working Try again, a match keeps its badge, and Allergy Profiles promises no safety check, at 320, 390 and 1280 px in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/pantry/allergen-warning-honesty.browser.test.ts
       # /drinks?q=, /drinks/search?q= and /reviews?q= read the query by splitting wouter's useLocation(), which is the pathname alone (#1924).
       - name: Header search destinations -- /drinks?q=, /drinks/search?q= and /reviews?q= apply the query they are opened with (directly, from the header, and on Back), and Enter on an ambiguous drink query lands on a recipes search that runs it, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/components/header-search-destinations.browser.test.ts
