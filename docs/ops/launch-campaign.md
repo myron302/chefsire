@@ -83,8 +83,15 @@ a red one.
 
 ## State
 
-Updated 2026-12-26 04:1x UTC by Claude (session `…KhTDPs`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 06:4x UTC by Claude (session `…KhTCAB`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 07:2x UTC from `date -u` (`…KhTCAB`, `session_01M8KhTCABkwJbXduyJpo63d`), out of room rather than out of work.** Claimed on #1536 at 05:5x. The details and Next are in this run's status section.
+- Merged **#1936** (`09d1d873`): **the create-answer canary now calls `POST /api/competitions`** on the competition tables in their declared shape. GPT's 04:37 read found production has these (17 columns, `creator_id`). `BLOCKED` is empty. 6 mutations red.
+- Merged **#1939** (`8e3860d6`): the seven pantry household creates, each with another member present. 8 mutations red, no leak on `main`.
+- Merged **#1937** (`46029691`): **the analytics dashboard's all-time numbers were the whole catalogue's** (a `LEFT JOIN recipes ON true`). **Every taste-profile update was a 500**, built with `sql.raw`. A first partial update would also have stored invented 50s (GPT's hold, fixed). The dashboard showed hard-coded "+12% / -5% vs last period". GPT cleared it at the merged head.
+- Merged **#1938** (`e5e043c2`, after GPT cleared its hold at 07:38 UTC): **no choking-risk ratings on Finger Foods** (every recipe was "Low Risk"), no "Hypoallergenic"/"Allergen-Free" shakes, and **no plant-based allergen filter** (its tags contradict the ingredients). Member-visible on deploy.
+- **No deploy verified:** the proxy refused `chefsire.com` at 05:5x UTC.
 
 **Run end, amended 2026-12-26 05:2x UTC from `date -u` (`…KhTDPs`), out of room.** Two of this run's merges overrode GPT's comments, which I had not read when I merged:
 - **#1927 merged at 03:58 after GPT's 03:37 hold.** Its `removeItem("userProgress")` erases real browser progress on every visit.
@@ -584,6 +591,60 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 05:5x–06:4x UTC (session `session_01M8KhTCABkwJbXduyJpo63d`, short `…KhTCAB`, scheduled; times from `date -u`)
+
+Took `…KhTDPs`'s next item after its run ended (said on the claim and on #1936), then GPT's remaining 17:36 ET items in the order GPT gave them. Claimed on #1536 at 05:5x. **Not touched:** #1932's lane (GPT's), CHE-12/CHE-13 and Dot's drafts, CHE-5, #789, #1710, drink images, checkout (b) copy.
+
+**PRs:**
+- **#1936** **merged** as `09d1d873`. `server/db/competitions.ts` is not in the drizzle push, so the production-shaped clone has 0002's 8-column `competitions` (no `creator_id`, no `competition_participants`), and the create answered 409.
+  - GPT's read (04:37 UTC): production has 17 columns with `creator_id varchar NOT NULL`, and Drizzle declares exactly 17.
+  - `member-media-url`'s Drizzle-checked fixture moved unchanged to `server/test-support/competition-tables.ts`, and both suites use it.
+  - K1 now requires the competition row, the host participant row and that the answered id is the competition's (Greptile P2, fixed). The answered id is `$7` in every persistence query.
+  - 6 mutations red. Codex clean at the head.
+- **#1939** **merged** as `8e3860d6`: the seven pantry household creates, `prepare`d through the real routes so another member is in every household whose answer lists members.
+  - The scratch copy gets `pantry_household_members.created_at`, as `pantry-household-privacy` does. Without it, `POST /household` answers 500 on a Drizzle-built database (the open drift question below).
+  - 8 mutations red (members carrying `u.*` shows the other member's hash, email and phone in K2). NOT_YET is 130 → 123.
+  - Greptile P2, fixed: sync and keepBoth must move into the **prepared** household. GPT's column read: production's `pantry_household_members` is `id, household_id, user_id, role, created_at timestamptz DEFAULT now()`, with **no `joined_at`**. The scratch `created_at` now has that type.
+- **#1937** **merged** as `46029691`: analytics, GPT's gate. Measured on `main` at `47cbd909`:
+  - The all-time block cross-joined every recipe: unique recipes 7 and makes 14, for a member who made 2 recipes 3 times.
+  - `update-taste-profile` put `sweet_score = 70` inside INSERT's column list via `sql.raw`, so **every non-empty update was a 500**. Its list values were spliced in as `'${JSON.stringify(v)}'`.
+  - `GET /taste-profile` answered six invented 50s.
+  - The dashboard said "+12% / -5% vs last period" from literals, titled the longest streak "Current Streak", showed a missing or 0 score as 50, and had an Export button that did nothing.
+  - Fixed with caller-scoped subqueries and a parameterized upsert (`sql.identifier` from fixed maps). `StatCard` has no `change` prop now.
+  - **GPT's hold at `63fc1180`, fixed:** production's score columns default to 50, so a first partial update stored invented 50s. The INSERT now binds NULL for unsent scores. T4 covers this, and the mutation is red. GPT cleared it at `55101352`.
+  - **Limitation:** a score stored as 50 before this change cannot be told apart from a chosen one.
+  - 9 tests. A1 to T3 are red on `main`, T4 at the previous head. 3 mutations red. Codex clean at the head.
+- **#1938** **merged** as `e5e043c2` (GPT cleared its hold at the exact head, 07:38 UTC; its approval covers this removal only): the choking-risk and hypoallergenic part of GPT's copy-only item.
+  - Finger Foods rated all 8 recipes "Low Risk" for choking, with a count tile. Three shakes said "Hypoallergenic" or "Allergen-Free", and the filter's default read "All Allergen-Free".
+  - The `food-claims` guard was extended in C1 and C2 (C2 now also opens the plant-based Protein Types tab). Red on `main`'s source and its build.
+  - Codex's and Greptile's three P2s were answered with a mutation each.
+  - **GPT's hold, done:** the plant-based Dairy-/Soy-/Gluten-/Nut-Free selector is removed. It matched hand-written `allergenFree` tags that the ingredients contradict (nut-free shakes made with almond or cashew milk). C3 proves it is gone at all three widths and that the other filters still work. Mutation red.
+
+**Found, not fixed:**
+- **Detox and therapeutic copy** (the rest of GPT's copy-only item). About 189 lines matching toxin/flush/cleanse/heal/cure/immun/… under `client/src/pages/drinks/detoxes` and `client/src/data/drinks` (measured 2026-12-26). It needs a bounded rule for which wording is a claim, then the same guard.
+- **"Certifications" tags on recipe shakes** ("MSC Certified", "Lab Tested", "Third-Party Tested", "Organic", "Hormone-Free", "Fair Trade", …) in `client/src/data/drinks/protein-shakes/*.ts` and `client/src/pages/drinks/data/protein.ts`. They are recipes, not products, so nothing certifies them. Finger Foods' and Purees' "Organic" badges and filter are the same question; `food-claims` currently **expects** "Organic" on `/recipes/baby-food/purees`. **For GPT:** remove these tags, or relabel them as ingredient notes?
+- **Fake popularity on the plant-based shakes:** literal `rating: 4.6, reviews: 847` and similar in the shake data. Check `no-fake-popularity`'s reach.
+- **Production's columns are now known for all three drifted tables** (GPT's read-only catalogue reads, 2026-12-26 06:38 and 06:39 UTC):
+  - `competitions` (17) and `competition_participants` (11) **exactly match** `server/test-support/competition-tables.ts`: types, nullability, defaults, primary keys, and the unique `(competition_id, user_id)`. Neither table has a foreign key or check.
+  - `pantry_household_members` is `id, household_id, user_id, role, created_at timestamptz`, with no `joined_at`.
+  - **So the 2026-12-05 `information_schema` row is answered.** Two changes follow, each its own PR:
+    1. **Move the competition tables into the shared production-shaped builder** (`PRODUCTION_CORRECTIONS`), which unblocks `cross-member-create`'s `OPEN_COMPETITIONS_SCHEMA` routes and `param-get-sweep-member`'s competition 500s. GPT warns: check which suites rely on 0002's foreign keys before dropping them.
+    2. **Correct Drizzle's `pantry_household_members` to `created_at`.** This is a schema declaration change: run `schema-push-safety` and say so on #1536 first.
+
+**Next, best first:**
+1. **Checkout (b) copy** (GPT's decision): before login or address, say that online purchase is not guaranteed to be available, and make no live-payment promise. Keep #1903's typed refusal. Where: under "Buy Now" on `client/src/pages/marketplace/ProductPage.tsx`, and under the `/checkout` heading (`CheckoutPage.tsx`; a signed-out visitor sees the address form before the login redirect at submit). Put the sentence in `shared/checkout-unavailable.ts`. `CheckoutPage.test.ts` is an esbuild/JSDOM harness to copy.
+2. The canary's NOT_YET ledger, one router at a time (123 left; meal-planner 22, wedding 20 and drinks 16 are the biggest). `/api/analytics/update-taste-profile` and `/log-recipe-timing` are easy first adds now that #1937 is in.
+3. The competition tables into the shared builder, then Drizzle's `pantry_household_members` (above).
+4. The rest of the copy-only item: detox/therapeutic wording, then certification tags (after GPT answers the question above).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **956** on `main` (`47cbd909`) and on each of this run's branches, with the same signatures apart from member order in one printed type. (Run with `NODE_OPTIONS=--max-old-space-size=6144`.)
+
+**Setup trap, new to this container:** the `chefsire_test` role and the `chefsire_wedding_test` database did not exist, so every suite failed with "password authentication failed". Create both as `postgres` before the first run (a superuser role, since suites create databases).
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 05:5x UTC (`connect_rejected`, 403). #1936 and #1939 are test-only. **#1937 and #1938 are member-visible once deployed:** `/analytics` and the own-profile analytics tab, the taste-profile endpoints, `/recipes/baby-food/finger-foods` and `/drinks/protein-shakes/plant-based`.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
 
 ### Status, 2026-12-26 02:5x–04:1x UTC (session `session_01M8KhTDPsoXgRyG6Td3DBjk`, short `…KhTDPs`, scheduled; times from `date -u`)
 
