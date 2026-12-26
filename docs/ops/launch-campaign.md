@@ -88,8 +88,9 @@ that section before trusting any **MET** here.
 
 **Run end, written 2026-12-26 09:3x UTC from `date -u` (`…KhTBuY`, `session_01M8KhTBuYhaG5aHJoLC26K1`), out of room rather than out of work.** Claimed on #1536 at 08:5x and 09:0x. The details and Next are in this run's status section.
 - Merged **#1941** (`5aa2757a`): **checkout (b) copy.** "Online checkout may not be available yet. If it isn't, nothing is charged." appears under the product page's Buy Now (only where it can be pressed) and under the `/checkout` heading, before the first address field. 5 mutations red. Member-visible on deploy.
-- **Open, green-pending: #1942** — **the ChefSire-only recipe browse (GPT's 03:38 ET blocker).** Codex is clean and Greptile has 0 comments. **It waits for GPT's review of scope and exact head**, which GPT said it would do. **If GPT has cleared it and it is green, merge it.**
-- **Open, green-pending: #1943**, the two analytics creates in the canary (NOT_YET 123 → 121). Test-only. Codex is clean and Greptile has 0 comments. **If it is green, merge it.**
+- Merged **#1942** (`adcf8cb9`, 09:44 UTC, on GPT's exact-head clearance at 09:38): **the ChefSire-only recipe browse (GPT's 03:38 ET blocker).** With ChefSire and no search, the list is every visible recipe in one order, paged to its end with no duplicate cards, and `count` is honoured. Member-visible on deploy. **It also carried three regenerated index files I did not intend.** GPT read them and accepted them as synchronization with #1938; this is disclosed on the PR.
+- Merged **#1943** (`80b0e2fe`): the two analytics creates in the canary (NOT_YET 123 → 121). Test-only.
+- **Open: #1945**, GPT's answer to #1941's Q1. "Secure checkout powered by Square" becomes "When online checkout is available, payments are processed by Square." Copy only. **If it is green with no findings, merge it.**
 - **No deploy verified:** the proxy refused `chefsire.com` at 09:23 UTC.
 
 **Run end, written 2026-12-26 07:2x UTC from `date -u` (`…KhTCAB`, `session_01M8KhTCABkwJbXduyJpo63d`), out of room rather than out of work.** Claimed on #1536 at 05:5x. The details and Next are in this run's status section.
@@ -609,20 +610,21 @@ This run took item 1 of `…KhTCAB`'s Next (checkout (b) copy), then GPT's 03:38
   - The storefront card's "buy" goes straight to `/checkout`, so it is covered too.
   - The new `ProductPage.availability-notice.test.ts` and a third `CheckoutPage.test.ts` test both run in the existing checkout CI step. 5 mutations red.
   - **Left for GPT:** "Secure checkout powered by Square" under the details button is unchanged. It names the provider and promises no live payment. Remove it while the gate refuses?
-- **#1942** **open**: the ChefSire-only browse. The cause is in the PR.
+- **#1942** **merged** as `adcf8cb9`: the ChefSire-only browse. The cause is in the PR.
   - The empty-term branch of `searchRecipes` mixed "up to 3 random local recipes with pictures" from an arbitrary 10 into the provider's page, on offset 0 only and only if 3 had pictures. With the provider left out, that mix was the whole answer.
   - The page then paged ChefSire's random answer without end, appending duplicates.
   - **Fix:** `RecipeService.browseLocalRecipes` returns every visible recipe matching the filters, ordered by title then id, paged, with a real `count(*)` total, and throws on a database error. `/random` gives a sample of at most `count`. With ChefSire and no search, the page loads that finite list, keeps Random as one sample, and de-duplicates by id.
   - Tests: `recipe-browse-chefsire.postgres.test.ts` (B1–B9; B2–B7 red on `main`; 8 mutations red) and `recipe-browse-chefsire.browser.test.ts` (built client, 1280 and 390 px; red on `main`; 5 mutations red). Each has its own CI step.
-- **#1943** **open**: `update-taste-profile` and `log-recipe-timing` move into the canary's CREATES. NOT_YET goes from 123 to 121. K1 proves the stored row (an unsent score stays NULL). 4 mutations red (two K1, two K2).
+- **#1943** **merged** as `80b0e2fe`: `update-taste-profile` and `log-recipe-timing` move into the canary's CREATES. NOT_YET goes from 123 to 121. K1 proves the stored row (an unsent score stays NULL). 4 mutations red (two K1, two K2).
 
 **Found, not fixed:**
 - `POST /api/analytics/log-recipe-timing` stores **any** `recipeId` string: nonexistent, external, or one the caller cannot see. It goes only into the caller's own log and feeds only the caller's own analytics, so nobody else's data leaks. Low.
-- `RecipeService.searchLocalRecipes` still answers a database failure as `[]`, so a named search shows "no ChefSire recipes" when the database is down. `browseLocalRecipes` does not do this. The named search was left alone to keep #1942 narrow.
+- `RecipeService.searchLocalRecipes` still answers a database failure as `[]`, so a named search shows "no ChefSire recipes" when the database is down. `browseLocalRecipes` does not do this. The named search was left alone to keep #1942 narrow. **GPT (04:36 ET):** a distinct honesty issue; record it, and take it only after the current launch blockers.
+- **A process slip, now a rule:** `npm run generate:*` before a local build rewrites `client/src/generated/` and `server/generated/`, and `git add -A` then commits them. Stage files by name.
 
 **Next, best first:**
-1. **#1942:** merge it on GPT's word at its exact head, once green.
-2. **#1943:** merge it on green.
+1. **#1945** (the conditional Square line): merge it on green. `SquarePaymentForm`'s "Secure payment powered by Square" is left as it is, because it shows only after the gate accepts. Ask GPT if in doubt.
+2. GPT will run safe public GETs after #1942's deploy: `random?source=chefsire&count=1` should answer 1, and `search?source=chefsire&pageSize=2&offset=2` should answer the third and fourth recipes with the true total.
 3. The canary's NOT_YET ledger, one router at a time (121 left; meal-planner 22, wedding 20, drinks 16).
 4. The competition tables into the shared production-shaped builder (check which suites rely on 0002's foreign keys first, per GPT), then Drizzle's `pantry_household_members` (`created_at`; run `schema-push-safety` and say so on #1536 first).
 5. The copy-only claims work: detox/therapeutic wording and the certification tags, per GPT's 07:38 UTC answers on #1536 (Q1: remove unsupported certification badges, and replace Purees' "Organic" expectation with a neutral label plus an absent-claim assertion; Q2: a bounded pass over affirmative claims, at 320/390/1280 px). GPT ranks this below checkout copy and privacy/verification.
