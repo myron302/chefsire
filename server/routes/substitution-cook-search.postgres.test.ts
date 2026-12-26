@@ -2277,23 +2277,8 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["cellophane noodles", "cellophane noodle", "sweet potato cellophane noodles"],
     ["korean buckwheat noodles", "korean buckwheat noodle", "instant korean buckwheat noodles"],
     ["seaweed noodles", "seaweed noodle", "dried seaweed noodles"],
-    ["uni", "sea urchin roe", "uni paste"],
-    ["jalapeños", "jalapeno", "pickled jalapeños"],
-    ["poblano peppers", "poblano pepper", "roasted poblano peppers"],
-    ["fettuccine noodles", "fettuccine", "fresh fettuccine noodles"],
-    ["pappardelle noodles", "pappardelle", "egg pappardelle noodles"],
-    ["chayotes", "chayote", "pickled chayotes"],
-    ["serrano peppers", "serrano pepper", "dried serrano peppers"],
-    ["habaneros", "habanero", "smoked habaneros"],
-    ["creme de violette", "crème de violette", "nonalcoholic creme de violette"],
-    ["cracked-wheat", "cracked wheat", "fine cracked-wheat"],
-    ["bulghur", "bulgur", "fine bulghur"],
-    ["bulgar wheat", "bulgur wheat", "fine bulgar wheat"],
-    ["fenugreek seeds", "fenugreek seed", "toasted fenugreek seeds"],
-    ["porcini mushrooms", "porcini", "dried porcini mushrooms"],
-    ["enoki mushrooms", "enoki mushroom", "pickled enoki mushrooms"],
   ].entries()) {
-    const ownerId = "reviewed-literal-alias-owner-" + i;
+    const ownerId = "reviewed-noodle-owner-" + i;
     const exactId = ownerId + "-exact";
     await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [ownerId, owner]);
     try {
@@ -3003,4 +2988,102 @@ test("literal qualified wording preserves exact owners in mounted Cook requests"
   assert.deepEqual((await read('/after',q)).direct.map((x:any)=>x.id),['row-exact-'+i]);
   assert.deepEqual((await read('/after',q,{diet:'vegan'})).direct,[]);
  }
+});
+
+test("Cook literal aliases: exact labels, qualifiers, diet and legacy remain distinct", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test",
+    "only the isolated local fixture DB is allowed");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+  `);
+  const app = express();
+  app.get("/api/legacy-substitutions", async (req, res, next) => {
+    try {
+      await findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get("/api/substitutions", async (req, res, next) => {
+    try {
+      await findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const request = (params: URLSearchParams) =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+  const search = async (params: URLSearchParams): Promise<Results> => {
+    const response = await request(params);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json() as Promise<Results>;
+  };
+  const paramsFor = (q: string, diet?: string) => {
+    const params = new URLSearchParams({ q, view: "cook" });
+    if (diet !== undefined) params.set("diet", diet);
+    return params;
+  };
+  const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
+
+  const legacyUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions`;
+
+  for (const [i, [input, owner, qualified]] of [
+    ["uni", "sea urchin roe", "uni paste"],
+    ["jalapeños", "jalapeno", "pickled jalapeños"],
+    ["poblano peppers", "poblano pepper", "roasted poblano peppers"],
+    ["fettuccine noodles", "fettuccine", "fresh fettuccine noodles"],
+    ["pappardelle noodles", "pappardelle", "egg pappardelle noodles"],
+    ["chayotes", "chayote", "pickled chayotes"],
+    ["serrano peppers", "serrano pepper", "dried serrano peppers"],
+    ["habaneros", "habanero", "smoked habaneros"],
+    ["creme de violette", "crème de violette", "nonalcoholic creme de violette"],
+    ["cracked-wheat", "cracked wheat", "fine cracked-wheat"],
+    ["bulghur", "bulgur", "fine bulghur"],
+    ["bulgar wheat", "bulgur wheat", "fine bulgar wheat"],
+    ["fenugreek seeds", "fenugreek seed", "toasted fenugreek seeds"],
+    ["porcini mushrooms", "porcini", "dried porcini mushrooms"],
+    ["enoki mushrooms", "enoki mushroom", "pickled enoki mushrooms"],
+  ].entries()) {
+    const ownerId = "reviewed-literal-alias-owner-" + i;
+    const exactId = ownerId + "-exact";
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [ownerId, owner]);
+    try {
+      await client.query(
+        "INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES($1,$2,'Tagged native fixture','[\"vegan\"]'),($3,$2,'Untagged native fixture','[]')",
+        [ownerId + "-tagged", ownerId, ownerId + "-untagged"]);
+      const canonical = await lookup(owner);
+      assert.equal(canonical.ingredient, owner);
+      assert.equal(canonical.direct.length, 2, owner);
+      assert.deepEqual((await lookup(input.toUpperCase().replace(" ", "  "))).direct, canonical.direct, input);
+      assert.deepEqual((await lookup(input, "vegan")).direct.map(row => row.id), [ownerId + "-tagged"]);
+      assert.deepEqual((await lookup(qualified)).direct, [], qualified);
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:input}));
+      assert.equal(legacy.status, 200);
+      assert.ok(!(await legacy.json() as {items: Row[]}).items.some(row => row.id.startsWith(ownerId)));
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [exactId,input]);
+      assert.deepEqual((await lookup(input)).direct, [], "Even an empty exact label wins");
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Exact fixture')", [exactId+"-swap",exactId]);
+      assert.deepEqual((await lookup(input)).direct.map(row=>row.id), [exactId+"-swap"]);
+    } finally {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2)", [ownerId,exactId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2)", [ownerId,exactId]);
+    }
+  }
 });
