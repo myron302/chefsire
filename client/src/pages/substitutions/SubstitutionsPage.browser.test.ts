@@ -492,3 +492,80 @@ test("a recipe opens Cook lookup without losing the original recipe or passing i
     }
   }
 });
+
+test("successful Cook pagination keeps focus when the reader moves away", { timeout: 60_000 }, async (t) => {
+  const path = "/_cook-pagination-focus-test";
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4518, strictPort: true },
+    plugins: [{
+      name: "chef-cook-pagination-focus-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url?.split("?")[0] !== path) return next();
+          try {
+            res.setHeader("Content-Type", "text/html");
+            res.end(await server.transformIndexHtml(path, fixture));
+          } catch (error) {
+            next(error);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const lane of ["direct", "related"] as const) {
+    for (const moveAway of [true, false]) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const row = (id: string) => ({
+        id, ingredient: "miso", text: id, components: [], method: null, ratio: null,
+        context: null, dietTags: [], allergenFlags: [], provenance: [],
+      });
+      let signalStarted!: () => void;
+      let release!: () => void;
+      const requested = new Promise<void>((resolve) => { signalStarted = resolve; });
+      const responseGate = new Promise<void>((resolve) => { release = resolve; });
+      try {
+        await page.route("**/api/substitutions?*", async (route) => {
+          const params = new URL(route.request().url()).searchParams;
+          assert.equal(route.request().method(), "GET");
+          if (params.get(lane + "Cursor")) {
+            signalStarted();
+            await responseGate;
+            return route.fulfill({ json: {
+              [lane]: [row(lane + "-added")],
+              [lane + "Page"]: { nextCursor: null, limited: false },
+            } });
+          }
+          return route.fulfill({ json: {
+            ingredient: "miso",
+            direct: Array.from({ length: 6 }, (_, n) => row("direct-" + n)),
+            related: [row("related-0")], supportedDietTags: ["vegan"], suggestion: null,
+            directPage: { nextCursor: "fixture-direct", limited: false },
+            relatedPage: { nextCursor: "fixture-related", limited: false },
+          } });
+        });
+        await page.goto("http://127.0.0.1:4518" + path + "?q=miso");
+        await page.getByRole("heading", { name: "Swaps for miso" }).waitFor();
+        await page.getByText(lane === "direct" ? "Show 1 more direct swaps" : "Related and reverse matches (1)", { exact: true }).click();
+        const trigger = page.getByRole("button", { name: lane === "direct" ? "Load more direct swaps" : "Load more related matches", exact: true });
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+        await requested;
+        const input = page.getByRole("searchbox", { name: "Ingredient to replace" });
+        if (moveAway) await input.focus();
+        release();
+        const added = page.locator("article").filter({ has: page.getByRole("heading", { name: lane + "-added", exact: true }) });
+        await added.waitFor();
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const expected = moveAway ? input : added;
+        assert.equal(await expected.evaluate((node) => node === document.activeElement), true, lane + (moveAway ? " preserves deliberate search focus" : " moves retained focus to the new card"));
+      } finally {
+        release();
+        await page.close();
+      }
+    }
+  }
+});
