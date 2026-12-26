@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
 import { getCanonicalDrinkRecipeBySlug } from "@/data/drinks/canonical";
 import { recordDrinkRemixActivity } from "@/lib/drinks-activity";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type RemixSource = {
   name?: string;
@@ -316,7 +317,8 @@ export default function SubmitDrinkRecipePage() {
     if (canonicalRecipe) {
       const recipeSource = {
         ...canonicalRecipe.recipe,
-        name: canonicalRecipe.name,
+        // Shown as "Original drink" and used for the draft's default name; the remix links by slug (#1536, GPT 2026-12-26 17:37 UTC).
+        name: detoxRecordDisplayName(canonicalRecipe),
         category: canonicalRecipe.sourceRoute.replace("/drinks/", "").split("/")[0] ?? "smoothies",
         subcategory: canonicalRecipe.sourceRoute.replace("/drinks/", "").split("/")[1] ?? "",
       };

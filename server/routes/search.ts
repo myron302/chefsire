@@ -9,6 +9,7 @@ import { searchRecipes } from "../services/recipes-service";
 import { searchDrinks } from "../services/drinks-service";
 import { db } from "../db";
 import { posts, users } from "@shared/schema";
+import { detoxRecordDisplayName, detoxStoredNameForDisplay } from "@shared/detox-display-names";
 import { and, desc, eq, ilike } from "drizzle-orm";
 import { parseContentSourceFilter } from "@shared/content-source";
 import { optionalAuth } from "../middleware/auth";
@@ -16,7 +17,7 @@ import { viewerIdFrom, visiblePostsCondition } from "../lib/post-visibility";
 
 const router = Router();
 
-type DrinkIndexEntry = { name: string; route: string };
+type DrinkIndexEntry = { name: string; route: string; sourceRoute?: string };
 type DrinkRouteIndexEntry = { route: string; title: string };
 type DrinkRouteSearchEntry = {
   id: string;
@@ -65,6 +66,13 @@ function lookupDrinkRecipeByQuery(index: DrinkIndexFile | null, query: string): 
   const strictKey = normalizeDrinkQuery(query);
   if (strictKey && index.recipes[strictKey]) {
     return index.recipes[strictKey];
+  }
+
+  // A detox juice or tea searched by the name a member reads finds the record stored under its old name.
+  const storedName = detoxStoredNameForDisplay(query);
+  if (storedName) {
+    const stored = index.recipes[normalizeDrinkQuery(storedName)];
+    if (stored) return stored;
   }
 
   const looseKey = normalizeDrinkQueryLoose(query);
@@ -259,7 +267,8 @@ router.get("/autocomplete", validateTrigramSearch, optionalAuth, async (req, res
     const exactDrinkMatch = exactDrinkRecipe
       ? {
           id: `indexed-${normalizeDrinkQuery(exactDrinkRecipe.name)}`,
-          name: exactDrinkRecipe.name,
+          // What a member reads; the id above and the index key stay on the stored name (#1536, GPT 2026-12-26 17:37 UTC).
+          name: detoxRecordDisplayName(exactDrinkRecipe),
           route: exactDrinkRecipe.route,
           type: "drink" as const,
           matchKind: "recipe-exact" as const

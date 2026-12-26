@@ -2650,4 +2650,23 @@ if (!PG_URL) {
       await local.query(`DELETE FROM drink_collections WHERE user_id = $1 AND name LIKE 't-%'`, [ids.creator]);
     }
   });
+
+  // GPT on #1536, 2026-12-26 17:37 UTC: a saved collection shows a renamed detox drink under its display name. The row keeps the slug,
+  // so nothing a member saved changes. Last in the file, and cleaned up, because F counts the free collection's items.
+  test("S a saved detox drink is listed under its display name and keeps its slug", async () => {
+    await local.query(`INSERT INTO drink_collection_items (collection_id, drink_slug, added_at) VALUES ($1, 'liver-flush-tonic', now() + interval '1 day')`, [col.free]);
+    try {
+      const r = await get(`/collections/${col.free}`, "nonent");
+      const item = r.json.collection.items.find((i: any) => i.drinkSlug === "liver-flush-tonic");
+      assert.ok(item, r.text);
+      assert.equal(item.drinkName, "Grapefruit Beet Citrus Juice");
+      assert.equal(item.drink?.name, "Grapefruit Beet Citrus Juice");
+      assert.ok(!r.text.includes("Liver Flush Tonic"), "the stored name is not in the answer");
+      const row = await local.query(`SELECT drink_slug FROM drink_collection_items WHERE collection_id = $1 AND drink_slug = 'liver-flush-tonic'`, [col.free]);
+      assert.equal(row.rowCount, 1, "the saved row is unchanged");
+    } finally {
+      await local.query(`DELETE FROM drink_collection_items WHERE collection_id = $1 AND drink_slug = 'liver-flush-tonic'`, [col.free]);
+    }
+  });
+
 }
