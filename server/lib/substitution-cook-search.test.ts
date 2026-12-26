@@ -428,3 +428,16 @@ test("reviewed pantry spellings do not collapse ingredient forms or varieties", 
     assert.equal(cookIngredientFallback(q), q);
   }
 });
+
+test("literal quantity and use phrasing keeps the original qualified owner", () => {
+  for (const [query, owner] of [
+    ["all-purpose flour for thickening", "all-purpose flour (for thickening)"],
+    ["fresh herbs", "herbs (fresh)"],
+    ["one clove of garlic", "garlic (1 clove)"],
+    ["1 clove garlic", "garlic (1 clove)"],
+    ["beef or chicken broth", "broth (beef or chicken)"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(query)), owner);
+  for (const query of ["two cloves of garlic", "dried herbs", "all-purpose flour for baking", "chicken broth", "beef broth"]) {
+    assert.equal(cookIngredientFallback(query), query);
+  }
+});

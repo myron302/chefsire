@@ -2357,6 +2357,44 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ('fixture-exact-ladyfingers-swap','fixture-exact-ladyfingers','Different exact swap')");
   assert.deepEqual((await lookup("ladyfingers")).direct.map(row => row.id), ["fixture-exact-ladyfingers-swap"]);
 
+  // Match only the reviewed literal phrasings; keep exact qualified owners authoritative.
+  {
+    const cases = [
+      ["all-purpose flour for thickening", "all-purpose flour (for thickening)", "thicken-flour"],
+      ["fresh herbs", "herbs (fresh)", "fresh-herbs"],
+      ["one clove of garlic", "garlic (1 clove)", "one-clove"],
+      ["1 clove garlic", "garlic (1 clove)", "one-clove"],
+      ["beef or chicken broth", "broth (beef or chicken)", "either-broth"],
+    ] as const;
+    const owners = new Map(cases.map(([, owner, id]) => [id, owner]));
+    for (const [id, owner] of owners) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-" + id, owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,components,diet_tags)
+        VALUES($1,$2,'Reviewed component fixture','[{"item":"fixture powder","amount":0.5,"unit":"cup"}]','["vegan"]')`,
+        ["phrase-swap-" + id, "phrase-" + id]);
+    }
+    for (const [query, owner, id] of cases) {
+      const result = await lookup(query);
+      assert.deepEqual(result.direct.map(row => row.id), ["phrase-swap-" + id], query);
+      assert.deepEqual(result.direct, (await lookup(owner)).direct, query);
+      assert.deepEqual((await search(pageParams(query))).direct, result.direct, query);
+      assert.deepEqual((await lookup(query, "vegan")).direct, result.direct, query);
+    }
+    for (const [n, control] of ["two cloves of garlic", "dried herbs", "all-purpose flour for baking", "chicken broth"].entries()) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-control-" + n, control]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Different use fixture')",
+        ["phrase-control-swap-" + n, "phrase-control-" + n]);
+      assert.deepEqual((await lookup(control)).direct.map(row => row.id), ["phrase-control-swap-" + n]);
+    }
+    for (const [n, [query]] of cases.entries()) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-exact-" + n, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Exact owner fixture')",
+        ["phrase-exact-swap-" + n, "phrase-exact-" + n]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), ["phrase-exact-swap-" + n]);
+      assert.deepEqual((await lookup(query, "vegan")).direct, [], "diet filter must not fall through to the alias");
+    }
+  }
+
 });
 
 test("cook related continuation recovers displaced rows without changing direct or legacy Cook pages", {
