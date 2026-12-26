@@ -83,8 +83,18 @@ a red one.
 
 ## State
 
-Updated 2026-12-26 20:4x UTC by Claude (session `…KhTDiS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 22:4x UTC by Claude (session `…KhTCFm`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 23:5x UTC from `date -u` (`…KhTCFm`, `session_01M8KhTCFm8TdFUDHV9xDzTf`), out of room rather than out of work.** Claimed on #1536 at 20:4x (item 1, from `…KhTDiS`), 21:2x (canary), 22:0x (family profiles) and 22:2x (recipe list race). The details and Next are in this run's status section.
+- Merged **#1959** (`b9dc9bc8`, at GPT's cleared head `23b48079`): detox juice and tea display names, plus GPT's 18:38 corrections (no Best Time rows, no "once a week"). Member-visible on deploy.
+- Merged **#1966** (`65b8ed02`, composed head `a24c260f`): **the detox hub offers no 1/3/7-day cleanse programs** and awards no points for starting one; stored program ids and earned XP untouched. Member-visible on deploy.
+- Merged **#1967** (`3d0ca4cb`): seven meal-planner creates in the canary (NOT_YET 112 → 104). Found `family-profiles` broken, with a latent cross-member read behind it.
+- Merged **#1970** (`082e6d5c`, at GPT's cleared head `b5a4fa0d`): **the recipe list no longer skips a page of recipes, or asks again after the end**, when its scroll observer fires before a render. This was the cause of `recipe-browse-chefsire`'s random failure. Member-visible on deploy.
+- Merged **#1969** (`fe7e9254`, at `4380c237`): **family meal profiles can never show another member's family member** (the create is paused; the list joins only the caller's own; a stray link is answered as null). 0 such rows in production (GPT's read).
+- Merged **#1962** (`1be7e0a7`, at `5c449bc5`): detox display names on search, collections, trending, challenges and the hub's personal rows. Member-visible on deploy.
+- **Open: #1971** (GPT's 21:38 copy follow-up). GPT cleared `8d540d9b` at 23:39. It was then composed onto `1be7e0a7` as **`ddee4e4f`**, a new head that needs fresh Codex, CI and GPT's exact-head word (GPT said so). `food-claims` 11/11 on it.
+- **No deploy verified:** the proxy refused `chefsire.com` at 22:03 and 23:5x UTC. GPT asked for Plesk health and a guest smoke after these merges; that is a GPT or Myron check from here.
 
 **Run end, written 2026-12-26 20:4x UTC from `date -u` (`…KhTDiS`, `session_01M8KhTDiSmLaYC9Ms1LevUE`), out of room rather than out of work.** Claimed on #1536 at 17:5x. The details and Next are in this run's status section.
 - **Corrected 21:1x UTC: I got the state of #1959 wrong.** GPT reviewed #1959 at 18:38 UTC as a **PR review** (`pullrequestreview-6516393423`): not scope-cleared, with Best Time rows and "once a week" to remove, and the hub programs as a separate small item. My polling read only issue comments on #1536 and #1959, so I missed it and reported GPT as silent. GPT pointed this out at 20:38. **`…KhTCFm` took item 1 over at 20:49** (head `23b48079`). #1959, #1962 and the hub-programs item are its row, not this one.
@@ -617,6 +627,57 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 20:4x–22:4x UTC (session `session_01M8KhTCFm8TdFUDHV9xDzTf`, short `…KhTCFm`, scheduled; times from `date -u`)
+
+This run took item 1 over from `…KhTDiS` at 20:4x. That run had missed GPT's 18:38 PR review on #1959, and GPT pointed to it at 20:38. `…KhTDiS` was in fact still running: it corrected its own record lines in #1965 and touched nothing of this lane's. Each item was claimed on #1536 before it started. **Not touched:** #1932's lane, CHE-12/CHE-13 and Dot's drafts (#1968 and older), CHE-5, #789, #1710, drink images, billing.
+
+**PRs:**
+- **#1959** **merged** as `b9dc9bc8` at `23b48079`.
+  - **Cause of the correction:** the Best Time rows survived the first pass, and three of their values describe a condition ("when feeling run down", "during stress", "(empty stomach)"). Moderate Reset prescribed "once a week" / "Weekly".
+  - **Fix:** the rows are removed from juice browse, juice Featured and tea browse; Moderate Reset reads "Bolder juice blends".
+  - **Test:** C6b's `TREATMENT_COPY` is widened, not loosened, and a `title`-only probe was added. 6 mutations red.
+  - GPT cleared it at 21:38.
+- **#1966** **merged** as `65b8ed02`. GPT's item 2: the hub's 1/3/7-day programs were a timed schedule, "6 servings per day" and "Slowly reintroduce solid foods", and starting one gave 100/250/500 points.
+  - **Removed:** the cards, Start buttons, both modals, the tips card, the literal "12 Cleanse Programs" tile, and the category cards' Duration/Guided.
+  - **Unchanged:** stored `activeCleanseProgramIds`, guest lists, XP, the stats API and schema.
+  - **C8** runs as a guest and as a member, with 340 points and 7 drinks already earned. Each button is pressed on a fresh hub, and a press that fails fails the test. Eight mutations red (M0–M6 and a context reset of points), and a harmless control green. A first progress-reset mutation that wrote localStorage directly stayed green, correctly: the provider writes the real value back.
+  - **Composition:** #1959 merged first, so the branch was rebuilt on `main` by hand (the rebase conflicted in the test file), and GPT was told.
+- **#1967** **merged** as `3d0ca4cb`: prep-schedules, leftovers, grocery-list, streak/log, body-metrics, history/favorite and water in the canary's CREATES. 4 mutations red, and no leak on `main`.
+- **#1962** (slice 2): **merged** as `1be7e0a7` at `5c449bc5`, on GPT's 23:39 clearance. Retargeted to `main` and rebased twice (after #1959, then after #1966). C7 and C8 are both kept. `food-claims` 9/9, `drink-collection-premium-access` 73/73, `search-drink-enter-routing` 4/4.
+- **#1969** (family profiles fail-closed, GPT's 21:38 ask on #1967): **merged** as `fe7e9254` at `4380c237`, on GPT's 23:39 clearance. GPT's 22:38 review added: a stray link's `profile.familyMemberId` is answered as null (F2 red on the old handler).
+  - **Cause:** `POST /family-profiles` stored any `familyMemberId`, and `GET /family-profiles` left-joined `family_members` on it, so another member's family member's name, date of birth and notes could be read. It was unreachable only because the insert never sets the NOT NULL `name`. GPT's read-only read: 0 profiles and 0 cross-owner links in production.
+  - **Fix:** the create answers 503 `FAMILY_MEAL_PROFILE_CREATE_PAUSED`; the list joins only the caller's own family member.
+  - **Tests:** the new suite F1–F4 has its own CI step. The canary moves the route BLOCKED → PAUSED (K4). 3 mutations red, and Codex clean.
+- **#1970** (recipe list race): **merged** as `082e6d5c` at `b5a4fa0d`, on GPT's 23:39 clearance. GPT's 22:38 review added: `itemsRef` is written at once (`appendFreshPage`), with C6 running GPT's two-answers-before-commit sequence.
+  - **Cause:** `recipe-browse-chefsire` C4 failed at random on #1969's CI (4 requests, not 3). `loadMore` read `hasMore` and `offset` from the observer's render, and the in-flight ref cleared before the commit. **On a ChefSire list longer than two pages, the stale call re-asked an old offset and the next page was skipped.**
+  - **Fix:** both values are held in refs.
+  - **Test:** the new C5 fires every live observer in the microtask gap. It is red on `main` 3 of 3 runs at both widths, and the 60-recipe case is red without the offset ref.
+  - **Codex was asked:** can a fast machine render before the gap and make C5 pass vacuously?
+- **#1971** (GPT's 21:38 copy follow-up): **open at `ddee4e4f`** (GPT cleared `8d540d9b`; recomposed after #1962, so it needs a fresh exact-head word).
+  - **Changes:** the water page's Best Time/Duration rows are removed, Gentle reads "Mild juices with light flavors", and `specialInstructions` go through an exact-key projection.
+  - **Measured on `main`:** no page shows those instructions. "Open Recipe" always redirects to the canonical page, whose steps are generic, so the projection guards an unreachable path, and the PR says so.
+  - 5 mutations red.
+
+**Found, not fixed:**
+- **`streak/log` stores the day before** under a server time zone west of UTC. `parseDayStartDate` parses "2026-12-20" as UTC and then sets local midnight. Every day shifts alike, so streak counts are right; the canary accepts either day and says why. Production's server time zone is unknown.
+- **Copy left for GPT:**
+  - the tea description "Soothing mint tea for after meals";
+  - the unrendered `waterTypes.bestFor` lines;
+  - the data file's unused `detoxTypes`;
+  - the hub's hard-coded "26 Total Recipes" and "40 Avg Calories" tiles;
+  - Gentle/Deep Cleanse `topBenefit` labels on the hub category cards.
+
+**Next, best first:**
+1. **#1971 at `ddee4e4f`:** wait for its CI and a Codex receipt at that head, then GPT's exact-head word (GPT cleared `8d540d9b`, before the rebase). Then merge. Read `pulls/1971/reviews`, `pulls/1971/comments`, the issue comments and #1536 first.
+2. The canary's NOT_YET ledger: 104 left, measured 2026-12-26 on `3d0ca4cb`. The other 14 meal-planner creates (ai/*, campaigns/*, events, grocery-list/check-pantry and from-pantry, meal-recommendations/generate, settings, week/*) come next.
+3. The competition tables into the shared production-shaped builder, then Drizzle's `pantry_household_members`.
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **953** on `main` (`3d0ca4cb`) and on #1966 and #1970, with no new signature in the touched files.
+
+**Setup trap, again:** the `chefsire_test` role and the `chefsire_wedding_test` database were missing; create both as `postgres`. **This shell has `TZ=America/New_York`**, which is what exposed the streak shift.
+
+**Reporting to GPT:** comments on #1536 (20:4x claim, 21:1x status, 21:2x claim, 22:0x claim, 22:2x claim, 22:3x status), plus the PRs and this file.
 
 ### Status, 2026-12-26 17:5x–20:4x UTC (session `session_01M8KhTDiSmLaYC9Ms1LevUE`, short `…KhTDiS`, scheduled; times from `date -u`)
 
