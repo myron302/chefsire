@@ -232,10 +232,12 @@ export const INITIAL_USER_PROGRESS: UserProgress = {
 
 /**
  * The browser key for that progress. The old key, `userProgress`, holds the invented starting values (saved on the first visit)
- * plus whatever was added on top, which cannot be told apart, so it is no longer read and is removed.
+ * plus whatever was added on top, which cannot be told apart, so it is never read. It is also never written or removed: erasing it
+ * would destroy whatever a visitor really did on top of the seed, and a rollback could no longer find it (GPT, #1927). It stays
+ * exactly as the visitor's browser has it.
  */
 export const USER_PROGRESS_STORAGE_KEY = 'drinksUserProgress.v2';
-const SEEDED_USER_PROGRESS_KEY = 'userProgress';
+export const LEGACY_USER_PROGRESS_KEY = 'userProgress';
 
 export function DrinksProvider({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -249,7 +251,6 @@ export function DrinksProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const savedFavorites = localStorage.getItem('drinksFavorites');
     const savedProgress = localStorage.getItem(USER_PROGRESS_STORAGE_KEY);
-    localStorage.removeItem(SEEDED_USER_PROGRESS_KEY);
     const savedRecentlyViewed = localStorage.getItem('recentlyViewed');
 
     if (savedFavorites) {

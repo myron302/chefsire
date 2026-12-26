@@ -70,7 +70,7 @@ test("the rules catch the forms that slipped through before", () => {
   for (const sample of samples) assert.ok(RULES.some(([re]) => re.test(sample)), sample);
 });
 
-test("a visitor's drink progress starts at nothing, and the invented starting values are no longer read", async () => {
+test("a visitor's drink progress starts at nothing, and the legacy key is neither read nor touched", async () => {
   const ctx = await import("../../contexts/DrinksContext");
   assert.deepEqual(ctx.INITIAL_USER_PROGRESS, {
     totalDrinksMade: 0, totalPoints: 0, level: 1, currentStreak: 0, achievements: [], favoriteCategories: [], dailyGoalProgress: 0,
@@ -78,6 +78,9 @@ test("a visitor's drink progress starts at nothing, and the invented starting va
   assert.notEqual(ctx.USER_PROGRESS_STORAGE_KEY, "userProgress", "the old key holds the invented values plus later additions");
   const src = readFileSync(path.join(SRC, "contexts/DrinksContext.tsx"), "utf8");
   assert.match(src, /useState<UserProgress>\(INITIAL_USER_PROGRESS\)/, "the provider starts from INITIAL_USER_PROGRESS");
-  assert.match(src, /localStorage\.removeItem\(SEEDED_USER_PROGRESS_KEY\)/, "the seeded copy is removed");
-  assert.doesNotMatch(src, /getItem\((['"])userProgress\1\)/, "the seeded copy is never read");
+  // The legacy key is left exactly as it is: never read, never written, never removed (GPT, #1927). The browser suite
+  // drinks-progress-storage proves it byte for byte; this keeps a removal from coming back unseen.
+  assert.equal(ctx.LEGACY_USER_PROGRESS_KEY, "userProgress");
+  assert.doesNotMatch(src, /removeItem|localStorage\.clear/, "nothing in the provider removes browser storage");
+  assert.doesNotMatch(src, /(getItem|setItem)\(\s*(LEGACY_USER_PROGRESS_KEY|(['"])userProgress\3)/, "the legacy key is never read or written");
 });
