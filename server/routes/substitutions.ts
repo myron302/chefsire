@@ -73,6 +73,8 @@ const UNQUALIFIED_DRIED_PORCINI_PAIR = {"id":"1d8f94ce-c1b2-4d64-b657-3e724ea6fb
 // Suppress only reviewed unqualified catalog imports that are not swaps,
 // including equipment and unrelated recipe companions. Preserve edited rows.
 const REVIEWED_NON_SUBSTITUTE_IMPORTS = [
+  // A bare finished cookie is not a general noodle substitute.
+  {"id":"7d268b6d-e863-4ce3-93b8-85483ac73274","ingredientId":"cc7206fd-b761-4370-a9d9-7d00939455a4","text":"cookie (general)","signature":"chow mein noodle => cookie | context:general","context":"general","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"1d486d14","ingredient_processed_id":"3d0f048f","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},
   // An unspecified liquid is not a usable substitute for cremini mushrooms.
   {"id":"34c25fce-5734-4b1e-861d-482f004521ea","ingredientId":"b33a3545-76a8-4f03-8a37-e339c337bb76","text":"liquid (general)","signature":"cremini mushroom => liquid | context:general","context":"general","components":[{"item":"liquid"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"40263544","ingredient_processed_id":"88f0d304","substitution_original_id":"755fbfd1","substitution_processed_id":"dde25e8b"}]},
   {"id": "7d1e65d2-6e62-4c40-9bcc-5bed41154289", "ingredientId": "1ab41c16-72a9-4792-93ba-24e29f1e3e51", "text": "jar (general)", "signature": "tomato paste => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "3bcf3fad", "ingredient_processed_id": "87f9deb7", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}]},

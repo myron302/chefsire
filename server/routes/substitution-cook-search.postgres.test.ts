@@ -1194,6 +1194,38 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2,$3)", fixtureOwners);
     await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2,$3)", fixtureOwners);
   }
+  {
+    const noodleCookie = {"id":"7d268b6d-e863-4ce3-93b8-85483ac73274","ingredientId":"cc7206fd-b761-4370-a9d9-7d00939455a4","text":"cookie (general)","signature":"chow mein noodle => cookie | context:general","context":"general","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"1d486d14","ingredient_processed_id":"3d0f048f","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]};
+    await client.query(
+      "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'chow mein noodle'),('fixture-noodle-pairing-control','other noodle fixture'),('fixture-standalone-cookie','cookie')",
+      [noodleCookie.ingredientId]);
+    await client.query(
+      "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+      [noodleCookie.id,noodleCookie.ingredientId,noodleCookie.text,noodleCookie.signature,JSON.stringify(noodleCookie.components),JSON.stringify(noodleCookie.provenance)]);
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('noodle-cookie-control-one',$1,'chinese wheat noodle'), ('noodle-cookie-control-two',$1,'egg noodle'),
+        ('cookie-different-noodle-owner','fixture-noodle-pairing-control','cookie (general)'),
+        ('cookie-standalone-control','fixture-standalone-cookie','synthetic cookie option');
+    `,[noodleCookie.ingredientId]);
+    const [originalNoodleCookie] = (await client.query("SELECT * FROM substitutions WHERE id=$1",[noodleCookie.id])).rows;
+    const directNoodles = (data: Results) => data.direct.map(row => row.id).sort();
+    assert.deepEqual(directNoodles(await lookup("chow mein noodle")),["noodle-cookie-control-one","noodle-cookie-control-two"]);
+    assert.deepEqual(directNoodles(await search(pageParams("chow mein noodle"))),["noodle-cookie-control-one","noodle-cookie-control-two"]);
+    const oldNoodleResponse = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"chow mein noodle"}));
+    assert.equal(oldNoodleResponse.status,200);
+    const oldNoodle = await oldNoodleResponse.json() as {items:Row[]};
+    assert.deepEqual(oldNoodle.items.map(row=>row.id).sort(),["noodle-cookie-control-one","noodle-cookie-control-two"]);
+    assert.deepEqual(directNoodles(await lookup("cookie")),["cookie-standalone-control"]);
+    assert.ok((await lookup("cookie")).related.some(row=>row.id==="cookie-different-noodle-owner"));
+    assert.ok(!(await lookup("cookie")).related.some(row=>row.id===noodleCookie.id));
+    assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=$1",[noodleCookie.id])).rows,[originalNoodleCookie]);
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[noodleCookie.id,JSON.stringify({action:"Different authored fixture"})]);
+    assert.ok((await lookup("chow mein noodle")).direct.some(row=>row.id===noodleCookie.id),"a later independently authored row is not silently hidden");
+    const fixtureOwners = [noodleCookie.ingredientId, "fixture-noodle-pairing-control", "fixture-standalone-cookie"];
+    await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2,$3)", fixtureOwners);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2,$3)", fixtureOwners);
+  }
   const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
   await client.query(
     "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'dessert wine'),('fixture-wine-pairing-control','other dessert drink'),('fixture-coffee-ingredient','coffee')",
