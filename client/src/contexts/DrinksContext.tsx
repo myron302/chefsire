@@ -215,26 +215,41 @@ const SAMPLE_DRINKS: DrinkItem[] = [
   }
 ];
 
+/**
+ * Where a visitor's drink progress starts: nothing. It used to start at 47 drinks made, 2,850 points, level 12, a 5-day streak and
+ * four achievements, for every visitor, signed in or not, and every drinks page that shows progress showed those (2026-12-26).
+ * It is kept in this browser only; no server knows it.
+ */
+export const INITIAL_USER_PROGRESS: UserProgress = {
+  totalDrinksMade: 0,
+  totalPoints: 0,
+  level: 1,
+  currentStreak: 0,
+  achievements: [],
+  favoriteCategories: [],
+  dailyGoalProgress: 0,
+};
+
+/**
+ * The browser key for that progress. The old key, `userProgress`, holds the invented starting values (saved on the first visit)
+ * plus whatever was added on top, which cannot be told apart, so it is no longer read and is removed.
+ */
+export const USER_PROGRESS_STORAGE_KEY = 'drinksUserProgress.v2';
+const SEEDED_USER_PROGRESS_KEY = 'userProgress';
+
 export function DrinksProvider({ children }: { children: React.ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<DrinkItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [favorites, setFavorites] = useState<DrinkItem[]>([]);
   const [recentlyViewed, setRecentlyViewed] = useState<DrinkItem[]>([]);
-  const [userProgress, setUserProgress] = useState<UserProgress>({
-    totalDrinksMade: 47,
-    totalPoints: 2850,
-    level: 12,
-    currentStreak: 5,
-    achievements: ['First Drink', 'Green Goddess', 'Protein Master', 'Week Warrior'],
-    favoriteCategories: ['smoothies', 'protein-shakes'],
-    dailyGoalProgress: 75
-  });
+  const [userProgress, setUserProgress] = useState<UserProgress>(INITIAL_USER_PROGRESS);
 
   // Load saved data from localStorage
   useEffect(() => {
     const savedFavorites = localStorage.getItem('drinksFavorites');
-    const savedProgress = localStorage.getItem('userProgress');
+    const savedProgress = localStorage.getItem(USER_PROGRESS_STORAGE_KEY);
+    localStorage.removeItem(SEEDED_USER_PROGRESS_KEY);
     const savedRecentlyViewed = localStorage.getItem('recentlyViewed');
 
     if (savedFavorites) {
@@ -254,7 +269,7 @@ export function DrinksProvider({ children }: { children: React.ReactNode }) {
   }, [favorites]);
 
   useEffect(() => {
-    localStorage.setItem('userProgress', JSON.stringify(userProgress));
+    localStorage.setItem(USER_PROGRESS_STORAGE_KEY, JSON.stringify(userProgress));
   }, [userProgress]);
 
   useEffect(() => {

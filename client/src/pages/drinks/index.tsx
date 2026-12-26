@@ -187,13 +187,6 @@ const featuredRecipes = [
 
 const sortedDrinkCategories = sortByName(drinkCategories);
 
-const userStats = {
-  recipesCreated: 23,
-  favoritesSaved: 89,
-  totalViews: 2431,
-  streak: 7
-};
-
 export default function DrinksPage() {
   const [, setLocation] = useLocation();
   // Query-driven filter: /drinks?q=rum. wouter's useLocation() is the pathname alone, so splitting it on "?" never found a query
@@ -256,13 +249,7 @@ export default function DrinksPage() {
   }, [normalizedQ]);
 
   const [hoveredCategory, setHoveredCategory] = useState(null);
-  const [showStats, setShowStats] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShowStats(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
 
   const clearSearch = () => {
     setSearchQuery("");
@@ -423,41 +410,8 @@ export default function DrinksPage() {
             </p>
           </div>
 
-          {showStats && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <ChefHat className="h-8 w-8 mx-auto mb-2 text-yellow-300" />
-                  <div className="text-2xl font-bold">{userStats.recipesCreated}</div>
-                  <div className="text-sm text-blue-100">Recipes Created</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Heart className="h-8 w-8 mx-auto mb-2 text-pink-300" />
-                  <div className="text-2xl font-bold">{userStats.favoritesSaved}</div>
-                  <div className="text-sm text-blue-100">Favorites Saved</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Eye className="h-8 w-8 mx-auto mb-2 text-purple-300" />
-                  <div className="text-2xl font-bold">{Number(userStats.totalViews ?? 0).toLocaleString()}</div>
-                  <div className="text-sm text-blue-100">Recipe Views</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Flame className="h-8 w-8 mx-auto mb-2 text-orange-300" />
-                  <div className="text-2xl font-bold">{userStats.streak}</div>
-                  <div className="text-sm text-blue-100">Day Streak</div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
+          {/* A "your stats" row stood here: Recipes Created 23, Favorites Saved 89, Recipe Views 2,431, Day Streak 7, the same
+              invented numbers for every visitor, signed in or not. Nothing on the hub knows a member's drink stats. */}
         </div>
       </div>
 
