@@ -7,6 +7,75 @@ const fixture = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head><body><main id="fixture"></main><script type="module" src="/src/pages/substitutions/SubstitutionsPage.browser.fixture.tsx"></script></body></html>`;
 
+test("Cook opens valid ingredient deep links without changing ordinary or malformed searches", { timeout: 60_000 }, async (t) => {
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4515, strictPort: true },
+    plugins: [{
+      name: "chef-cook-deep-link-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url?.split("?")[0] !== "/substitutions") return next();
+          try {
+            // The fixture must render even when the address-bar query has invalid UTF-8.
+            const html = await server.transformIndexHtml("/substitutions", fixture);
+            res.setHeader("Content-Type", "text/html");
+            res.end(html);
+          } catch (err) {
+            next(err);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const width of [390, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      const requested: string[] = [];
+      await page.route("**/api/substitutions?*", (route) => {
+        const request = route.request();
+        assert.equal(request.method(), "GET");
+        const q = new URL(request.url()).searchParams.get("q")!;
+        requested.push(q);
+        return route.fulfill({ json: { ingredient: q, direct: [
+          { id: q, ingredient: q, text: "Fixture swap", components: [], method: null, ratio: null, context: null,
+            dietTags: [], allergenFlags: [], provenance: [] },
+        ], related: [], suggestion: null, supportedDietTags: ["vegan"] } });
+      });
+      const link = "http://127.0.0.1:4515/substitutions";
+      const input = page.getByLabel("Ingredient to replace", { exact: true });
+      for (const [suffix, term] of [["?q=Buttermilk", "Buttermilk"], ["?q=Cr%C3%A8me%20fra%C3%AEche", "Crème fraîche"], ["?q=50%25+cocoa&other=%ZZ", "50% cocoa"]]) {
+        const before = requested.length;
+        await page.goto(link + suffix);
+        await page.getByRole("heading", { name: "Swaps for " + term }).waitFor();
+        assert.equal(await input.inputValue(), term);
+        assert.deepEqual(requested.slice(before), [term]);
+        assert.equal(await page.getByRole("checkbox", { name: "Vegan" }).isChecked(), false);
+      }
+      for (const suffix of ["", "?q=%20", "?q=A", "?q=Egg&q=Milk", "?q=" + "a".repeat(81), "?q=Egg%00", "?q=%E0%A4", "?q=%ZZ", "?q=Egg%2", "?q=Egg%09", "?q=%09Egg", "?q=Egg&%71=Milk", "?diet=vegan"]) {
+        const before = requested.length;
+        await page.goto(link + suffix);
+        assert.equal(await input.inputValue(), "");
+        // Test the absence of a scheduled API call beyond the search debounce.
+        await page.waitForTimeout(350);
+        assert.equal(requested.length, before);
+      }
+      await page.goto(link + "?q=Egg%20%26%20milk");
+      await page.getByRole("heading", { name: "Swaps for Egg & milk" }).waitFor();
+      await input.fill("Miso");
+      await page.getByRole("heading", { name: "Swaps for Miso" }).waitFor();
+      assert.equal(await input.inputValue(), "Miso");
+      assert.equal(new URL(page.url()).searchParams.get("q"), "Egg & milk");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_000 }, async (t) => {
   const preview = await createServer({
     server: { host: "127.0.0.1", port: 4513, strictPort: true },
