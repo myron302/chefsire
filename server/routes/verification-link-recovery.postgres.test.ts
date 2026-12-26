@@ -16,6 +16,7 @@
  *  R6  every answer of GET and POST /api/auth/verify-email (the form, each error, and the limiter's 429) carries the server-page
  *      headers, and the public resend answer stays the same generic 200 whatever happened inside;
  *  R8  a resend retires only the asking account's links: another member's earlier link survives;
+ *  R9  a link lives 30 minutes, production's measured life (GPT, #1536, 2026-12-25 17:36 ET), on the schema as drizzle-kit pushes it;
  *  R7  the real form, under those headers, in Chromium at 320, 390 and 1280 px: nothing overflows sideways, the field and button
  *      are on screen, the page runs no script and is not blocked by its own policy, and submitting it verifies the account.
  *
@@ -283,6 +284,19 @@ if (!PG_URL) {
   const assertServerPage = (r: { status: number; headers: Headers }, what: string) => {
     for (const [name, want] of Object.entries(SERVER_PAGE)) assert.match(r.headers.get(name) ?? "(missing)", want, `${what} (${r.status}): ${name}`);
   };
+
+  test("R9: a link lives 30 minutes, as in production, and an expired one is refused", async () => {
+    const m = await withLink("lifetime");
+    const [row] = (await local.query(
+      `SELECT extract(epoch FROM expires_at - created_at) AS seconds FROM email_verification_tokens WHERE token_hash = $1`, [AuthService.hashToken(m.first)],
+    )).rows;
+    assert.ok(row, "the delivered link is stored");
+    assert.ok(Math.abs(Number(row.seconds) - 30 * 60) <= 5, `a link lives ${row.seconds}s, not 1800s`);
+    // Past its life, the same link is refused and the account stays unverified.
+    await local.query(`UPDATE email_verification_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = $1`, [AuthService.hashToken(m.first)]);
+    assert.equal((await redeem(m.first)).status, 400);
+    assert.equal(await verified(m.id), false);
+  });
 
   test("R8: a resend retires only the asking account's links: another member's earlier link survives it", async () => {
     // Found by an independent review of #1898: without the account condition, every resend deleted EVERY account's older tokens,

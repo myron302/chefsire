@@ -137,7 +137,7 @@ export async function sendVerificationEmail(to: string, link: string) {
           Verify Email
         </a>
       </p>
-      <p>This link expires in 24 hours. If you didn't sign up, ignore this message.</p>
+      <p>This link expires in 30 minutes. If you didn't sign up, ignore this message.</p>
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
       <p style="font-size:12px;color:#666">ChefSire • Royal Guard</p>
     </div>
