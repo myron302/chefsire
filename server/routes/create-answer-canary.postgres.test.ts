@@ -23,7 +23,8 @@
  * 2026-12-26 (`…KhTCAB`) it also calls `POST /api/competitions`, on the competition tables in their declared shape, which GPT's read-only
  * catalogue read (04:37 UTC) found production has (test-support/competition-tables.ts). Before, the clone held 0002's older table and the
  * create answered 409, so it was listed as BLOCKED and its answer was never scanned. And the seven pantry household creates (PANTRY below),
- * each prepared through the real routes so that another member is in the household whose answer lists its members.
+ * each prepared through the real routes so that another member is in the household whose answer lists its members. And, since
+ * 2026-12-26 (`…KhTBuY`), the two analytics writes.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -131,6 +132,12 @@ const CREATES: Record<string, Create> = {
   // competition's (Greptile on #1936: the participant's id, or an invented one, passed before).
   "/api/competitions": { persisted: "SELECT count(*) FROM competitions c JOIN competition_participants p ON p.competition_id = c.id AND p.user_id = $1 AND p.role = 'host' WHERE c.id = $7 AND c.creator_id = $1 AND c.title = 'Canary cook-off'",
     body: () => ({ title: "Canary cook-off", themeName: "soup", timeLimitMinutes: 30, minOfficialVoters: 2 }), names: (_f, j) => String(j?.id ?? "") },
+  // Analytics (2026-12-26, `…KhTBuY`), now that #1937 made the taste-profile update work. Both answer only `{"success":true}`, so the row
+  // is the proof: the score and list sent are stored for the caller, and the timing names the other member's recipe.
+  "/api/analytics/update-taste-profile": { persisted: "SELECT count(*) FROM taste_profiles WHERE user_id = $1 AND sweet_score = 61 AND salty_score IS NULL AND favorite_ingredients = '[\"canary basil\"]'::jsonb",
+    body: () => ({ tasteScores: { sweet: 61 }, preferences: { favoriteIngredients: ["canary basil"] } }), names: () => '"success":true' },
+  "/api/analytics/log-recipe-timing": { persisted: "SELECT count(*) FROM recipe_timing_log WHERE user_id = $1 AND recipe_id = $5",
+    body: (f) => ({ recipeId: f.otherRecipe, context: { source: "canary" } }), names: () => '"success":true' },
   "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
   ...PANTRY,
 };
