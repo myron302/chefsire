@@ -26,6 +26,21 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["extra-virgin olive oil", "extra virgin olive oil"],
+  ["red-wine vinegar", "red wine vinegar"],
+  ["white-wine vinegar", "white wine vinegar"],
+  ["apple-cider vinegar", "apple cider vinegar"],
+  ["rice-wine vinegar", "rice wine vinegar"],
+  ["garbanzo beans", "garbanzo bean"],
+  ["chili flakes", "chili flake"],
+  ["red pepper flakes", "red pepper flake"],
+  ["canned tomatoes", "canned tomato"],
+  ["crushed tomatoes", "crushed tomato"],
+  ["pears", "pear"],
+  ["dried pears", "dried pear"],
+  ["dried figs", "dried fig"],
+  ["prunes", "prune"],
+  ["raspberries", "raspberry"],
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],
