@@ -2387,6 +2387,49 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
 
+  {
+    const rows = [{"id":"1f6a9f49-012a-49a9-aa31-c3793059c396","text":"salt (general)","signature":"seasoned rice vinegar => salt | context:general","context":"general","components":[{"item":"salt"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e69a15d0","ingredient_processed_id":"3adb52be","substitution_original_id":"305e275e","substitution_processed_id":"31c14cda"}],"ingredientId":"1f74ff83-5aee-4fd8-9dea-1c5df4197d86"},{"id":"1f209299-232a-4311-8ba4-b491588c938c","text":"sugar (general)","signature":"seasoned rice vinegar => sugar | context:general","context":"general","components":[{"item":"sugar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e69a15d0","ingredient_processed_id":"3adb52be","substitution_original_id":"b114aa9f","substitution_processed_id":"1c8db4ed"}],"ingredientId":"1f74ff83-5aee-4fd8-9dea-1c5df4197d86"},{"id":"df5afa66-e387-44fe-9d4b-48f11a885f07","text":"vodka (general)","signature":"seasoned rice vinegar => vodka | context:general","context":"general","components":[{"item":"vodka"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e69a15d0","ingredient_processed_id":"3adb52be","substitution_original_id":"f30192ec","substitution_processed_id":"6c82d0b3"}],"ingredientId":"1f74ff83-5aee-4fd8-9dea-1c5df4197d86"},{"id":"5e2d7f44-c2fe-4103-a70f-9918d140d121","text":"jar (general)","signature":"sea salt => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"67f2714a","ingredient_processed_id":"13a7dda3","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"a66e2ea0-0f92-445a-b759-f5590186f95c"}];
+    const cases = [
+      { ingredient: "seasoned rice vinegar", owner: rows[0].ingredientId, keep: "white rice vinegar" },
+      { ingredient: "sea salt", owner: rows[3].ingredientId, keep: "kosher salt" },
+    ];
+    const others = "fixture-pantry-guard-other";
+    const fixtureOwners = [...cases.map(x => x.owner), others];
+    try {
+      for (const { ingredient, owner, keep } of cases) {
+        await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [owner,ingredient]);
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,$3)", [owner+"-kept",owner,keep]);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'other fixture ingredient')", [others]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'jar (general)')", [others+"-jar",others]);
+      for (const row of rows) {
+        await client.query(
+          "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+          [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+      }
+      for (const { ingredient, owner } of cases) {
+        assert.deepEqual((await lookup(ingredient)).direct.map(row=>row.id), [owner+"-kept"], ingredient);
+        assert.deepEqual((await search(pageParams(ingredient))).direct.map(row=>row.id), [owner+"-kept"]);
+        const legacy = await fetch(legacyUrl+"?"+new URLSearchParams({ingredient}));
+        assert.equal(legacy.status,200);
+        assert.deepEqual((await legacy.json() as {items: {id:string}[]}).items.map(row=>row.id),[owner+"-kept"]);
+      }
+      for (const row of rows) {
+        const target = row.components[0].item;
+        const reverse = await lookup(target);
+        assert.ok(!reverse.related.some(card=>card.id===row.id),row.text);
+        if (target==="jar") assert.ok(reverse.related.some(card=>card.id===others+"-jar"));
+        assert.equal((await client.query("SELECT id FROM substitutions WHERE id=$1",[row.id])).rows.length,1);
+        await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Subsequently authored fixture"})]);
+        const ingredient = cases.find(c=>c.owner===row.ingredientId)!.ingredient;
+        assert.ok((await lookup(ingredient)).direct.some(card=>card.id===row.id),"Author edits must defeat the import pin");
+      }
+    } finally {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2,$3)",fixtureOwners);
+      await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2,$3)",fixtureOwners);
+    }
+  }
+
   // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
