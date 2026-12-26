@@ -42,6 +42,9 @@ const RULES: Array<[RegExp, string]> = [
   // Rendered values.
   [/\{[\w.?]+\.rating\}|\{[\w.?]+\.metadata\.rating\}/, "renders a rating value"],
   [/\{[\w.?]+\.reviews\}|\breviews<\/span>/, "renders a review count"],
+  // A member's own numbers written into the page: the drinks hub showed every visitor "Recipes Created 23, Favorites Saved 89,
+  // Recipe Views 2,431, Day Streak 7" from `const userStats = { recipesCreated: 23, ... }` (2026-12-26).
+  [/\bconst\s+\w*[Ss]tats\s*=\s*\{\s*\w+\s*:\s*\d/, "hard-coded stats object"],
 ];
 
 test("built-in recipe pages and shared drink code never rank by, label, or show invented ratings/popularity", () => {
@@ -62,6 +65,19 @@ test("the rules catch the forms that slipped through before", () => {
     "<span>{drink.reviews} reviews</span>",
     ".sort((a, b) => (b.reviews || 0) - (a.reviews || 0))",
     "if (activeFilters.includes('trending')) {",
+    "const userStats = {\n  recipesCreated: 23,",
   ];
   for (const sample of samples) assert.ok(RULES.some(([re]) => re.test(sample)), sample);
+});
+
+test("a visitor's drink progress starts at nothing, and the invented starting values are no longer read", async () => {
+  const ctx = await import("../../contexts/DrinksContext");
+  assert.deepEqual(ctx.INITIAL_USER_PROGRESS, {
+    totalDrinksMade: 0, totalPoints: 0, level: 1, currentStreak: 0, achievements: [], favoriteCategories: [], dailyGoalProgress: 0,
+  });
+  assert.notEqual(ctx.USER_PROGRESS_STORAGE_KEY, "userProgress", "the old key holds the invented values plus later additions");
+  const src = readFileSync(path.join(SRC, "contexts/DrinksContext.tsx"), "utf8");
+  assert.match(src, /useState<UserProgress>\(INITIAL_USER_PROGRESS\)/, "the provider starts from INITIAL_USER_PROGRESS");
+  assert.match(src, /localStorage\.removeItem\(SEEDED_USER_PROGRESS_KEY\)/, "the seeded copy is removed");
+  assert.doesNotMatch(src, /getItem\((['"])userProgress\1\)/, "the seeded copy is never read");
 });
