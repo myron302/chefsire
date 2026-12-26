@@ -1165,6 +1165,55 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
   assert.deepEqual(await observedOilRows(),originalOilScope);
 
+  // Withhold exact malformed imports without changing their stored rows.
+  {
+    const imports = [
+      {"id":"cd521a2c-8a92-4a4d-8658-f08f6dba24fd","ingredientId":"5ab90576-7723-4c4e-ae7a-e04a3a436846","text":"stick (general)","signature":"cranberry => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b415cec4","ingredient_processed_id":"333ce62f","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"cranberry"},
+      {"id":"fcf042a9-4496-4309-99fa-d814a2b34edb","ingredientId":"b9f4ec19-198a-4de0-bf6f-adfd62f8451f","text":"stick (general)","signature":"eggplant => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"03248cc4","ingredient_processed_id":"3041aed5","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"eggplant"},
+      {"id":"934e015f-1af8-4863-89eb-b186b09d8d98","ingredientId":"eed59b3e-ba3f-45d5-b682-0a5910af8497","text":"stick (general)","signature":"ground ham => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3a3dac3c","ingredient_processed_id":"64a52b0f","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"ground ham"},
+      {"id":"391cefd4-b785-4c3e-b02e-d2f6c1e39e07","ingredientId":"f066949c-a610-4b86-9360-1491c2b72e85","text":"stick (general)","signature":"prune => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f0686c51","ingredient_processed_id":"459a1cc3","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"prune"},
+      {"id":"679093c3-a7e6-4826-9e31-9de82b503470","ingredientId":"3540cc85-8cd0-4d5e-aafe-b62dcd3e8946","text":"stick (general)","signature":"rice => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c973ea82","ingredient_processed_id":"0ab9a03c","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"rice"},
+      {"id":"8e6abfc3-489c-450f-9607-1748fe727215","ingredientId":"61eefa90-640c-47af-a8f4-255b446ffa67","text":"stick (general)","signature":"vegetable broth => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5b04b984","ingredient_processed_id":"586f1e59","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"vegetable broth"},
+      {"id":"5def06f5-cc67-4573-a7bb-bfe45581a83c","ingredientId":"07997bf9-0c24-4e9c-aa1c-361856746fce","text":"stick (general)","signature":"zucchini => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2326db68","ingredient_processed_id":"401de327","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"zucchini"},
+      {"id":"a4235399-b98b-44f8-b0a7-f489dc161c75","ingredientId":"9d275301-72ca-4aa7-83dc-f61c12684dc2","text":"soup (general)","signature":"frankfurter => soup | context:general","context":"general","components":[{"item":"soup"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e975a040","ingredient_processed_id":"8f771f48","substitution_original_id":"97753bc5","substitution_processed_id":"c5c66ef1"}],"owner":"frankfurter"},
+      {"id":"ac2f82a1-3f8d-4d48-b7f4-b242e93a8681","ingredientId":"370150e3-09c2-4965-b61c-0ca6f7a9b666","text":"hand (general)","signature":"maroille => hand | context:general","context":"general","components":[{"item":"hand"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":null,"ingredient_processed_id":"d9905b08","substitution_original_id":"4d676fde","substitution_processed_id":"e778537c"}],"owner":"maroille"},
+      {"id": "896dda9d-b623-4dd4-8080-f6d4652b998d", "ingredientId": "747059ed-5ca3-4925-9abc-eb51a97e140b", "text": "stick (general)", "signature": "zucchini => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "2326db68", "ingredient_processed_id": "401de327", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "zucchini"},
+      {"id": "b9540738-11cf-4117-bfde-e5b025126da0", "ingredientId": "f0affd5f-9908-4ad4-a28b-bf989fd2a9c9", "text": "stick (general)", "signature": "vegetable broth => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "vegetable broth"},
+    ];
+    for (const row of imports) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+        VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),($8,$2,'Reviewed food fixture',$8,'cooking','','[]','[]')`,
+        [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),row.id+"-control"]);
+    }
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [imports.map(row=>row.id)])).rows;
+    const before = await snapshot();
+    const withheld = new Set(imports.map(row=>row.id));
+    assert.equal(before.length,11);
+    for (const row of imports) {
+      const controls = imports.filter(peer=>peer.owner===row.owner).map(peer=>peer.id+"-control").sort();
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),controls.slice(0,1));
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),controls.slice(0,1));
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),controls.slice(0,1));
+    }
+    for (const item of new Set(imports.map(row=>row.components[0].item))) {
+      assert.ok(!(await lookup(item)).related.some(x=>withheld.has(x.id)));
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
+      assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[row.id]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
+    }
+  }
+
   // Non-ingredients imported into two separately pinned pepper recommendations.
   const pepperEquipment = [
     {"id":"03020252-a3e3-44a8-86f8-7924e39f8b14","source":"banana pepper","ingredientId":"f2a8a7e5-6ef8-410e-a5dc-bb084e4f255b","text":"jar (seasoning)","signature":"banana pepper => jar | context:seasoning","context":"seasoning","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a5cc07ce","ingredient_processed_id":"24915694","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},
