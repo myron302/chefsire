@@ -17,6 +17,7 @@
  *   V3  pantry matches, as the same signed-in callers: the same entitlement, and the pantry route still refuses anon
  *   V4  pantry matches with 200 restricted matching recipes ahead of the visible ones: the visible ones still come back
  *   V5  sample posts still never trend, and the author is still the public projection (no email)
+ *   V6  trending says whom it answered for (the caller's own id, null for anon), so the client can refuse an answer for someone else
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -170,5 +171,13 @@ if (!PG_URL) {
     assert.ok(!res.text.includes(`TV-SAMPLE-${tag}`), "a sample post trended");
     assert.deepEqual(ours(res.text), [T.PUBLIC]);
     for (const r of res.json.recipes) assert.ok(!("email" in (r.post?.user ?? {})), "an author with an email field");
+  });
+
+  test("V6 trending says whom it answered for", async () => {
+    for (const who of Object.keys(ENTITLED)) {
+      const res = await call("/api/recipes/trending?limit=1", who);
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.viewerId, who === "anon" ? null : who, `${who}: viewerId`);
+    }
   });
 }
