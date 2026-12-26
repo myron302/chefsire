@@ -148,7 +148,7 @@ export interface IStorage {
   getRecipeByPostId(postId: string): Promise<Recipe | undefined>;
   createRecipe(recipe: InsertRecipe): Promise<Recipe>;
   updateRecipe(id: string, updates: Partial<Recipe>): Promise<Recipe | undefined>;
-  getTrendingRecipes(limit?: number): Promise<(Recipe & { post: PostWithUser })[]>;
+  getTrendingRecipes(limit?: number, viewerId?: string | null): Promise<(Recipe & { post: PostWithUser })[]>;
   searchLocalRecipes(searchParams: {
     q?: string;
     cuisines?: string[];
@@ -905,20 +905,30 @@ export class DrizzleStorage implements IStorage {
     return result[0];
   }
 
-  async getTrendingRecipes(limit = 10): Promise<(Recipe & { post: PostWithUser })[]> {
+  /**
+   * `viewerId` is the AUTHENTICATED viewer (null for an anonymous caller). Which posts may appear is decided in the query, before the
+   * rank and the limit: a private account's posts reach only the account and its approved followers, a suspended account's reach
+   * nobody, and a recipe from a private club reaches only that club. Filtering after the limit would also let restricted posts take
+   * the places visible ones should have had.
+   */
+  async getTrendingRecipes(limit = 10, viewerId: string | null = null): Promise<(Recipe & { post: PostWithUser })[]> {
     const db = getDb();
-    
+
     // Get recipes from posts in the last 7 days
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    
+
     const result = await db
       .select({ recipe: recipes, post: posts, user: users })
       .from(recipes)
       .innerJoin(posts, eq(recipes.postId, posts.id))
       .innerJoin(users, eq(posts.userId, users.id))
       .where(
-        sql`${posts.createdAt} >= ${sevenDaysAgo.toISOString()}`
+        and(
+          sql`${posts.createdAt} >= ${sevenDaysAgo.toISOString()}`,
+          visiblePostsCondition(viewerId),
+          recipeVisibleToViewer(sql`${recipes.id}`, viewerId),
+        )
       )
       .orderBy(
         desc(sql`(${posts.likesCount} * 2 + ${posts.commentsCount})`)
@@ -2013,11 +2023,14 @@ export class DrizzleStorage implements IStorage {
     if (pantry.length === 0) return [];
 
     const db = getDb();
+    // `userId` is the authenticated member (the route resolves it with resolveSelfUserId), so it is also the viewer. The visibility
+    // rules run in the query, before the 200-row cap: a restricted row must neither be shown nor take a place a visible one needed.
     const allRecipes = await db
       .select({ recipe: recipes, post: posts, user: users })
       .from(recipes)
       .innerJoin(posts, eq(recipes.postId, posts.id))
       .innerJoin(users, eq(posts.userId, users.id))
+      .where(and(visiblePostsCondition(userId), recipeVisibleToViewer(sql`${recipes.id}`, userId)))
       .limit(200);
 
     const pantrySet = new Set(pantry.map((i) => (i.name || "").toLowerCase().trim()));

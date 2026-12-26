@@ -97,7 +97,7 @@ export function NoHouseholdSection({
                 <div>
                   <p className="font-medium">{invite.householdName}</p>
                   <p className="text-sm text-muted-foreground">
-                    Invited by {invite.invitedBy.username || invite.invitedBy.email}
+                    Invited by {invite.invitedBy.username}
                   </p>
                 </div>
                 <div className="flex gap-2">
