@@ -41,7 +41,11 @@ export default function DrinksCommunitySearchPage() {
 
   useEffect(() => {
     if (!submittedQuery) {
+      // An empty search (the plain address, or Back to it) ends any search still in flight: that request's own cleanup can no
+      // longer touch the page once it is superseded, so "Searching…" and its error are cleared here (Greptile, #1924).
       setResults(EMPTY_RESULTS);
+      setLoading(false);
+      setError("");
       return;
     }
 

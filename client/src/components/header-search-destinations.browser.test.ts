@@ -17,6 +17,7 @@
  *       address;
  *   D5  the drinks community search, which writes `/drinks/search?q=` itself, runs that search when the address is opened directly
  *       (a shared link or a reload), and Back to an earlier search runs it again (the same useLocation split; it was never read);
+ *   D6  Back from a search still in flight to the plain `/drinks/search` stops saying "Searching" (Greptile, #1924);
  *   R1  `/reviews?q=` opened directly shows only the reviews that match, and its box shows the query;
  *   R2  Enter on a query a review matches (with non-exact drink matches too) lands on `/reviews?q=`, and the page, already open
  *       on another search, switches to it; Back shows the earlier search again, and the plain address shows every review.
@@ -85,6 +86,7 @@ async function open(page: Page) {
     if (url.pathname === "/api/drinks/community-search") {
       communitySearches.push(url);
       const q = url.searchParams.get("q");
+      if (q === "slow") return; // never answered: a search still in flight (D6)
       return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, results: { drinks: [{ slug: `d-${q}`, name: `Community drink for ${q}`, image: null, route: `/drinks/recipe/d-${q}` }], remixes: [], creators: [], challenges: [] } }) });
     }
     if (url.pathname === "/api/posts/explore") return route.fulfill({ contentType: "application/json", body: JSON.stringify(REVIEWS) });
@@ -200,6 +202,25 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
         await page.getByText("Community drink for mojito").first().waitFor({ timeout: 10_000 });
         assert.equal(await page.getByText("Community drink for negroni").count(), 0, "Back runs the earlier search again");
         assert.equal(await box.inputValue(), "mojito");
+        await page.close();
+      }
+
+      // D6
+      {
+        const page = await browser.newPage({ viewport });
+        await open(page);
+        await page.goto(`${site.baseUrl}/drinks/search`);
+        const box = page.getByPlaceholder("Search drinks, remixes, creators, challenges...");
+        await box.waitFor({ timeout: 60_000 });
+        await box.fill("slow");
+        await box.press("Enter");
+        await page.waitForURL(`${site.baseUrl}/drinks/search?q=slow`, { timeout: 10_000 });
+        const searching = page.getByText(/Searching community surfaces/);
+        await searching.waitFor({ timeout: 10_000 });
+        await page.goBack();
+        await page.waitForURL(`${site.baseUrl}/drinks/search`, { timeout: 10_000 });
+        await searching.waitFor({ state: "detached", timeout: 10_000 });
+        assert.equal(await box.inputValue(), "");
         await page.close();
       }
 
