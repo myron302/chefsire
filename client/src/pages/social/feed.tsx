@@ -311,7 +311,9 @@ export default function Feed() {
   });
 
   const { data: trendingRecipes, error: recipesError } = useQuery<(Recipe & { post: PostWithUser })[]>({
-    queryKey: ["/api/recipes/trending"],
+    // Which recipes trend depends on who is looking (private accounts' followers, private clubs' members), and this cache never goes
+    // stale by itself: keyed without the member, one member's answer would be shown to the next one who signs in on this tab.
+    queryKey: ["/api/recipes/trending", currentUserId],
     queryFn: async () => {
       const response = await fetchJSON<{ ok: boolean; recipes: (Recipe & { post: PostWithUser })[] }>("/api/recipes/trending?limit=5");
       return response.recipes;
