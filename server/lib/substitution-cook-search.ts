@@ -287,6 +287,22 @@ const COOK_INPUT_ALIASES = new Map([
   ["cellophane noodles", "cellophane noodle"],
   ["korean buckwheat noodles", "korean buckwheat noodle"],
   ["seaweed noodles", "seaweed noodle"],
+  // Literal culinary names and plurals only; preparation and species qualifiers stay distinct.
+  ["uni", "sea urchin roe"],
+  ["jalapeños", "jalapeno"],
+  ["poblano peppers", "poblano pepper"],
+  ["fettuccine noodles", "fettuccine"],
+  ["pappardelle noodles", "pappardelle"],
+  ["chayotes", "chayote"],
+  ["serrano peppers", "serrano pepper"],
+  ["habaneros", "habanero"],
+  ["creme de violette", "crème de violette"],
+  ["cracked-wheat", "cracked wheat"],
+  ["bulghur", "bulgur"],
+  ["bulgar wheat", "bulgur wheat"],
+  ["fenugreek seeds", "fenugreek seed"],
+  ["porcini mushrooms", "porcini"],
+  ["enoki mushrooms", "enoki mushroom"],
 ]);
 
 const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);

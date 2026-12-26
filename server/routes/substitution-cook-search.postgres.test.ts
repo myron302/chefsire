@@ -2277,8 +2277,23 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["cellophane noodles", "cellophane noodle", "sweet potato cellophane noodles"],
     ["korean buckwheat noodles", "korean buckwheat noodle", "instant korean buckwheat noodles"],
     ["seaweed noodles", "seaweed noodle", "dried seaweed noodles"],
+    ["uni", "sea urchin roe", "uni paste"],
+    ["jalapeños", "jalapeno", "pickled jalapeños"],
+    ["poblano peppers", "poblano pepper", "roasted poblano peppers"],
+    ["fettuccine noodles", "fettuccine", "fresh fettuccine noodles"],
+    ["pappardelle noodles", "pappardelle", "egg pappardelle noodles"],
+    ["chayotes", "chayote", "pickled chayotes"],
+    ["serrano peppers", "serrano pepper", "dried serrano peppers"],
+    ["habaneros", "habanero", "smoked habaneros"],
+    ["creme de violette", "crème de violette", "nonalcoholic creme de violette"],
+    ["cracked-wheat", "cracked wheat", "fine cracked-wheat"],
+    ["bulghur", "bulgur", "fine bulghur"],
+    ["bulgar wheat", "bulgur wheat", "fine bulgar wheat"],
+    ["fenugreek seeds", "fenugreek seed", "toasted fenugreek seeds"],
+    ["porcini mushrooms", "porcini", "dried porcini mushrooms"],
+    ["enoki mushrooms", "enoki mushroom", "pickled enoki mushrooms"],
   ].entries()) {
-    const ownerId = "reviewed-noodle-owner-" + i;
+    const ownerId = "reviewed-literal-alias-owner-" + i;
     const exactId = ownerId + "-exact";
     await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [ownerId, owner]);
     try {
