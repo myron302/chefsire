@@ -3087,3 +3087,101 @@ test("Cook literal aliases: exact labels, qualifiers, diet and legacy remain dis
     }
   }
 });
+
+test("Cook hides only exact bare-green pepper and sauce import fragments", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test",
+    "only the isolated local fixture DB is allowed");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+  `);
+  const app = express();
+  app.get("/api/legacy-substitutions", async (req, res, next) => {
+    try {
+      await findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res);
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get("/api/substitutions", async (req, res, next) => {
+    try {
+      await findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const request = (params: URLSearchParams) =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+  const search = async (params: URLSearchParams): Promise<Results> => {
+    const response = await request(params);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json() as Promise<Results>;
+  };
+  const paramsFor = (q: string, diet?: string) => {
+    const params = new URLSearchParams({ q, view: "cook" });
+    if (diet !== undefined) params.set("diet", diet);
+    return params;
+  };
+  const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
+
+  const legacyUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions`;
+
+  const pageParams = (q: string) => new URLSearchParams({q,view:"cook",directPages:"1",relatedPages:"1"});
+  {
+    const imports = [{"term":"chipotle chile","row":{"id":"fc6b34a2-efc8-47d8-9a38-77c8e93c354f","text":"green (general)","signature":"chipotle chile => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"61d03fa8","ingredient_processed_id":"09200457","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"dd6563cf-2dbd-4e6c-92b2-5cb13e1eb56b"}},{"term":"jalapeno","row":{"id":"4ab1e2fe-fce2-4679-900a-9d7899b13206","text":"green (general)","signature":"jalapeno => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"169bf83e","ingredient_processed_id":"2a11033b","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"81ed094a-87cb-4ab4-8c1d-c2ba08fb62e4"}},{"term":"poblano chile","row":{"id":"5439baae-d153-4f31-90b2-1a5db2cd9949","text":"green (general)","signature":"poblano chile => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a4332661","ingredient_processed_id":"6ef07c04","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"b34a4af0-5a85-4da2-aef4-afe32e248676"}},{"term":"chopped pimiento","row":{"id":"ec211c15-b794-4daa-82df-9dac9e127770","text":"green (general)","signature":"chopped pimiento => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"eaf11173","ingredient_processed_id":"f7b449d3","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"1b9e37c0-b41a-46a2-a409-fd9a48155883"}},{"term":"new mexico chile powder","row":{"id":"9cd51670-4837-4e76-8b85-eafe4683c9ce","text":"green (general)","signature":"new mexico chile powder => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"1e255692","ingredient_processed_id":"5ae8fb03","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"fec1e55d-d34a-4828-b012-1dfc6acca46e"}},{"term":"chipotle chile in adobo","row":{"id":"e0b22bad-c746-47e9-a122-47828bffdbf4","text":"green (general)","signature":"chipotle chile in adobo => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"92d2c07b","ingredient_processed_id":"4a4a1f60","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"7c591f73-b6d5-44a2-84f8-1315cb004642"}},{"term":"hot sauce","row":{"id":"9dc17b2d-43f3-421e-a647-db3058691ba2","text":"green (general)","signature":"hot sauce => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"0281e301","ingredient_processed_id":"7ae1d608","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"a3fd9599-7b01-44a6-a7ae-d0c32f1216a7"}},{"term":"salsa","row":{"id":"50bae644-9d27-47f4-84ae-e23f55c4675b","text":"green (general)","signature":"salsa => green | context:general","context":"general","components":[{"item":"green"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"286519bb","ingredient_processed_id":"f66601c5","substitution_original_id":"899b8eea","substitution_processed_id":"5ae8fb03"}],"ingredientId":"fd077f75-b37e-46ef-8954-4513110c487a"}}];
+    const owners = [...new Map(imports.map(({term,row})=>[row.ingredientId,term])).entries()];
+    const ownerIds = [...owners.map(([id])=>id),"reviewed-color-control-owner"];
+    const kept = (term:string)=>owners.filter(([,q])=>q===term).map(([id])=>id+"-food").sort();
+    const terms = [...new Set(owners.map(([,q])=>q))];
+    try {
+      for (const [id,term] of owners) {
+        await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[id,term]);
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,$3)",[id+"-food",id,"green chile fixture "+id]);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES('reviewed-color-control-owner','authored mixed peppers fixture')");
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES('reviewed-color-control-card','reviewed-color-control-owner','green (general)')");
+      for (const {row} of imports) {
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+          [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+      }
+      for (const term of terms) {
+        assert.deepEqual((await lookup(term)).direct.map(c=>c.id).sort(),kept(term),term);
+        assert.deepEqual((await search(pageParams(term))).direct.map(c=>c.id).sort(),kept(term));
+        assert.ok((await lookup(term)).direct.every(c=>c.text.startsWith("green chile fixture")));
+        const response=await fetch(legacyUrl+"?"+new URLSearchParams({ingredient:term}));
+        assert.equal(response.status,200);
+        assert.deepEqual((await response.json() as {items:{id:string}[]}).items.map(c=>c.id).sort(),kept(term));
+      }
+      assert.deepEqual((await lookup("jalapeños")).direct, (await lookup("jalapeno")).direct);
+      const reverse=(await lookup("green")).related.map(c=>c.id);
+      assert.ok(reverse.includes("reviewed-color-control-card"));
+      for (const {row,term} of imports) {
+        assert.ok(!reverse.includes(row.id));
+        assert.equal((await client.query("SELECT id FROM substitutions WHERE id=$1",[row.id])).rows.length,1);
+        await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Later authored fixture"})]);
+        assert.ok((await lookup(term)).direct.some(c=>c.id===row.id),row.id);
+      }
+    } finally {
+      for(const id of ownerIds) {
+        await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[id]);
+        await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[id]);
+      }
+    }
+  }
+});
