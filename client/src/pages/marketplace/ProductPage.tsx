@@ -1,5 +1,6 @@
 import { marketplaceCheckoutMethods } from "@shared/marketplace-fulfillment";
 import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
+import { CHECKOUT_AVAILABILITY_NOTICE } from "@shared/checkout-unavailable";
 import React, { useState, useEffect } from "react";
 import { useLocation, useRoute } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -395,6 +396,11 @@ export default function ProductPage() {
                 <ShoppingCart className="w-5 h-5 mr-2" />
                 {isSample ? "Sample Listing" : isOutOfStock ? "Out of Stock" : product.inStoreOnly ? "Available In Store Only" : canCheckout ? "Buy Now" : "Online Checkout Unavailable"}
               </Button>
+              {canCheckout && (
+                <p className="text-sm text-gray-600" data-checkout-availability-notice>
+                  {CHECKOUT_AVAILABILITY_NOTICE}
+                </p>
+              )}
               {isSample && (
                 <p className="text-sm text-gray-600" data-testid="sample-listing-notice">
                   {SAMPLE_LISTING_MESSAGE}

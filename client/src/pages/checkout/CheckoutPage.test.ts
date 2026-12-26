@@ -231,3 +231,75 @@ test("a typed CHECKOUT_NOT_AVAILABLE refusal is shown on the page, says nothing 
     }
   }
 });
+
+// GPT's checkout (b) decision: before the visitor signs in or types an address, the page says online checkout may not be available,
+// and promises no live payment. A signed-out visitor reaches this page (the login redirect comes only at "Continue to Payment"), so the
+// notice is checked signed out, before any click, and must come before the first address field.
+test("before sign-in or an address, checkout says online checkout may not be available and promises no live payment", async () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const cache = join(repo, "node_modules/.cache");
+  mkdirSync(cache, { recursive: true });
+  const temp = mkdtempSync(join(cache, "marketplace-checkout-notice-"));
+  const dom = new JSDOM('<div id="root"></div>', { url: "https://chefsire.test/checkout?productId=shipped&quantity=1" });
+  const fixture = { session: { user: null } };
+  const requests: string[] = [];
+  const globals: Record<string, unknown> = {
+    window: dom.window, document: dom.window.document, location: dom.window.location, history: dom.window.history,
+    Event: dom.window.Event,
+    addEventListener: dom.window.addEventListener.bind(dom.window),
+    removeEventListener: dom.window.removeEventListener.bind(dom.window),
+    dispatchEvent: dom.window.dispatchEvent.bind(dom.window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+    __marketplaceCheckoutTest: fixture,
+    fetch: async (url: string) => {
+      requests.push(url);
+      const id = url.split("/").pop()!;
+      return Response.json({ id, name: `Product ${id}`, price: "10.00", inventory: 20, shippingEnabled: true, shippingCost: "4.00" });
+    },
+  };
+  const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true });
+  const root = createRoot(dom.window.document.querySelector("#root")!);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    await build({
+      entryPoints: [join(repo, "client/src/pages/checkout/CheckoutPage.tsx")], outfile: join(temp, "checkout.mjs"),
+      absWorkingDir: repo, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic",
+      plugins: [{ name: "checkout-fixtures", setup(b) {
+        b.onResolve({ filter: /contexts\/UserContext$|hooks\/use-toast$|components\/SquarePaymentForm$|components\/ui\// }, ({ path }) => ({ path, namespace: "fixture" }));
+        b.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ loader: "js", resolveDir: repo, contents:
+          path.endsWith("UserContext") ? "export const useUser=()=>globalThis.__marketplaceCheckoutTest.session;" :
+          path.endsWith("use-toast") ? "export const useToast=()=>({toast(){}});" :
+          path.endsWith("SquarePaymentForm") ? `import React from 'react'; export default p=>React.createElement('div',{'data-payment-order':p.orderId});` :
+          `import React from 'react'; ${["Card", "CardContent", "CardHeader", "CardTitle", "Button", "Input", "Label", "RadioGroup", "RadioGroupItem"].map(name => `export const ${name}=({children,onValueChange,...p})=>React.createElement('${name === "Button" ? "button" : name === "Input" ? "input" : "div"}',p,children);`).join("\n")}
+          export const PolicyImg=({fallback})=>fallback??null;`,
+        }));
+      } }],
+    });
+    const { default: Checkout } = await import(pathToFileURL(join(temp, "checkout.mjs")).href);
+    const { CHECKOUT_AVAILABILITY_NOTICE } = await import(pathToFileURL(join(repo, "shared/checkout-unavailable.ts")).href);
+    assert.equal(CHECKOUT_AVAILABILITY_NOTICE, "Online checkout may not be available yet. If it isn't, nothing is charged.");
+    await act(async () => root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Checkout))));
+    const doc = dom.window.document;
+    const notices = doc.querySelectorAll("[data-checkout-availability-notice]");
+    assert.equal(notices.length, 1, `exactly one availability notice on the details step: ${doc.body.textContent}`);
+    const notice = notices[0];
+    assert.equal(notice.textContent, CHECKOUT_AVAILABILITY_NOTICE);
+    const heading = doc.querySelector("h1");
+    assert.equal(heading?.textContent, "Checkout");
+    assert.ok(heading!.compareDocumentPosition(notice) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "the notice is under the heading");
+    const firstField = doc.querySelector("input");
+    assert.ok(firstField, "the shipping address form is on the page for a signed-out visitor");
+    assert.ok(notice.compareDocumentPosition(firstField!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "the notice comes before any address field");
+    // No live-payment promise anywhere on the details step.
+    assert.doesNotMatch(doc.body.textContent!, /guarantee|will be charged|instant(ly)? (paid|confirmed)|payment is live/i);
+    assert.deepEqual(requests, ["/api/marketplace/products/shipped"], "showing the notice asks the server nothing about checkout");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear(); dom.window.close(); rmSync(temp, { recursive: true, force: true });
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
