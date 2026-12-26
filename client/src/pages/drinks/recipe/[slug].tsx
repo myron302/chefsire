@@ -15,6 +15,7 @@ import { DRINK_FALLBACK_IMAGES, getPotentPotablesAssetByRoute, getPotentPotables
 import { postEngagementEvent } from "@/lib/engagement-events";
 import CreatorFollowButton from "@/components/drinks/CreatorFollowButton";
 import SaveToCollectionDialog from "@/components/drinks/SaveToCollectionDialog";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type UserDrinkRecipe = {
   slug: string;
@@ -159,7 +160,8 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
   }, [canonicalRecipe, slug]);
 
   const trackedDrinkSlug = canonicalRecipe?.slug ?? userRecipe?.slug ?? "";
-  const displayName = canonicalRecipe?.name ?? userRecipe?.name ?? "Drink Recipe";
+  // A canonical detox record shows its display name; a member's own recipe is never renamed (GPT, #1536, 2026-12-26 17:37 UTC).
+  const displayName = (canonicalRecipe ? detoxRecordDisplayName(canonicalRecipe) : null) ?? userRecipe?.name ?? "Drink Recipe";
   const sourceRoute = canonicalRecipe?.sourceRoute ?? `/drinks/${userRecipe?.category ?? "smoothies"}`;
   const sourceTitle = canonicalRecipe?.sourceTitle ?? "Community Recipes";
 

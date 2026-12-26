@@ -31,6 +31,7 @@ import http from "node:http";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { DETOX_RENAMED_STORED_NAMES, detoxDisplayName, detoxRecordDisplayName } from "../data/drinks/detoxes/display-names";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -292,6 +293,10 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
  * sensory wording, and advice to consult a clinician. Left for explicit review and listed below, NOT enforced: recipe names that state a
  * claim ("Liver Flush Tonic", "Rooibos Immune Defense", …), and the filter/category labels whose values are identifiers ("Liver Support",
  * "Immune Support", "Anti-inflammatory", "Immune", "Liver"). Removing an entry from LEFT_FOR_REVIEW makes the guard enforce it.
+ *
+ * 2026-12-26 (GPT's 17:37 UTC decision, `…KhTDiS`): those names are now shown through `detoxDisplayName` and the focus selectors and
+ * badges are removed, so LEFT_FOR_REVIEW is empty and all five labels are enforced. The stored names stay exempt here only because
+ * they are identities; C6 below proves none of them is rendered.
  */
 const HEALTH_CLAIM = new RegExp(
   [
@@ -333,7 +338,7 @@ const DETOX_SOURCES = [
   "client/src/pages/drinks/detoxes/tea/index.tsx", "client/src/pages/drinks/detoxes/water/index.tsx",
 ];
 // Category labels whose values are identifiers (filters and the card's focus badge). Left for GPT's or Myron's review, not enforced.
-const LEFT_FOR_REVIEW = new Set(["Liver Support", "Immune Support", "Anti-inflammatory", "Immune", "Liver"]);
+const LEFT_FOR_REVIEW = new Set<string>([]);
 // A source line that only names a recipe, a slug, a route or one of those identifiers is not copy and is not checked.
 const NOT_COPY = /^\s*(name|id|slug|route|detoxFocus|detoxType):\s|\{\s*time:\s*'[^']*',\s*drink:|<option value=|\bdetox(Focus|Type|Level|Intensity)\b/;
 
@@ -418,10 +423,10 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
       { button: "Start 3-Day Cleanse", expect: /Three days of juices, teas and infused waters/, reload: true },
       { button: "Start 7-Day Cleanse", expect: /Seven days of juices, teas and infused waters/, reload: true },
     ] },
-  { route: "/drinks/detoxes/juice", expect: /Kidney Cleanser Elixir/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/],
-    views: [{ button: "Detox Types", expect: /Mild juices for everyday drinking/ }, { button: "Featured", expect: /Kidney Cleanser Elixir|Green Cleanse Elixir/ }] },
-  { route: "/drinks/detoxes/tea", expect: /Chamomile Sleep Tonic/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/],
-    views: [{ button: "Tea Types", expect: /Catechin-rich green teas/ }, { button: "Featured", expect: /Chamomile Sleep Tonic|Matcha Energy Elixir|Green Tea Metabolism Boost/ }] },
+  { route: "/drinks/detoxes/juice", expect: /Cucumber Watermelon Celery Juice/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/],
+    views: [{ button: "Detox Types", expect: /Mild juices for everyday drinking/ }, { button: "Featured", expect: /Kale Cucumber Apple Juice/ }] },
+  { route: "/drinks/detoxes/tea", expect: /Chamomile Lavender Tea/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/],
+    views: [{ button: "Tea Types", expect: /Catechin-rich green teas/ }, { button: "Featured", expect: /Chamomile Lavender Tea|Matcha Almond Milk Tea|Green Tea with Lemon and Honey/ }] },
   { route: "/drinks/detoxes/water", expect: /Lemon Ginger Detox/, absent: [/Metabolism Boost$/m, /Blood Sugar Balance/, /Immune Support$/m],
     views: [{ button: "Water Types", expect: /Lemon, ginger and herb infusions/ }, { button: "Featured", expect: /Lemon Ginger Detox|Cucumber Mint Refresher/ }] },
   // The drink pages read the same data (through the generated canonical file), so a description fixed on the card is fixed here too.
@@ -444,10 +449,10 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
     await probe.setContent(`<main><h3>Green Tea Metabolism Boost</h3><p>Enjoy a Metabolic Boost every morning</p><p>Benefits: Green Tea Metabolism Boost</p>
       <div><span>Liver Flush Tonic</span> <span>flushes toxins</span></div><p><span>Metabol</span><span>ism boost</span></p><select><option>Liver Support</option></select></main>`);
     const probed = await healthClaimsOnPage(probe, exempt);
-    for (const want of ["p: Enjoy a Metabolic Boost every morning", "p: Benefits: Green Tea Metabolism Boost", "span: flushes toxins", "p: Metabolism boost"]) {
+    for (const want of ["p: Enjoy a Metabolic Boost every morning", "p: Benefits: Green Tea Metabolism Boost", "span: flushes toxins", "p: Metabolism boost", "option: Liver Support"]) {
       assert.ok(probed.includes(want), `the checker misses "${want}": ${JSON.stringify(probed)}`);
     }
-    assert.ok(!probed.some((t) => t === "h3: Green Tea Metabolism Boost" || t.startsWith("option:") || t.startsWith("select:")), `an exempt name or label was flagged: ${JSON.stringify(probed)}`);
+    assert.ok(!probed.some((t) => t === "h3: Green Tea Metabolism Boost"), `an exempt name was flagged: ${JSON.stringify(probed)}`);
     await probe.close();
 
     for (const width of [320, 390, 1280]) {
@@ -472,6 +477,172 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
         }
       }
       await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+/**
+ * C6 (GPT's 17:37 UTC decision on #1536, 2026-12-26; `…KhTDiS`): the detox juices and teas whose stored names state a health claim
+ * are shown under neutral ingredient names, and nothing else about them changes.
+ *
+ * - The stored `name` is an identity (slugs are derived from it, the drink index dedups by it, member rows hold those slugs), so it is
+ *   unchanged in the data and in the generated canonical file, and every old `/drinks/recipe/<slug>` link still opens its drink.
+ * - What a member reads changes: cards, Featured, share and copy text, the hub's picks and the canonical drink page. None of the 20
+ *   stored names is rendered, at 320, 390 and 1280 px.
+ * - The therapeutic focus selectors and badges ("Liver Support", "Immune", …) are removed, not relabelled; tea type, category,
+ *   intensity, caffeine, calories and sort stay. The "Duration" rows (a number of days or weeks, or "Medical supervision required")
+ *   and "Start Cleanse" are gone, because they read as a course of treatment.
+ * - GPT's exact-head review of #1959 (2026-12-26 18:38 UTC, `pullrequestreview-6516393423`; `…KhTCFm`): the "Best Time" rows go too
+ *   (juice browse, juice Featured, tea browse), because values such as "when feeling run down", "during stress" and "(empty stomach)"
+ *   are not taste or preparation, and the Moderate Reset card no longer says "once a week" or "Weekly". The stored `bestTime` field is
+ *   unchanged. The check reads visible text and attributes, on every tab, so a restored row, value or frequency is red wherever it lands.
+ * - Exact keys only: an unknown name passes through, and a canonical record from any other page, or a member's own recipe, is not renamed.
+ */
+const RENAMED = DETOX_RENAMED_STORED_NAMES.map((stored) => ({ stored, shown: detoxDisplayName(stored) }));
+const FOCUS_LABELS = /^(All Detox Types|All Focus Areas|Deep Cleanse|Liver Support|Liver|Digestive|Immune Support|Immune|Beauty Detox|Stress Support|Metabolic|Relaxation|Anti-inflammatory|Energy|Antioxidant)$/;
+const TREATMENT_COPY = /\bDuration\b|Start Cleanse|Featured Cleanse|Medical supervision required|\b\d+\s*-\s*\d+\s*(days|weeks)\b|\bBest Time\b|once a week|\bWeekly\b|feeling run down|during stress|\(empty stomach\)/i;
+
+test("C6a: the display map is exact-key, total over the 20 approved names, and leaves every identity alone", async () => {
+  assert.equal(RENAMED.length, 20, "eleven juice and tea names from 15:4x plus GPT's nine from 17:37");
+  for (const { stored, shown } of RENAMED) assert.notEqual(shown, stored, `${stored} has a display name`);
+  // Unknown names, near misses and other types pass through unchanged.
+  for (const other of ["Sunset Serenity Juice", "liver flush tonic", "Liver Flush Tonic ", "Lemon Ginger Detox", "Matcha Energy Latte", ""]) {
+    assert.equal(detoxDisplayName(other), other, `"${other}" passes through`);
+  }
+  assert.equal(detoxDisplayName(undefined), undefined);
+  assert.equal(detoxDisplayName("constructor"), "constructor", "no prototype key is a display name");
+  // A canonical record is projected only when it comes from the detox juice or tea page.
+  assert.equal(detoxRecordDisplayName({ name: "Liver Flush Tonic", sourceRoute: "/drinks/detoxes/juice" }), "Grapefruit Beet Citrus Juice");
+  assert.equal(detoxRecordDisplayName({ name: "Rooibos Immune Defense", sourceRoute: "/drinks/detoxes/tea" }), "Rooibos Ginger Lemon Tea");
+  for (const sourceRoute of ["/drinks/smoothies", "/drinks/detoxes/water", "/drinks/detoxes", undefined, null]) {
+    assert.equal(detoxRecordDisplayName({ name: "Liver Flush Tonic", sourceRoute }), "Liver Flush Tonic", `not projected from ${sourceRoute}`);
+  }
+  // No display name collides with any drink's stored name, and every stored name, slug and source page is unchanged.
+  const canonical = JSON.parse(await readFile(path.join(ROOT, "client/src/generated/drink-canonical.json"), "utf8"));
+  const storedNames = new Set<string>(canonical.entries.map((e: { name: string }) => e.name.toLowerCase()));
+  for (const { stored, shown } of RENAMED) {
+    assert.ok(!storedNames.has(shown.toLowerCase()), `${shown} is not another drink's name`);
+    const slug = stored.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    const entry = canonical.entries.find((e: { slug: string }) => e.slug === slug);
+    assert.ok(entry, `${slug} is still a canonical slug`);
+    assert.equal(entry.name, stored, `${slug} keeps its stored name`);
+    assert.match(entry.sourceRoute, /^\/drinks\/detoxes\/(juice|tea)$/, `${slug} is still a detox juice or tea`);
+  }
+  const index = JSON.parse(await readFile(path.join(ROOT, "server/generated/drink-index.json"), "utf8"));
+  const indexed = JSON.stringify(index);
+  for (const { stored } of RENAMED) assert.ok(indexed.includes(JSON.stringify(stored)), `the server index still holds "${stored}"`);
+});
+
+(built ? test : test.skip)("C6b: the built detox pages show the display names, no focus labels and no course-of-treatment copy, and keep every link", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  const juices = ["Grapefruit Beet Citrus Juice", "Cucumber Watermelon Celery Juice", "Cabbage Pear Kefir Juice", "Sunset Serenity Juice"];
+  const teas = ["Green Tea with Lemon and Honey", "Hibiscus Orange Mint Tea", "Rooibos Ginger Lemon Tea", "Chamomile Lavender Tea"];
+  const noStoredName = (text: string, where: string) => {
+    for (const { stored } of RENAMED) assert.ok(!text.includes(stored), `${where} shows the stored name "${stored}"`);
+  };
+  try {
+    for (const width of [320, 390, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      // Share and copy are recorded, not performed. A string, because tsx would wrap named functions in an `__name` the page lacks.
+      await context.addInitScript(`
+        window.__shared = [];
+        Object.defineProperty(navigator, "share", { configurable: true, value: async (data) => { window.__shared.push(data); } });
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__shared.push(t); } } });
+        window.alert = () => {};
+      `);
+      const page = await context.newPage();
+      // Visible text plus the attributes a member or a screen reader gets (alt, title, aria-label, placeholder) and the tab title.
+      const body = async () => (await page.locator("body").innerText()) + "\n" + await page.evaluate(
+        "document.title + '\\n' + Array.from(document.querySelectorAll('[alt],[title],[aria-label],[placeholder]')).map((el) => ['alt', 'title', 'aria-label', 'placeholder'].map((a) => el.getAttribute(a) || '').join(' ')).join('\\n')",
+      );
+      const options = async () => (await page.locator("select option").allInnerTexts()).map((o) => o.trim());
+
+      for (const route of ["/drinks/detoxes/juice", "/drinks/detoxes/tea"]) {
+        const want = route.endsWith("juice") ? juices : teas;
+        await page.goto(`${site.baseUrl}${route}`);
+        await page.getByText(want[0]).first().waitFor({ timeout: 60_000 });
+        const text = await body();
+        for (const name of want) assert.ok(text.includes(name), `${route} at ${width}px shows "${name}"`);
+        noStoredName(text, `${route} at ${width}px`);
+        assert.doesNotMatch(text, TREATMENT_COPY, `${route} at ${width}px shows course-of-treatment copy`);
+        const opts = await options();
+        assert.deepEqual(opts.filter((o) => FOCUS_LABELS.test(o)), [], `${route} at ${width}px offers a focus option`);
+        assert.ok(opts.includes(route.endsWith("juice") ? "All Categories" : "All Tea Types") && opts.includes("Sort by Name"), `${route} keeps its other filters: ${opts.join(" | ")}`);
+        const badges = (await page.locator(".inline-flex").allInnerTexts()).map((b) => b.trim());
+        assert.deepEqual(badges.filter((b) => FOCUS_LABELS.test(b)), [], `${route} at ${width}px shows a focus badge`);
+
+        // Search finds a drink by the name a member reads and by its stored name.
+        const search = page.getByPlaceholder(route.endsWith("juice") ? "Search detox juices..." : "Search detox teas...");
+        const target = route.endsWith("juice") ? { shown: "Grapefruit Beet Citrus Juice", stored: "liver flush", other: "Cabbage Pear Kefir Juice" }
+          : { shown: "Rooibos Ginger Lemon Tea", stored: "rooibos immune", other: "Chamomile Lavender Tea" };
+        for (const q of [target.shown.split(" ")[0].toLowerCase(), target.stored]) {
+          await search.fill(q);
+          await page.waitForFunction((n) => !document.body.innerText.includes(n), target.other, { timeout: 10_000 });
+          assert.ok((await body()).includes(target.shown), `${route}: "${q}" finds ${target.shown}`);
+        }
+        await search.fill(target.shown.split(" ")[0].toLowerCase());
+
+        // Share and Copy use the display name, and no focus label.
+        await page.evaluate(() => { (window as unknown as { __shared: unknown[] }).__shared.length = 0; });
+        await page.getByRole("button", { name: "Share", exact: true }).first().click();
+        await page.getByRole("button", { name: "Copy", exact: true }).first().click();
+        await page.waitForFunction(() => (window as unknown as { __shared: unknown[] }).__shared.length >= 2, undefined, { timeout: 10_000 });
+        const shared = JSON.stringify(await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared));
+        assert.ok(shared.includes(target.shown), `${route} share/copy names ${target.shown}: ${shared}`);
+        noStoredName(shared, `${route} share/copy`);
+        for (const label of ["Liver Support", "Immune", "Deep Cleanse"]) assert.ok(!shared.includes(label), `${route} share/copy says ${label}`);
+
+        // Every other tab, too.
+        for (const tab of route.endsWith("juice") ? ["Detox Types", "Featured"] : ["Tea Types", "Featured"]) {
+          await page.getByRole("button", { name: tab }).first().click();
+          await page.waitForTimeout(300);
+          const tabText = await body();
+          noStoredName(tabText, `${route} "${tab}" at ${width}px`);
+          assert.doesNotMatch(tabText, TREATMENT_COPY, `${route} "${tab}" at ${width}px shows course-of-treatment copy`);
+        }
+
+        // Opening the card still lands on the stored slug's page, which shows the display name.
+        await page.getByRole("button", { name: "Browse All" }).first().click();
+        await search.fill(target.shown.split(" ")[0].toLowerCase());
+        await page.getByText(target.shown).first().click();
+        const slug = target.stored.includes("liver") ? "liver-flush-tonic" : "rooibos-immune-defense";
+        await page.waitForURL(`**/drinks/recipe/${slug}`, { timeout: 30_000 });
+        await page.getByText(target.shown).first().waitFor({ timeout: 30_000 });
+        noStoredName(await body(), `/drinks/recipe/${slug} at ${width}px`);
+      }
+
+      // The check itself sees a stored name that is only in an attribute.
+      await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<img alt=\"Liver Flush Tonic\" id=\"c6-probe\">')");
+      assert.ok((await body()).includes("Liver Flush Tonic"), "a stored name in an alt attribute is seen");
+      await page.evaluate("document.getElementById('c6-probe').remove()");
+      // And a treatment-like Best Time value that is only in an attribute.
+      await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<span title=\"Morning or when feeling run down\" id=\"c6-probe-time\"></span>')");
+      assert.match(await body(), TREATMENT_COPY, "a Best Time value in a title attribute is seen");
+      await page.evaluate("document.getElementById('c6-probe-time').remove()");
+
+      // Old links: every renamed record's page opens and shows its display name.
+      for (const { stored, shown } of RENAMED) {
+        const slug = stored.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        await page.goto(`${site.baseUrl}/drinks/recipe/${slug}`);
+        await page.getByText(shown).first().waitFor({ timeout: 30_000 });
+        noStoredName(await body(), `/drinks/recipe/${slug} at ${width}px`);
+      }
+
+      // The hub's picks read the display names and keep their links.
+      await page.goto(`${site.baseUrl}/drinks/detoxes`);
+      await page.getByText("Detox Picks").first().waitFor({ timeout: 60_000 });
+      for (const [shown, href] of [["Kale Cucumber Apple Juice", "/drinks/recipe/green-cleanse-elixir"], ["Dandelion Burdock Tea", "/drinks/recipe/dandelion-root-cleanse"]]) {
+        const link = page.locator(`a[href="${href}"]`);
+        assert.equal(await link.count(), 1, `the hub still links ${href}`);
+        assert.ok((await link.innerText()).includes(shown), `the hub's ${href} reads "${shown}"`);
+      }
+      assert.ok(!(await body()).includes("Green Cleanse Elixir") && !(await body()).includes("Dandelion Root Cleanse"), `the hub at ${width}px shows a stored name`);
+      await context.close();
     }
   } finally {
     await browser.close();

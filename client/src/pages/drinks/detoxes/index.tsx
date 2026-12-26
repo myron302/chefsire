@@ -17,6 +17,7 @@ import { useUser } from '@/contexts/UserContext';
 import { otherDrinkHubs, detoxSubcategories } from '../data/detoxes';
 import UniversalSearch from '@/components/UniversalSearch';
 import { sortByName } from '@/lib/sort-by-name';
+import { detoxDisplayName } from '@/data/drinks/detoxes/display-names';
 
 const sortedDetoxSubcategories = sortByName(detoxSubcategories);
 
@@ -464,7 +465,7 @@ export default function DetoxesHub() {
                     <div className="flex items-center justify-between mb-2">
                       <Badge className="bg-green-500 text-white">#{index + 1}</Badge>
                     </div>
-                    <h3 className="font-bold mb-2">{detox.name}</h3>
+                    <h3 className="font-bold mb-2">{detoxDisplayName(detox.name)}</h3>
                     <div className="flex items-center justify-between text-sm text-gray-600">
                       <span className="flex items-center gap-1">
                         <Leaf className="h-3 w-3" />
