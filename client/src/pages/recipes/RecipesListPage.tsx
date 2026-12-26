@@ -22,16 +22,7 @@ import {
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
-/** One card per recipe id: a page that repeats an id (a random provider page can) must not show the same recipe twice. */
-function uniqueById(list: RecipeItem[]): RecipeItem[] {
-  const seen = new Set<string>();
-  return list.filter((item) => {
-    const key = String(item.id);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
+import { appendFreshPage, uniqueById } from "./lib/append-fresh-page";
 
 function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
   const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
@@ -49,13 +40,21 @@ export default function RecipesListPage() {
   const [isFetchingNext, setIsFetchingNext] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<RecipeItem[]>([]);
-  // What is on screen, for the next page's de-duplication (loadMore runs from an observer callback, outside the render).
+  // What is on screen, for the next page's de-duplication (loadMore runs from an observer callback, outside the render). It is the
+  // authority, written at once by setItemsNow and appendFreshPage, never overwritten from a render's (possibly older) `items`.
   const itemsRef = React.useRef<RecipeItem[]>([]);
-  itemsRef.current = items;
+  const setItemsNow = (list: RecipeItem[]) => { itemsRef.current = list; setItems(list); };
   const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
-  const [hasMore, setHasMore] = React.useState(true);
-  const [offset, setOffset] = React.useState(0); // used only for the applied search
+  // `hasMore` and `offset` are also kept in refs, set at the moment they are decided. `loadMore` runs from an observer built in an
+  // earlier render, and a stale copy of either let it ask again after the end (or repeat a page's offset) when the observer fired
+  // before the page re-rendered (recipe-browse-chefsire C5; it made C4 fail at random on CI, #1969).
+  const [hasMore, setHasMoreState] = React.useState(true);
+  const hasMoreRef = React.useRef(true);
+  const setHasMore = (value: boolean) => { hasMoreRef.current = value; setHasMoreState(value); };
+  const [offset, setOffsetState] = React.useState(0); // used only for the applied search
+  const offsetRef = React.useRef(0);
+  const setOffset = (value: number) => { offsetRef.current = value; setOffsetState(value); };
   const [loadingLabel, setLoadingLabel] = React.useState("Loading recipes…");
   const firstRequest = React.useRef<AbortController | null>(null);
   const nextRequest = React.useRef<AbortController | null>(null);
@@ -175,7 +174,7 @@ export default function RecipesListPage() {
     setLoading(true);
     setIsFetchingNext(false);
     setErr(null);
-    setItems([]);
+    setItemsNow([]);
     setHasMore(true);
     setOffset(0);
     const isCurrent = () => firstRequest.current === controller && !controller.signal.aborted;
@@ -191,7 +190,7 @@ export default function RecipesListPage() {
             signal: controller.signal,
           });
       if (!isCurrent()) return;
-      setItems(uniqueById(first));
+      setItemsNow(uniqueById(first));
       // A random page from the provider has more behind it. ChefSire's own random sample does not: it is at most one page of the
       // visible recipes, so asking again only shuffles the same ones (and appended them again, as duplicates, without end).
       setHasMore(intent.kind === "random" ? intent.source !== "chefsire" : first.length === DEFAULT_PAGE_SIZE);
@@ -199,7 +198,7 @@ export default function RecipesListPage() {
     } catch (e: any) {
       if (!isCurrent()) return;
       setErr(e?.message || "Something went wrong");
-      setItems([]);
+      setItemsNow([]);
       setHasMore(false);
     } finally {
       if (isCurrent()) {
@@ -227,7 +226,7 @@ export default function RecipesListPage() {
 
   async function loadMore() {
     const intent = appliedLoad.current;
-    if (loading || !hasMore || firstRequest.current || nextRequest.current || !intent) return;
+    if (loading || !hasMoreRef.current || firstRequest.current || nextRequest.current || !intent) return;
     const controller = new AbortController();
     nextRequest.current = controller;
     setIsFetchingNext(true);
@@ -238,18 +237,17 @@ export default function RecipesListPage() {
         ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
         : await fetchSearchRecipes({
             term: intent.term,
-            pageOffset: offset,
+            pageOffset: offsetRef.current,
             pageSize: DEFAULT_PAGE_SIZE,
             source: intent.source,
             filters: intent.filters,
             signal: controller.signal,
           });
       if (!isCurrent()) return;
-      const shown = new Set(itemsRef.current.map((item) => String(item.id)));
-      const fresh = uniqueById(next).filter((item) => !shown.has(String(item.id)));
-      setItems((prev) => [...prev, ...fresh]);
+      const fresh = appendFreshPage(itemsRef, next);
+      setItems(itemsRef.current);
       if (intent.kind === "search") {
-        setOffset((prev) => prev + next.length);
+        setOffset(offsetRef.current + next.length);
         setHasMore(next.length === DEFAULT_PAGE_SIZE);
       } else if (!fresh.length) {
         // A random page that brings nothing new is the end: the provider (or ChefSire's own recipes, with the provider off) has no
