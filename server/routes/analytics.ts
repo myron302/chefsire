@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
-import { eq, desc, and, sql, gte, lte } from "drizzle-orm";
+import { eq, desc, and, sql, gte, lte, type SQL } from "drizzle-orm";
 import { requireAuth } from "../middleware";
 
 const router = Router();
@@ -51,15 +51,15 @@ router.get("/dashboard", requireAuth, async (req, res) => {
         AND date >= DATE_TRUNC('month', CURRENT_DATE)
     `);
 
-    // Get all-time stats
+    // All-time stats, from the caller's own rows only. This was `FROM user_analytics ua LEFT JOIN recipes r ON true`, a cross join with
+    // every recipe in the database: "unique recipes" was the catalogue's size and "recipe makes" was the caller's rows times it
+    // (analytics-honesty.postgres.test.ts A1). Distinct recipes come from the caller's own timing log, the one record of which recipe
+    // they made.
     const allTimeStats = await db.execute(sql`
       SELECT
-        COUNT(DISTINCT r.id) as total_unique_recipes,
-        COUNT(*) as total_recipe_makes,
-        MAX(ua.longest_streak) as longest_streak
-      FROM user_analytics ua
-      LEFT JOIN recipes r ON true  -- Placeholder for recipe tracking
-      WHERE ua.user_id = ${userId}
+        (SELECT COUNT(DISTINCT t.recipe_id) FROM recipe_timing_log t WHERE t.user_id = ${userId}) AS total_unique_recipes,
+        (SELECT COALESCE(SUM(ua.total_recipes_made), 0) FROM user_analytics ua WHERE ua.user_id = ${userId}) AS total_recipe_makes,
+        (SELECT COALESCE(MAX(ua.longest_streak), 0) FROM user_analytics ua WHERE ua.user_id = ${userId}) AS longest_streak
     `);
 
     // Get taste profile
@@ -304,16 +304,9 @@ router.get("/taste-profile", requireAuth, async (req, res) => {
     `);
 
     if (profile.rows.length === 0) {
-      // Return default profile
+      // No stored profile means no scores. This answered six invented scores of 50 (analytics-honesty T3).
       return res.json({
-        tasteProfile: {
-          sweet: 50,
-          salty: 50,
-          sour: 50,
-          bitter: 50,
-          umami: 50,
-          spicy: 50,
-        },
+        tasteProfile: null,
         preferences: {
           categories: [],
           ingredients: [],
@@ -380,58 +373,33 @@ router.post("/update-taste-profile", requireAuth, async (req, res) => {
 
     const data = schema.parse(req.body);
 
-    // Upsert taste profile
-    const updateFields: string[] = [];
-    const values: any[] = [];
-
-    if (data.tasteScores) {
-      if (data.tasteScores.sweet !== undefined) {
-        updateFields.push(`sweet_score = ${data.tasteScores.sweet}`);
-      }
-      if (data.tasteScores.salty !== undefined) {
-        updateFields.push(`salty_score = ${data.tasteScores.salty}`);
-      }
-      if (data.tasteScores.sour !== undefined) {
-        updateFields.push(`sour_score = ${data.tasteScores.sour}`);
-      }
-      if (data.tasteScores.bitter !== undefined) {
-        updateFields.push(`bitter_score = ${data.tasteScores.bitter}`);
-      }
-      if (data.tasteScores.umami !== undefined) {
-        updateFields.push(`umami_score = ${data.tasteScores.umami}`);
-      }
-      if (data.tasteScores.spicy !== undefined) {
-        updateFields.push(`spicy_score = ${data.tasteScores.spicy}`);
-      }
+    // Upsert taste profile. Every value is a bound parameter; only column names, from the fixed list below, are written into the SQL.
+    // This used to build `INSERT INTO taste_profiles (user_id, sweet_score = 70, updated_at)` with sql.raw, so every non-empty update
+    // was a syntax error, and list values were spliced in as '${JSON.stringify(v)}' (analytics-honesty T1, T2).
+    const columns: Array<[column: string, value: SQL]> = [];
+    const scoreColumns = { sweet: "sweet_score", salty: "salty_score", sour: "sour_score", bitter: "bitter_score", umami: "umami_score", spicy: "spicy_score" } as const;
+    for (const [key, column] of Object.entries(scoreColumns)) {
+      const value = data.tasteScores?.[key as keyof typeof scoreColumns];
+      if (value !== undefined) columns.push([column, sql`${value}`]);
+    }
+    const listColumns = {
+      preferredCategories: "preferred_categories", avoidedCategories: "avoided_categories", favoriteIngredients: "favorite_ingredients",
+      avoidedIngredients: "avoided_ingredients", dietaryRestrictions: "dietary_restrictions", healthGoals: "health_goals",
+    } as const;
+    for (const [key, column] of Object.entries(listColumns)) {
+      const value = data.preferences?.[key as keyof typeof listColumns];
+      if (value !== undefined) columns.push([column, sql`${JSON.stringify(value)}::jsonb`]);
     }
 
-    if (data.preferences) {
-      if (data.preferences.preferredCategories) {
-        updateFields.push(`preferred_categories = '${JSON.stringify(data.preferences.preferredCategories)}'::jsonb`);
-      }
-      if (data.preferences.avoidedCategories) {
-        updateFields.push(`avoided_categories = '${JSON.stringify(data.preferences.avoidedCategories)}'::jsonb`);
-      }
-      if (data.preferences.favoriteIngredients) {
-        updateFields.push(`favorite_ingredients = '${JSON.stringify(data.preferences.favoriteIngredients)}'::jsonb`);
-      }
-      if (data.preferences.avoidedIngredients) {
-        updateFields.push(`avoided_ingredients = '${JSON.stringify(data.preferences.avoidedIngredients)}'::jsonb`);
-      }
-      if (data.preferences.dietaryRestrictions) {
-        updateFields.push(`dietary_restrictions = '${JSON.stringify(data.preferences.dietaryRestrictions)}'::jsonb`);
-      }
-      if (data.preferences.healthGoals) {
-        updateFields.push(`health_goals = '${JSON.stringify(data.preferences.healthGoals)}'::jsonb`);
-      }
-    }
-
-    if (updateFields.length > 0) {
+    if (columns.length > 0) {
+      const names = sql.join(columns.map(([column]) => sql.identifier(column)), sql`, `);
+      const values = sql.join(columns.map(([, value]) => value), sql`, `);
+      const updates = sql.join(columns.map(([column]) => sql`${sql.identifier(column)} = EXCLUDED.${sql.identifier(column)}`), sql`, `);
       await db.execute(sql`
-        INSERT INTO taste_profiles (user_id, ${sql.raw(updateFields.join(', '))}, updated_at)
-        VALUES (${userId}, NOW())
+        INSERT INTO taste_profiles (user_id, ${names}, updated_at)
+        VALUES (${userId}, ${values}, NOW())
         ON CONFLICT (user_id)
-        DO UPDATE SET ${sql.raw(updateFields.join(', '))}, updated_at = NOW()
+        DO UPDATE SET ${updates}, updated_at = NOW()
       `);
     }
 
