@@ -2304,6 +2304,49 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
 
+  {
+    const rows = [{"id":"fcddddf9-3559-4740-b1f8-996a96ab33e3","text":"butter (dairy)","signature":"ramen noodle => butter | context:dairy","context":"dairy","components":[{"item":"butter"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"80db5759","ingredient_processed_id":"aab27561","substitution_original_id":"db14d15e","substitution_processed_id":"9ccbc9bf"}],"ingredientId":"ac6dd2bd-10d7-4acb-9958-7c4777755f64"},{"id":"bd3e5053-e673-48f9-a77c-dc4c0e5a0d3b","text":"flavoring (general)","signature":"ramen noodle => flavoring | context:general","context":"general","components":[{"item":"flavoring"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"80db5759","ingredient_processed_id":"aab27561","substitution_original_id":"ca48c045","substitution_processed_id":"5ca14674"}],"ingredientId":"ac6dd2bd-10d7-4acb-9958-7c4777755f64"},{"id":"cb05abe2-0292-4a48-b2ba-38b367d0d1c8","text":"flour (baking)","signature":"soba noodle => flour | context:baking","context":"baking","components":[{"item":"flour"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"1f621ba6","ingredient_processed_id":"781ec88e","substitution_original_id":"27450ef2","substitution_processed_id":"4cf0bf0f"}],"ingredientId":"4f8c130b-2f62-427f-8291-58eb6d212be1"}];
+    const cases = [
+      { ingredient: "ramen noodle", owner: rows[0].ingredientId, keep: "pretzel stick" },
+      { ingredient: "soba noodle", owner: rows[2].ingredientId, keep: "linguine" },
+    ];
+    const others = "fixture-noodle-guard-other";
+    const fixtureOwners = [...cases.map(x => x.owner), others];
+    try {
+      for (const { ingredient, owner, keep } of cases) {
+        await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [owner,ingredient]);
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,$3)", [owner+"-kept",owner,keep]);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'other fixture ingredient')", [others]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'butter (dairy)')", [others+"-butter",others]);
+      for (const row of rows) {
+        await client.query(
+          "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+          [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+      }
+      for (const { ingredient, owner } of cases) {
+        assert.deepEqual((await lookup(ingredient)).direct.map(row=>row.id), [owner+"-kept"], ingredient);
+        assert.deepEqual((await search(pageParams(ingredient))).direct.map(row=>row.id), [owner+"-kept"]);
+        const legacy = await fetch(legacyUrl+"?"+new URLSearchParams({ingredient}));
+        assert.equal(legacy.status,200);
+        assert.deepEqual((await legacy.json() as {items: {id:string}[]}).items.map(row=>row.id),[owner+"-kept"]);
+      }
+      for (const row of rows) {
+        const target = row.components[0].item;
+        const reverse = await lookup(target);
+        assert.ok(!reverse.related.some(card=>card.id===row.id),row.text);
+        if (target==="butter") assert.ok(reverse.related.some(card=>card.id===others+"-butter"));
+        assert.equal((await client.query("SELECT id FROM substitutions WHERE id=$1",[row.id])).rows.length,1);
+        await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Subsequently authored fixture"})]);
+        const ingredient = cases.find(c=>c.owner===row.ingredientId)!.ingredient;
+        assert.ok((await lookup(ingredient)).direct.some(card=>card.id===row.id),"Author edits must defeat the import pin");
+      }
+    } finally {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2,$3)",fixtureOwners);
+      await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2,$3)",fixtureOwners);
+    }
+  }
+
   // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
