@@ -263,7 +263,10 @@ export default function SubstitutionsPage() {
       setResults((previous) => previous?.directPage?.nextCursor === cursor
         ? { ...previous, direct: [...previous.direct, ...data.direct], directPage: data.directPage }
         : previous);
-      setFocusSwapId(data.direct[0]?.id ?? null);
+      // Keep a focus choice made while pagination was loading.
+      if (document.activeElement === trigger && trigger.closest("details")?.open) {
+        setFocusSwapId(data.direct[0]?.id ?? null);
+      }
     } catch {
       if (!controller.signal.aborted) setPageError("retry");
     } finally {
@@ -298,7 +301,10 @@ export default function SubstitutionsPage() {
       setResults((previous) => previous?.relatedPage?.nextCursor === cursor
         ? { ...previous, related: [...previous.related, ...data.related], relatedPage: data.relatedPage }
         : previous);
-      setFocusRelatedId(data.related[0]?.id ?? null);
+      // Keep a focus choice made while pagination was loading.
+      if (document.activeElement === trigger && trigger.closest("details")?.open) {
+        setFocusRelatedId(data.related[0]?.id ?? null);
+      }
     } catch {
       if (!controller.signal.aborted) setRelatedError("retry");
     } finally {
