@@ -532,8 +532,8 @@ export default function DogsPage() {
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4">
               <Shield className="h-8 w-8 mb-2" />
-              <div className="text-2xl font-bold">Vet-Approved</div>
-              <div className="text-sm text-amber-100">Safe & Balanced</div>
+              <div className="text-2xl font-bold">Ask Your Vet</div>
+              <div className="text-sm text-amber-100">Before Switching Diets</div>
             </div>
           </div>
         </div>

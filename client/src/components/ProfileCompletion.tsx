@@ -20,35 +20,27 @@ export function ProfileCompletion({ onDismiss }: { onDismiss?: () => void }) {
 
   if (!user || dismissed) return null;
 
+  // Only what a member can really set, under the names the owner's own row really has (GPT, #1536, 2026-12-21 12:38 and
+  // 2026-12-25 17:36 ET). The row carries `avatar`, not `avatarUrl`, so a member with a photo was told to add one; and there is no
+  // location or website field, nor anywhere to enter one, so two of five items could never be done and a profile with everything
+  // filled in stopped at 40% (photo never counted; name and bio, 2 of 5).
   const items: ProfileCompletionItem[] = [
     {
       key: "avatar",
       label: "Add profile photo",
-      completed: !!user.avatarUrl,
+      completed: !!user.avatar,
       action: () => setLocation("/settings"),
     },
     {
       key: "displayName",
       label: "Set display name",
-      completed: !!user.displayName,
+      completed: !!user.displayName?.trim(),
       action: () => setLocation("/settings"),
     },
     {
       key: "bio",
       label: "Write a bio",
-      completed: !!user.bio && user.bio.length > 10,
-      action: () => setLocation("/settings"),
-    },
-    {
-      key: "location",
-      label: "Add your location",
-      completed: !!user.location,
-      action: () => setLocation("/settings"),
-    },
-    {
-      key: "website",
-      label: "Add website or social link",
-      completed: !!user.website,
+      completed: !!user.bio?.trim(),
       action: () => setLocation("/settings"),
     },
   ];
@@ -122,13 +114,7 @@ export function ProfileCompletion({ onDismiss }: { onDismiss?: () => void }) {
             </div>
           ))}
         </div>
-        {percentage >= 80 && percentage < 100 && (
-          <div className="mt-3 p-2 bg-orange-100 rounded-md">
-            <p className="text-xs text-orange-800">
-              🎉 Almost there! Complete your profile to unlock full features.
-            </p>
-          </div>
-        )}
+        {/* "Complete your profile to unlock full features" stood here: nothing is locked behind a complete profile. */}
       </CardContent>
     </Card>
   );

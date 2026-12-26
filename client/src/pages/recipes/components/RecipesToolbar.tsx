@@ -44,6 +44,7 @@ export function RecipesToolbar({
             key={source}
             size="sm"
             variant={sourceFilter === source ? "default" : "outline"}
+            aria-pressed={sourceFilter === source}
             onClick={() => onSourceChange(source)}
           >
             {CONTENT_SOURCE_LABELS[source]}

@@ -78,7 +78,10 @@ test("healthy: token deleted, token inserted, e-mail sent -> 200", async () => {
   assert.equal(sent.length, 1);
 });
 
-test("database outage while DELETING stays private", async () => {
+// Older links are deleted only AFTER the new one is stored and delivered (verification-link-recovery.postgres.test.ts), so an outage
+// on that delete comes after the mail went out. It used to come first, and this test asserted that no mail went out; that
+// expectation followed the old order, which destroyed the member's existing link whenever the insert or the send then failed.
+test("database outage while RETIRING older links, after the new one was delivered, stays private", async () => {
   sent.length = 0;
   (db as any).delete = () => chain(outage());
   (db as any).insert = () => chain();
@@ -88,7 +91,7 @@ test("database outage while DELETING stays private", async () => {
   assert.deepEqual(r.json, generic);
   assert.equal(r.retryAfter, null);
   assertClean(r.text);
-  assert.deepEqual(sent, [], "no e-mail goes out for a token that was never stored");
+  assert.equal(sent.length, 1, "the new link was stored before the delete, so its e-mail goes out");
 });
 
 test("database outage while INSERTING stays private", async () => {
@@ -140,11 +143,18 @@ test("a non-connectivity database error stays private", async () => {
 // ---- the service contract and its other callers --------------------------------------------------------------------------------------------
 test("service contract: structured cause, sanitized message for database failures, original message kept for delivery failures; never throws", async () => {
   (AuthService as any).sendVerificationEmail = mailerOk;
-  (db as any).delete = () => chain(outage());
+  // The database is first needed to STORE the new token (it used to be the delete of the old ones, which now comes last).
+  (db as any).delete = () => chain();
+  (db as any).insert = () => chain(outage());
   const dbDown: any = await AuthService.createAndSendVerification("u-1", "a@example.test");
   assert.equal(dbDown.success, false);
   assert.equal(dbDown.cause, "database_unavailable");
   assertClean(JSON.stringify(dbDown));
+
+  // An outage while retiring older links, after the new one was delivered, is still a success: that link works.
+  (db as any).insert = () => chain();
+  (db as any).delete = () => chain(outage());
+  assert.deepEqual(await AuthService.createAndSendVerification("u-1", "a@example.test"), { success: true });
 
   (db as any).delete = () => chain();
   (db as any).insert = () => chain();

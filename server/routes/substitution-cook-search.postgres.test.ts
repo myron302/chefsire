@@ -118,6 +118,59 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   };
   const lookup = (q: string, diet?: string) => search(paramsFor(q, diet));
 
+  {
+    // These exact fixture IDs represent unqualified imports, not curated rows.
+    const unqualified = [
+      {"id":"eba3e7fa-538a-4c7d-9bc4-b3258e6e6c09","ingredientId":"37a52fbb-9204-4fa9-8408-f66105cb0451","text":"dinner roll (general)","signature":"onion flake => dinner roll | context:general","context":"general","components":[{"item":"dinner roll"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e88bced1","ingredient_processed_id":"7e131183","substitution_original_id":"6bd05a52","substitution_processed_id":"7a6523db"}]},
+      {"id":"e20d1bd1-73d3-4b45-9ee2-a79821fa8ea6","ingredientId":"e8bad132-2c4d-4fe4-9d51-73c702b8609e","text":"strawberry (general)","signature":"pretzel => strawberry | context:general","context":"general","components":[{"item":"strawberry"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"08cd6a97","ingredient_processed_id":"9f6a443a","substitution_original_id":"83aef3b3","substitution_processed_id":"9113d6a0"}]},
+    ];
+    const cases = [["onion flake", "dinner roll", "onion powder"], ["pretzel", "strawberry", "potato chip"]] as const;
+    for (const [idx, [source, dest, valid]] of cases.entries()) {
+      const row = unqualified[idx];
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2),($3,$4)", [row.ingredientId, source, `orthography-reverse-${idx}`, dest]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance,ratio) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'')",
+        [row.id, row.ingredientId, row.text, row.signature, row.context, JSON.stringify(row.components), JSON.stringify(row.provenance)]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,ratio) VALUES ($1,$2,$3,'Fixture amount'),($4,$5,$6,'')",
+        [`orthography-valid-${idx}`, row.ingredientId, valid, `orthography-other-${idx}`, `orthography-reverse-${idx}`, source]);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [`orthography-valid-${idx}`]);
+      const reverse = await lookup(dest);
+      assert.ok(!reverse.related.some(r => r.id === row.id));
+      assert.ok(reverse.direct.some(r => r.id === `orthography-other-${idx}`));
+      const legacy = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/legacy-substitutions?` +
+        new URLSearchParams({ ingredient: source }));
+      assert.equal(legacy.status, 200);
+      const payload = JSON.stringify(await legacy.json());
+      assert.ok(!payload.includes(row.id));
+      assert.ok(payload.includes(`orthography-valid-${idx}`));
+      await client.query("UPDATE substitutions SET method=$1::jsonb WHERE id=$2", [JSON.stringify({ action: "Reviewed fixture" }), row.id]);
+      assert.ok((await lookup(source)).direct.some(r => r.id === row.id));
+      await client.query("DELETE FROM substitutions WHERE id=ANY($1::text[])", [[row.id, `orthography-valid-${idx}`, `orthography-other-${idx}`]]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=ANY($1::text[])", [[row.ingredientId, `orthography-reverse-${idx}`]]);
+    }
+
+    const aliases = [
+      ["baker's caramel", "baker s caramel"], ["betel leaves", "betel leaf"],
+      ["pate de foie gras", "pâté de foie gras"], ["plantains", "plantain"],
+    ] as const;
+    for (const [idx, [input, canonical]] of aliases.entries()) {
+      const owner = `orthography-alias-${idx}`;
+      const swap = `orthography-swap-${idx}`;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner,canonical]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Fixture alias swap',$3::jsonb)", [swap,owner,JSON.stringify(["vegan"])]);
+      assert.deepEqual((await lookup(input)).direct.map(r => r.id), [swap]);
+      assert.deepEqual((await lookup(input,"vegan")).direct.map(r => r.id), [swap]);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner+"-exact",input]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Fixture exact swap')", [swap+"-exact",owner+"-exact"]);
+      assert.deepEqual((await lookup(input)).direct.map(r => r.id), [swap+"-exact"]);
+      assert.deepEqual((await lookup(input,"vegan")).direct, []);
+      await client.query("DELETE FROM substitutions WHERE id=ANY($1::text[])", [[swap,swap+"-exact"]]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=ANY($1::text[])", [[owner,owner+"-exact"]]);
+    }
+    for (const query of ["betel nut", "dried betel leaves", "plantain chips", "green plantains", "duck pâté"]) {
+      assert.deepEqual((await lookup(query)).direct, [], query);
+    }
+  }
+
   // Existing JSONB supports both numeric amounts and exact culinary display strings.
   // Neither the score nor the Cook response may discard or coerce a measured range.
   {
@@ -470,6 +523,48 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
   {
+    const pantryQueries = [
+      ["extra-virgin olive oil", "extra virgin olive oil"],
+      ["red-wine vinegar", "red wine vinegar"],
+      ["white-wine vinegar", "white wine vinegar"],
+      ["apple-cider vinegar", "apple cider vinegar"],
+      ["rice-wine vinegar", "rice wine vinegar"],
+      ["garbanzo beans", "garbanzo bean"],
+      ["chili flakes", "chili flake"],
+      ["red pepper flakes", "red pepper flake"],
+      ["canned tomatoes", "canned tomato"],
+      ["crushed tomatoes", "crushed tomato"],
+      ["pears", "pear"],
+      ["dried pears", "dried pear"],
+      ["dried figs", "dried fig"],
+      ["prunes", "prune"],
+      ["raspberries", "raspberry"],
+    ];
+    for (const [index, [query, owner]] of pantryQueries.entries()) {
+      const id = `fixture-pantry-names-${index}`;
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [id, owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES ($1,$2,'Pantry fixture','["vegetarian"]')`, [id + "-swap", id]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegan")).direct, []);
+      const exact = id + "-exact";
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [exact, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'Distinct exact swap')", [exact + "-swap", exact]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), [exact + "-swap"]);
+      assert.deepEqual((await lookup(query, "vegetarian")).direct, []);
+      assert.deepEqual((await lookup(owner, "vegetarian")).direct.map(row => row.id), [id + "-swap"]);
+    }
+    for (const query of ["aged red-wine vinegar", "seasoned rice-wine vinegar", "roasted garbanzo beans",
+      "Korean chili flakes", "smoked red pepper flakes", "diced canned tomatoes", "fire-roasted crushed tomatoes", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+      assert.deepEqual((await lookup(query)).direct, []);
+    }
+    await client.query(`
+      DELETE FROM substitutions WHERE id LIKE 'fixture-pantry-names-%';
+      DELETE FROM substitution_ingredients WHERE id LIKE 'fixture-pantry-names-%';
+    `);
+  }
+
+  {
     for (const singular of ["mape", "chestnut", "water chestnut"]) {
       const owner = "fixture-mape-name-" + singular.replaceAll(" ", "-");
       await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [owner, singular]);
@@ -812,6 +907,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal(singleCapped.direct.length, 1);
   assert.deepEqual(singleCapped.directPage, { nextCursor: null, limited: true },
     "surface a reached scan limit even when the first page contains only one display card");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('dutch-cocoa', 'dutch process cocoa'), ('natural-cocoa', 'natural cocoa powder'),
+      ('plain-cocoa', 'cocoa powder');
+    INSERT INTO substitutions (id, ingredient_id, text, components) VALUES
+      ('dutch-cocoa-direct', 'dutch-cocoa', 'Synthetic Dutch-process option', '[{"item":"synthetic Dutch-process option"}]'),
+      ('natural-cocoa-direct', 'natural-cocoa', 'Synthetic natural option', '[{"item":"synthetic natural option"}]'),
+      ('plain-cocoa-direct', 'plain-cocoa', 'Synthetic general cocoa option', '[{"item":"synthetic general option"}]'),
+      ('cocoa-reverse', 'plain-cocoa', 'Dutch-process cocoa powder', '[{"item":"Dutch-process cocoa powder"}]');
+  `);
+  const dutch = await lookup("dutch process cocoa");
+  assert.deepEqual(dutch.direct.map(row => row.id), ["dutch-cocoa-direct"]);
+  for (const alias of ["Dutch-process cocoa", "Dutch-process cocoa powder", "Dutch process cocoa powder", "DUTCH‑PROCESS  COCOA POWDER"]) {
+    assert.deepEqual((await lookup(alias)).direct, dutch.direct, alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, [], "alias does not assign diet tags");
+  }
+  assert.ok((await lookup("Dutch-process cocoa powder")).related.some(row => row.id === "cocoa-reverse"));
+  assert.deepEqual((await lookup("natural cocoa powder")).direct.map(row => row.id), ["natural-cocoa-direct"]);
+  assert.deepEqual((await lookup("cocoa powder")).direct.map(row => row.id), ["cocoa-reverse", "plain-cocoa-direct"]);
+  assert.equal((await lookup("Black Dutch-process cocoa powder")).ingredient, null);
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('dutch-cocoa-exact', 'dutch-process cocoa powder');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES
+      ('dutch-cocoa-exact-direct', 'dutch-cocoa-exact', 'Synthetic future exact entry');
+  `);
+  assert.deepEqual((await lookup("Dutch-process cocoa powder")).direct.map(row => row.id), ["dutch-cocoa-exact-direct"]);
   assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
@@ -831,6 +952,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.equal((await lookup(qualifier)).ingredient, null, qualifier);
   }
   assert.deepEqual((await lookup("brown-sugar", "vegan")).direct, [], "a mapped source still cannot imply dietary tags");
+
+  const reviewedSpellingCases = [
+    ["dragées", "dragee"], ["cornflake crumbs", "cornflake crumb"], ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"], ["lingonberries", "lingonberry"],
+  ] as const;
+  for (const [i, [, canonical]] of reviewedSpellingCases.entries()) {
+    await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2)", [`aliases-1731-owner-${i}`, canonical]);
+    await client.query("INSERT INTO substitutions(id, ingredient_id, text, diet_tags) VALUES ($1, $2, $3, $4::jsonb)",
+      [`aliases-1731-swap-${i}`, `aliases-1731-owner-${i}`, `Fixture swap ${i}`, '["vegan"]']);
+  }
+  for (const [i, [input, canonical]] of reviewedSpellingCases.entries()) {
+    const alias = await lookup(input);
+    const exact = await lookup(canonical);
+    assert.ok(exact.direct.some(row => row.id === `aliases-1731-swap-${i}`), input);
+    assert.equal(alias.ingredient, exact.ingredient, input);
+    assert.deepEqual(alias.direct, exact.direct, input);
+    assert.deepEqual((await lookup(input, "vegan")).direct, (await lookup(canonical, "vegan")).direct, input);
+    assert.deepEqual((await lookup(input, "vegetarian")).direct, [], input);
+  }
+  for (const input of ["ground fennel seeds", "dried lima beans", "frozen lingonberries", "lingonberry preserves"]) {
+    assert.deepEqual((await lookup(input)).direct, [], input);
+  }
+  await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ('aliases-1731-exact', 'lima beans')");
+  await client.query("INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES ($1, $2, $3, $4::jsonb)", ['aliases-1731-exact-swap', 'aliases-1731-exact', 'Exact fixture swap', '["vegetarian"]']);
+  assert.deepEqual((await lookup("lima beans")).direct.map(row => row.id), ["aliases-1731-exact-swap"]);
+  assert.deepEqual((await lookup("lima beans", "vegan")).direct, [], "filtering an exact owner does not enable the alias");
   assert.deepEqual((await lookup("tortilla chips", "vegan")).direct, [], "the plurality fallback does not add diet tags");
   assert.ok((await lookup("tortilla chips")).related.some((row) => row.id === "tc-reverse"), "reverse rows stay related");
   assert.deepEqual((await lookup("jute leaves")).direct, (await lookup("jute leaf")).direct);
@@ -970,6 +1117,80 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.ok(!(await lookup("dried porcini mushroom")).direct.some(x=>x.id===observed.id));
   assert.deepEqual(await readObserved(),frozenDriedPair);
 
+  // The two directions of the imported ClearJel pair conflate different products.
+  {
+    const imports = [{"id":"1405ad25-151a-4ae7-8cff-056d0116c864","ingredientId":"503ad447-0fd9-4e95-92f0-f2cb6ddcbc48","text":"instant clearjel (general)","signature":"clearjel => instant clearjel | context:general","context":"general","components":[{"item":"instant clearjel"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c0aec959","ingredient_processed_id":"176ab25d","substitution_original_id":"718a9c45","substitution_processed_id":"a8bbc434"}],"owner":"clearjel"},{"id":"a0fd0841-f50c-4013-bf39-67789ff23dd0","ingredientId":"fc787d2a-3d35-4359-a026-3d54bb6c77bb","text":"clearjel (general)","signature":"instant clearjel => clearjel | context:general","context":"general","components":[{"item":"clearjel"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"718a9c45","ingredient_processed_id":"a8bbc434","substitution_original_id":"c0aec959","substitution_processed_id":"176ab25d"}],"owner":"instant clearjel"}];
+    for (const row of imports) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+        VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),($8,$2,'Different baking fixture',$8,'baking','','[]','[]')`,
+        [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),row.id+"-control"]);
+    }
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id IN ($1,$2) ORDER BY id", imports.map(row=>row.id))).rows;
+    const before = await snapshot();
+    for (const row of imports) {
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),[row.id+"-control"]);
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),[row.id+"-control"]);
+      assert.ok(!(await lookup(row.components[0].item)).related.some(x=>x.id===row.id));
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),[row.id+"-control"]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
+      assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
+    }
+  }
+
+  {
+    const onion = {"id":"29a78281-92a6-469c-a0a7-51bf455c5e78","ingredientId":"b8b3db06-b7d5-415a-81dc-90a29055a50d","text":"onion flake (general)","context":"general","components":[{"item":"onion flake"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"75267cd5","ingredient_processed_id":"a537e0ed","substitution_original_id":"e88bced1","substitution_processed_id":"7e131183"}],"signature":"menudo mix => onion flake | context:general"};
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,'menudo mix'),('fixture-blend-onion','onion flake')",[onion.ingredientId]);
+    await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+      VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),('fixture-blend-sibling',$2,'Whole blend fixture','fixture-blend-sibling','general','','[]','[]')`,
+      [onion.id,onion.ingredientId,onion.text,onion.signature,onion.context,JSON.stringify(onion.components),JSON.stringify(onion.provenance)]);
+    assert.deepEqual((await lookup("menudo mix")).direct.map(row=>row.id),["fixture-blend-sibling"]);
+    assert.deepEqual((await search(pageParams("menudo mix"))).direct.map(row=>row.id),["fixture-blend-sibling"]);
+    assert.ok(!(await lookup("onion flake")).related.some(row=>row.id===onion.id));
+    const legacyBlend = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"menudo mix"}));
+    assert.equal(legacyBlend.status,200);
+    assert.deepEqual((await legacyBlend.json() as {items:Row[]}).items.map(row=>row.id),["fixture-blend-sibling"]);
+    await client.query("UPDATE substitutions SET provenance='[]' WHERE id=$1",[onion.id]);
+    assert.ok((await lookup("menudo mix")).direct.some(row=>row.id===onion.id));
+    await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[onion.ingredientId]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,'fixture-blend-onion')",[onion.ingredientId]);
+  }
+  const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
+  await client.query(
+    "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'dessert wine'),('fixture-wine-pairing-control','other dessert drink'),('fixture-coffee-ingredient','coffee')",
+    [wineCoffee.ingredientId]);
+  await client.query(
+    "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+    [wineCoffee.id,wineCoffee.ingredientId,wineCoffee.text,wineCoffee.signature,JSON.stringify(wineCoffee.components),JSON.stringify(wineCoffee.provenance)]);
+  await client.query(`
+    INSERT INTO substitutions(id,ingredient_id,text) VALUES
+      ('wine-control-one',$1,'liqueur'), ('wine-control-two',$1,'sparkling wine'),
+      ('coffee-different-owner','fixture-wine-pairing-control','coffee (general)'),
+      ('coffee-direct-control','fixture-coffee-ingredient','synthetic brewed option');
+  `,[wineCoffee.ingredientId]);
+  const [originalWineCoffee] = (await client.query("SELECT * FROM substitutions WHERE id=$1",[wineCoffee.id])).rows;
+  const directWines = (data: Results) => data.direct.map(row => row.id).sort();
+  assert.deepEqual(directWines(await lookup("dessert wine")),["wine-control-one","wine-control-two"]);
+  assert.deepEqual(directWines(await search(pageParams("dessert wine"))),["wine-control-one","wine-control-two"]);
+  const oldWineResponse = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"dessert wine"}));
+  assert.equal(oldWineResponse.status,200);
+  const oldWine = await oldWineResponse.json() as {items:Row[]};
+  assert.deepEqual(oldWine.items.map(row=>row.id).sort(),["wine-control-one","wine-control-two"]);
+  assert.deepEqual(directWines(await lookup("coffee")),["coffee-direct-control"]);
+  assert.ok((await lookup("coffee")).related.some(row=>row.id==="coffee-different-owner"));
+  assert.ok(!(await lookup("coffee")).related.some(row=>row.id===wineCoffee.id));
+  assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=$1",[wineCoffee.id])).rows,[originalWineCoffee]);
+  await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[wineCoffee.id,JSON.stringify({action:"Different authored fixture"})]);
+  assert.ok((await lookup("dessert wine")).direct.some(row=>row.id===wineCoffee.id),"a later independently authored row is not silently hidden");
+  await client.query("DELETE FROM substitutions WHERE id=$1",[wineCoffee.id]);
+
   // The two live olive-oil cards were plain catalog-import artifacts. Keep
   // other candidates and any subsequent authored change on the same ID.
   const oilObserved = [
@@ -1015,6 +1236,55 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
   assert.deepEqual((await lookup("olive oil")).direct.map(r=>r.id),["oil-reviewed-food"]);
   assert.deepEqual(await observedOilRows(),originalOilScope);
+
+  // Withhold exact malformed imports without changing their stored rows.
+  {
+    const imports = [
+      {"id":"cd521a2c-8a92-4a4d-8658-f08f6dba24fd","ingredientId":"5ab90576-7723-4c4e-ae7a-e04a3a436846","text":"stick (general)","signature":"cranberry => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b415cec4","ingredient_processed_id":"333ce62f","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"cranberry"},
+      {"id":"fcf042a9-4496-4309-99fa-d814a2b34edb","ingredientId":"b9f4ec19-198a-4de0-bf6f-adfd62f8451f","text":"stick (general)","signature":"eggplant => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"03248cc4","ingredient_processed_id":"3041aed5","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"eggplant"},
+      {"id":"934e015f-1af8-4863-89eb-b186b09d8d98","ingredientId":"eed59b3e-ba3f-45d5-b682-0a5910af8497","text":"stick (general)","signature":"ground ham => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"3a3dac3c","ingredient_processed_id":"64a52b0f","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"ground ham"},
+      {"id":"391cefd4-b785-4c3e-b02e-d2f6c1e39e07","ingredientId":"f066949c-a610-4b86-9360-1491c2b72e85","text":"stick (general)","signature":"prune => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f0686c51","ingredient_processed_id":"459a1cc3","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"prune"},
+      {"id":"679093c3-a7e6-4826-9e31-9de82b503470","ingredientId":"3540cc85-8cd0-4d5e-aafe-b62dcd3e8946","text":"stick (general)","signature":"rice => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"c973ea82","ingredient_processed_id":"0ab9a03c","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"rice"},
+      {"id":"8e6abfc3-489c-450f-9607-1748fe727215","ingredientId":"61eefa90-640c-47af-a8f4-255b446ffa67","text":"stick (general)","signature":"vegetable broth => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5b04b984","ingredient_processed_id":"586f1e59","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"vegetable broth"},
+      {"id":"5def06f5-cc67-4573-a7bb-bfe45581a83c","ingredientId":"07997bf9-0c24-4e9c-aa1c-361856746fce","text":"stick (general)","signature":"zucchini => stick | context:general","context":"general","components":[{"item":"stick"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2326db68","ingredient_processed_id":"401de327","substitution_original_id":"a2cdbd8f","substitution_processed_id":"529c36f9"}],"owner":"zucchini"},
+      {"id":"a4235399-b98b-44f8-b0a7-f489dc161c75","ingredientId":"9d275301-72ca-4aa7-83dc-f61c12684dc2","text":"soup (general)","signature":"frankfurter => soup | context:general","context":"general","components":[{"item":"soup"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e975a040","ingredient_processed_id":"8f771f48","substitution_original_id":"97753bc5","substitution_processed_id":"c5c66ef1"}],"owner":"frankfurter"},
+      {"id":"ac2f82a1-3f8d-4d48-b7f4-b242e93a8681","ingredientId":"370150e3-09c2-4965-b61c-0ca6f7a9b666","text":"hand (general)","signature":"maroille => hand | context:general","context":"general","components":[{"item":"hand"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":null,"ingredient_processed_id":"d9905b08","substitution_original_id":"4d676fde","substitution_processed_id":"e778537c"}],"owner":"maroille"},
+      {"id": "896dda9d-b623-4dd4-8080-f6d4652b998d", "ingredientId": "747059ed-5ca3-4925-9abc-eb51a97e140b", "text": "stick (general)", "signature": "zucchini => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "2326db68", "ingredient_processed_id": "401de327", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "zucchini"},
+      {"id": "b9540738-11cf-4117-bfde-e5b025126da0", "ingredientId": "f0affd5f-9908-4ad4-a28b-bf989fd2a9c9", "text": "stick (general)", "signature": "vegetable broth => stick | context:general", "context": "general", "components": [{"item": "stick"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "substitution_original_id": "a2cdbd8f", "substitution_processed_id": "529c36f9"}], "owner": "vegetable broth"},
+    ];
+    for (const row of imports) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+        VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),($8,$2,'Reviewed food fixture',$8,'cooking','','[]','[]')`,
+        [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),row.id+"-control"]);
+    }
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [imports.map(row=>row.id)])).rows;
+    const before = await snapshot();
+    const withheld = new Set(imports.map(row=>row.id));
+    assert.equal(before.length,11);
+    for (const row of imports) {
+      const controls = imports.filter(peer=>peer.owner===row.owner).map(peer=>peer.id+"-control").sort();
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),controls.slice(0,1));
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),controls.slice(0,1));
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),controls.slice(0,1));
+    }
+    for (const item of new Set(imports.map(row=>row.components[0].item))) {
+      assert.ok(!(await lookup(item)).related.some(x=>withheld.has(x.id)));
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
+      assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[row.id]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
+    }
+  }
 
   // Non-ingredients imported into two separately pinned pepper recommendations.
   const pepperEquipment = [
@@ -1441,6 +1711,64 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
 
 
+
+  {
+    // Exact packaging fragments are invisible to Cook without changing the stored rows.
+    const pins = [
+      {"id": "ce9a71b8-2709-4678-87ee-1c50d3f62cc9", "text": "jar (dairy)", "signature": "buttermilk => jar | context:dairy", "context": "dairy", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "a23ea31a", "ingredient_processed_id": "b5e6334b", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "4591edaa-5df9-4b2c-a7f0-26edd2556d54"},
+      {"id": "db077b61-e1c0-487d-bb3e-11600c38f95f", "text": "jar (general)", "signature": "alfredo sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "44244c41", "ingredient_processed_id": "8cc1aa13", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "ef52cf74-1737-4148-b2d7-ec3f3b2e3e21"},
+      {"id": "eaf714f8-0602-4267-aec1-4d763f44ace4", "text": "jar (general)", "signature": "apple jelly => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "4e1e5a5b", "ingredient_processed_id": "fc473e70", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "ab2f9eb8-984b-4966-bbdf-c7ea199e4f20"},
+      {"id": "e030406f-e0f2-46f4-b05d-af9c954c10eb", "text": "jar (general)", "signature": "bacon => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "fabbf585", "ingredient_processed_id": "5da77ceb", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "c435413b-8b95-467d-9981-d6c02d237787"},
+      {"id": "fee7ca05-8a22-4e46-baa1-e85a9be64f13", "text": "jar (general)", "signature": "beef gravy => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "18f3a045", "ingredient_processed_id": "1743bde7", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "444b3233-8919-4eb6-8665-59bc263db53a"},
+      {"id": "59ac9713-bb22-44e6-b6ea-e00639564ee9", "text": "jar (general)", "signature": "boiling water => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "09857dfd", "ingredient_processed_id": "7f325772", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "2de3c655-2a4c-4985-8e51-7324ec37732d"},
+      {"id": "9aee85bb-d630-4b1d-882c-65e1dfe4dac4", "text": "jar (general)", "signature": "chicken gravy => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "a12ffefd", "ingredient_processed_id": "3a7d310a", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "750eb6a5-0962-4ce2-84d9-9cedab13841c"},
+      {"id": "7e5b3846-cbd4-4121-a43e-f085ad4c8d7f", "text": "jar (general)", "signature": "chili sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "66bd1884", "ingredient_processed_id": "f12755bc", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "a7cbbab0-377a-4a19-b622-a544f82c6b00"},
+      {"id": "97076642-5701-45e5-90a2-0e0637073988", "text": "jar (dairy)", "signature": "cream cheese => jar | context:dairy", "context": "dairy", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "ec42e9d4", "ingredient_processed_id": "f8c9cdc1", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "38b77412-aeb5-47cd-8a29-9a8f69c42400"},
+      {"id": "50f513a3-45a4-47cf-8be0-f0a47f8a53fc", "text": "jar (general)", "signature": "diced tomato => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "243452ca", "ingredient_processed_id": "b9dd7860", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "d9fcdab6-98e6-4c47-8cfb-880490ee1676"},
+      {"id": "f83a7060-c2f2-43bb-b31f-636c47b3ef7c", "text": "jar (seasoning)", "signature": "dried basil => jar | context:seasoning", "context": "seasoning", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "d5380040", "ingredient_processed_id": "74fc2e3e", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "670a563f-1658-42d5-89d6-169f15246311"},
+      {"id": "008492f1-60c8-4e7f-b49d-e427f89375ab", "text": "jar (general)", "signature": "fresh mushroom => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": null, "ingredient_processed_id": null, "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "46cc9217-7709-45c3-8f77-9f0333c93b41"},
+      {"id": "514a4bff-bacb-400f-b6f7-ea4926c9b585", "text": "jar (general)", "signature": "garlic => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "9a028b75", "ingredient_processed_id": "b047271a", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "52906b44-3142-424d-a307-36b7d7fcb05f"},
+      {"id": "f26397d3-814f-4178-8dbd-74ba5daa2c17", "text": "jar (general)", "signature": "green onion => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "8e5f81d0", "ingredient_processed_id": "a7831a82", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "f6190946-9d45-4d85-bfbe-6f0008773f6e"},
+      {"id": "46373f11-42e5-49fb-a390-9a649c8bdc0e", "text": "jar (general)", "signature": "instant coffee => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "d5d9db1b", "ingredient_processed_id": "5ae8fb03", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "ffaba55e-3a12-43cf-84e0-60739c39b5aa"},
+      {"id": "598a9e46-143b-4f85-a21b-10ce66079215", "text": "jar (dairy)", "signature": "marshmallow cream => jar | context:dairy", "context": "dairy", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "c78bda35", "ingredient_processed_id": "ef7f9b90", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "5550b2ed-35df-496b-8e41-ce57007b1f45"},
+      {"id": "fa66848e-423b-4e87-9b0d-eea30c8d2550", "text": "jar (general)", "signature": "nutella => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "275c86c1", "ingredient_processed_id": "2fda7837", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "df2a9d98-4fc2-4308-8c44-98e35222b684"},
+      {"id": "920e471e-1e7c-4f52-8dc5-ada774804c08", "text": "jar (dairy)", "signature": "peanut butter => jar | context:dairy", "context": "dairy", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "9435ef15", "ingredient_processed_id": "1c06a3ba", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "af2824ad-7dc5-46b1-a8f1-2304d7ec09d7"},
+      {"id": "a0267910-fd8d-4f4d-b9c6-cf33dcf4acd9", "text": "jar (general)", "signature": "pizza sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "29fe4583", "ingredient_processed_id": "d651df5e", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "40ec6b13-2844-4c10-a1b0-2c49693d30d8"},
+      {"id": "a3e3ec9d-1051-4fea-88f0-98a24966b173", "text": "jar (seasoning)", "signature": "roasted red pepper => jar | context:seasoning", "context": "seasoning", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "9f74f331", "ingredient_processed_id": "5ee1e371", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "b8e65fbb-2fac-4a7a-a534-50ff7d53265c"},
+      {"id": "d284a723-3e5c-4925-aa9e-7f78f745d131", "text": "jar (general)", "signature": "salsa => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "286519bb", "ingredient_processed_id": "f66601c5", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "fd077f75-b37e-46ef-8954-4513110c487a"},
+      {"id": "2a541bf3-4b71-40cf-b9ca-cc6c315ff184", "text": "jar (general)", "signature": "tomato paste => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "3bcf3fad", "ingredient_processed_id": "87f9deb7", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "d81464c4-48f6-4539-ba1c-5c445c24890b"},
+      {"id": "5ffc0873-0c78-4f4c-aef6-0f852875964c", "text": "jar (general)", "signature": "tomato sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "4c20c2e5", "ingredient_processed_id": "3f003ee9", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "8ed59aaa-8d6e-4d96-afb8-b38b7f649303"},
+      {"id": "2fadb5fd-351a-4575-865d-0bebacd6850d", "text": "jar (general)", "signature": "vegetable broth => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "source": "substitution_pairs.json", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "ingredientId": "f0affd5f-9908-4ad4-a28b-bf989fd2a9c9"},
+      {"id": "7d1e65d2-6e62-4c40-9bcc-5bed41154289", "ingredientId": "1ab41c16-72a9-4792-93ba-24e29f1e3e51", "text": "jar (general)", "signature": "tomato paste => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "3bcf3fad", "ingredient_processed_id": "87f9deb7", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "2a541bf3-4b71-40cf-b9ca-cc6c315ff184"},
+      {"id": "a42453c1-6844-46fd-bdbb-6e90a1e7df18", "ingredientId": "5bd818c4-6f94-4c4f-b6f0-6ed0742b23cd", "text": "jar (general)", "signature": "tomato sauce => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "4c20c2e5", "ingredient_processed_id": "3f003ee9", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "5ffc0873-0c78-4f4c-aef6-0f852875964c"},
+      {"id": "5e5300ed-fcdf-4703-9e74-43051497a6db", "ingredientId": "61eefa90-640c-47af-a8f4-255b446ffa67", "text": "jar (general)", "signature": "vegetable broth => jar | context:general", "context": "general", "components": [{"item": "jar"}], "provenance": [{"source": "substitution_pairs.json", "ingredient_original_id": "5b04b984", "ingredient_processed_id": "586f1e59", "substitution_original_id": "1b437865", "substitution_processed_id": "5ae8fb03"}], "sharedWith": "2fadb5fd-351a-4575-865d-0bebacd6850d"},
+    ];
+    const ids = pins.map(pin => pin.id);
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [ids])).rows;
+    const fixtureIndex = (pin: typeof pins[number], index: number) =>
+      "sharedWith" in pin ? pins.findIndex(candidate => candidate.id === pin.sharedWith) : index;
+    for (const [index, pin] of pins.entries()) {
+      const query = "packaging fragment fixture " + fixtureIndex(pin, index);
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [pin.ingredientId, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+        [pin.id,pin.ingredientId,pin.text,pin.signature,pin.context,JSON.stringify(pin.components),JSON.stringify(pin.provenance)]);
+      if (!("sharedWith" in pin)) await client.query("INSERT INTO substitutions(id,ingredient_id,text,context) VALUES($1,$2,'Jarred produce fixture','general')",
+        ["packaging-keep-" + index, pin.ingredientId]);
+    }
+    const before = await snapshot();
+    assert.equal(before.length,27);
+    for (const [index, pin] of pins.entries()) {
+      const sharedIndex = fixtureIndex(pin, index);
+      const query = "packaging fragment fixture " + sharedIndex;
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), ["packaging-keep-" + sharedIndex]);
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1", [pin.id,JSON.stringify({action:"Edited fixture"})]);
+      assert.ok((await lookup(query)).direct.some(row => row.id===pin.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1", [pin.id]);
+    }
+    assert.deepEqual(await snapshot(),before);
+    assert.ok(!(await lookup("jar")).related.some(row => ids.includes(row.id)));
+  }
+
   {
     const tacoFragments = [{"id":"3c8212ba-4645-43b0-9cbc-bdd97cc3bc39","ingredientId":"4050bbac-3eae-442c-8c4a-97ec5c4c8366","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"bece881a-2307-4e9c-938a-f7399bf1cd26","ingredientId":"c90d9e03-e26e-42de-b4b8-26f860dbfcb4","text":"jar (general)","signature":"taco sauce => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55cb725f","ingredient_processed_id":"f07f4556","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}]},{"id":"b435668d-4840-478e-9067-ba0bcbb97e83","ingredientId":"30f6d699-7415-4280-ad15-0b055ad3d0a0","text":"ground turkey (seasoning)","signature":"taco seasoning mix => ground turkey | context:seasoning","context":"seasoning","components":[{"item":"ground turkey"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]},{"id":"5f22c159-851c-4d2a-8b78-1d85d4b25db6","ingredientId":"e1f1a495-802d-495b-9146-262c06d559bf","text":"ground turkey (seasoning)","signature":"taco seasoning mix => ground turkey | context:seasoning","context":"seasoning","components":[{"item":"ground turkey"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"26378ad4","substitution_processed_id":"63df5a71"}]},{"id":"947365cb-94dd-4f61-bd2a-a9379e3ce92c","ingredientId":"30f6d699-7415-4280-ad15-0b055ad3d0a0","text":"meat (seasoning)","signature":"taco seasoning mix => meat | context:seasoning","context":"seasoning","components":[{"item":"meat"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"2aefd547","substitution_processed_id":"f08c8573"}]},{"id":"cc216d65-9274-4740-9d23-a9fa2fb72cfa","ingredientId":"e1f1a495-802d-495b-9146-262c06d559bf","text":"meat (seasoning)","signature":"taco seasoning mix => meat | context:seasoning","context":"seasoning","components":[{"item":"meat"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ff2ee9b9","ingredient_processed_id":"538ed060","substitution_original_id":"2aefd547","substitution_processed_id":"f08c8573"}]}];
     const sourceByID = [...new Set(tacoFragments.map(x=>x.ingredientId))].map((id,i)=>[
@@ -1541,6 +1869,56 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
 
   // The expanded editorial list covers every observed unqualified target row,
   // including distinct source IDs for two swordfish and two tuna copies.
+  // Exact spelling fallbacks must not override a catalog owner, including under a diet filter.
+  {
+    const pairs = [
+      ["low-fat crème fraîche", "low fat creme fraiche"],
+      ["crimini mushroom", "cremini mushroom"],
+      ["castor sugar", "caster sugar"],
+      ["golden castor sugar", "golden caster sugar"],
+      ["poblano chili", "poblano chile"],
+      ["jalapeño chile", "jalapeno chile"],
+      ["thai chilli", "thai chile"],
+      ["dried ancho chili powder", "dried ancho chile powder"],
+      ["white crème de cacao", "white creme de cacao"],
+      ["dark crème de cacao", "dark creme de cacao"],
+      ["white crème de menthe", "white creme de menthe"],
+      ["triple creme cheese", "triple crème cheese"],
+      ["ground chipotle chili pepper", "ground chipotle chile pepper"],
+      ["toasted sesame seeds", "toasted sesame seed"],
+      ["dried garbanzo beans", "dried garbanzo bean"],
+    ] as const;
+    const seed = async (id: string, name: string, tag: string) => {
+      await client.query("INSERT INTO substitution_ingredients(id, ingredient) VALUES ($1, $2)", [id, name]);
+      await client.query("INSERT INTO substitutions(id, ingredient_id, text, diet_tags) VALUES ($1, $1, $2, $3::jsonb)",
+        [id, id + " swap", JSON.stringify([tag])]);
+    };
+    const ids = [];
+    for (const [i, [source, target]] of pairs.entries()) {
+      const targetId = "literal-form-target-" + i;
+      await seed(targetId, target, "vegan");
+      ids.push(targetId);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [targetId], source);
+      assert.deepEqual((await lookup(source, "vegan")).direct.map(r => r.id), [targetId], source);
+      assert.deepEqual((await lookup(source, "dairy-free")).direct, [], source);
+      assert.deepEqual((await lookup(source)).direct, (await lookup(target)).direct, source);
+    }
+    for (const q of ["raw sesame seeds", "fresh garbanzo beans", "high fat crème fraîche", "red jalapeño chile",
+      "white cocoa powder", "baby bella mushrooms", "chilli paste", "poblano peppers"]) {
+      assert.deepEqual((await lookup(q)).direct, [], q);
+    }
+    for (const [i, [source]] of pairs.entries()) {
+      const exactId = "literal-form-exact-" + i;
+      await seed(exactId, source, "vegetarian");
+      ids.push(exactId);
+      assert.deepEqual((await lookup(source)).direct.map(r => r.id), [exactId], source);
+      assert.deepEqual((await lookup(source, "vegan")).direct, [], source);
+      assert.deepEqual((await lookup(source, "vegetarian")).direct.map(r => r.id), [exactId], source);
+    }
+    await client.query("DELETE FROM substitutions WHERE ingredient_id = ANY($1::text[])", [ids]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id = ANY($1::text[])", [ids]);
+  }
+
   const otherReviewedSeafoodRows = [
     ["amberjack", "4caffa54-57d8-4b3e-aab5-5f8a52114380", "shark"],
     ["bay scallop", "e678d40c-c443-4d66-9163-0be1c26d218f", "shark (general)"],
@@ -1651,6 +2029,97 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   }
   const kernelPhysical = await client.query("SELECT count(*)::int AS count FROM substitutions WHERE id = ANY($1::text[])", [[...kernelHeldIds]]);
   assert.equal(kernelPhysical.rows[0].count, 5, "visibility hold preserves reviewed rows");
+
+
+  // Dessert-output and unspecified-extract fragments must never hide named or edited swaps.
+  {
+    const rows: Array<{ id: string; ingredientId: string; owner: string; text: string;
+      signature: string; context: string; components: unknown; provenance: unknown }> = [
+      {"owner":"chocolate syrup","id":"9ebf9d6d-288c-4e8b-a3f6-8073f401d5e4","ingredientId":"19c9a72f-bca5-4e97-8b40-9e904bdfad50","text":"extract (general)","context":"general","signature":"chocolate syrup => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"16f00e2d","ingredient_processed_id":"7e9d5672","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"extra virgin olive oil","id":"e6845975-7dda-4ddd-a3da-06e71783afa0","ingredientId":"464452de-ab06-41be-983e-90ec12b28262","text":"extract (general)","context":"general","signature":"extra virgin olive oil => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"d50dde66","ingredient_processed_id":"2722bb7d","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"fresh lemon juice","id":"5ec32bda-613a-485e-a9cb-2373cb597356","ingredientId":"8fc853fd-339d-46b2-a496-ff113e724244","text":"extract (general)","context":"general","signature":"fresh lemon juice => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"95cb8ec4","ingredient_processed_id":"0b7a0d05","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"fresh lemon rind","id":"bed4627a-23b6-4b51-a97f-c2c6fb7e33f8","ingredientId":"a7295ce3-8f59-426e-a49b-09b077aa2b6d","text":"extract (general)","context":"general","signature":"fresh lemon rind => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a7bc0b33","ingredient_processed_id":"61d328ae","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"maple flavoring","id":"7d43f3b3-ad4f-49b7-aefd-038e5cb17516","ingredientId":"9dd04e76-609c-4080-ad70-5037674e9149","text":"extract (general)","context":"general","signature":"maple flavoring => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5212f736","ingredient_processed_id":"00ca70cf","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"of fresh mint","id":"d6da74b9-0dab-44c6-bc9a-12fb75bab74f","ingredientId":"775f8541-b9fc-463c-8123-500b61f30ae0","text":"extract (seasoning)","context":"seasoning","signature":"of fresh mint => extract | context:seasoning","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"80258d7c","ingredient_processed_id":"8f0ce922","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla","id":"27b76902-f54e-45bf-8f1b-bd411285e779","ingredientId":"e2c79521-9fa7-413e-9d19-732cfcfe0102","text":"extract (general)","context":"general","signature":"vanilla => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"20baa976","ingredient_processed_id":"231dd675","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla","id":"7c9a64d3-ac25-41a5-bd90-fa6aae6bce9f","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"extract (general)","context":"general","signature":"vanilla => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"20baa976","ingredient_processed_id":"231dd675","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla flavored syrup","id":"47f093b8-da0c-4120-93b0-d000e8789bfd","ingredientId":"6efcb9b2-5266-4901-8b29-6f60074fd27a","text":"extract (general)","context":"general","signature":"vanilla flavored syrup => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"408a3245","ingredient_processed_id":"6330438e","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla flavored syrup","id":"ebda9779-14e2-4562-8713-a0d640d98f58","ingredientId":"c4716fc2-b486-4548-9e73-5b58afff37aa","text":"extract (general)","context":"general","signature":"vanilla flavored syrup => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"408a3245","ingredient_processed_id":"6330438e","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla sugar","id":"e119c5e8-250e-4d34-8811-b1609d3fa9b2","ingredientId":"2dec20b8-58c8-42e8-833a-c59eba0813cc","text":"extract (general)","context":"general","signature":"vanilla sugar => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"02123dad","ingredient_processed_id":"7308387a","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"vanilla sugar","id":"fec1757f-d5c2-4708-b15e-7d305798ab4e","ingredientId":"c35ed167-b14c-45e4-a43e-bc56c7996cc1","text":"extract (general)","context":"general","signature":"vanilla sugar => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"02123dad","ingredient_processed_id":"7308387a","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"banana","id":"124abc15-b728-4f20-8863-223a6acaeaf8","ingredientId":"680bdd9e-f2e5-4d3c-996a-ed68bee72dac","text":"banana bread (general)","context":"general","signature":"banana => banana bread | context:general","components":[{"item":"banana bread"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"910f2bc7","ingredient_processed_id":"018de5bd","substitution_original_id":"fc4baa18","substitution_processed_id":"ec8625a1"}]},
+      {"owner":"strawberry","id":"428eb024-ce55-49bf-ac66-97cf3e2dc270","ingredientId":"7518a8fc-b493-4458-8918-00f11dd0bb92","text":"banana bread (general)","context":"general","signature":"strawberry => banana bread | context:general","components":[{"item":"banana bread"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"83aef3b3","ingredient_processed_id":"9113d6a0","substitution_original_id":"fc4baa18","substitution_processed_id":"ec8625a1"}]},
+      {"owner":"baileys irish cream","id":"cfbb6272-6675-4360-9825-6b8444e40737","ingredientId":"a4901457-4bed-4eb1-b315-52936b5b600a","text":"bread pudding (dairy)","context":"dairy","signature":"baileys irish cream => bread pudding | context:dairy","components":[{"item":"bread pudding"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e1ab1ba6","ingredient_processed_id":"89d961ac","substitution_original_id":"96fd7c3a","substitution_processed_id":"ba5fe318"}]},
+      {"owner":"milk chocolate chip","id":"007653c5-e768-4876-a135-c83802d0f285","ingredientId":"fe61d28c-8072-42b7-93b1-fef7df07961a","text":"bread pudding (dairy)","context":"dairy","signature":"milk chocolate chip => bread pudding | context:dairy","components":[{"item":"bread pudding"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"90dbf242","ingredient_processed_id":"d937ce13","substitution_original_id":"96fd7c3a","substitution_processed_id":"ba5fe318"}]},
+      {"owner":"sugar","id":"010379c7-037e-4c3d-8cb3-5e40856cf6e2","ingredientId":"b4e24d35-d439-4c3a-ad6d-86a14f16114c","text":"bread pudding (general)","context":"general","signature":"sugar => bread pudding | context:general","components":[{"item":"bread pudding"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b114aa9f","ingredient_processed_id":"1c8db4ed","substitution_original_id":"96fd7c3a","substitution_processed_id":"ba5fe318"}]},
+      {"owner":"creamy peanut butter","id":"8d70be27-f3c5-47f3-9b99-ba3bb3ba7bdc","ingredientId":"e817b516-f1fc-4b22-8053-32b8b690fa70","text":"brownie (dairy)","context":"dairy","signature":"creamy peanut butter => brownie | context:dairy","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"6eb925bb","ingredient_processed_id":"30ddd067","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"Egg","id":"2d74c8ce-60bf-46e8-abb8-55a662d59895","ingredientId":"a793d90f-5cba-4d13-a771-479c4a541572","text":"brownie (general)","context":"general","signature":"egg => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"524d516f","ingredient_processed_id":"2dbf409b","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"graham cracker crumb","id":"ad910d0f-3443-47dc-b36a-8d4cf2ef9bb6","ingredientId":"8ba90c01-fb25-40f2-8408-e8553a2c42d4","text":"brownie (baking)","context":"baking","signature":"graham cracker crumb => brownie | context:baking","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f9bd1686","ingredient_processed_id":"5ae8fb03","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"granulated sugar","id":"3f8c7939-fbb6-4001-a312-891fcd4858d1","ingredientId":"3d3f65d5-fc07-40f9-8df0-ddce66578fd1","text":"brownie (general)","context":"general","signature":"granulated sugar => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"2beb2706","ingredient_processed_id":"d468df24","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"nut","id":"041aab3d-9e54-4eb9-80cf-7913cfa59490","ingredientId":"ebc17a65-29d2-4690-bc76-fc830765953a","text":"brownie (general)","context":"general","signature":"nut => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"0a141496","ingredient_processed_id":"2c412a1f","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"oil","id":"e77ce380-b419-4c4e-b99e-20dff25c230e","ingredientId":"eefe1f33-390f-43a5-92b7-06080d2136be","text":"brownie (general)","context":"general","signature":"oil => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fa0d56d7","ingredient_processed_id":"9b804995","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"pumpkin puree","id":"0090edb2-9d9e-449e-bf94-0903e31a87a5","ingredientId":"c07e31f2-c687-457a-945f-61f7d8972fdc","text":"brownie (general)","context":"general","signature":"pumpkin puree => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"fa132eaa","ingredient_processed_id":"19570822","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"sugar","id":"b344eef1-45ad-4f20-9859-2e4c5e2d4565","ingredientId":"b4e24d35-d439-4c3a-ad6d-86a14f16114c","text":"brownie (general)","context":"general","signature":"sugar => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b114aa9f","ingredient_processed_id":"1c8db4ed","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"turbinado sugar","id":"12e5757e-b930-4210-b237-0dc2dcf4e644","ingredientId":"0e84ae79-eebd-4533-99ff-27b0b0c9edc5","text":"brownie (general)","context":"general","signature":"turbinado sugar => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f72b8161","ingredient_processed_id":"676474e0","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"turbinado sugar","id":"2716e823-d1d2-49e4-bcca-1146daeac86b","ingredientId":"6f356564-39be-4fe1-a599-bb29124da85b","text":"brownie (general)","context":"general","signature":"turbinado sugar => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f72b8161","ingredient_processed_id":"676474e0","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"walnut half","id":"895a69ac-afac-4144-8400-f77060b31eec","ingredientId":"caf29c45-ec90-4be4-94f3-be6290694d8c","text":"brownie (general)","context":"general","signature":"walnut half => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4962b6be","ingredient_processed_id":"78f33f97","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"walnut half","id":"b009deba-45c1-43ba-a520-abe0897656e5","ingredientId":"3ce8d296-5279-483d-8f8b-8c768b4facd6","text":"brownie (general)","context":"general","signature":"walnut half => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"4962b6be","ingredient_processed_id":"78f33f97","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"White sugar","id":"ee7540dd-a4a3-4ff2-8589-f693301053a6","ingredientId":"296cc645-9e5b-458d-9571-4414afe80475","text":"brownie (general)","context":"general","signature":"white sugar => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"7a18192c","ingredient_processed_id":"a73a24db","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"dried fig","id":"0d439f32-c7ea-4992-bfb8-35947a0462a8","ingredientId":"062d737c-0447-405d-a79b-3bfb15775621","text":"pumpkin pie (general)","context":"general","signature":"dried fig => pumpkin pie | context:general","components":[{"item":"pumpkin pie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"bbacf8bf","ingredient_processed_id":"c6f694a1","substitution_original_id":"ffa500bf","substitution_processed_id":"c9afcacc"}]},
+      {"owner":"ground cinnamon","id":"3d693dec-8520-4458-a4ab-fcdece7ed7e1","ingredientId":"4e2f2e5e-5c8a-41d3-b373-b7517b85e361","text":"pumpkin pie (seasoning)","context":"seasoning","signature":"ground cinnamon => pumpkin pie | context:seasoning","components":[{"item":"pumpkin pie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"43b5e1e6","ingredient_processed_id":"f857e7d4","substitution_original_id":"ffa500bf","substitution_processed_id":"c9afcacc"}]},
+      {"owner":"pumpkin","id":"8dbed81d-b8da-4f46-bf1b-d26099305701","ingredientId":"eff205de-8bcd-4556-a892-c15a318141d4","text":"pumpkin pie (general)","context":"general","signature":"pumpkin => pumpkin pie | context:general","components":[{"item":"pumpkin pie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b524da8c","ingredient_processed_id":"f76c54e5","substitution_original_id":"ffa500bf","substitution_processed_id":"c9afcacc"}]},
+      {"owner":"flavoring oil","id":"66ba398d-ec55-48ec-b62d-f3479e237f5b","ingredientId":"d115c4ef-e6f0-4141-a499-0de5f3a9b42b","text":"extract (general)","context":"general","signature":"flavoring oil => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":null,"ingredient_processed_id":"62855ea4","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"fruit liqueur","id":"3458235c-9648-414b-ab8c-b4164893539e","ingredientId":"cf1cb38d-66c5-49ba-8705-1ad3c62e7e7b","text":"extract (general)","context":"general","signature":"fruit liqueur => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f86d6f90","ingredient_processed_id":"bbb9744b","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"sugar","id":"60856df7-f7fb-402b-93c5-64d1afe66678","ingredientId":"b4e24d35-d439-4c3a-ad6d-86a14f16114c","text":"extract (general)","context":"general","signature":"sugar => extract | context:general","components":[{"item":"extract"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b114aa9f","ingredient_processed_id":"1c8db4ed","substitution_original_id":"f43f1351","substitution_processed_id":"5ae8fb03"}]},
+      {"owner":"chocolate syrup","id":"named-control-0","ingredientId":"19c9a72f-bca5-4e97-8b40-9e904bdfad50","text":"chocolate extract (general)","context":"general","signature":"chocolate extract (general)","components":[{"item":"chocolate extract"}],"provenance":[]},
+      {"owner":"fresh lemon juice","id":"named-control-1","ingredientId":"8fc853fd-339d-46b2-a496-ff113e724244","text":"lemon extract (general)","context":"general","signature":"lemon extract (general)","components":[{"item":"lemon extract"}],"provenance":[]},
+      {"owner":"fresh lemon rind","id":"named-control-2","ingredientId":"a7295ce3-8f59-426e-a49b-09b077aa2b6d","text":"lemon extract (general)","context":"general","signature":"lemon extract (general)","components":[{"item":"lemon extract"}],"provenance":[]},
+      {"owner":"maple flavoring","id":"named-control-3","ingredientId":"9dd04e76-609c-4080-ad70-5037674e9149","text":"vanilla extract (general)","context":"general","signature":"vanilla extract (general)","components":[{"item":"vanilla extract"}],"provenance":[]},
+      {"owner":"of fresh mint","id":"named-control-4","ingredientId":"775f8541-b9fc-463c-8123-500b61f30ae0","text":"peppermint extract (seasoning)","context":"general","signature":"peppermint extract (seasoning)","components":[{"item":"peppermint extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-5","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"almond extract (general)","context":"general","signature":"almond extract (general)","components":[{"item":"almond extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-6","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"banana extract (general)","context":"general","signature":"banana extract (general)","components":[{"item":"banana extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-7","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"cherry extract (general)","context":"general","signature":"cherry extract (general)","components":[{"item":"cherry extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-8","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"chocolate extract (general)","context":"general","signature":"chocolate extract (general)","components":[{"item":"chocolate extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-9","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"coconut extract (general)","context":"general","signature":"coconut extract (general)","components":[{"item":"coconut extract"}],"provenance":[]},
+      {"owner":"vanilla","id":"named-control-10","ingredientId":"82dd72f5-9a9f-4947-b91d-8ae13b53fc97","text":"hazelnut extract (general)","context":"general","signature":"hazelnut extract (general)","components":[{"item":"hazelnut extract"}],"provenance":[]},
+      {"owner":"vanilla sugar","id":"named-control-11","ingredientId":"c35ed167-b14c-45e4-a43e-bc56c7996cc1","text":"vanilla extract (general)","context":"general","signature":"vanilla extract (general)","components":[{"item":"vanilla extract"}],"provenance":[]},
+      {"owner":"spice cake mix","id":"29e25f96-d6f7-4ae7-9f51-63ecd9bf0c96","ingredientId":"60f6a7db-0796-4453-b91a-dd29733500ae","text":"banana bread (seasoning)","context":"seasoning","signature":"spice cake mix => banana bread | context:seasoning","components":[{"item":"banana bread"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"73a85bff","ingredient_processed_id":"86be50db","substitution_original_id":"fc4baa18","substitution_processed_id":"ec8625a1"}]},
+      {"owner":"butter","id":"30d63433-5dfb-4f0f-ba70-cfa8a6f6b8a8","ingredientId":"1b68c2bc-136a-420c-8508-ffec2b6bfe4a","text":"brownie (dairy)","context":"dairy","signature":"butter => brownie | context:dairy","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"db14d15e","ingredient_processed_id":"9ccbc9bf","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"refrigerated chocolate chip cookie dough","id":"c8798823-883f-4b3a-bba8-98322a75ed84","ingredientId":"b7ed2b1f-978f-45a1-b50f-5d45c08805d8","text":"brownie (general)","context":"general","signature":"refrigerated chocolate chip cookie dough => brownie | context:general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"20ea6bb8","ingredient_processed_id":"9b9bc099","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}]},
+      {"owner":"Brown sugar","id":"6253847e-58fa-489f-b8e6-d9bdd47d7a67","ingredientId":"a6346cfb-4ff6-4928-9a2a-ea84f3b83128","text":"pumpkin pie (general)","context":"general","signature":"brown sugar => pumpkin pie | context:general","components":[{"item":"pumpkin pie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"55de7a3b","ingredient_processed_id":"311c11c0","substitution_original_id":"ffa500bf","substitution_processed_id":"c9afcacc"}]},
+      {"owner":"sugar","id":"884f4451-326a-4a10-bf0a-915a0d2fabe7","ingredientId":"b4e24d35-d439-4c3a-ad6d-86a14f16114c","text":"pumpkin pie (general)","context":"general","signature":"sugar => pumpkin pie | context:general","components":[{"item":"pumpkin pie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"b114aa9f","ingredient_processed_id":"1c8db4ed","substitution_original_id":"ffa500bf","substitution_processed_id":"c9afcacc"}]},
+    ];
+    const guarded = new Set(rows.slice(0, 33).map(row => row.id));
+    const testIds = rows.map(row => row.id);
+    const ingredientIds = [...new Set(rows.map(row => row.ingredientId))];
+    for (const row of rows) {
+      await client.query("INSERT INTO substitution_ingredients (id, ingredient) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [row.ingredientId, row.owner]);
+      await client.query(`INSERT INTO substitutions (id, ingredient_id, text, signature, context, components, provenance, ratio)
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, '')`,
+        [row.id, row.ingredientId, row.text, row.signature, row.context,
+          JSON.stringify(row.components), JSON.stringify(row.provenance)]);
+    }
+    const before = await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [testIds]);
+    for (const q of new Set(rows.map(row => row.owner))) {
+      const response = await lookup(q);
+      assert.ok(!response.direct.some(row => guarded.has(row.id)), q);
+    }
+    for (const row of rows.slice(33)) {
+      assert.ok((await lookup(row.owner)).direct.some(r => r.id === row.id), row.owner + ": " + row.text);
+    }
+    for (const q of ["brownie", "banana bread", "bread pudding", "pumpkin pie", "extract"]) {
+      assert.ok(!(await lookup(q)).related.some(row => guarded.has(row.id)), q);
+    }
+    for (const row of rows.slice(0, 33)) {
+      await client.query("UPDATE substitutions SET ratio='Reviewed fixture ratio' WHERE id=$1", [row.id]);
+      assert.ok((await lookup(row.owner)).direct.some(r => r.id === row.id), row.owner);
+      await client.query("UPDATE substitutions SET ratio='' WHERE id=$1", [row.id]);
+    }
+    assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [testIds])).rows, before.rows);
+    await client.query("DELETE FROM substitutions WHERE id=ANY($1::text[])", [testIds]);
+    await client.query("DELETE FROM substitution_ingredients WHERE id=ANY($1::text[])", [ingredientIds]);
+  }
 
   const reviewed = [
     ["f4bb5c2c-3cbd-49e2-b512-e2366a7c2ad0","37db30e1-d868-497c-8a3f-d64bd7877307","490614b8-17d4-46ac-8833-209d07122120","roquefort (general)","Roquefort","roquefort"],
@@ -2018,6 +2487,44 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ('fixture-exact-ladyfingers-swap','fixture-exact-ladyfingers','Different exact swap')");
   assert.deepEqual((await lookup("ladyfingers")).direct.map(row => row.id), ["fixture-exact-ladyfingers-swap"]);
 
+  // Match only the reviewed literal phrasings; keep exact qualified owners authoritative.
+  {
+    const cases = [
+      ["all-purpose flour for thickening", "all-purpose flour (for thickening)", "thicken-flour"],
+      ["fresh herbs", "herbs (fresh)", "fresh-herbs"],
+      ["one clove of garlic", "garlic (1 clove)", "one-clove"],
+      ["1 clove garlic", "garlic (1 clove)", "one-clove"],
+      ["beef or chicken broth", "broth (beef or chicken)", "either-broth"],
+    ] as const;
+    const owners = new Map(cases.map(([, owner, id]) => [id, owner]));
+    for (const [id, owner] of owners) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-" + id, owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,components,diet_tags)
+        VALUES($1,$2,'Reviewed component fixture','[{"item":"fixture powder","amount":0.5,"unit":"cup"}]','["vegan"]')`,
+        ["phrase-swap-" + id, "phrase-" + id]);
+    }
+    for (const [query, owner, id] of cases) {
+      const result = await lookup(query);
+      assert.deepEqual(result.direct.map(row => row.id), ["phrase-swap-" + id], query);
+      assert.deepEqual(result.direct, (await lookup(owner)).direct, query);
+      assert.deepEqual((await search(pageParams(query))).direct, result.direct, query);
+      assert.deepEqual((await lookup(query, "vegan")).direct, result.direct, query);
+    }
+    for (const [n, control] of ["two cloves of garlic", "dried herbs", "all-purpose flour for baking", "chicken broth"].entries()) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-control-" + n, control]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Different use fixture')",
+        ["phrase-control-swap-" + n, "phrase-control-" + n]);
+      assert.deepEqual((await lookup(control)).direct.map(row => row.id), ["phrase-control-swap-" + n]);
+    }
+    for (const [n, [query]] of cases.entries()) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", ["phrase-exact-" + n, query]);
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Exact owner fixture')",
+        ["phrase-exact-swap-" + n, "phrase-exact-" + n]);
+      assert.deepEqual((await lookup(query)).direct.map(row => row.id), ["phrase-exact-swap-" + n]);
+      assert.deepEqual((await lookup(query, "vegan")).direct, [], "diet filter must not fall through to the alias");
+    }
+  }
+
 });
 
 test("cook related continuation recovers displaced rows without changing direct or legacy Cook pages", {
@@ -2084,4 +2591,138 @@ test("cook related continuation recovers displaced rows without changing direct 
   const vegan = await lookup({ relatedPages: "1", diet: "vegan" });
   assert.equal(vegan.related.length, 15);
   assert.ok(vegan.related.every((row: Row) => row.dietTags.includes("vegan")));
+});
+
+test("Cook withholds exact finished-dish fragments and keeps authored forms", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+ const url = new URL(localUrl!);
+ assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+ const pgClient = new pg.Client({ connectionString: localUrl });
+ await pgClient.connect();
+ t.after(() => pgClient.end());
+ await pgClient.query(`CREATE TEMP TABLE substitution_ingredients(id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+ CREATE TEMP TABLE substitutions(id text PRIMARY KEY,ingredient_id text NOT NULL,text text NOT NULL,components jsonb NOT NULL DEFAULT '[]',method jsonb NOT NULL DEFAULT '{}',ratio text NOT NULL DEFAULT '',context text NOT NULL DEFAULT '',signature text NOT NULL DEFAULT '',diet_tags jsonb NOT NULL DEFAULT '[]',allergen_flags jsonb NOT NULL DEFAULT '[]',variants jsonb NOT NULL DEFAULT '[]',provenance jsonb NOT NULL DEFAULT '[]');`);
+
+ const db=drizzle(pgClient) as unknown as Parameters<typeof findCookSwaps>[0];
+ const client=pgClient;
+ const app=express();
+ app.get('/cook',(req,res,next)=>void findCookSwaps(db,req,res).catch(next));
+ app.get('/legacy',(req,res,next)=>void findSubstitutions(db,req,res).catch(next));
+ const server=app.listen(0,'127.0.0.1'); await new Promise<void>(resolve=>server.once('listening',resolve));
+ t.after(()=>new Promise<void>(resolve=>server.close(()=>resolve())));
+ const root='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+ const legacyUrl=root+'/legacy';
+ const pageParams=(q:string)=>new URLSearchParams({q,view:'cook',directPages:'1',relatedPages:'1'});
+ const search=async(p:URLSearchParams)=>{const r=await fetch(root+'/cook?'+p);assert.equal(r.status,200);return r.json()};
+ const lookup=(q:string)=>search(new URLSearchParams({q,view:'cook'}));
+  // Withhold exact malformed imports without changing their stored rows.
+  {
+    const imports = [
+      {"id":"f7f971fb-c62f-4040-96ce-28046bac82de","ingredientId":"62630a76-e9ad-4a3b-bc95-bd37f46f6123","text":"biscuit (baking)","signature":"baking powder => biscuit | context:baking","context":"baking","components":[{"item":"biscuit"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"38a1fb93","ingredient_processed_id":"d4dd4388","substitution_original_id":"f75993c5","substitution_processed_id":"993b5875"}],"owner":"Baking powder"},
+      {"id":"90fc58b8-ca9f-409d-b577-a822f84fdbbb","ingredientId":"d3e2778e-6dac-4d46-9359-08615281e8fd","text":"brownie (baking)","signature":"cocoa powder => brownie | context:baking","context":"baking","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"85452010","ingredient_processed_id":"aa3bede4","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}],"owner":"Cocoa powder"},
+      {"id":"6c32c070-d08b-4517-b640-915f99d69405","ingredientId":"2725ae45-64a3-4cd7-a139-5a2c3e1b6efb","text":"brownie (general)","signature":"vegetable oil => brownie | context:general","context":"general","components":[{"item":"brownie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"013c62af","ingredient_processed_id":"dd59b086","substitution_original_id":"a98ed159","substitution_processed_id":"c996bdd3"}],"owner":"Vegetable oil"},
+      {"id":"915487b1-0bc1-4581-8bb0-825031fb5905","ingredientId":"2de3c655-2a4c-4985-8e51-7324ec37732d","text":"cake (general)","signature":"boiling water => cake | context:general","context":"general","components":[{"item":"cake"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"09857dfd","ingredient_processed_id":"7f325772","substitution_original_id":"67a38751","substitution_processed_id":"0bf73583"}],"owner":"boiling water"},
+      {"id":"88dfd8d3-a350-4aed-905a-d8ef546359b6","ingredientId":"ccd56325-b73c-4130-9200-2080c2d8c94e","text":"cake (general)","signature":"espresso => cake | context:general","context":"general","components":[{"item":"cake"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"21b2b158","ingredient_processed_id":"6034a966","substitution_original_id":"67a38751","substitution_processed_id":"0bf73583"}],"owner":"espresso"},
+      {"id":"d171d6c4-732f-4e35-9023-1aabe3fd9706","ingredientId":"e16addd3-22d1-4882-a613-336fbb0caac3","text":"banana bread (seasoning)","signature":"ground nutmeg => banana bread | context:seasoning","context":"seasoning","components":[{"item":"banana bread"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"a6b693c8","ingredient_processed_id":"21533c65","substitution_original_id":"fc4baa18","substitution_processed_id":"ec8625a1"}],"owner":"ground nutmeg"},
+      {"id":"cfaca18a-e8e7-4c4f-b256-a954a041e736","ingredientId":"60127d44-6f12-4783-8215-d9d0593fa883","text":"bread pudding (general)","signature":"lemon juice => bread pudding | context:general","context":"general","components":[{"item":"bread pudding"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"98a14795","ingredient_processed_id":"0b7a0d05","substitution_original_id":"96fd7c3a","substitution_processed_id":"ba5fe318"}],"owner":"lemon juice"},
+      {"id":"71d7dbb5-7b92-4c1a-9030-5f8707f5f99f","ingredientId":"015465ec-ab63-41b9-96c3-1995e26e17f2","text":"muffin (general)","signature":"stevia powder => muffin | context:general","context":"general","components":[{"item":"muffin"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5bdeda9d","ingredient_processed_id":"d20c59bc","substitution_original_id":"089a5e91","substitution_processed_id":"5dc06239"}],"owner":"stevia powder"},
+    ];
+    for (const row of imports) {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", [row.ingredientId,row.owner]);
+      await client.query(`INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance)
+        VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb),($8,$2,'Reviewed food fixture',$8,'cooking','','[]','[]')`,
+        [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance),row.id+"-control"]);
+    }
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ('dish-control-owner','Review fixture')");
+    await client.query(`INSERT INTO substitutions(id,ingredient_id,text,context,components,method) VALUES
+      ('dish-other-context','dish-control-owner','cake (general)','general','[{"item":"cake"}]','{}'),
+      ('dish-authored-compound','dish-control-owner','Cake crumb mixture','baking','[{"item":"cake crumbs","amount":1,"unit":"cup"},{"item":"water","amount":1,"unit":"tsp"}]','{"action":"Mix."}')`);
+    assert.deepEqual((await lookup("review fixture")).direct.map(x=>x.id).sort(), ["dish-authored-compound","dish-other-context"]);
+    const snapshot = async () => (await client.query("SELECT * FROM substitutions WHERE id=ANY($1::text[]) ORDER BY id", [imports.map(row=>row.id)])).rows;
+    const before = await snapshot();
+    const withheld = new Set(imports.map(row=>row.id));
+    assert.equal(before.length,8);
+    for (const row of imports) {
+      const controls = imports.filter(peer=>peer.owner===row.owner).map(peer=>peer.id+"-control").sort();
+      assert.deepEqual((await lookup(row.owner)).direct.map(x=>x.id),controls);
+      assert.deepEqual((await search(pageParams(row.owner))).direct.map(x=>x.id),controls);
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:row.owner}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:Row[]}).items.map(x=>x.id),controls);
+    }
+    for (const item of new Set(imports.map(row=>row.components[0].item))) {
+      assert.ok(!(await lookup(item)).related.some(x=>withheld.has(x.id)));
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Different, reviewed fixture"})]);
+      assert.ok((await lookup(row.owner)).direct.some(x=>x.id===row.id));
+      await client.query("UPDATE substitutions SET method='{}'::jsonb WHERE id=$1",[row.id]);
+    }
+    assert.deepEqual(await snapshot(), before);
+    for (const row of imports) {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[row.ingredientId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[row.ingredientId]);
+    }
+  }
+
+});
+
+test("literal qualified wording preserves exact owners in mounted Cook requests", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+ const url = new URL(localUrl!);
+ assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+ const pgClient = new pg.Client({ connectionString: localUrl });
+ await pgClient.connect();
+ t.after(() => pgClient.end());
+ await pgClient.query(`CREATE TEMP TABLE substitution_ingredients(id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+ CREATE TEMP TABLE substitutions(id text PRIMARY KEY,ingredient_id text NOT NULL,text text NOT NULL,components jsonb NOT NULL DEFAULT '[]',method jsonb NOT NULL DEFAULT '{}',ratio text NOT NULL DEFAULT '',context text NOT NULL DEFAULT '',signature text NOT NULL DEFAULT '',diet_tags jsonb NOT NULL DEFAULT '[]',allergen_flags jsonb NOT NULL DEFAULT '[]',variants jsonb NOT NULL DEFAULT '[]',provenance jsonb NOT NULL DEFAULT '[]');`);
+ const cases = [
+    ["thyme (fresh)", "fresh thyme"],
+    ["thyme (dried)", "dried thyme"],
+    ["basil (fresh)", "fresh basil"],
+    ["basil (dried)", "dried basil"],
+    ["yogurt (plain)", "plain yogurt"],
+    ["evaporated milk (skim)", "evaporated skim milk"],
+    ["whole-wheat pastry flour", "whole wheat pastry flour"],
+    ["gluten-free flour", "gluten free flour"],
+ ] as const;
+ const add=async(id:string,name:string,tag:string[]=[] )=>{
+  await pgClient.query('INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)',[id,name]);
+  await pgClient.query(`INSERT INTO substitutions(id,ingredient_id,text,context,components,diet_tags) VALUES($1,$2,$3,'baking','[{"item":"fixture powder","amount":0.5,"unit":"cup"}]',$4)`,['row-'+id,id,'Swap for '+name,JSON.stringify(tag)]);
+ };
+ for(const [i,[,name]] of cases.entries())await add('owner-'+i,name,i===0?['vegan']:[]);
+ const distinct=['pastry flour','whole wheat flour','sweetened condensed milk'];
+ for(const [i,name] of distinct.entries())await add('distinct-'+i,name);
+ const db=drizzle(pgClient) as unknown as Parameters<typeof findCookSwaps>[0], app=express();
+ for(const [path,fn] of [['/after',findCookSwaps],['/legacy-after',findSubstitutions]] as const)
+  app.get(path,(req,res,next)=>void fn(db,req,res).catch(next));
+ const server=app.listen(0,'127.0.0.1');await new Promise<void>((ok,no)=>{server.once('listening',ok);server.once('error',no)});
+ t.after(()=>new Promise<void>(r=>server.close(()=>r())));
+ const read=async(path:string,q:string,extra:Record<string,string>={})=>{
+  const p=new URLSearchParams({q,ingredient:q,view:path.startsWith('/legacy')?'legacy':'cook',directPages:'1',relatedPages:'1',...extra});
+  const r=await fetch('http://127.0.0.1:'+(server.address() as AddressInfo).port+path+'?'+p);
+  assert.equal(r.status,200);return r.json();
+ };
+ const snap=async()=> (await pgClient.query('SELECT * FROM substitutions ORDER BY id')).rows;
+ const before=await snap();
+ for(const [i,[query,target]] of cases.entries()){
+  const existing=(await read('/after',target)).direct;
+  assert.deepEqual(existing.map((x:any)=>x.id),['row-owner-'+i]);
+  assert.deepEqual((await read('/after',query)).direct,existing,query);
+  assert.deepEqual((await read('/after',query,{diet:'vegan'})).direct,i===0?existing:[]);
+  assert.deepEqual((await read('/after',query,{diet:'gluten-free'})).direct,[]);
+  assert.deepEqual((await read('/legacy-after',query)).items, [], query);
+ }
+ const negatives=['gluten-free pastry flour','gluten-free all-purpose flour','gluten-free flour for bread','evaporated milk (whole)','evaporated whole milk','dry milk (nonfat)','cocoa (unsweetened)','condensed milk (skim)','thyme (ground)','basil (canned)','yogurt (sweetened)'];
+ for(const q of negatives)assert.equal((await read('/after',q)).direct.length,0,q);
+ for(const [i,q] of distinct.entries())assert.deepEqual((await read('/after',q)).direct.map((x:any)=>x.id),['row-distinct-'+i]);
+ assert.deepEqual(await snap(),before);
+ for(const [i,[q]] of cases.entries()){
+  await add('exact-'+i,q);
+  assert.deepEqual((await read('/after',q)).direct.map((x:any)=>x.id),['row-exact-'+i]);
+  assert.deepEqual((await read('/after',q,{diet:'vegan'})).direct,[]);
+ }
 });

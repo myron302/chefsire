@@ -31,6 +31,32 @@ export const POTENT_POTABLES_CATEGORY_ASSET_PATHS = {
 } as const;
 
 
+/** Photos for individual recipes, one file per recipe, under /images/drinks/potent-potables/recipes/<category>/. */
+const POTENT_POTABLES_RECIPE_PHOTO_BASE = `${POTENT_POTABLES_ASSET_BASE}/recipes`;
+
+export const WHISKEY_BOURBON_RECIPE_PHOTOS = {
+  oldFashioned: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/old-fashioned.webp`,
+  mintJulep: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/mint-julep.webp`,
+  manhattan: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/manhattan.webp`,
+  whiskeySour: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-sour.webp`,
+  boulevardier: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/boulevardier.webp`,
+  sazerac: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/sazerac.webp`,
+  whiskeyHighball: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-highball.webp`,
+  goldRush: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/gold-rush.webp`,
+  newYorkSour: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/new-york-sour.webp`,
+  hotToddy: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/hot-toddy.webp`,
+  whiskeySmash: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/whiskey-smash.webp`,
+  paperPlane: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/whiskey-bourbon/paper-plane.webp`,
+} as const;
+
+export const TEQUILA_MEZCAL_RECIPE_PHOTOS = {
+  classicMargarita: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/tequila-mezcal/classic-margarita.webp`,
+} as const;
+
+export const RUM_RECIPE_PHOTOS = {
+  mojito: `${POTENT_POTABLES_RECIPE_PHOTO_BASE}/rum/mojito.webp`,
+} as const;
+
 export const POTENT_POTABLES_RECIPE_ASSET_PATHS = {
   oldFashioned: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/old-fashioned.svg`,
   mojito: `${POTENT_POTABLES_PREMIUM_ASSET_BASE}/mojito.svg`,
@@ -229,9 +255,9 @@ export const drinkCategoryHeroVisuals: Record<string, DrinkCategoryHeroVisual> =
     positionClass: 'object-center',
   },
   '/drinks/potent-potables/tequila-mezcal': {
-    image: `https://images.unsplash.com/photo-1556855810-ac404aa91e85?${PREMIUM_DRINK_HERO_BASE_PARAMS}`,
+    image: '/images/drinks/potent-potables/heroes/tequila-mezcal.webp',
     fallbackImage: NEUTRAL_PREMIUM_DRINK_HERO_IMAGE,
-    alt: 'Premium tequila cocktail with citrus and agave-inspired warmth',
+    alt: 'A salt-rimmed Paloma and a clay copita of mezcal with citrus and agave',
     displayName: 'Tequila & Mezcal',
     mood: 'Agave citrus',
     description: 'Bright lime, mineral green tones, sunlit agave warmth, and a polished cantina feel.',
