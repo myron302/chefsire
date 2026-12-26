@@ -86,7 +86,7 @@ export const plantBasedShakes = [
   {
     id: 'plant-3',
     name: 'Rice & Quinoa Complete',
-    description: 'Hypoallergenic blend with ancient grains',
+    description: 'Blend with ancient grains',
     proteinSource: 'Brown Rice + Quinoa',
     proteinType: 'rice-quinoa',
     flavor: 'Chocolate Cacao',
