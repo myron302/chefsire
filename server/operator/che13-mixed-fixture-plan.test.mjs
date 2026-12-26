@@ -152,3 +152,58 @@ test("row ceiling refuses a batch of two insertions that overflows a single buck
     text: label, signature: label, signature_hash: digest(label) } });
   assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /Projected fixture row limit/);
 });
+
+test("compound fixture preserves exact component values and preparation action", () => {
+  const { fixture, packet } = inputs();
+  const insertion = packet.changes.at(-1).row;
+  insertion.components = [
+    { item: "synthetic liquid", amount: 1, unit: "tablespoon" },
+    { item: "synthetic powder", amount: "⅛–¼", unit: "teaspoon", note: "optional synthetic note" },
+  ];
+  insertion.method = { action: "Mix completely." };
+  const pin = pins(fixture, packet);
+  const { projected, proof } = planMixedFixture(fixture, packet, pin);
+  const result = projected.buckets[0].rows.at(-1);
+  assert.deepEqual(result, insertion);
+  assert.equal(proof.writes, 0);
+  assert.equal(proof.productionAuthority, false);
+  const observed = materialize(projected);
+  assert.equal(verifyFixtureObservation(fixture, packet, pin, observed).syntheticMatch, true);
+  observed.buckets[0].rows.at(-1).components[1].amount = 0.125;
+  assert.throws(() => verifyFixtureObservation(fixture, packet, pin, observed), /exact projection/);
+});
+
+for (const [label, mutate] of [
+  ["missing unit", component => delete component.unit],
+  ["blank unit", component => component.unit = " "],
+  ["missing amount", component => delete component.amount],
+  ["zero denominator", component => component.amount = "1/0"],
+  ["trailing newline", component => component.amount = "1\n"],
+  ["negative amount", component => component.amount = -1],
+  ["nonfinite amount", component => component.amount = Infinity],
+  ["unexpected component field", component => component.other = "extra"],
+  ["NUL in unit", component => component.unit = "cup\0"],
+  ["unpaired surrogate in item", component => component.item = "item\uD800"],
+]) test(`repinned measured insert rejects ${label}`, () => {
+  const {fixture, packet} = inputs();
+  const component = {item: "synthetic liquid", amount: 1, unit: "cup"};
+  mutate(component);
+  packet.changes.at(-1).row.components = [component];
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /fixture|fields/i);
+});
+
+test("note-only enrichment cannot discard existing component measurements", () => {
+  const { fixture, packet } = inputs();
+  const existing = fixture.buckets[0].rows[1];
+  existing.components = [{item: existing.text, amount: 1, unit: "cup", note: ""}];
+  packet.changes[1].beforeRowSha = fingerprint(existing);
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /existing component evidence/);
+});
+
+for (const action of [null, {}, "bad\0action", "bad\uD800action"]) {
+  test(`repinned measured insert rejects invalid method ${JSON.stringify(action)}`, () => {
+    const { fixture, packet } = inputs();
+    packet.changes.at(-1).row.method = { action };
+    assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /method text/);
+  });
+}

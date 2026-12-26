@@ -15,7 +15,7 @@ const sha = value => createHash("sha256").update(value).digest("hex");
 export const fingerprint = value => sha(canonical(value));
 const same = (a, b) => canonical(a) === canonical(b);
 const uriFreeId = value => typeof value === "string" && /^fixture-[a-z0-9-]{1,64}$/.test(value);
-const string = (value, limit) => typeof value === "string" && !value.includes("\0") &&
+const string = (value, limit) => typeof value === "string" && !/[\u0000\uD800-\uDFFF]/u.test(value) &&
   [...value].length <= limit;
 const norm = s => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ");
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -37,6 +37,22 @@ function checkMetadata(fixture) {
 }
 const ROW = ["id", "ingredient_id", "text", "signature", "signature_hash",
   "ratio", "context", "components", "method", "diet_tags", "allergen_flags", "variants", "provenance", "created_at"];
+const positiveAmount = value => typeof value === "number" && Number.isFinite(value) && value > 0;
+const quantityToken = "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.\\d*[1-9]\\d*|(?:[1-9]\\d* )?[1-9]\\d*/[1-9]\\d*|[1-9]\\d* ?[¼½¾⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|[¼½¾⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])";
+const amountRange = new RegExp(`^${quantityToken}(?:[–-]${quantityToken})?$`, "u");
+const componentFields = ["item", "note", "amount", "unit"];
+function checkComponent(component) {
+  const optional = componentFields.slice(1).filter(key => Object.hasOwn(component ?? {}, key));
+  shape(component, ["item", ...optional], "component");
+  ensure(string(component.item, 256) && norm(component.item) &&
+    (!Object.hasOwn(component, "note") || string(component.note, 1024)), "Invalid fixture component text");
+  const measured = Object.hasOwn(component, "amount");
+  ensure(measured === Object.hasOwn(component, "unit"), "Incomplete fixture measurement");
+  if (measured) ensure(
+    (positiveAmount(component.amount) ||
+      (string(component.amount, 32) && amountRange.test(component.amount))) &&
+    string(component.unit, 48) && norm(component.unit), "Invalid fixture measurement");
+}
 function checkRow(row, owner, needsTimestamp) {
   shape(row, needsTimestamp ? ROW : ROW.filter(key => key !== "created_at"), "row");
   ensure(uriFreeId(row.id) && row.ingredient_id === owner && string(row.text, 256) &&
@@ -48,14 +64,11 @@ function checkRow(row, owner, needsTimestamp) {
       row[key].every(entry => string(entry, 256) && norm(entry)), "Invalid fixture list");
   }
   ensure(Array.isArray(row.components) && row.components.length <= 24, "Invalid fixture components");
-  for (const component of row.components) {
-    shape(component, ["item", "note"], "component");
-    ensure(string(component.item, 256) && norm(component.item) &&
-      string(component.note, 1024), "Invalid fixture component");
-  }
-  shape(row.method, Object.hasOwn(row.method ?? {}, "note") ? ["note"] : [], "method");
-  if (Object.hasOwn(row.method, "note"))
-    ensure(string(row.method.note, 1024) && norm(row.method.note), "Invalid fixture note");
+  for (const component of row.components) checkComponent(component);
+  const methodKeys = ["note", "action"].filter(key => Object.hasOwn(row.method ?? {}, key));
+  shape(row.method, methodKeys, "method");
+  for (const key of methodKeys)
+    ensure(string(row.method[key], 1024) && norm(row.method[key]), "Invalid fixture method text");
   if (needsTimestamp)
     ensure(typeof row.created_at === "string" && DATE.test(row.created_at), "Missing fixture creation timestamp");
 }
@@ -117,7 +130,8 @@ export function planMixedFixture(fixture, packet, pins) {
         shape(note, ["item", "note"], "component note");
         ensure(string(note.item, 256) && norm(note.item) && string(note.note, 1024) &&
           norm(note.note) && (row.components.length === 0 ||
-          (row.components.length === 1 && row.components[0].item === note.item && row.components[0].note === "")),
+          (row.components.length === 1 && row.components[0].item === note.item &&
+            !Object.hasOwn(row.components[0], "amount") && row.components[0].note === "")),
         "Component note would alter existing component evidence");
         bucket.rows[index].components = [structuredClone(note)];
         withNote++;
