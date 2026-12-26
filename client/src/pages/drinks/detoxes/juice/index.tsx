@@ -65,42 +65,42 @@ const detoxTypes = [
   {
     id: 'gentle',
     name: 'Gentle Cleanse',
-    description: 'Daily maintenance and gentle detoxification',
+    description: 'Mild juices for everyday drinking',
     icon: Leaf,
     intensity: 'Gentle',
     duration: 'Daily',
     color: 'text-green-600',
-    benefits: ['Daily maintenance', 'Gentle cleansing', 'Hydration support']
+    benefits: ['Everyday', 'Mild', 'Hydrating']
   },
   {
     id: 'moderate',
     name: 'Moderate Reset',
-    description: 'Weekly reset for digestive and liver health',
+    description: 'Bolder juices for once a week',
     icon: Target,
     intensity: 'Moderate',
     duration: '3-7 days',
     color: 'text-blue-600',
-    benefits: ['Liver support', 'Digestive reset', 'Toxin elimination']
+    benefits: ['Weekly', 'Bolder flavors']
   },
   {
     id: 'intense',
     name: 'Intense Cleanse',
-    description: 'Deep cellular cleansing and heavy metal support',
+    description: 'Our most concentrated juice blends',
     icon: Flame,
     intensity: 'Intense',
     duration: '1-3 days',
     color: 'text-red-600',
-    benefits: ['Deep cleansing', 'Heavy metal support', 'Cellular detox']
+    benefits: ['Concentrated', 'Strong greens']
   },
   {
     id: 'seasonal',
     name: 'Seasonal Cleanse',
-    description: 'Seasonal transitions and immune system support',
+    description: 'Juices for the change of season',
     icon: Sparkles,
     intensity: 'Moderate',
     duration: 'Seasonal',
     color: 'text-purple-600',
-    benefits: ['Immune support', 'Seasonal transition', 'Allergy relief']
+    benefits: ['Seasonal produce', 'Citrus']
   }
 ];
 

@@ -2487,7 +2487,7 @@
       "recipe": {
         "id": "green-detox-1",
         "name": "Green Cleanse Elixir",
-        "description": "Powerful chlorophyll-rich blend for deep cellular cleansing",
+        "description": "Chlorophyll-rich green juice blend",
         "nutrition": {
           "calories": 85,
           "protein": 2,
@@ -2516,9 +2516,7 @@
           "1 inch ginger"
         ],
         "benefits": [
-          "Liver detoxification",
           "Alkalizing",
-          "Digestive cleanse",
           "Skin clarity"
         ],
         "specialInstructions": "Drink immediately after juicing for maximum enzyme activity",
@@ -2536,7 +2534,7 @@
       "recipe": {
         "id": "liver-flush-1",
         "name": "Liver Flush Tonic",
-        "description": "Targeted liver support with bitter herbs and citrus",
+        "description": "Bitter herbs and citrus",
         "nutrition": {
           "calories": 95,
           "protein": 1,
@@ -2564,10 +2562,7 @@
           "1 inch turmeric"
         ],
         "benefits": [
-          "Liver cleansing",
-          "Gallbladder support",
-          "Antioxidant boost",
-          "Inflammation reduction"
+          "Antioxidant boost"
         ],
         "specialInstructions": "Best consumed 2 hours after meals",
         "image": null,
@@ -2584,7 +2579,7 @@
       "recipe": {
         "id": "digestive-rescue",
         "name": "Digestive Rescue Juice",
-        "description": "Soothing blend for gut health and digestive restoration",
+        "description": "Soothing, mild juice blend",
         "nutrition": {
           "calories": 78,
           "protein": 2,
@@ -2612,9 +2607,6 @@
           "1 tsp aloe vera"
         ],
         "benefits": [
-          "Gut healing",
-          "Anti-inflammatory",
-          "Bloating relief",
           "Digestive enzyme support"
         ],
         "specialInstructions": "Sip slowly 20 minutes before main meals",
@@ -2632,7 +2624,7 @@
       "recipe": {
         "id": "immunity-shield",
         "name": "Immunity Shield Booster",
-        "description": "Vitamin C powerhouse for immune system fortification",
+        "description": "Vitamin C–rich citrus blend",
         "nutrition": {
           "calories": 112,
           "protein": 2,
@@ -2660,12 +2652,10 @@
           "1 tsp manuka honey"
         ],
         "benefits": [
-          "Immune boosting",
-          "Antiviral",
           "Vitamin C rich",
           "Energy enhancement"
         ],
-        "specialInstructions": "Consume daily during cold/flu season",
+        "specialInstructions": "Best fresh; drink soon after juicing",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Juices card and serve immediately."
@@ -2680,7 +2670,7 @@
       "recipe": {
         "id": "red-radiance",
         "name": "Red Radiance Cleanse",
-        "description": "Antioxidant-rich red juice for cellular protection",
+        "description": "Antioxidant-rich red juice",
         "nutrition": {
           "calories": 105,
           "protein": 2,
@@ -2708,7 +2698,6 @@
           "1 lemon"
         ],
         "benefits": [
-          "Blood purification",
           "Antioxidant rich",
           "Skin health",
           "Circulation boost"
@@ -2728,7 +2717,7 @@
       "recipe": {
         "id": "kidney-cleanser",
         "name": "Kidney Cleanser Elixir",
-        "description": "Gentle diuretic blend to support kidney function and flush toxins",
+        "description": "Light, hydrating juice blend",
         "nutrition": {
           "calories": 65,
           "protein": 1,
@@ -2757,7 +2746,6 @@
           "sprig of parsley"
         ],
         "benefits": [
-          "Kidney support",
           "Natural diuretic",
           "Hydration",
           "Electrolyte balance"
@@ -2777,7 +2765,7 @@
       "recipe": {
         "id": "skin-glow-elixir",
         "name": "Skin Glow Elixir",
-        "description": "Beauty-focused juice for radiant skin and collagen support",
+        "description": "Bright, beauty-themed juice blend",
         "nutrition": {
           "calories": 120,
           "protein": 3,
@@ -2806,7 +2794,6 @@
           "1 cup spinach"
         ],
         "benefits": [
-          "Collagen production",
           "Skin hydration",
           "Anti-aging",
           "Vitamin A & C boost"
@@ -2826,7 +2813,7 @@
       "recipe": {
         "id": "adrenal-revive",
         "name": "Adrenal Revive Tonic",
-        "description": "Adaptogenic juice to support adrenal function and stress resilience",
+        "description": "Juice blend with adaptogenic herbs",
         "nutrition": {
           "calories": 88,
           "protein": 2,
@@ -2854,10 +2841,8 @@
           "1 inch ashwagandha root"
         ],
         "benefits": [
-          "Adrenal support",
           "Stress adaptation",
-          "Energy balance",
-          "Hormone regulation"
+          "Energy balance"
         ],
         "specialInstructions": "Best consumed before stressful events or in the morning",
         "image": null,
@@ -2874,7 +2859,7 @@
       "recipe": {
         "id": "heavy-metal-cleanse",
         "name": "Heavy Metal Cleanse",
-        "description": "Chelating juice to help remove environmental toxins and heavy metals",
+        "description": "Strong green juice with herbs",
         "nutrition": {
           "calories": 95,
           "protein": 2,
@@ -2891,7 +2876,7 @@
         "detoxType": "Deep Cleanse",
         "detoxLevel": "Intense",
         "category": "Green",
-        "bestTime": "Under supervision",
+        "bestTime": "Occasionally",
         "duration": "Medical supervision required",
         "estimatedCost": 7.2,
         "ingredients": [
@@ -2903,12 +2888,9 @@
           "1 tsp chlorella"
         ],
         "benefits": [
-          "Heavy metal chelation",
-          "Antioxidant protection",
-          "Liver support",
-          "Cellular detox"
+          "Antioxidant protection"
         ],
-        "specialInstructions": "CONSULT HEALTHCARE PROVIDER - Intensive detox protocol",
+        "specialInstructions": "Consult a healthcare provider before starting any cleanse",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Juices card and serve immediately."
@@ -2923,7 +2905,7 @@
       "recipe": {
         "id": "morning-glory",
         "name": "Morning Glory Energizer",
-        "description": "Morning juice to kickstart metabolism and provide natural energy",
+        "description": "Morning juice for a bright start",
         "nutrition": {
           "calories": 92,
           "protein": 2,
@@ -2951,7 +2933,6 @@
           "1 tbsp wheatgrass powder"
         ],
         "benefits": [
-          "Metabolism boost",
           "Natural energy",
           "Alkalizing",
           "Mental clarity"
@@ -2971,7 +2952,7 @@
       "recipe": {
         "id": "sunset-serenity",
         "name": "Sunset Serenity Juice",
-        "description": "Evening juice to promote relaxation and overnight detoxification",
+        "description": "Evening juice to wind down with",
         "nutrition": {
           "calories": 78,
           "protein": 1,
@@ -3000,9 +2981,7 @@
         ],
         "benefits": [
           "Relaxation support",
-          "Sleep quality",
-          "Overnight detox",
-          "Blood sugar balance"
+          "Sleep quality"
         ],
         "specialInstructions": "Consume 1-2 hours before bedtime for best results",
         "image": null,
@@ -3019,7 +2998,7 @@
       "recipe": {
         "id": "gut-hero",
         "name": "Gut Hero Restorer",
-        "description": "Specialized juice for gut microbiome and digestive system healing",
+        "description": "Mild juice blend that pairs with kefir",
         "nutrition": {
           "calories": 85,
           "protein": 2,
@@ -3048,10 +3027,7 @@
           "1 cup kefir"
         ],
         "benefits": [
-          "Gut microbiome",
-          "Leaky gut support",
-          "Inflammation reduction",
-          "Digestive healing"
+          "Gut microbiome"
         ],
         "specialInstructions": "Add kefir after juicing for probiotic benefits",
         "image": null,
@@ -3068,7 +3044,7 @@
       "recipe": {
         "id": "green-detox-tea",
         "name": "Green Tea Metabolism Boost",
-        "description": "Antioxidant-rich green tea with metabolism-enhancing herbs",
+        "description": "Antioxidant-rich green tea with herbs",
         "nutrition": {
           "calories": 2,
           "protein": 0,
@@ -3098,9 +3074,7 @@
           "1 tsp honey"
         ],
         "benefits": [
-          "Metabolism boost",
           "Antioxidant rich",
-          "Fat burning",
           "Energy enhancement"
         ],
         "specialInstructions": "Do not oversteep to avoid bitterness",
@@ -3118,7 +3092,7 @@
       "recipe": {
         "id": "dandelion-detox",
         "name": "Dandelion Root Cleanse",
-        "description": "Liver-cleansing herbal tea with dandelion and burdock",
+        "description": "Herbal tea with dandelion and burdock",
         "nutrition": {
           "calories": 5,
           "protein": 0,
@@ -3148,12 +3122,10 @@
           "1 cinnamon stick"
         ],
         "benefits": [
-          "Liver detoxification",
           "Digestive aid",
-          "Anti-inflammatory",
           "Skin health"
         ],
-        "specialInstructions": "Best consumed warm for maximum liver benefits",
+        "specialInstructions": "Best consumed warm",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Teas card and serve immediately."
@@ -3168,7 +3140,7 @@
       "recipe": {
         "id": "ginger-turmeric-blend",
         "name": "Ginger Turmeric Anti-inflammatory",
-        "description": "Warming spice blend for inflammation reduction and digestion",
+        "description": "Warming ginger and turmeric spice blend",
         "nutrition": {
           "calories": 8,
           "protein": 0,
@@ -3199,10 +3171,8 @@
           "pinch black pepper"
         ],
         "benefits": [
-          "Anti-inflammatory",
           "Digestive support",
-          "Immune boosting",
-          "Pain relief"
+          "Warming"
         ],
         "specialInstructions": "Add black pepper to enhance turmeric absorption",
         "image": null,
@@ -3219,7 +3189,7 @@
       "recipe": {
         "id": "peppermint-digestive",
         "name": "Peppermint Digestive Aid",
-        "description": "Soothing mint tea for digestive comfort and bloating relief",
+        "description": "Soothing mint tea for after meals",
         "nutrition": {
           "calories": 2,
           "protein": 0,
@@ -3249,7 +3219,6 @@
         ],
         "benefits": [
           "Digestive comfort",
-          "Bloating relief",
           "Stress reduction",
           "Fresh breath"
         ],
@@ -3268,7 +3237,7 @@
       "recipe": {
         "id": "white-tea-antioxidant",
         "name": "White Tea Antioxidant Boost",
-        "description": "Delicate white tea with high antioxidant content for cellular protection",
+        "description": "Delicate white tea with high antioxidant content",
         "nutrition": {
           "calories": 3,
           "protein": 0,
@@ -3318,7 +3287,7 @@
       "recipe": {
         "id": "hibiscus-liver-cleanse",
         "name": "Hibiscus Liver Cleanse",
-        "description": "Vibrant hibiscus tea with liver-supporting herbs and citrus",
+        "description": "Vibrant hibiscus tea with herbs and citrus",
         "nutrition": {
           "calories": 6,
           "protein": 0,
@@ -3349,8 +3318,6 @@
           "sprig of mint"
         ],
         "benefits": [
-          "Liver detoxification",
-          "Blood pressure support",
           "Rich in vitamin C",
           "Diuretic properties"
         ],
@@ -3369,7 +3336,7 @@
       "recipe": {
         "id": "chamomile-sleep-tonic",
         "name": "Chamomile Sleep Tonic",
-        "description": "Calming bedtime tea for restful sleep and nervous system support",
+        "description": "Calming bedtime chamomile tea",
         "nutrition": {
           "calories": 3,
           "protein": 0,
@@ -3401,10 +3368,9 @@
         "benefits": [
           "Sleep support",
           "Stress reduction",
-          "Digestive calm",
-          "Anti-anxiety"
+          "Digestive calm"
         ],
-        "specialInstructions": "Steep longer for stronger sedative effects",
+        "specialInstructions": "Steep longer for a stronger flavor",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Teas card and serve immediately."
@@ -3451,7 +3417,6 @@
         "benefits": [
           "Sustained energy",
           "Mental clarity",
-          "Metabolism boost",
           "Antioxidant rich"
         ],
         "specialInstructions": "Whisk vigorously to prevent clumping and create froth",
@@ -3469,7 +3434,7 @@
       "recipe": {
         "id": "rooibos-immune-defense",
         "name": "Rooibos Immune Defense",
-        "description": "Caffeine-free rooibos with immune-boosting herbs and spices",
+        "description": "Caffeine-free rooibos with herbs and spices",
         "nutrition": {
           "calories": 5,
           "protein": 0,
@@ -3500,10 +3465,8 @@
           "1 tsp honey"
         ],
         "benefits": [
-          "Immune support",
           "Antioxidant rich",
-          "Caffeine-free energy",
-          "Anti-inflammatory"
+          "Caffeine-free energy"
         ],
         "specialInstructions": "Can withstand longer steeping without bitterness",
         "image": null,
@@ -3616,7 +3579,7 @@
       "recipe": {
         "id": "water-3",
         "name": "Lemon Ginger Detox",
-        "description": "Warming and cleansing for metabolism support",
+        "description": "Warming lemon and ginger infusion",
         "waterType": "Metabolic",
         "flavorProfile": "Spicy & Citrus",
         "infusionTime": "1-2 hours",
@@ -3633,10 +3596,8 @@
           "Warm Water (32 oz)"
         ],
         "benefits": [
-          "Metabolism Boost",
           "Digestive Aid",
-          "Anti-inflammatory",
-          "Immune Support"
+          "Warming"
         ],
         "difficulty": "Easy",
         "prepTime": 3,
@@ -3733,7 +3694,6 @@
         "benefits": [
           "Vitamin C Boost",
           "Energy",
-          "Immune Support",
           "Alkalizing"
         ],
         "difficulty": "Easy",
@@ -3829,7 +3789,6 @@
           "Warm Water (32 oz)"
         ],
         "benefits": [
-          "Blood Sugar Balance",
           "Warming",
           "Antioxidants",
           "Comforting"
@@ -3976,7 +3935,6 @@
         "benefits": [
           "Light Energy",
           "Antioxidants",
-          "Metabolism",
           "Fruity Flavor"
         ],
         "difficulty": "Easy",
@@ -25173,7 +25131,7 @@
       "recipe": {
         "id": "green-detox-1",
         "name": "Green Cleanse Elixir",
-        "description": "Powerful chlorophyll-rich blend for deep cellular cleansing",
+        "description": "Chlorophyll-rich green juice blend",
         "nutrition": {
           "calories": 85,
           "protein": 2,
@@ -25202,9 +25160,7 @@
           "1 inch ginger"
         ],
         "benefits": [
-          "Liver detoxification",
           "Alkalizing",
-          "Digestive cleanse",
           "Skin clarity"
         ],
         "specialInstructions": "Drink immediately after juicing for maximum enzyme activity",
@@ -25222,7 +25178,7 @@
       "recipe": {
         "id": "liver-flush-1",
         "name": "Liver Flush Tonic",
-        "description": "Targeted liver support with bitter herbs and citrus",
+        "description": "Bitter herbs and citrus",
         "nutrition": {
           "calories": 95,
           "protein": 1,
@@ -25250,10 +25206,7 @@
           "1 inch turmeric"
         ],
         "benefits": [
-          "Liver cleansing",
-          "Gallbladder support",
-          "Antioxidant boost",
-          "Inflammation reduction"
+          "Antioxidant boost"
         ],
         "specialInstructions": "Best consumed 2 hours after meals",
         "image": null,
@@ -25270,7 +25223,7 @@
       "recipe": {
         "id": "digestive-rescue",
         "name": "Digestive Rescue Juice",
-        "description": "Soothing blend for gut health and digestive restoration",
+        "description": "Soothing, mild juice blend",
         "nutrition": {
           "calories": 78,
           "protein": 2,
@@ -25298,9 +25251,6 @@
           "1 tsp aloe vera"
         ],
         "benefits": [
-          "Gut healing",
-          "Anti-inflammatory",
-          "Bloating relief",
           "Digestive enzyme support"
         ],
         "specialInstructions": "Sip slowly 20 minutes before main meals",
@@ -25318,7 +25268,7 @@
       "recipe": {
         "id": "immunity-shield",
         "name": "Immunity Shield Booster",
-        "description": "Vitamin C powerhouse for immune system fortification",
+        "description": "Vitamin C–rich citrus blend",
         "nutrition": {
           "calories": 112,
           "protein": 2,
@@ -25346,12 +25296,10 @@
           "1 tsp manuka honey"
         ],
         "benefits": [
-          "Immune boosting",
-          "Antiviral",
           "Vitamin C rich",
           "Energy enhancement"
         ],
-        "specialInstructions": "Consume daily during cold/flu season",
+        "specialInstructions": "Best fresh; drink soon after juicing",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Juices card and serve immediately."
@@ -25366,7 +25314,7 @@
       "recipe": {
         "id": "red-radiance",
         "name": "Red Radiance Cleanse",
-        "description": "Antioxidant-rich red juice for cellular protection",
+        "description": "Antioxidant-rich red juice",
         "nutrition": {
           "calories": 105,
           "protein": 2,
@@ -25394,7 +25342,6 @@
           "1 lemon"
         ],
         "benefits": [
-          "Blood purification",
           "Antioxidant rich",
           "Skin health",
           "Circulation boost"
@@ -25414,7 +25361,7 @@
       "recipe": {
         "id": "kidney-cleanser",
         "name": "Kidney Cleanser Elixir",
-        "description": "Gentle diuretic blend to support kidney function and flush toxins",
+        "description": "Light, hydrating juice blend",
         "nutrition": {
           "calories": 65,
           "protein": 1,
@@ -25443,7 +25390,6 @@
           "sprig of parsley"
         ],
         "benefits": [
-          "Kidney support",
           "Natural diuretic",
           "Hydration",
           "Electrolyte balance"
@@ -25463,7 +25409,7 @@
       "recipe": {
         "id": "skin-glow-elixir",
         "name": "Skin Glow Elixir",
-        "description": "Beauty-focused juice for radiant skin and collagen support",
+        "description": "Bright, beauty-themed juice blend",
         "nutrition": {
           "calories": 120,
           "protein": 3,
@@ -25492,7 +25438,6 @@
           "1 cup spinach"
         ],
         "benefits": [
-          "Collagen production",
           "Skin hydration",
           "Anti-aging",
           "Vitamin A & C boost"
@@ -25512,7 +25457,7 @@
       "recipe": {
         "id": "adrenal-revive",
         "name": "Adrenal Revive Tonic",
-        "description": "Adaptogenic juice to support adrenal function and stress resilience",
+        "description": "Juice blend with adaptogenic herbs",
         "nutrition": {
           "calories": 88,
           "protein": 2,
@@ -25540,10 +25485,8 @@
           "1 inch ashwagandha root"
         ],
         "benefits": [
-          "Adrenal support",
           "Stress adaptation",
-          "Energy balance",
-          "Hormone regulation"
+          "Energy balance"
         ],
         "specialInstructions": "Best consumed before stressful events or in the morning",
         "image": null,
@@ -25560,7 +25503,7 @@
       "recipe": {
         "id": "heavy-metal-cleanse",
         "name": "Heavy Metal Cleanse",
-        "description": "Chelating juice to help remove environmental toxins and heavy metals",
+        "description": "Strong green juice with herbs",
         "nutrition": {
           "calories": 95,
           "protein": 2,
@@ -25577,7 +25520,7 @@
         "detoxType": "Deep Cleanse",
         "detoxLevel": "Intense",
         "category": "Green",
-        "bestTime": "Under supervision",
+        "bestTime": "Occasionally",
         "duration": "Medical supervision required",
         "estimatedCost": 7.2,
         "ingredients": [
@@ -25589,12 +25532,9 @@
           "1 tsp chlorella"
         ],
         "benefits": [
-          "Heavy metal chelation",
-          "Antioxidant protection",
-          "Liver support",
-          "Cellular detox"
+          "Antioxidant protection"
         ],
-        "specialInstructions": "CONSULT HEALTHCARE PROVIDER - Intensive detox protocol",
+        "specialInstructions": "Consult a healthcare provider before starting any cleanse",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Juices card and serve immediately."
@@ -25609,7 +25549,7 @@
       "recipe": {
         "id": "morning-glory",
         "name": "Morning Glory Energizer",
-        "description": "Morning juice to kickstart metabolism and provide natural energy",
+        "description": "Morning juice for a bright start",
         "nutrition": {
           "calories": 92,
           "protein": 2,
@@ -25637,7 +25577,6 @@
           "1 tbsp wheatgrass powder"
         ],
         "benefits": [
-          "Metabolism boost",
           "Natural energy",
           "Alkalizing",
           "Mental clarity"
@@ -25657,7 +25596,7 @@
       "recipe": {
         "id": "sunset-serenity",
         "name": "Sunset Serenity Juice",
-        "description": "Evening juice to promote relaxation and overnight detoxification",
+        "description": "Evening juice to wind down with",
         "nutrition": {
           "calories": 78,
           "protein": 1,
@@ -25686,9 +25625,7 @@
         ],
         "benefits": [
           "Relaxation support",
-          "Sleep quality",
-          "Overnight detox",
-          "Blood sugar balance"
+          "Sleep quality"
         ],
         "specialInstructions": "Consume 1-2 hours before bedtime for best results",
         "image": null,
@@ -25705,7 +25642,7 @@
       "recipe": {
         "id": "gut-hero",
         "name": "Gut Hero Restorer",
-        "description": "Specialized juice for gut microbiome and digestive system healing",
+        "description": "Mild juice blend that pairs with kefir",
         "nutrition": {
           "calories": 85,
           "protein": 2,
@@ -25734,10 +25671,7 @@
           "1 cup kefir"
         ],
         "benefits": [
-          "Gut microbiome",
-          "Leaky gut support",
-          "Inflammation reduction",
-          "Digestive healing"
+          "Gut microbiome"
         ],
         "specialInstructions": "Add kefir after juicing for probiotic benefits",
         "image": null,
@@ -25754,7 +25688,7 @@
       "recipe": {
         "id": "green-detox-tea",
         "name": "Green Tea Metabolism Boost",
-        "description": "Antioxidant-rich green tea with metabolism-enhancing herbs",
+        "description": "Antioxidant-rich green tea with herbs",
         "nutrition": {
           "calories": 2,
           "protein": 0,
@@ -25784,9 +25718,7 @@
           "1 tsp honey"
         ],
         "benefits": [
-          "Metabolism boost",
           "Antioxidant rich",
-          "Fat burning",
           "Energy enhancement"
         ],
         "specialInstructions": "Do not oversteep to avoid bitterness",
@@ -25804,7 +25736,7 @@
       "recipe": {
         "id": "dandelion-detox",
         "name": "Dandelion Root Cleanse",
-        "description": "Liver-cleansing herbal tea with dandelion and burdock",
+        "description": "Herbal tea with dandelion and burdock",
         "nutrition": {
           "calories": 5,
           "protein": 0,
@@ -25834,12 +25766,10 @@
           "1 cinnamon stick"
         ],
         "benefits": [
-          "Liver detoxification",
           "Digestive aid",
-          "Anti-inflammatory",
           "Skin health"
         ],
-        "specialInstructions": "Best consumed warm for maximum liver benefits",
+        "specialInstructions": "Best consumed warm",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Teas card and serve immediately."
@@ -25854,7 +25784,7 @@
       "recipe": {
         "id": "ginger-turmeric-blend",
         "name": "Ginger Turmeric Anti-inflammatory",
-        "description": "Warming spice blend for inflammation reduction and digestion",
+        "description": "Warming ginger and turmeric spice blend",
         "nutrition": {
           "calories": 8,
           "protein": 0,
@@ -25885,10 +25815,8 @@
           "pinch black pepper"
         ],
         "benefits": [
-          "Anti-inflammatory",
           "Digestive support",
-          "Immune boosting",
-          "Pain relief"
+          "Warming"
         ],
         "specialInstructions": "Add black pepper to enhance turmeric absorption",
         "image": null,
@@ -25905,7 +25833,7 @@
       "recipe": {
         "id": "peppermint-digestive",
         "name": "Peppermint Digestive Aid",
-        "description": "Soothing mint tea for digestive comfort and bloating relief",
+        "description": "Soothing mint tea for after meals",
         "nutrition": {
           "calories": 2,
           "protein": 0,
@@ -25935,7 +25863,6 @@
         ],
         "benefits": [
           "Digestive comfort",
-          "Bloating relief",
           "Stress reduction",
           "Fresh breath"
         ],
@@ -25954,7 +25881,7 @@
       "recipe": {
         "id": "white-tea-antioxidant",
         "name": "White Tea Antioxidant Boost",
-        "description": "Delicate white tea with high antioxidant content for cellular protection",
+        "description": "Delicate white tea with high antioxidant content",
         "nutrition": {
           "calories": 3,
           "protein": 0,
@@ -26004,7 +25931,7 @@
       "recipe": {
         "id": "hibiscus-liver-cleanse",
         "name": "Hibiscus Liver Cleanse",
-        "description": "Vibrant hibiscus tea with liver-supporting herbs and citrus",
+        "description": "Vibrant hibiscus tea with herbs and citrus",
         "nutrition": {
           "calories": 6,
           "protein": 0,
@@ -26035,8 +25962,6 @@
           "sprig of mint"
         ],
         "benefits": [
-          "Liver detoxification",
-          "Blood pressure support",
           "Rich in vitamin C",
           "Diuretic properties"
         ],
@@ -26055,7 +25980,7 @@
       "recipe": {
         "id": "chamomile-sleep-tonic",
         "name": "Chamomile Sleep Tonic",
-        "description": "Calming bedtime tea for restful sleep and nervous system support",
+        "description": "Calming bedtime chamomile tea",
         "nutrition": {
           "calories": 3,
           "protein": 0,
@@ -26087,10 +26012,9 @@
         "benefits": [
           "Sleep support",
           "Stress reduction",
-          "Digestive calm",
-          "Anti-anxiety"
+          "Digestive calm"
         ],
-        "specialInstructions": "Steep longer for stronger sedative effects",
+        "specialInstructions": "Steep longer for a stronger flavor",
         "image": null,
         "instructions": [
           "Follow the preparation method shown on the Detox Teas card and serve immediately."
@@ -26137,7 +26061,6 @@
         "benefits": [
           "Sustained energy",
           "Mental clarity",
-          "Metabolism boost",
           "Antioxidant rich"
         ],
         "specialInstructions": "Whisk vigorously to prevent clumping and create froth",
@@ -26155,7 +26078,7 @@
       "recipe": {
         "id": "rooibos-immune-defense",
         "name": "Rooibos Immune Defense",
-        "description": "Caffeine-free rooibos with immune-boosting herbs and spices",
+        "description": "Caffeine-free rooibos with herbs and spices",
         "nutrition": {
           "calories": 5,
           "protein": 0,
@@ -26186,10 +26109,8 @@
           "1 tsp honey"
         ],
         "benefits": [
-          "Immune support",
           "Antioxidant rich",
-          "Caffeine-free energy",
-          "Anti-inflammatory"
+          "Caffeine-free energy"
         ],
         "specialInstructions": "Can withstand longer steeping without bitterness",
         "image": null,
@@ -26302,7 +26223,7 @@
       "recipe": {
         "id": "water-3",
         "name": "Lemon Ginger Detox",
-        "description": "Warming and cleansing for metabolism support",
+        "description": "Warming lemon and ginger infusion",
         "waterType": "Metabolic",
         "flavorProfile": "Spicy & Citrus",
         "infusionTime": "1-2 hours",
@@ -26319,10 +26240,8 @@
           "Warm Water (32 oz)"
         ],
         "benefits": [
-          "Metabolism Boost",
           "Digestive Aid",
-          "Anti-inflammatory",
-          "Immune Support"
+          "Warming"
         ],
         "difficulty": "Easy",
         "prepTime": 3,
@@ -26419,7 +26338,6 @@
         "benefits": [
           "Vitamin C Boost",
           "Energy",
-          "Immune Support",
           "Alkalizing"
         ],
         "difficulty": "Easy",
@@ -26515,7 +26433,6 @@
           "Warm Water (32 oz)"
         ],
         "benefits": [
-          "Blood Sugar Balance",
           "Warming",
           "Antioxidants",
           "Comforting"
@@ -26662,7 +26579,6 @@
         "benefits": [
           "Light Energy",
           "Antioxidants",
-          "Metabolism",
           "Fruity Flavor"
         ],
         "difficulty": "Easy",
@@ -45371,5 +45287,5 @@
       }
     }
   },
-  "generatedAt": "2026-12-26T12:06:12.749Z"
+  "generatedAt": "2026-12-26T12:24:47.047Z"
 }

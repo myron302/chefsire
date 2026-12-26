@@ -55,12 +55,9 @@ export default function DetoxesHub() {
   ];
 
   const cleanseBenefits = [
-    { icon: Droplets, title: 'Hydration', description: 'Flush toxins with optimal hydration' },
+    { icon: Droplets, title: 'Hydration', description: 'Infused waters and juices for everyday sipping' },
     { icon: Leaf, title: 'Simple Ingredients', description: 'Made from fruits, herbs, and vegetables' },
     { icon: Zap, title: 'Energy Boost', description: 'Feel revitalized and refreshed' },
-    { icon: Heart, title: 'Organ Support', description: 'Support liver, kidney, and digestive health' },
-    { icon: Sparkles, title: 'Clear Skin', description: 'Achieve glowing, radiant complexion' },
-    { icon: Target, title: 'Weight Management', description: 'Jumpstart healthy weight goals' }
   ];
 
   const cleanseProgramsData = [
@@ -70,8 +67,8 @@ export default function DetoxesHub() {
       title: 'Quick Reset',
       servings: 6,
       color: 'green',
-      description: 'Perfect for a quick refresh and digestive reset',
-      benefits: ['Gentle cleanse', 'Digestive reset', 'Energy boost'],
+      description: 'One day of juices, teas and infused waters',
+      benefits: ['Juices', 'Herbal teas', 'Infused waters'],
       schedule: [
         { time: '7:00 AM', drink: 'Lemon Ginger Detox Water' },
         { time: '9:00 AM', drink: 'Green Detox Elixir' },
@@ -87,8 +84,8 @@ export default function DetoxesHub() {
       title: 'Deep Cleanse',
       servings: 18,
       color: 'blue',
-      description: 'Comprehensive detox for full body reset',
-      benefits: ['Full body reset', 'Deep cleansing', 'Renewed energy'],
+      description: 'Three days of juices, teas and infused waters',
+      benefits: ['Juices', 'Daily teas', 'Infused waters'],
       schedule: [
         { time: 'Daily Morning', drink: 'Green Detox Elixir + Morning Metabolism Boost Tea' },
         { time: 'Daily Midday', drink: 'Beet & Carrot Liver Flush + Cucumber Mint Refresher' },
@@ -101,8 +98,8 @@ export default function DetoxesHub() {
       title: 'Complete Reset',
       servings: 42,
       color: 'purple',
-      description: 'Total transformation with guided daily protocol',
-      benefits: ['Total transformation', 'Maximum detox', 'Lifestyle reset'],
+      description: 'Seven days of juices, teas and infused waters, with a daily plan',
+      benefits: ['Juices', 'Herbal teas', 'Infused waters'],
       schedule: [
         { time: 'Week Plan', drink: 'Customized daily rotation of all detox juices, teas, and waters' },
         { time: 'Daily Goal', drink: '6 servings per day with structured meal plan' },
@@ -490,7 +487,7 @@ export default function DetoxesHub() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="h-6 w-6 text-green-600" />
-              Detox Benefits
+              About These Drinks
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -566,7 +563,7 @@ export default function DetoxesHub() {
                   </li>
                   <li className="flex items-center gap-2">
                     <Heart className="h-4 w-4 text-blue-600" />
-                    Full body reset
+                    Infused waters
                   </li>
                 </ul>
                 <Button
@@ -593,7 +590,7 @@ export default function DetoxesHub() {
                   </li>
                   <li className="flex items-center gap-2">
                     <Heart className="h-4 w-4 text-purple-600" />
-                    Total transformation
+                    Teas, juices and waters
                   </li>
                 </ul>
                 <Button
