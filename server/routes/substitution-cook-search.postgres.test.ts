@@ -2430,6 +2430,46 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
 
+  {
+    const imports = [{"term":"pineapple juice","row":{"id":"432ba061-a686-4df8-a5df-17ec5edc72b0","text":"jar (general)","signature":"pineapple juice => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f4e1a552","ingredient_processed_id":"38463f5e","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"acf05330-d7fc-43e7-9f90-1d9a13ff41e1"}},{"term":"garlic scape","row":{"id":"aee47bd0-10e2-4509-88d1-350341cc14be","text":"jar (general)","signature":"garlic scape => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"6092fe74","ingredient_processed_id":"0596c83a","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"38b88d27-97a9-436b-9814-8c88a767d1cf"}},{"term":"pineapple","row":{"id":"bbeb082f-f21b-4151-8e93-158b2be629f8","text":"jar (general)","signature":"pineapple => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"85926054","ingredient_processed_id":"a38e0aaf","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"f3606812-c2c3-4f74-9a40-5dbc4fc381e9"}},{"term":"ground ginger","row":{"id":"5c62a98b-2e67-49d4-86fb-cd855edcb80f","text":"jar (general)","signature":"ground ginger => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"583b1fb2","ingredient_processed_id":"416e8240","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"d5fd3c9c-0092-49fc-96c0-bfe415799f13"}},{"term":"jalapeno","row":{"id":"53fbd2d1-5706-4d59-90c1-b4abec31ac89","text":"jar (general)","signature":"jalapeno => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"169bf83e","ingredient_processed_id":"2a11033b","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"81ed094a-87cb-4ab4-8c1d-c2ba08fb62e4"}},{"term":"jalapeno pepper","row":{"id":"b1fb3826-ed8f-4d0c-bbba-d0e5ecf91f70","text":"jar (seasoning)","signature":"jalapeno pepper => jar | context:seasoning","context":"seasoning","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"ae734565","ingredient_processed_id":"ed3207af","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"b56d77c2-b544-4626-96aa-38e2b3981d59"}},{"term":"canned jalapeno pepper","row":{"id":"f981cca7-0471-48c5-aa05-3eee2a5f7de0","text":"jar (seasoning)","signature":"canned jalapeno pepper => jar | context:seasoning","context":"seasoning","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"6ef81596","ingredient_processed_id":"57f29950","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"c91342dd-7d7b-44f1-a6e3-f2f5d2a6911e"}},{"term":"pitted ripe olive","row":{"id":"df7d0641-aaf1-4216-a8d9-ced5b57fe5ae","text":"jar (general)","signature":"pitted ripe olive => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f8d16826","ingredient_processed_id":"ea9b1a7e","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"88945a98-4873-4091-8d14-af366300810d"}},{"term":"corned beef","row":{"id":"b7ada633-1a28-447d-ae96-7b0a2e03aa69","text":"jar (general)","signature":"corned beef => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"61da77af","ingredient_processed_id":"e4cf3369","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"cca0a914-83e5-45fc-89ff-d0186d3fc5f3"}},{"term":"marshmallow","row":{"id":"fa4396ce-2835-4964-868e-ea5ec3dfe465","text":"jar (general)","signature":"marshmallow => jar | context:general","context":"general","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"8111d742","ingredient_processed_id":"8a93113d","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"e3319ff3-9c3f-44ea-9744-a0009b610f29"}},{"term":"peanut butter chip","row":{"id":"fb356963-e57f-4bf8-9809-0ab335e31caf","text":"jar (dairy)","signature":"peanut butter chip => jar | context:dairy","context":"dairy","components":[{"item":"jar"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"5ac9fb7c","ingredient_processed_id":"4c9fff9c","substitution_original_id":"1b437865","substitution_processed_id":"5ae8fb03"}],"ingredientId":"de238cdf-b4e8-4317-8650-4af56e545169"}}];
+    const owners = [...new Map(imports.map(({term,row})=>[row.ingredientId,term])).entries()];
+    const ownerIds = [...owners.map(([id])=>id),"reviewed-container-control-owner"];
+    const kept = (term:string)=>owners.filter(([,q])=>q===term).map(([id])=>id+"-food").sort();
+    const terms = [...new Set(owners.map(([,q])=>q))];
+    try {
+      for (const [id,term] of owners) {
+        await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)",[id,term]);
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,$3)",[id+"-food",id,"Fixture food option "+id]);
+      }
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES('reviewed-container-control-owner','container test control')");
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES('reviewed-container-control-card','reviewed-container-control-owner','jar (general)')");
+      for (const {row} of imports) {
+        await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+          [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+      }
+      for (const term of terms) {
+        assert.deepEqual((await lookup(term)).direct.map(c=>c.id).sort(),kept(term),term);
+        assert.deepEqual((await search(pageParams(term))).direct.map(c=>c.id).sort(),kept(term));
+        const response=await fetch(legacyUrl+"?"+new URLSearchParams({ingredient:term}));
+        assert.equal(response.status,200);
+        assert.deepEqual((await response.json() as {items:{id:string}[]}).items.map(c=>c.id).sort(),kept(term));
+      }
+      const reverse=(await lookup("jar")).related.map(c=>c.id);
+      assert.ok(reverse.includes("reviewed-container-control-card"));
+      for (const {row,term} of imports) {
+        assert.ok(!reverse.includes(row.id));
+        assert.equal((await client.query("SELECT id FROM substitutions WHERE id=$1",[row.id])).rows.length,1);
+        await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Later authored fixture"})]);
+        assert.ok((await lookup(term)).direct.some(c=>c.id===row.id),row.id);
+      }
+    } finally {
+      for(const id of ownerIds) {
+        await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[id]);
+        await client.query("DELETE FROM substitution_ingredients WHERE id=$1",[id]);
+      }
+    }
+  }
+
   // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
