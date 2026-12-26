@@ -11,7 +11,8 @@
  * (`server/routes/recipes/search-params.ts`), so allergens, difficulty, cook time, spoons, only-recipes and sort were all ignored.
  *
  * This proves, at desktop and phone width:
- *   F1  the page offers no allergen exclusion and no control the server ignores, and makes no exclusion promise;
+ *   F1  the page offers no allergen exclusion and no control the server ignores, and makes no exclusion promise; nor a Halal or
+ *       Kosher choice, which nothing certifies (GPT, #1536, 2026-12-25 17:36 ET);
  *   F2  Apply carries the typed search to the list (the address and the box), and the list asks the server for exactly it,
  *       with the chosen filter, and does NOT load the unfiltered random list;
  *   F3  the list shows which filters are applied, and "Clear filters" asks again without them;
@@ -35,7 +36,7 @@ import type { Page } from "playwright";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const DIST = path.join(ROOT, "dist", "public");
-const UNSUPPORTED = [/-free\b/i, /diabetic/i, /heart-healthy/i, /fodmap/i, /allergen/i, /exclude/i, /difficulty/i, /cook time/i, /spoons/i, /sort by/i, /only recipes/i, /across all recipes/i];
+const UNSUPPORTED = [/-free\b/i, /diabetic/i, /heart-healthy/i, /fodmap/i, /allergen/i, /exclude/i, /difficulty/i, /cook time/i, /spoons/i, /sort by/i, /only recipes/i, /across all recipes/i, /halal/i, /kosher/i];
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json" };
 const built = fs.existsSync(path.join(DIST, "index.html"));
 if (!built) console.log("# dist/public/index.html is missing (run `npm run build` first) -- recipe filters check skipped");

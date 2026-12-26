@@ -15,7 +15,7 @@ export type RecipesFiltersState = {
   /** simple multi-selects */
   cuisines: string[];
   ethnicities: string[]; // store as "Region — Name" labels
-  dietary: string[];     // Vegan, Vegetarian, Halal, Kosher, Gluten-Free, etc.
+  dietary: string[];     // Vegan, Vegetarian, Keto, ... (filters.catalog DIETARY)
   allergens: string[];   // Dairy, Eggs, Tree Nuts, Sesame, etc.
   mealTypes: string[];   // Breakfast, Lunch, Dinner, Snack, Dessert...
 
