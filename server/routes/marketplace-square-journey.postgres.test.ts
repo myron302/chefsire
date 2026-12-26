@@ -96,7 +96,7 @@ if (!PG_URL) {
   const sent = (method: string, path: string) => fake.requests.filter((r) => r.method === method && r.path === path);
   const t = () => randomUUID().slice(0, 8);
 
-  /** A pickup product (0% commission on the free tier would hide the commission), so each product is shipped at a $0 shipping cost. */
+  // Default to a shipped product with no shipping fee.
   const product = async (extra: Record<string, unknown> = {}) =>
     (await insert("products", {
       seller_id: U.seller, name: `Knife ${t()}`, price: "20.00", category: "tool", inventory: 5, is_active: true,
@@ -136,6 +136,98 @@ if (!PG_URL) {
     await local.end();
     await scratch.drop();
     assert.deepEqual(strayRequests, [], "no request may leave for a real Square host");
+  });
+
+  test("seller gets the original shipping charge once and a full refund reverses it once", async () => {
+    const productId = await product({ price: "40.00", shipping_cost: "7.00" });
+    const input = {
+      productId, quantity: 1, fulfillmentMethod: "shipping", checkoutIdempotencyKey: randomUUID(),
+      shippingAddress: { street: "1 Test St", city: "Testville", state: "TS", zipCode: "00000" },
+    };
+    const before = await revenue();
+    const checkout = () => call("POST", "/api/orders/checkout", "buyer", input);
+    const created = await checkout();
+    assert.equal(created.status, 200, created.text);
+    const order = created.json.order;
+    assert.equal(order.totalAmount, "47.00");
+    assert.equal(order.platformFee, "6.00");
+    assert.equal(order.sellerAmount, "41.00");
+    assert.equal((await orderRow(order.id)).shipping_credit, "7.00");
+
+    await local.query("UPDATE products SET price = 99, shipping_cost = 22 WHERE id = $1", [productId]);
+    const retry = await checkout();
+    assert.equal(retry.status, 200, retry.text);
+    assert.equal(retry.json.order.id, order.id);
+    assert.deepEqual(retry.json.order.breakdown, order.breakdown);
+    assert.equal(await revenue(), before);
+
+    const creates = sent("POST", "/v2/payments").length;
+    assert.equal((await pay(order.id)).status, 200);
+    assert.equal((await pay(order.id)).status, 409);
+    const payments = sent("POST", "/v2/payments");
+    assert.equal(payments.length, creates + 1);
+    assert.equal(JSON.parse(payments.at(-1)!.body).amount_money.amount, 4700);
+    assert.equal(await revenue(), before + 41);
+    const commission = await one("SELECT * FROM commissions WHERE order_id = $1", order.id);
+    assert.equal(Number(commission.commission_amount), 6);
+    assert.equal(Number(commission.seller_amount), 41);
+
+    const details = await call("GET", `/api/orders/${order.id}`, "seller");
+    assert.equal(details.status, 200, details.text);
+    assert.deepEqual(details.json.order.breakdown, {
+      subtotal: "40.00", shippingCost: "7.00", totalAmount: "47.00", platformFee: "6.00",
+      commissionRate: "15.0%", sellerTier: "free", deliveryMethod: "shipped", sellerGets: "41.00",
+    });
+    const sales = await call("GET", "/api/orders/my-sales", "seller");
+    assert.equal(sales.json.sales.find((s: any) => s.order.id === order.id).order.shippingCredit, "7.00");
+
+    const refunds = sent("POST", "/v2/refunds").length;
+    fake.state.refundStatus = "COMPLETED";
+    const refund = () => call("POST", "/api/payments/refund", "seller", { orderId: order.id });
+    assert.equal((await refund()).status, 200);
+    assert.equal((await refund()).status, 409);
+    const requests = sent("POST", "/v2/refunds");
+    assert.equal(requests.length, refunds + 1);
+    assert.equal(JSON.parse(requests.at(-1)!.body).amount_money.amount, 4700);
+    assert.equal(await revenue(), before);
+  });
+
+  test("legacy seller details preserve recorded amounts without inferring a shipping allocation", async () => {
+    const order = await orderFor(await product({ price: "40.00", shipping_cost: "7.00" }));
+    await local.query("UPDATE orders SET shipping_credit = NULL, seller_amount = 34 WHERE id = $1", [order.id]);
+    const details = await call("GET", `/api/orders/${order.id}`, "seller");
+    assert.equal(details.status, 200, details.text);
+    const { breakdown } = details.json.order;
+    assert.equal(breakdown.sellerGets, "34.00");
+    assert.equal(breakdown.totalAmount, "47.00");
+    assert.equal(breakdown.platformFee, "6.00");
+    assert.equal("shippingCost" in breakdown, false);
+  });
+
+  test("pickup and digital orders ignore a nonzero listing shipping fee", async () => {
+    const { storeMarketplaceDigitalFile, marketplaceDigitalFilePath } = await import("../lib/marketplace-digital-file");
+    const { unlink } = await import("node:fs/promises");
+    const reference = await storeMarketplaceDigitalFile(U.seller, "package.json");
+    try {
+      for (const digital of [false, true]) {
+        const productId = await product({
+          shipping_cost: "7.00", is_digital: digital, digital_file_url: digital ? reference : null,
+        });
+        const result = await call("POST", "/api/orders/checkout", "buyer", {
+          productId, quantity: 1, fulfillmentMethod: digital ? "shipping" : "local_pickup",
+          checkoutIdempotencyKey: randomUUID(),
+        });
+        assert.equal(result.status, 200, result.text);
+        const row = await orderRow(result.json.order.id);
+        assert.equal(row.delivery_method, digital ? "digital" : "pickup");
+        assert.equal(row.shipping_credit, "0.00");
+        assert.equal(row.total_amount, "20.00");
+        assert.equal(row.seller_amount, digital ? "18.00" : "20.00");
+      }
+    } finally {
+      const path = await marketplaceDigitalFilePath(U.seller, reference);
+      if (path) await unlink(path);
+    }
   });
 
   test("M1: a paid order is captured once, for the stored amount, and credited once; a stranger cannot pay it", async () => {

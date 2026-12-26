@@ -9,6 +9,7 @@ export type RecentSale = {
     quantity: number;
     createdAt: string;
     sellerAmount: string;
+    shippingCredit?: string | null;
     status: string;
     deliveryMethod: string;
     shippingAddress?: { street: string; city: string; state: string; zipCode: string; country: string } | null;
@@ -59,6 +60,9 @@ export default function StoreRecentSalesList({ recentSales, renderFulfillment }:
             {sale.verifiedPaid ? (
               <p className="font-bold text-green-600 text-sm">+${Number(sale.order.sellerAmount).toFixed(2)}</p>
             ) : <p className="text-sm text-gray-500">No verified earnings</p>}
+            {sale.verifiedPaid && sale.order.shippingCredit != null && (
+              <p className="text-xs text-gray-500">Includes ${sale.order.shippingCredit} shipping</p>
+            )}
             <Badge variant={sale.order.status === "delivered" ? "default" : "secondary"} className="text-xs mt-0.5">
               {orderStatusLabel(sale.order.status, sale.order.deliveryMethod)}
             </Badge>

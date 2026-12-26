@@ -1,5 +1,6 @@
 // server/routes/orders.ts
 import { Router } from "express";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { z } from "zod";
 import { db } from "../db";
@@ -7,7 +8,7 @@ import { orders, products, users, stores } from "../../shared/schema";
 import { eq, and, desc, getTableColumns, inArray, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware";
 import { effectiveMarketplaceTier } from "../lib/subscription-security";
-import { calculateSellerPayout, DeliveryMethod, ProductCategory } from "../lib/commissions";
+import { marketplaceCommissionBasisPoints, DeliveryMethod, ProductCategory } from "../lib/commissions";
 import { sendOrderPlacedNotification, sendOrderStatusNotification } from "../services/notification-service";
 import { hasLegacyPaymentIndicators, isVerifiedMarketplaceEarning, toClientOrder, verifiedMarketplaceEarningWhere } from "../lib/marketplace-payment";
 import { marketplaceDigitalFilePath } from "../lib/marketplace-digital-file";
@@ -26,6 +27,22 @@ const router = Router();
 const { captureRequestSnapshot: _serverOnlyCaptureRequest, ...clientOrderColumns } = getTableColumns(orders);
 const { digitalFileUrl: _privateDownload, ...clientProductColumns } = getTableColumns(products);
 
+function orderBreakdown(order: Omit<typeof orders.$inferSelect, "captureRequestSnapshot">) {
+  const { totalAmount, platformFee, sellerAmount, shippingCredit, commissionRateSnapshot } = order;
+  return {
+    totalAmount,
+    platformFee,
+    sellerGets: sellerAmount,
+    deliveryMethod: order.deliveryMethod,
+    sellerTier: order.sellerTierSnapshot,
+    commissionRate: commissionRateSnapshot == null ? null : `${Number(commissionRateSnapshot).toFixed(1)}%`,
+    ...(shippingCredit == null ? {} : {
+      shippingCost: shippingCredit,
+      subtotal: ((Math.round(Number(totalAmount) * 100) - Math.round(Number(shippingCredit) * 100)) / 100).toFixed(2),
+    }),
+  };
+}
+
 function checkoutInputsMatch(order: typeof orders.$inferSelect, input: {
   productId: string;
   quantity: number;
@@ -35,7 +52,7 @@ function checkoutInputsMatch(order: typeof orders.$inferSelect, input: {
   return order.productId === input.productId
     && order.quantity === input.quantity
     && order.fulfillmentMethod === input.fulfillmentMethod
-    && JSON.stringify(order.shippingAddress ?? null) === JSON.stringify(input.shippingAddress ?? null);
+    && isDeepStrictEqual(order.shippingAddress ?? null, input.shippingAddress ?? null);
 }
 
 /**
@@ -74,7 +91,14 @@ router.post("/checkout", requireAuth, async (req, res) => {
       if (!checkoutInputsMatch(existingOrder, body)) {
         return res.status(409).json({ ok: false, code: "CHECKOUT_IDEMPOTENCY_CONFLICT", error: "Checkout identity was already used for different inputs" });
       }
-      return res.json({ ok: true, message: "Order already created", order: toClientOrder(existingOrder) });
+      return res.json({
+        ok: true,
+        message: "Order already created",
+        order: {
+          ...toClientOrder(existingOrder),
+          breakdown: orderBreakdown(existingOrder),
+        },
+      });
     }
 
     // A replay above returns an order that already exists. Anything past here creates a NEW one, so it needs the new-commerce gate
@@ -157,20 +181,13 @@ router.post("/checkout", requireAuth, async (req, res) => {
       body.fulfillmentMethod,
     );
 
-    const subtotal = productPrice * body.quantity;
-    const totalAmount = subtotal + shippingCost;
-
-    // Calculate commission based on tier, delivery method, and product category
-    const { commission, payout } = calculateSellerPayout(
-      subtotal,
-      sellerTier,
-      deliveryMethod,
-      productCategory as ProductCategory
+    const merchandiseCents = Math.round(productPrice * 100) * body.quantity;
+    const shippingCents = Math.round(shippingCost * 100);
+    const basisPoints = marketplaceCommissionBasisPoints(
+      sellerTier, deliveryMethod, productCategory as ProductCategory
     );
-
-    const platformFee = commission;
-    const sellerAmount = payout;
-    const commissionRate = subtotal > 0 ? (commission / subtotal) * 100 : 0;
+    const feeCents = Math.round(merchandiseCents * basisPoints / 10_000);
+    const totalCents = merchandiseCents + shippingCents;
 
     // Creating an order is not a sale and does not mutate inventory. The
     // checkout identity makes this insert retry safe; payment preparation later
@@ -184,12 +201,13 @@ router.post("/checkout", requireAuth, async (req, res) => {
           sellerId: product.sellerId,
           productId: product.id,
           quantity: body.quantity,
-          totalAmount: totalAmount.toFixed(2),
-          platformFee: platformFee.toFixed(2),
-          sellerAmount: sellerAmount.toFixed(2),
+          totalAmount: (totalCents / 100).toFixed(2),
+          shippingCredit: (shippingCents / 100).toFixed(2),
+          platformFee: (feeCents / 100).toFixed(2),
+          sellerAmount: ((totalCents - feeCents) / 100).toFixed(2),
           checkoutIdempotencyKey: body.checkoutIdempotencyKey,
           sellerTierSnapshot: sellerTier,
-          commissionRateSnapshot: commissionRate.toFixed(2),
+          commissionRateSnapshot: (basisPoints / 100).toFixed(2),
           inventoryStatus: "unreserved",
           deliveryMethod,
           shippingAddress: body.shippingAddress || null,
@@ -207,7 +225,14 @@ router.post("/checkout", requireAuth, async (req, res) => {
           eq(orders.checkoutIdempotencyKey, body.checkoutIdempotencyKey),
         )).limit(1);
         if (replayed && checkoutInputsMatch(replayed, body)) {
-          return res.json({ ok: true, message: "Order already created", order: toClientOrder(replayed) });
+          return res.json({
+            ok: true,
+            message: "Order already created",
+            order: {
+              ...toClientOrder(replayed),
+              breakdown: orderBreakdown(replayed),
+            },
+          });
         }
         if (replayed) {
           return res.status(409).json({ ok: false, code: "CHECKOUT_IDEMPOTENCY_CONFLICT", error: "Checkout identity was already used for different inputs" });
@@ -245,16 +270,7 @@ router.post("/checkout", requireAuth, async (req, res) => {
           images: product.images,
           productCategory
         },
-        breakdown: {
-          subtotal: subtotal.toFixed(2),
-          shippingCost: shippingCost.toFixed(2),
-          totalAmount: totalAmount.toFixed(2),
-          platformFee: platformFee.toFixed(2),
-          commissionRate: `${commissionRate.toFixed(1)}%`,
-          deliveryMethod,
-          sellerTier,
-          sellerGets: sellerAmount.toFixed(2)
-        }
+        breakdown: orderBreakdown(newOrder)
       }
     });
   } catch (error: any) {
@@ -577,7 +593,10 @@ router.get("/:id", requireAuth, async (req, res) => {
 
     res.json({
       ok: true,
-      order: orderDetails,
+      order: {
+        ...orderDetails,
+        breakdown: orderBreakdown(orderDetails.order),
+      },
       verifiedPaid: isVerifiedMarketplaceEarning(orderDetails.order),
     });
   } catch (error) {
