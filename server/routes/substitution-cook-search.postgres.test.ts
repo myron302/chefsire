@@ -907,6 +907,32 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal(singleCapped.direct.length, 1);
   assert.deepEqual(singleCapped.directPage, { nextCursor: null, limited: true },
     "surface a reached scan limit even when the first page contains only one display card");
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES
+      ('dutch-cocoa', 'dutch process cocoa'), ('natural-cocoa', 'natural cocoa powder'),
+      ('plain-cocoa', 'cocoa powder');
+    INSERT INTO substitutions (id, ingredient_id, text, components) VALUES
+      ('dutch-cocoa-direct', 'dutch-cocoa', 'Synthetic Dutch-process option', '[{"item":"synthetic Dutch-process option"}]'),
+      ('natural-cocoa-direct', 'natural-cocoa', 'Synthetic natural option', '[{"item":"synthetic natural option"}]'),
+      ('plain-cocoa-direct', 'plain-cocoa', 'Synthetic general cocoa option', '[{"item":"synthetic general option"}]'),
+      ('cocoa-reverse', 'plain-cocoa', 'Dutch-process cocoa powder', '[{"item":"Dutch-process cocoa powder"}]');
+  `);
+  const dutch = await lookup("dutch process cocoa");
+  assert.deepEqual(dutch.direct.map(row => row.id), ["dutch-cocoa-direct"]);
+  for (const alias of ["Dutch-process cocoa", "Dutch-process cocoa powder", "Dutch process cocoa powder", "DUTCH‑PROCESS  COCOA POWDER"]) {
+    assert.deepEqual((await lookup(alias)).direct, dutch.direct, alias);
+    assert.deepEqual((await lookup(alias, "vegan")).direct, [], "alias does not assign diet tags");
+  }
+  assert.ok((await lookup("Dutch-process cocoa powder")).related.some(row => row.id === "cocoa-reverse"));
+  assert.deepEqual((await lookup("natural cocoa powder")).direct.map(row => row.id), ["natural-cocoa-direct"]);
+  assert.deepEqual((await lookup("cocoa powder")).direct.map(row => row.id), ["cocoa-reverse", "plain-cocoa-direct"]);
+  assert.equal((await lookup("Black Dutch-process cocoa powder")).ingredient, null);
+  await client.query(`
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('dutch-cocoa-exact', 'dutch-process cocoa powder');
+    INSERT INTO substitutions (id, ingredient_id, text) VALUES
+      ('dutch-cocoa-exact-direct', 'dutch-cocoa-exact', 'Synthetic future exact entry');
+  `);
+  assert.deepEqual((await lookup("Dutch-process cocoa powder")).direct.map(row => row.id), ["dutch-cocoa-exact-direct"]);
   assert.equal((await lookup("egg whites")).ingredient, null, "do not generalize to culinary qualifiers");
   for (const [input, expected] of [
     ["brown-sugar", "sugar-direct"], ["all-purpose flour", "flour-direct"],
