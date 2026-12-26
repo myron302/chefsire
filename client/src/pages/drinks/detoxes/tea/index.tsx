@@ -18,6 +18,7 @@ import RecipeKit from '@/components/recipes/RecipeKit';
 import { otherDrinkHubs, teaTypes } from '../../data/detoxes';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { detoxTeas } from '@/data/drinks/detoxes/tea';
+import { detoxDisplayName } from '@/data/drinks/detoxes/display-names';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -66,7 +67,6 @@ export default function DetoxTeasPage() {
 
   const [activeTab, setActiveTab] = useState('browse');
   const [selectedTeaType, setSelectedTeaType] = useState('');
-  const [selectedFocus, setSelectedFocus] = useState('');
   const [caffeineLevel, setCaffeineLevel] = useState(['Any']);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('name');
@@ -110,18 +110,19 @@ export default function DetoxTeasPage() {
     const url = typeof window !== 'undefined' ? window.location.href : '';
     const servings = servingsOverride ?? servingsById[tea.id] ?? (tea.recipe?.servings || 1);
     const preview = tea.ingredients.slice(0, 4).join(' • ');
-    const text = `${tea.name} • ${tea.teaType} • ${tea.detoxFocus}\n${preview}${tea.ingredients.length > 4 ? ` …plus ${tea.ingredients.length - 4} more` : ''}`;
-    const shareData = { title: tea.name, text, url };
+    const shownName = detoxDisplayName(tea.name);
+    const text = `${shownName} • ${tea.teaType}\n${preview}${tea.ingredients.length > 4 ? ` …plus ${tea.ingredients.length - 4} more` : ''}`;
+    const shareData = { title: shownName, text, url };
     try {
       if (navigator.share) {
         await navigator.share(shareData);
       } else {
-        await navigator.clipboard.writeText(`${tea.name}\n${text}\n${url}`);
+        await navigator.clipboard.writeText(`${shownName}\n${text}\n${url}`);
         alert('Recipe copied to clipboard!');
       }
     } catch {
       try {
-        await navigator.clipboard.writeText(`${tea.name}\n${text}\n${url}`);
+        await navigator.clipboard.writeText(`${shownName}\n${text}\n${url}`);
         alert('Recipe copied to clipboard!');
       } catch {
         alert('Unable to share on this device.');
@@ -155,7 +156,7 @@ export default function DetoxTeasPage() {
         id: selectedRecipe.id,
         name: selectedRecipe.name,
         category: 'detoxes' as const,
-        description: `${selectedRecipe.teaType || ''} • ${selectedRecipe.detoxFocus || ''}`,
+        description: selectedRecipe.teaType || '',
         ingredients: selectedRecipe.ingredients,
         nutrition: selectedRecipe.nutrition,
         difficulty: selectedRecipe.difficulty,
@@ -175,19 +176,19 @@ export default function DetoxTeasPage() {
   const getFilteredTeas = () => {
     let filtered = detoxRecipesWithMeasurements.filter(tea => {
       const matchesSearch = tea.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           detoxDisplayName(tea.name).toLowerCase().includes(searchQuery.toLowerCase()) ||
                            tea.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = !selectedTeaType || tea.teaType?.toLowerCase().includes(selectedTeaType.toLowerCase());
-      const matchesFocus = !selectedFocus || tea.detoxFocus?.toLowerCase().includes(selectedFocus.toLowerCase());
       const matchesCaffeine = caffeineLevel[0] === 'Any' ||
         (caffeineLevel[0] === 'Caffeinated' && (tea.nutrition.caffeine || 0) > 0) ||
         (caffeineLevel[0] === 'Caffeine-Free' && (tea.nutrition.caffeine || 0) === 0);
 
-      return matchesSearch && matchesType && matchesFocus && matchesCaffeine;
+      return matchesSearch && matchesType && matchesCaffeine;
     });
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
+        case 'name': return detoxDisplayName(String(a.name || '')).localeCompare(detoxDisplayName(String(b.name || '')));
         case 'prepTime': return (a.prepTime || 0) - (b.prepTime || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         default: return 0;
@@ -229,7 +230,7 @@ export default function DetoxTeasPage() {
           onComplete={handleCompleteRecipe}
           item={{
             id: selectedRecipe.id,
-            name: selectedRecipe.name,
+            name: detoxDisplayName(selectedRecipe.name),
             prepTime: selectedRecipe.prepTime,
             directions: selectedRecipe.recipe?.directions || [],
             measurements: selectedRecipe.recipe?.measurements || [],
@@ -416,20 +417,6 @@ export default function DetoxTeasPage() {
                       <option value="Oolong">Oolong</option>
                     </select>
 
-                    <select
-                      className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
-                      value={selectedFocus}
-                      onChange={(e) => setSelectedFocus(e.target.value)}
-                    >
-                      <option value="">All Focus Areas</option>
-                      <option value="Metabolic">Metabolic</option>
-                      <option value="Digestive">Digestive</option>
-                      <option value="Liver">Liver Support</option>
-                      <option value="Anti-inflammatory">Anti-inflammatory</option>
-                      <option value="Relaxation">Relaxation</option>
-                      <option value="Energy">Energy</option>
-                      <option value="Immune">Immune</option>
-                    </select>
 
                     <select
                       className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
@@ -467,7 +454,7 @@ export default function DetoxTeasPage() {
                     <CardHeader className="pb-2">
                       <div className="flex items-start justify-between">
                         <div className="md:max-w-3xl md:flex-1">
-                          <CardTitle className="text-lg mb-1">{tea.name}</CardTitle>
+                          <CardTitle className="text-lg mb-1">{detoxDisplayName(tea.name)}</CardTitle>
                           <p className="text-sm text-gray-600 mb-2">{tea.description}</p>
                         </div>
                         <Button
@@ -493,7 +480,6 @@ export default function DetoxTeasPage() {
 
                       <div className="flex items-center gap-2 mb-2">
                         <Badge className="bg-amber-100 text-amber-800">{tea.teaType}</Badge>
-                        <Badge variant="outline">{tea.detoxFocus}</Badge>
                         {tea.nutrition.caffeine === 0 && <Badge className="bg-green-100 text-green-800">Caffeine-Free</Badge>}
                         
                       </div>
@@ -606,7 +592,7 @@ export default function DetoxTeasPage() {
                               size="sm"
                               onClick={async (e) => { e.stopPropagation();
                                 const lines = tea.ingredients.map((ing: string) => `- ${ing}`);
-                                const txt = `${tea.name} (serves ${servings})\n${lines.join('\n')}`;
+                                const txt = `${detoxDisplayName(tea.name)} (serves ${servings})\n${lines.join('\n')}`;
                                 try {
                                   await navigator.clipboard.writeText(txt);
                                   alert('Recipe copied!');
@@ -648,15 +634,11 @@ export default function DetoxTeasPage() {
                         </div>
                       </div>
 
-                      {/* Duration and Time */}
+                      {/* Best time to drink. No duration: a number of days or weeks reads as a course of treatment (GPT, #1536, 2026-12-26 17:37 UTC). */}
                       <div className="space-y-2 mb-3 text-sm">
                         <div className="flex justify-between">
                           <span className="text-gray-600">Best Time:</span>
                           <span className="font-medium">{tea.bestTime}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Duration:</span>
-                          <span className="font-medium">{tea.duration}</span>
                         </div>
                       </div>
 
@@ -731,7 +713,7 @@ export default function DetoxTeasPage() {
                     <Card key={tea.id} className="border-2 border-amber-300">
                       <CardHeader>
                         <div className="flex items-start justify-between">
-                          <CardTitle className="text-lg">{tea.name}</CardTitle>
+                          <CardTitle className="text-lg">{detoxDisplayName(tea.name)}</CardTitle>
                           <Badge className="bg-amber-100 text-amber-800">Featured</Badge>
                         </div>
                         <p className="text-sm text-gray-600">{tea.description}</p>

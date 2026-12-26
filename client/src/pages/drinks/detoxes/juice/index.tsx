@@ -17,6 +17,7 @@ import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { detoxJuices } from '@/data/drinks/detoxes/juice';
+import { detoxDisplayName } from '@/data/drinks/detoxes/display-names';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -116,7 +117,6 @@ export default function DetoxJuicesPage() {
   } = useDrinks();
 
   const [activeTab, setActiveTab] = useState('browse');
-  const [selectedDetoxType, setSelectedDetoxType] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [detoxIntensity, setDetoxIntensity] = useState(['Any']);
   const [maxCalories, setMaxCalories] = useState(200);
@@ -162,18 +162,19 @@ export default function DetoxJuicesPage() {
     const url = typeof window !== 'undefined' ? window.location.href : '';
     const servings = servingsOverride ?? servingsById[juice.id] ?? (juice.recipe?.servings || 1);
     const preview = juice.ingredients.slice(0, 4).join(' • ');
-    const text = `${juice.name} • ${juice.detoxType} • ${juice.detoxLevel}\n${preview}${juice.ingredients.length > 4 ? ` …plus ${juice.ingredients.length - 4} more` : ''}`;
-    const shareData = { title: juice.name, text, url };
+    const shownName = detoxDisplayName(juice.name);
+    const text = `${shownName} • ${juice.detoxLevel}\n${preview}${juice.ingredients.length > 4 ? ` …plus ${juice.ingredients.length - 4} more` : ''}`;
+    const shareData = { title: shownName, text, url };
     try {
       if (navigator.share) {
         await navigator.share(shareData);
       } else {
-        await navigator.clipboard.writeText(`${juice.name}\n${text}\n${url}`);
+        await navigator.clipboard.writeText(`${shownName}\n${text}\n${url}`);
         alert('Recipe copied to clipboard!');
       }
     } catch {
       try {
-        await navigator.clipboard.writeText(`${juice.name}\n${text}\n${url}`);
+        await navigator.clipboard.writeText(`${shownName}\n${text}\n${url}`);
         alert('Recipe copied to clipboard!');
       } catch {
         alert('Unable to share on this device.');
@@ -207,7 +208,7 @@ export default function DetoxJuicesPage() {
         id: selectedRecipe.id,
         name: selectedRecipe.name,
         category: 'detoxes' as const,
-        description: `${selectedRecipe.detoxType || ''} • ${selectedRecipe.detoxLevel || ''}`,
+        description: selectedRecipe.detoxLevel || '',
         ingredients: selectedRecipe.ingredients,
         nutrition: selectedRecipe.nutrition,
         difficulty: selectedRecipe.difficulty,
@@ -227,18 +228,18 @@ export default function DetoxJuicesPage() {
   const getFilteredJuices = () => {
     let filtered = detoxRecipesWithMeasurements.filter(juice => {
       const matchesSearch = juice.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                           detoxDisplayName(juice.name).toLowerCase().includes(searchQuery.toLowerCase()) ||
                            juice.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesType = !selectedDetoxType || juice.detoxType?.toLowerCase().includes(selectedDetoxType.toLowerCase());
       const matchesCategory = !selectedCategory || juice.category?.toLowerCase().includes(selectedCategory.toLowerCase());
       const matchesIntensity = detoxIntensity[0] === 'Any' || juice.detoxLevel === detoxIntensity[0];
       const matchesCalories = juice.nutrition.calories <= maxCalories;
 
-      return matchesSearch && matchesType && matchesCategory && matchesIntensity && matchesCalories;
+      return matchesSearch && matchesCategory && matchesIntensity && matchesCalories;
     });
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
+        case 'name': return detoxDisplayName(String(a.name || '')).localeCompare(detoxDisplayName(String(b.name || '')));
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
         case 'intensity':
           const intensityOrder = { 'Intense': 3, 'Moderate': 2, 'Gentle': 1 };
@@ -282,7 +283,7 @@ export default function DetoxJuicesPage() {
           onComplete={handleCompleteRecipe}
           item={{
             id: selectedRecipe.id,
-            name: selectedRecipe.name,
+            name: detoxDisplayName(selectedRecipe.name),
             prepTime: selectedRecipe.prepTime,
             directions: selectedRecipe.recipe?.directions || [],
             measurements: selectedRecipe.recipe?.measurements || [],
@@ -457,21 +458,6 @@ export default function DetoxJuicesPage() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-3 sm:gap-2">
-                    <select
-                      className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
-                      value={selectedDetoxType}
-                      onChange={(e) => setSelectedDetoxType(e.target.value)}
-                    >
-                      <option value="">All Detox Types</option>
-                      <option value="Deep Cleanse">Deep Cleanse</option>
-                      <option value="Liver Support">Liver Support</option>
-                      <option value="Digestive">Digestive</option>
-                      <option value="Immune Support">Immune Support</option>
-                      <option value="Beauty Detox">Beauty Detox</option>
-                      <option value="Stress Support">Stress Support</option>
-                      <option value="Metabolic">Metabolic</option>
-                      <option value="Relaxation">Relaxation</option>
-                    </select>
 
                     <select
                       className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
@@ -535,7 +521,7 @@ export default function DetoxJuicesPage() {
                     <CardHeader className="pb-2">
                       <div className="flex items-start justify-between">
                         <div className="md:max-w-3xl md:flex-1">
-                          <CardTitle className="text-lg mb-1">{juice.name}</CardTitle>
+                          <CardTitle className="text-lg mb-1">{detoxDisplayName(juice.name)}</CardTitle>
                           <p className="text-sm text-gray-600 mb-2">{juice.description}</p>
                         </div>
                         <Button
@@ -560,9 +546,7 @@ export default function DetoxJuicesPage() {
                       </div>
 
                       <div className="flex items-center gap-2 mb-2">
-                        <Badge className="bg-green-100 text-green-800">{juice.detoxType}</Badge>
                         <Badge variant="outline">{juice.detoxLevel}</Badge>
-                        
                       </div>
 
                       {/* Rating and Difficulty immediately above recipe card */}
@@ -673,7 +657,7 @@ export default function DetoxJuicesPage() {
                               size="sm"
                               onClick={async (e) => { e.stopPropagation();
                                 const lines = juice.ingredients.map((ing: string) => `- ${ing}`);
-                                const txt = `${juice.name} (serves ${servings})\n${lines.join('\n')}`;
+                                const txt = `${detoxDisplayName(juice.name)} (serves ${servings})\n${lines.join('\n')}`;
                                 try {
                                   await navigator.clipboard.writeText(txt);
                                   alert('Recipe copied!');
@@ -701,15 +685,11 @@ export default function DetoxJuicesPage() {
                         </div>
                       )}
 
-                      {/* Duration and Time above tags */}
+                      {/* Best time to drink. No duration: a number of days or weeks reads as a course of treatment (GPT, #1536, 2026-12-26 17:37 UTC). */}
                       <div className="space-y-2 mb-3 text-sm">
                         <div className="flex justify-between">
                           <span className="text-gray-600">Best Time:</span>
                           <span className="font-medium">{juice.bestTime}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Duration:</span>
-                          <span className="font-medium">{juice.duration}</span>
                         </div>
                       </div>
 
@@ -766,10 +746,6 @@ export default function DetoxJuicesPage() {
                         <div className="text-lg font-bold text-green-600">{type.intensity}</div>
                       </div>
 
-                      <div className="text-center bg-blue-50 p-3 rounded-lg">
-                        <div className="text-sm font-medium text-gray-700 mb-1">Duration</div>
-                        <div className="text-sm text-blue-800">{type.duration}</div>
-                      </div>
 
                       <div>
                         <h4 className="font-semibold text-sm mb-2">Benefits:</h4>
@@ -812,7 +788,7 @@ export default function DetoxJuicesPage() {
                 <div className="relative bg-gradient-to-br from-green-100 to-emerald-100 h-48 flex items-center justify-center">
                   <Droplets className="h-24 w-24 text-green-600 opacity-20" />
                   <div className="absolute top-4 left-4">
-                    <Badge className="bg-green-500 text-white">Featured Cleanse</Badge>
+                    <Badge className="bg-green-500 text-white">Featured</Badge>
                   </div>
                   <div className="absolute top-4 right-4">
                     <Badge className="bg-white text-green-800">{juice.nutrition.calories} Cal</Badge>
@@ -820,11 +796,10 @@ export default function DetoxJuicesPage() {
                 </div>
 
                 <CardHeader>
-                  <CardTitle className="text-xl">{juice.name}</CardTitle>
+                  <CardTitle className="text-xl">{detoxDisplayName(juice.name)}</CardTitle>
                   <p className="text-gray-600">{juice.description}</p>
 
                   <div className="flex items-center gap-2 mt-2">
-                    <Badge className="bg-green-100 text-green-800">{juice.detoxType}</Badge>
                     <Badge variant="outline">{juice.detoxLevel}</Badge>
                     <span />
                   </div>
@@ -862,16 +837,8 @@ export default function DetoxJuicesPage() {
                   </div>
 
                   <div className="mb-4 bg-gray-50 p-4 rounded-lg">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <div className="text-sm font-medium text-gray-700 mb-1">Best Time:</div>
-                        <div className="text-green-600 font-semibold">{juice.bestTime}</div>
-                      </div>
-                      <div>
-                        <div className="text-sm font-medium text-gray-700 mb-1">Duration:</div>
-                        <div className="text-blue-600 font-semibold">{juice.duration}</div>
-                      </div>
-                    </div>
+                    <div className="text-sm font-medium text-gray-700 mb-1">Best Time:</div>
+                    <div className="text-green-600 font-semibold">{juice.bestTime}</div>
                   </div>
 
                   <div className="mb-6">
@@ -892,7 +859,7 @@ export default function DetoxJuicesPage() {
                       onClick={(e) => { e.stopPropagation(); openRecipeModal(juice); }}
                     >
                       <Droplets className="h-4 w-4 mr-2" />
-                      Start Cleanse
+                      Open Recipe
                     </Button>
                     <Button variant="outline">
                       <Share2 className="h-4 w-4 mr-2" />
