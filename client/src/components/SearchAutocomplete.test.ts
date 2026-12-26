@@ -125,6 +125,43 @@ test("autocomplete binds suggestions and submit navigation to current input and 
     assert.notEqual(destinations.at(-1), "/recipes?q=tea", "ArrowDown then Enter must open the chosen suggestion");
     assert.match(destinations.at(-1) ?? "", /teacher|u-teacher/);
 
+    // A broad drink query no category owns opens the typed drinks list, not whichever route ranked first. GPT's live QA (#1536,
+    // 2026-12-25 17:36 ET): a header search for "tea" went to /drinks/detoxes on Enter, pointer or not. "tea" is a keyword of the
+    // Caffeinated and Detoxes hubs (and each has a /tea page), so the server marks none of them exact; this is that answer's shape.
+    const mixedTea = {
+      ...empty, query: "tea",
+      users: [{ id: "u-teacher", type: "user", username: "teacher", displayName: "Teacher", avatar: "" }],
+      recipes: [{ id: 9, type: "recipe", title: "Tea Loaf", source: "chefsire" }],
+      drinks: [
+        { id: "detoxes", type: "drink", name: "Detoxes & Cleanses", route: "/drinks/detoxes", matchKind: "category", exact: false },
+        { id: "caffeinated", type: "drink", name: "Caffeinated Drinks", route: "/drinks/caffeinated", matchKind: "category", exact: false },
+        { id: "ext-1", type: "drink", name: "Green Tea Cooler", route: "/drinks/detoxes", matchKind: "external" },
+      ],
+    };
+    const enterWith = async (typed: string, answer: unknown) => {
+      await type(typed); await debounce();
+      await act(async () => pending.at(-1)!.resolve(Response.json(answer)));
+      await submit();
+      return destinations.at(-1);
+    };
+    // Each case types new text, so each makes (and is answered by) its own request (Greptile, #1924).
+    const requests = () => pending.length;
+    let sent = requests();
+    assert.equal(await enterWith("tea", mixedTea), "/recipes?q=tea", "an ambiguous drink query must not open one category");
+    assert.equal(requests(), sent + 1);
+    sent = requests();
+    const externalOnly = { ...mixedTea, query: "green tea", recipes: [], users: [], drinks: mixedTea.drinks.filter((d) => d.matchKind === "external") };
+    assert.equal(await enterWith("green tea", externalOnly), "/recipes?q=green%20tea", "an external drink's best-guess route is not an exact match either");
+    assert.equal(requests(), sent + 1);
+    // A non-exact drink match does not outrank a review the query names.
+    const withReview = { ...mixedTea, query: "tea house", reviews: [{ id: "rv", type: "review", name: "Tea House", route: "/reviews?q=Tea%20House" }] };
+    assert.equal(await enterWith("tea house", withReview), "/reviews?q=Tea%20House");
+    // ...while the one exact, unambiguous category still opens directly.
+    const exactCoffee = { ...mixedTea, query: "coffee", drinks: [{ ...mixedTea.drinks[1], exact: true }, { ...mixedTea.drinks[0], id: "x", exact: false }] };
+    sent = requests();
+    assert.equal(await enterWith("coffee", exactCoffee), "/drinks/caffeinated");
+    assert.equal(requests(), sent + 1);
+
     await type("failure"); await debounce();
     await act(async () => pending.at(-1)!.resolve(Response.json({ error: "unavailable" }, { status: 503 })));
     assert.doesNotMatch(text(), /drinks\/salad/);

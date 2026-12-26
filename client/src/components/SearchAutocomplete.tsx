@@ -38,6 +38,8 @@ interface AutocompleteResult {
     category?: string;
     route?: string;
     matchKind?: "recipe-exact" | "category" | "external";
+    /** On a category: the server's one exact, unambiguous match for the query, the only route Enter opens unchosen. */
+    exact?: boolean;
     source?: "chefsire" | "external" | string;
     type: "drink";
   }>;
@@ -182,9 +184,12 @@ export default function SearchAutocomplete() {
 
     // Submit priority:
     // 1) exact drink recipe hit (from generated index)
-    // 2) drink category route
+    // 2) the drink category the server marked as the one exact, unambiguous match
     // 3) reviews route
     // 4) recipes fallback
+    // A drink match that is neither does not decide Enter at all. It used to open the first category ("tea", which Caffeinated and
+    // Detoxes both claim, opened /drinks/detoxes by the length of its address), or /drinks?q=, which does not apply the query
+    // (DrinksPage reads it from wouter's useLocation, which has no query string; #1924). The typed recipes list follows ?q=.
     if (has?.drinks?.length) {
       const exactDrink = has.drinks.find(
         (d) => d.matchKind === "recipe-exact" && typeof d.route === "string" && d.route
@@ -194,24 +199,14 @@ export default function SearchAutocomplete() {
         return;
       }
 
+      // A suggestion the member CHOSE is opened by the keyboard/click path instead, whatever it is.
       const drinkCategory = has.drinks.find(
-        (d) => d.matchKind === "category" && typeof d.route === "string" && d.route
+        (d) => d.matchKind === "category" && d.exact === true && typeof d.route === "string" && d.route
       );
       if (drinkCategory?.route) {
         setLocation(drinkCategory.route);
         return;
       }
-
-      const fallbackDrinkRoute = has.drinks.find(
-        (d) => typeof d.route === "string" && d.route
-      )?.route;
-      if (fallbackDrinkRoute) {
-        setLocation(fallbackDrinkRoute);
-        return;
-      }
-
-      setLocation(`/drinks?q=${safeQ}`);
-      return;
     }
 
     if (has?.reviews?.length) {

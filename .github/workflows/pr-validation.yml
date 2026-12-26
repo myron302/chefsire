@@ -252,6 +252,9 @@ jobs:
       # A header search made on /recipes changed the address but not the list, and a recipe suggestion went to the dead /recipes/<id>.
       - name: Recipe search address -- the list follows ?q= and ?source= while it stays open (header search, Back and Forward) without loading twice, and a recipe suggestion lands on a search for that recipe, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-search-address.browser.test.ts
+      # /drinks?q=, /drinks/search?q= and /reviews?q= read the query by splitting wouter's useLocation(), which is the pathname alone (#1924).
+      - name: Header search destinations -- /drinks?q=, /drinks/search?q= and /reviews?q= apply the query they are opened with (directly, from the header, and on Back), and Enter on an ambiguous drink query lands on a recipes search that runs it, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/components/header-search-destinations.browser.test.ts
       # "View Original Source" on the recipe modal was always a Google search for the title (GPT, #1536, 2026-12-20 11:36 ET).
       - name: Recipe modal -- "View Original Source" links only to the recipe's own http(s) source, never a search, safely, and the modal fits at 320, 390 and 1280 px, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-source-link.browser.test.ts
@@ -716,6 +719,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/trending-pantry-recipe-visibility.postgres.test.ts
+      # "tea" opened /drinks/detoxes on Enter: the first category won, and Caffeinated and Detoxes both claim it.
+      - name: Header search -- autocomplete marks a drink route exact only when it is the query's one unambiguous match
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/search-drink-enter-routing.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test

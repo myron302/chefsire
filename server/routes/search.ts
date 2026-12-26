@@ -231,6 +231,14 @@ router.get("/autocomplete", validateTrigramSearch, optionalAuth, async (req, res
       .filter((entry) => Number.isFinite(entry.score))
       .sort((a, b) => a.score - b.score || a.entry.route.length - b.entry.route.length || a.entry.name.localeCompare(b.entry.name));
 
+    // The one drink route that pressing Enter may open without the member choosing it: the best match, only when it is exact
+    // (score <= 7: the name, id, route or a keyword equals the query) and nothing else ties it. "tea" is a keyword of both the
+    // Caffeinated and the Detoxes hubs, and both have a /tea page, so it has no exact route, and Enter must not pick one of them by the
+    // length of its address (GPT, #1536, 2026-12-25 17:36 ET). A suggestion the member chooses still opens whatever it names.
+    const [bestRanked, runnerUp] = rankedDrinkRoutes;
+    const unambiguousExactRoute =
+      bestRanked && bestRanked.score <= 7 && !(runnerUp && runnerUp.score === bestRanked.score) ? bestRanked.entry.route : null;
+
     const drinkCategoryMatches = rankedDrinkRoutes
       .slice(0, 5)
       .map(({ entry }) => ({
@@ -239,7 +247,8 @@ router.get("/autocomplete", validateTrigramSearch, optionalAuth, async (req, res
         category: entry.category,
         route: entry.route,
         type: "drink" as const,
-        matchKind: "category" as const
+        matchKind: "category" as const,
+        exact: entry.route === unambiguousExactRoute,
       }));
 
     const bestDrinkRoute = rankedDrinkRoutes[0]?.entry.route ?? null;

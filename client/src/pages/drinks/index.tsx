@@ -1,6 +1,6 @@
 // client/src/pages/drinks/index.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -195,19 +195,18 @@ const userStats = {
 };
 
 export default function DrinksPage() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
+  // Query-driven filter: /drinks?q=rum. wouter's useLocation() is the pathname alone, so splitting it on "?" never found a query
+  // and /drinks?q=tea showed the unfiltered hub (Codex and Greptile, #1924). useSearch() is the query string, without its "?".
+  const search = useSearch();
 
-  // ✅ NEW: query-driven filter support: /drinks?q=rum
   const urlQ = useMemo(() => {
     try {
-      const qs = location.split("?")[1] || "";
-      if (!qs) return "";
-      const params = new URLSearchParams(qs);
-      return (params.get("q") || "").trim();
+      return (new URLSearchParams(search).get("q") || "").trim();
     } catch {
       return "";
     }
-  }, [location]);
+  }, [search]);
 
   const [searchQuery, setSearchQuery] = useState("");
 
