@@ -81,15 +81,16 @@ const PANTRY: Record<string, Create> = {
       return h.id;
     },
     body: () => ({}), names: () => '"ok":true' },
-  "/api/pantry/household/sync": { persisted: "SELECT count(*) FROM pantry_items WHERE id = $8 AND user_id = $1 AND household_id IS NOT NULL",
+  // Into the prepared household, not merely some household (Greptile on #1939).
+  "/api/pantry/household/sync": { persisted: "SELECT count(*) FROM pantry_items WHERE id = split_part($8, ' ', 1) AND user_id = $1 AND household_id = split_part($8, ' ', 2)",
     prepare: async (f, call) => {
       const h = await householdOf(f.other, call, "Other's home");
       await call(f.caller, "/api/pantry/household/join", { inviteCode: h.inviteCode });
-      return String((await call(f.caller, "/api/pantry/items", { name: "Canary oats" })).id);
+      return `${(await call(f.caller, "/api/pantry/items", { name: "Canary oats" })).id} ${h.id}`;
     },
     body: () => ({}), names: () => '"moved":1' },
   // The other member's "Canary rice" is already in the household; the caller's own one is the incoming duplicate, kept as well.
-  "/api/pantry/household/resolve-duplicates": { persisted: "SELECT count(*) FROM pantry_items WHERE id = split_part($8, ' ', 1) AND user_id = $1 AND household_id IS NOT NULL",
+  "/api/pantry/household/resolve-duplicates": { persisted: "SELECT count(*) FROM pantry_items WHERE id = split_part($8, ' ', 1) AND user_id = $1 AND household_id = split_part($8, ' ', 3)",
     prepare: async (f, call) => {
       const h = await householdOf(f.other, call, "Other's home");
       await call(f.other, "/api/pantry/items", { name: "Canary rice" });
@@ -99,7 +100,7 @@ const PANTRY: Record<string, Create> = {
       const theirs = (await call(f.caller, "/api/pantry/household/sync")).duplicates?.[0];
       const existingId = String(theirs?.existingId ?? theirs?.existing?.id ?? "");
       assert.ok(existingId, `the caller's sync reported no duplicate: ${JSON.stringify(theirs)}`);
-      return `${mine} ${existingId}`;
+      return `${mine} ${existingId} ${h.id}`;
     },
     body: (_f, x) => ({ decisions: [{ incomingId: x.split(" ")[0], existingId: x.split(" ")[1], action: "keepBoth" }] }),
     names: () => '"kept":1' },
@@ -163,10 +164,12 @@ if (!PG_URL) {
   // Production's competition tables, not 0002's (see test-support/competition-tables.ts); checked against the declaration first.
   const { buildDeclaredCompetitionTables } = await import("../test-support/competition-tables");
   await buildDeclaredCompetitionTables(local);
-  // As pantry-household-privacy does: production's pantry_household_members has `created_at` (household-utils orders by it), while
-  // Drizzle declares `joined_at`, so on a database built from Drizzle every household route answers 500. The record's open schema
-  // question (launch-campaign.md, `pantry_household_members`); this changes only this suite's scratch copy.
-  await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT now()`);
+  // Production's pantry_household_members (GPT's read-only catalogue read, 2026-12-26 06:39 UTC, on #1939) has exactly id, household_id,
+  // user_id, role and `created_at timestamptz DEFAULT now()`, and no `joined_at`. Drizzle declares `joined_at`, so on a database built
+  // from Drizzle every household route (household-utils orders by created_at) answers 500. This scratch copy gains production's
+  // `created_at`, in production's type; Drizzle's `joined_at` is left in place (an extra column, which no route reads). Only this suite's
+  // scratch copy changes.
+  await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now()`);
   process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
