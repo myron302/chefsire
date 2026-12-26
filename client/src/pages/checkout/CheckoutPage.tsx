@@ -14,7 +14,7 @@ import { isDigitalMarketplaceProduct, marketplaceCheckoutMethods, resolveMarketp
 import { onProductImageError } from "@/lib/image-fallback";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
-import { CHECKOUT_AVAILABILITY_NOTICE, CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
+import { CHECKOUT_AVAILABILITY_NOTICE, CHECKOUT_PROVIDER_NOTE, CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
 
 export default function CheckoutPage() {
   const { user } = useUser();
@@ -532,8 +532,8 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
                   {checkoutUnavailable ? "Checkout unavailable" : creatingOrder ? "Creating order…" : "Continue to Payment"}
                 </Button>
 
-                <p className="text-xs text-gray-500 text-center">
-                  Secure checkout powered by Square
+                <p data-checkout-provider-note className="text-xs text-gray-500 text-center">
+                  {CHECKOUT_PROVIDER_NOTE}
                 </p>
               </CardContent>
             </Card>

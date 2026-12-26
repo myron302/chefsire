@@ -293,6 +293,13 @@ test("before sign-in or an address, checkout says online checkout may not be ava
     assert.ok(notice.compareDocumentPosition(firstField!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "the notice comes before any address field");
     // No live-payment promise anywhere on the details step.
     assert.doesNotMatch(doc.body.textContent!, /guarantee|will be charged|instant(ly)? (paid|confirmed)|payment is live/i);
+    // GPT, 2026-12-26 04:36 ET: the processor is named only conditionally, with no card-security promise.
+    const { CHECKOUT_PROVIDER_NOTE } = await import(pathToFileURL(join(repo, "shared/checkout-unavailable.ts")).href);
+    assert.equal(CHECKOUT_PROVIDER_NOTE, "When online checkout is available, payments are processed by Square.");
+    const providerNotes = doc.querySelectorAll("[data-checkout-provider-note]");
+    assert.equal(providerNotes.length, 1);
+    assert.equal(providerNotes[0].textContent!.trim(), CHECKOUT_PROVIDER_NOTE);
+    assert.doesNotMatch(doc.body.textContent!, /secure (checkout|payment)/i, "no unconditional security promise on the details step");
     assert.deepEqual(requests, ["/api/marketplace/products/shipped"], "showing the notice asks the server nothing about checkout");
   } finally {
     await act(async () => root.unmount());
