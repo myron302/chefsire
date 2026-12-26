@@ -1190,7 +1190,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=$1",[creminiLiquid.id])).rows,[originalCreminiLiquid]);
     await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[creminiLiquid.id,JSON.stringify({action:"Different authored fixture"})]);
     assert.ok((await lookup("cremini mushroom")).direct.some(row=>row.id===creminiLiquid.id),"a later independently authored row is not silently hidden");
-    await client.query("DELETE FROM substitutions WHERE id=$1",[creminiLiquid.id]);
+    const fixtureOwners = [creminiLiquid.ingredientId, "fixture-cremini-pairing-control", "fixture-liquid-ingredient"];
+    await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2,$3)", fixtureOwners);
+    await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2,$3)", fixtureOwners);
   }
   const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
   await client.query(
