@@ -413,7 +413,7 @@ export const proteinShakes: ProteinShake[] = [
       bcaa: 5.2
     },
     ingredients: ['Organic Pea Protein Isolate', 'Natural Vanilla', 'Stevia', 'Mint Extract', 'MCT Oil'],
-    benefits: ['Complete Amino Profile', 'Easy Digestion', 'Allergen-Free', 'Sustainable'],
+    benefits: ['Complete Amino Profile', 'Easy Digestion', 'Sustainable'],
     difficulty: 'Easy',
     prepTime: 2,
     rating: 4.6,
@@ -460,7 +460,7 @@ export const proteinShakes: ProteinShake[] = [
   {
     id: 'plant-3',
     name: 'Rice & Quinoa Complete',
-    description: 'Hypoallergenic blend with ancient grains',
+    description: 'Blend with ancient grains',
     proteinType: 'plant',
     proteinSource: 'Brown Rice + Quinoa',
     flavor: 'Chocolate Cacao',
@@ -475,7 +475,7 @@ export const proteinShakes: ProteinShake[] = [
       lysine: 1.8
     },
     ingredients: ['Brown Rice Protein', 'Quinoa Protein', 'Raw Cacao', 'Coconut Sugar', 'Vanilla'],
-    benefits: ['Hypoallergenic', 'Complete Amino', 'Ancient Grains', 'Antioxidants'],
+    benefits: ['Complete Amino', 'Ancient Grains', 'Antioxidants'],
     difficulty: 'Easy',
     prepTime: 3,
     rating: 4.5,

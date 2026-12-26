@@ -8,6 +8,10 @@
  * cannot stand behind. The pages' own advice ("consult your veterinarian", "consult your pediatrician") is guidance, not a
  * claim, and stays.
  *
+ * Extended 2026-12-26 (`…KhTCAB`, GPT's 2026-12-25 17:36 ET bounded copy-only item): the Finger Foods page rated every recipe
+ * "Low Risk" for choking and counted them in a "Low Choking Risk" tile, with nothing behind the rating; and three protein shakes were
+ * "Hypoallergenic" or "Allergen-Free". Advice about choking hazards (the toddler and baby-food tips) is guidance, not a rating, and stays.
+ *
  * C1  no client source states one of these claims (a source guard, so a new page is covered too);
  * C2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 320, 390 and 1280 px, show none of them, show their neutral labels instead, and
  *     the new labels do not overflow the page sideways.
@@ -31,6 +35,12 @@ const CLAIM = new RegExp(
     String.raw`\b100%\s*safe\b`,
     String.raw`\bcertified organic\b`,
     String.raw`\b(fda|aafco)[- ]approved\b`,
+    // A choking-risk rating, not advice about hazards.
+    String.raw`\b(low|no|zero|minimal|reduced)\s+choking[- ]risk\b`,
+    String.raw`\bchokingRisk\b`,
+    String.raw`\bhypoallergenic\b`,
+    // "Allergen-Free" as a label of its own; "Dairy-Free" and the like name an ingredient left out and are not matched.
+    String.raw`["'\x60]allergen[- ]free["'\x60]`,
   ].join("|"),
   "i",
 );
@@ -62,10 +72,12 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   }
   assert.deepEqual(found, []);
   // The guard itself must recognise the shapes it was written for.
-  for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved"]) {
+  for (const shape of ["100% Safe & Tested", "Vet-Approved", "Safe & Balanced", "Healthy & Safe", "Fresh & Safe", "Made with certified organic ingredients", "Pediatrician approved",
+    "Low Choking Risk", "chokingRisk: 'Low',", "Hypoallergenic blend", "benefits: ['Easy Digestion', 'Allergen-Free']"]) {
     assert.match(shape, CLAIM, shape);
   }
-  for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs"]) {
+  for (const advice of ["Always consult your veterinarian before switching", "Ask Your Vet", "Safety Tips", "Important Safety Tips for Dogs",
+    "avoid high choking-risk foods", "Choking Hazards", "Dairy-Free"]) {
     assert.doesNotMatch(advice, CLAIM, advice);
   }
   // The split tile this PR removed from /pet-food, and the advice that must stay allowed.
@@ -80,6 +92,8 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
 const PAGES: { route: string; expect: RegExp[] }[] = [
   { route: "/recipes/baby-food", expect: [/Safety Tips/] },
   { route: "/recipes/baby-food/purees", expect: [/Organic/] },
+  { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/] },
+  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/] },
   { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
   { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
   { route: "/pet-food/cats", expect: [/Taurine/] },
