@@ -615,7 +615,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Type I', 'Type III'],
     source: 'Grass-Fed Bovine',
     bioavailability: 95,
-    certifications: ['Grass-Fed', 'Pasture-Raised', 'Non-GMO'],
     ageGroup: 'All Ages'
   },
   {
@@ -649,7 +648,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Type II'],
     source: 'Chicken Sternum',
     bioavailability: 87,
-    certifications: ['Free-Range', 'Hormone-Free', 'Antibiotic-Free'],
     ageGroup: '30+'
   },
   {
@@ -683,7 +681,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Type I'],
     source: 'Wild-Caught Fish',
     bioavailability: 98,
-    certifications: ['Wild-Caught', 'MSC Certified', 'Sustainable'],
     ageGroup: 'All Ages'
   },
   {
@@ -717,7 +714,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Type I', 'Type II', 'Type III', 'Type V', 'Type X'],
     source: 'Multi-Source Blend',
     bioavailability: 92,
-    certifications: ['Multi-Source', 'Third-Party Tested', 'Quality Assured'],
     ageGroup: 'All Ages'
   },
   {
@@ -751,7 +747,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Collagen Precursors'],
     source: 'Plant-Based',
     bioavailability: 78,
-    certifications: ['Vegan', 'Non-GMO', 'Organic', 'Plant-Based'],
     ageGroup: 'All Ages'
   },
   {
@@ -785,7 +780,6 @@ export const proteinShakes: ProteinShake[] = [
     collagenTypes: ['Type I', 'Type III'],
     source: 'Grass-Fed Bovine',
     bioavailability: 96,
-    certifications: ['Premium Grade', 'Lab Tested', 'Luxury'],
     ageGroup: '35+'
   }
 ];

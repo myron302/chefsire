@@ -18,7 +18,6 @@ const toddlerRecipes = [
     prepTime: 20,
     servings: 4,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -60,7 +59,6 @@ const toddlerRecipes = [
     prepTime: 30,
     servings: 16,
     difficulty: 'Medium',
-    organic: true,
     vegetarian: false,
     vegan: false,
     allergens: ['Wheat', 'Eggs'],
@@ -102,7 +100,6 @@ const toddlerRecipes = [
     prepTime: 25,
     servings: 6,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -144,7 +141,6 @@ const toddlerRecipes = [
     prepTime: 25,
     servings: 12,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -186,7 +182,6 @@ const toddlerRecipes = [
     prepTime: 35,
     servings: 20,
     difficulty: 'Medium',
-    organic: false,
     vegetarian: false,
     vegan: false,
     allergens: ['Eggs'],
@@ -228,7 +223,6 @@ const toddlerRecipes = [
     prepTime: 15,
     servings: 4,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -270,7 +264,6 @@ const toddlerRecipes = [
     prepTime: 40,
     servings: 8,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -312,7 +305,6 @@ const toddlerRecipes = [
     prepTime: 45,
     servings: 6,
     difficulty: 'Medium',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Dairy'],
@@ -372,7 +364,6 @@ const transitionTips = [
 export default function ToddlerMealsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [showOrganic, setShowOrganic] = useState(false);
   const [showVegetarian, setShowVegetarian] = useState(false);
   const [showVegan, setShowVegan] = useState(false);
   const [sortBy, setSortBy] = useState('name');
@@ -382,11 +373,10 @@ export default function ToddlerMealsPage() {
       const matchesSearch = recipe.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                            recipe.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesCategory = !selectedCategory || recipe.category === selectedCategory;
-      const matchesOrganic = !showOrganic || recipe.organic;
       const matchesVegetarian = !showVegetarian || recipe.vegetarian;
       const matchesVegan = !showVegan || recipe.vegan;
       
-      return matchesSearch && matchesCategory && matchesOrganic && matchesVegetarian && matchesVegan;
+      return matchesSearch && matchesCategory && matchesVegetarian && matchesVegan;
     });
 
     filtered.sort((a, b) => {
@@ -481,15 +471,6 @@ export default function ToddlerMealsPage() {
               
               <div className="flex gap-2">
                 <Button
-                  variant={showOrganic ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setShowOrganic(!showOrganic)}
-                  className={showOrganic ? 'bg-green-600' : ''}
-                >
-                  <Leaf className="h-4 w-4 mr-1" />
-                  Organic
-                </Button>
-                <Button
                   variant={showVegetarian ? "default" : "outline"}
                   size="sm"
                   onClick={() => setShowVegetarian(!showVegetarian)}
@@ -561,12 +542,6 @@ export default function ToddlerMealsPage() {
                 <div className="relative h-48 bg-gradient-to-br from-blue-100 to-cyan-100 flex items-center justify-center">
                   <Baby className="h-20 w-20 text-blue-300 opacity-40" />
                   <div className="absolute top-3 left-3 flex flex-col gap-2">
-                    {recipe.organic && (
-                      <Badge className="bg-green-500 text-white text-xs">
-                        <Leaf className="h-3 w-3 mr-1" />
-                        Organic
-                      </Badge>
-                    )}
                     {recipe.vegan && (
                       <Badge className="bg-purple-500 text-white text-xs">
                         <Leaf className="h-3 w-3 mr-1" />

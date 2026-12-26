@@ -12,6 +12,14 @@
  * "Low Risk" for choking and counted them in a "Low Choking Risk" tile, with nothing behind the rating; and three protein shakes were
  * "Hypoallergenic" or "Allergen-Free". Advice about choking hazards (the toddler and baby-food tips) is guidance, not a rating, and stays.
  *
+ * Extended 2026-12-26 (`…KhTD1h`, GPT's 07:38 UTC answer on #1536, Q1): certification and verification badges, counters, selectors
+ * and statements that nothing behind them supports. The recipe shakes carried a `certifications` list ("MSC Certified", "Lab Tested",
+ * "Third-Party Tested", "Hormone-Free", "Fair Trade", "Organic", "Non-GMO", …) shown as badges; a beef shake was "Paleo Certified"
+ * (also a filter button); the Baby Food pages had "Organic" badges, an "Organic" filter, "Organic Options" counters (the hub's a
+ * literal "60%") and "Show Organic Only"; the detox hub said "100% organic fruits, herbs, and vegetables". A recipe that lists
+ * "1 medium organic sweet potato" as an ingredient is an instruction, not a claim, and stays; so does advice such as "Choose organic
+ * ingredients when possible".
+ *
  * C1  no client source states one of these claims (a source guard, so a new page is covered too);
  * C2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 320, 390 and 1280 px, show none of them, show their neutral labels instead, and
  *     the new labels do not overflow the page sideways.
@@ -43,6 +51,15 @@ const CLAIM = new RegExp(
     // choices"). "Dairy-Free" and the like name an ingredient left out and are not matched. (Codex and Greptile on #1938: the first
     // version required quotes around it, so it missed a bare JSX label and every rendered page.)
     String.raw`(?<!(not mean|\bno) )\ballergen[- ]free\b`,
+    // Certification or verification (GPT, #1536 07:38 UTC). "Organic" and "Non-GMO" alone are badges only when they stand alone; see
+    // CERT_BADGE.
+    String.raw`\b(msc|usda|paleo|keto|vegan|kosher|halal|gluten[- ]free|non[- ]gmo)[- ]certified\b`,
+    String.raw`\b(lab|third[- ]party|clinically|independently)[- ]tested\b`,
+    String.raw`\b(hormone|antibiotic)[- ]free\b`,
+    String.raw`\bquality[- ]assured\b`,
+    String.raw`\b100%\s*(organic|natural)\b`,
+    String.raw`\borganic options\b`,
+    String.raw`\bshow organic only\b`,
   ].join("|"),
   "i",
 );
@@ -62,6 +79,15 @@ async function sources(dir: string): Promise<string[]> {
 // "✓ Safe for Dogs:" or "Important Safety Tips" is not a bare word and is not matched.
 const BARE_SAFE_BADGE = />\s*(100%\s*|guaranteed\s*|totally\s*|completely\s*)?safe!?\s*</i;
 
+// A certification word standing alone is a badge: a whole rendered line, a whole JSX text line, or a whole string literal ('Organic',
+// 'Fair Trade', 'Non-GMO'). Inside an ingredient ("1 medium organic sweet potato", 'Organic Pea Protein Isolate') or advice ("Choose
+// organic ingredients when possible") it is not matched. Case-sensitive "Fair Trade" keeps a code comment's "a fair trade for" out.
+const CERT_WORD = String.raw`(?:(?:certified\s+)?organic|non[- ]gmo|fair[- ]trade|certified)`;
+const CERT_BADGE_LINE = new RegExp(String.raw`^\s*${CERT_WORD}\s*$`, "i");
+const CERT_BADGE_LITERAL = new RegExp(String.raw`(['"\`>])\s*${CERT_WORD}\s*\1|['"\`>]\s*${CERT_WORD}\s*<`, "i");
+// The data shapes that fed those badges: a `certifications` list, an `organic` flag, and the Organic filter's state.
+const CERT_FIELD = /\bcertifications\??\s*:|\.certifications\b|\borganic\s*:\s*(true|false)\b|\.organic\b|\bshowOrganic\b/;
+
 test("C1: no client source states a blanket safety, testing or approval claim about food", async () => {
   const files = await sources(path.join(ROOT, "client/src"));
   assert.ok(files.length > 100, `walked the client sources (${files.length})`);
@@ -69,7 +95,7 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   for (const file of files) {
     const lines = (await readFile(file, "utf8")).split("\n");
     lines.forEach((line, i) => {
-      if (CLAIM.test(line) || BARE_SAFE_BADGE.test(line)) found.push(`${path.relative(ROOT, file)}:${i + 1}: ${line.trim()}`);
+      if (CLAIM.test(line) || BARE_SAFE_BADGE.test(line) || CERT_BADGE_LINE.test(line) || CERT_BADGE_LITERAL.test(line) || CERT_FIELD.test(line)) found.push(`${path.relative(ROOT, file)}:${i + 1}: ${line.trim()}`);
     });
   }
   assert.deepEqual(found, []);
@@ -91,15 +117,35 @@ test("C1: no client source states a blanket safety, testing or approval claim ab
   for (const advice of [`<div className="font-semibold">✓ Safe for Dogs:</div>`, `<h3>Important Safety Tips</h3>`, `<div>Safety</div>`]) {
     assert.doesNotMatch(advice, BARE_SAFE_BADGE, advice);
   }
+  // The certification shapes this guard was extended for (#1536 07:38 UTC), each as it was written in the source.
+  const isCertClaim = (line: string) => CLAIM.test(line) || CERT_BADGE_LINE.test(line) || CERT_BADGE_LITERAL.test(line) || CERT_FIELD.test(line);
+  for (const shape of ["certifications: ['Wild-Caught', 'MSC Certified', 'Sustainable'],", "'MSC Certified'", "'Paleo Certified'", "'Lab Tested'", "'Third-Party Tested'",
+    "'Hormone-Free'", "'Antibiotic-Free'", "'Quality Assured'", "    certifications: ['Organic', 'Fair Trade', 'Vegan', 'Sprouted'],", "'Organic'", "'Non-GMO'", "'Fair Trade'",
+    "                        Organic", "<Badge>Organic</Badge>", "    organic: true,", "{recipe.organic && (", "const [showOrganic, setShowOrganic] = useState(false);",
+    "{shake.certifications.map((cert: string) => (", "certifications?: string[];", "Organic Options", "Show Organic Only",
+    "description: '100% organic fruits, herbs, and vegetables'", "Certified Organic"]) {
+    assert.ok(isCertClaim(shape), shape);
+  }
+  for (const advice of ["'1 medium organic sweet potato',", "ingredients: ['Organic Pea Protein Isolate', 'Natural Vanilla'],", "<li>• Choose organic ingredients when possible</li>",
+    "// which is a fair trade for a", "'Vegan'", "'Gluten-Free'", "name: 'Organic Sweet Potato Puree',", "Freezable", "Vegetarian"]) {
+    assert.ok(!isCertClaim(advice), advice);
+  }
 });
 
 /** `tabs`: buttons to click after the page loads, each followed by the same claim check (Greptile on #1938: the removed benefit labels
  * were under "Protein Types", which the default view never shows). */
-const PAGES: { route: string; expect: RegExp[]; tabs?: { button: string; expect: RegExp }[] }[] = [
-  { route: "/recipes/baby-food", expect: [/Safety Tips/] },
-  { route: "/recipes/baby-food/purees", expect: [/Organic/] },
-  { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/] },
-  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }] },
+const PAGES: { route: string; expect: RegExp[]; absent?: RegExp[]; tabs?: { button: string; expect: RegExp }[] }[] = [
+  { route: "/recipes/baby-food", expect: [/Safety Tips/, /Freezable/], absent: [/^Organic$/m, /Organic Options/, /Show Organic Only/, /^60%$/m] },
+  // Until 2026-12-26 this expected "Organic", the badge GPT's Q1 removes. The neutral label that stays is "Freezable", and "Organic" as
+  // a badge, a filter button or a counter must be gone (the ingredient "1 medium organic sweet potato" is not looked at: it is in the modal).
+  { route: "/recipes/baby-food/purees", expect: [/Freezable/, /Vegetarian/], absent: [/^Organic$/m, /Organic Options/] },
+  { route: "/recipes/baby-food/finger-foods", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
+  { route: "/recipes/baby-food/mashed", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
+  { route: "/recipes/baby-food/toddler", expect: [/Total Recipes/, /Vegetarian/], absent: [/^Organic$/m] },
+  { route: "/drinks/protein-shakes/collagen", expect: [/Open Recipe/], absent: [/MSC Certified/, /Lab Tested/, /Third-Party Tested/, /Hormone-Free/, /Quality Assured/, /^Non-GMO$/m, /^Organic$/m] },
+  { route: "/drinks/protein-shakes/beef", expect: [/Open Recipe/], absent: [/Paleo Certified/] },
+  { route: "/drinks/detoxes", expect: [/Simple Ingredients/], absent: [/100% organic/i, /Natural Ingredients/] },
+  { route: "/drinks/protein-shakes/plant-based", expect: [/Blend with ancient grains/], absent: [/^Organic$/m, /^Non-GMO$/m, /^Fair Trade$/m], tabs: [{ button: "Protein Types", expect: /Ancient grain blend/ }] },
   { route: "/pet-food", expect: [/Ask Your Vet/, /Before Switching Diets/, /Tips on Every Page/] },
   { route: "/pet-food/dogs", expect: [/Ask Your Vet/, /Before Switching Diets/] },
   { route: "/pet-food/cats", expect: [/Taurine/] },
@@ -143,13 +189,14 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
         );
         const text = await page.locator("body").innerText();
         assert.doesNotMatch(text, /404 Page Not Found/, `${p.route} rendered`);
-        assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
+        assert.deepEqual(text.split("\n").filter((line) => CLAIM.test(line) || CERT_BADGE_LINE.test(line)), [], `${p.route} at ${width}px shows a blanket claim`);
         for (const want of p.expect) assert.match(text, want, `${p.route} at ${width}px shows its label`);
+        for (const gone of p.absent ?? []) assert.doesNotMatch(text, gone, `${p.route} at ${width}px still shows ${gone}`);
         for (const tab of p.tabs ?? []) {
           await page.getByRole("button", { name: tab.button }).first().click();
           await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), tab.expect.source, { timeout: 30_000 });
           const tabText = await page.locator("body").innerText();
-          assert.deepEqual(tabText.split("\n").filter((line) => CLAIM.test(line)), [], `${p.route} "${tab.button}" at ${width}px shows a blanket claim`);
+          assert.deepEqual(tabText.split("\n").filter((line) => CLAIM.test(line) || CERT_BADGE_LINE.test(line)), [], `${p.route} "${tab.button}" at ${width}px shows a blanket claim`);
         }
         // The tiles that changed must not run past the screen edge.
         const overflow = await page.evaluate(() => {

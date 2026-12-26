@@ -4209,7 +4209,6 @@
         "absorptionTime": "50-80 minutes",
         "leucineContent": "2.0g",
         "tags": [
-          "Paleo Certified",
           "Clean Ingredients",
           "Iron Rich",
           "General Wellness"
@@ -5610,11 +5609,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Skin Health",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Grass-Fed",
-          "Pasture-Raised",
-          "Non-GMO"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -5717,11 +5711,6 @@
         "bestTime": "Post-Workout",
         "primaryBenefit": "Joint Health",
         "ageGroup": "30+",
-        "certifications": [
-          "Free-Range",
-          "Hormone-Free",
-          "Antibiotic-Free"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -5825,11 +5814,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Premium Absorption",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Wild-Caught",
-          "MSC Certified",
-          "Sustainable"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -5931,11 +5915,6 @@
         "bestTime": "Anytime",
         "primaryBenefit": "Complete Support",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Multi-Source",
-          "Third-Party Tested",
-          "Quality Assured"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -6035,12 +6014,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Vegan Alternative",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Organic",
-          "Plant-Based"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -6145,11 +6118,6 @@
         "bestTime": "Evening",
         "primaryBenefit": "Anti-Aging",
         "ageGroup": "35+",
-        "certifications": [
-          "Premium Grade",
-          "Lab Tested",
-          "Luxury"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -7115,12 +7083,6 @@
           "fat": 1,
           "fiber": 2
         },
-        "certifications": [
-          "Organic",
-          "Non-GMO",
-          "Vegan",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.6,
@@ -7233,12 +7195,6 @@
           "fat": 3,
           "fiber": 8
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Non-GMO"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.4,
@@ -7337,12 +7293,6 @@
           "fat": 1,
           "fiber": 3
         },
-        "certifications": [
-          "Organic",
-          "Fair Trade",
-          "Vegan",
-          "Sprouted"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.5,
@@ -7448,11 +7398,6 @@
           "fat": 0.5,
           "fiber": 1
         },
-        "certifications": [
-          "Non-GMO",
-          "Vegan",
-          "Organic"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.3,
@@ -7549,12 +7494,6 @@
           "fat": 2,
           "fiber": 4
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Sprouted"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.2,
@@ -7653,12 +7592,6 @@
           "fat": 1,
           "fiber": 2
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Superfood"
-        ],
         "difficulty": "Medium",
         "prepTime": 3,
         "rating": 4.1,
@@ -7757,11 +7690,6 @@
           "fat": 2,
           "fiber": 2
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.7,
@@ -7859,10 +7787,6 @@
           "fat": 9,
           "fiber": 5
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.6,
@@ -7966,10 +7890,6 @@
           "fat": 2,
           "fiber": 6
         },
-        "certifications": [
-          "Vegan",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.5,
@@ -8066,11 +7986,6 @@
           "fat": 5,
           "fiber": 7
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.4,
@@ -26981,7 +26896,6 @@
         "absorptionTime": "50-80 minutes",
         "leucineContent": "2.0g",
         "tags": [
-          "Paleo Certified",
           "Clean Ingredients",
           "Iron Rich",
           "General Wellness"
@@ -28382,11 +28296,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Skin Health",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Grass-Fed",
-          "Pasture-Raised",
-          "Non-GMO"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -28489,11 +28398,6 @@
         "bestTime": "Post-Workout",
         "primaryBenefit": "Joint Health",
         "ageGroup": "30+",
-        "certifications": [
-          "Free-Range",
-          "Hormone-Free",
-          "Antibiotic-Free"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -28597,11 +28501,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Premium Absorption",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Wild-Caught",
-          "MSC Certified",
-          "Sustainable"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -28703,11 +28602,6 @@
         "bestTime": "Anytime",
         "primaryBenefit": "Complete Support",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Multi-Source",
-          "Third-Party Tested",
-          "Quality Assured"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -28807,12 +28701,6 @@
         "bestTime": "Morning",
         "primaryBenefit": "Vegan Alternative",
         "ageGroup": "All Ages",
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Organic",
-          "Plant-Based"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -28917,11 +28805,6 @@
         "bestTime": "Evening",
         "primaryBenefit": "Anti-Aging",
         "ageGroup": "35+",
-        "certifications": [
-          "Premium Grade",
-          "Lab Tested",
-          "Luxury"
-        ],
         "recipe": {
           "servings": 1,
           "measurements": [
@@ -29887,12 +29770,6 @@
           "fat": 1,
           "fiber": 2
         },
-        "certifications": [
-          "Organic",
-          "Non-GMO",
-          "Vegan",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.6,
@@ -30005,12 +29882,6 @@
           "fat": 3,
           "fiber": 8
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Non-GMO"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.4,
@@ -30109,12 +29980,6 @@
           "fat": 1,
           "fiber": 3
         },
-        "certifications": [
-          "Organic",
-          "Fair Trade",
-          "Vegan",
-          "Sprouted"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.5,
@@ -30220,11 +30085,6 @@
           "fat": 0.5,
           "fiber": 1
         },
-        "certifications": [
-          "Non-GMO",
-          "Vegan",
-          "Organic"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.3,
@@ -30321,12 +30181,6 @@
           "fat": 2,
           "fiber": 4
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Sprouted"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.2,
@@ -30425,12 +30279,6 @@
           "fat": 1,
           "fiber": 2
         },
-        "certifications": [
-          "Organic",
-          "Raw",
-          "Vegan",
-          "Superfood"
-        ],
         "difficulty": "Medium",
         "prepTime": 3,
         "rating": 4.1,
@@ -30529,11 +30377,6 @@
           "fat": 2,
           "fiber": 2
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.7,
@@ -30631,10 +30474,6 @@
           "fat": 9,
           "fiber": 5
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO"
-        ],
         "difficulty": "Easy",
         "prepTime": 2,
         "rating": 4.6,
@@ -30738,10 +30577,6 @@
           "fat": 2,
           "fiber": 6
         },
-        "certifications": [
-          "Vegan",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.5,
@@ -30838,11 +30673,6 @@
           "fat": 5,
           "fiber": 7
         },
-        "certifications": [
-          "Vegan",
-          "Non-GMO",
-          "Gluten-Free"
-        ],
         "difficulty": "Easy",
         "prepTime": 3,
         "rating": 4.4,
@@ -45543,5 +45373,5 @@
       }
     }
   },
-  "generatedAt": "2026-12-26T08:59:08.083Z"
+  "generatedAt": "2026-12-26T11:52:30.131Z"
 }

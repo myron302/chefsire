@@ -724,13 +724,6 @@ export default function CollagenProteinPage() {
                         </CardContent>
                       </Card>
 
-                      {/* Tags (certifications) */}
-                      <div className="flex flex-wrap gap-1 mb-4">
-                        {shake.certifications.map((cert: string) => (
-                          <Badge key={cert} variant="secondary" className="text-xs bg-pink-100 text-pink-600">{cert}</Badge>
-                        ))}
-                      </div>
-
                       {/* Full-width CTA — Make Shake */}
                       <div className="pt-2 border-t flex gap-2">
                       <Button
@@ -1076,13 +1069,6 @@ export default function CollagenProteinPage() {
                       </div>
                     </CardContent>
                   </Card>
-
-                  {/* Tags (certifications) */}
-                  <div className="flex flex-wrap gap-1 mb-4">
-                    {shake.certifications.map((cert: string) => (
-                      <Badge key={cert} variant="secondary" className="text-xs bg-pink-100 text-pink-600">{cert}</Badge>
-                    ))}
-                  </div>
 
                   {/* Full-width CTA — Make Shake */}
                   <div className="pt-2 border-t flex gap-2">
