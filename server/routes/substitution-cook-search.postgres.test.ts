@@ -2347,6 +2347,46 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     }
   }
 
+  {
+    const rows = [{"id":"cb207baa-4727-456a-8415-6e7fc5a69aee","text":"chicken breast tender (general)","signature":"arborio rice => chicken breast tender | context:general","context":"general","components":[{"item":"chicken breast tender"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e5b5d16f","ingredient_processed_id":"a2a56d83","substitution_original_id":"046f5036","substitution_processed_id":"2e1472fb"}],"ingredientId":"f32cc39f-1fc5-4f2b-875b-4d56cb05262d"},{"id":"bf981cfa-fbbf-4041-9b97-56c4b79fb3b1","text":"saffron (general)","signature":"arborio rice => saffron | context:general","context":"general","components":[{"item":"saffron"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"e5b5d16f","ingredient_processed_id":"a2a56d83","substitution_original_id":"5853fcce","substitution_processed_id":"dd9cb138"}],"ingredientId":"f32cc39f-1fc5-4f2b-875b-4d56cb05262d"}];
+    const owner = rows[0].ingredientId;
+    const otherOwner = "reviewed-arborio-neighbor";
+    const fixtureOwners = [owner, otherOwner];
+    try {
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'arborio rice'),($2,'other risotto fixture')", fixtureOwners);
+      await client.query(`
+        INSERT INTO substitutions(id,ingredient_id,text) VALUES
+          ('reviewed-arborio-grain',$1,'medium grain rice'),
+          ('reviewed-arborio-barley',$1,'pearl barley'),
+          ('reviewed-arborio-other-rice',$2,'saffron (general)')
+      `, fixtureOwners);
+      for (const row of rows) {
+        await client.query(
+          "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,$5,'',$6::jsonb,$7::jsonb)",
+          [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+      }
+      const remaining = ["reviewed-arborio-barley","reviewed-arborio-grain"];
+      assert.deepEqual((await lookup("arborio rice")).direct.map(row=>row.id).sort(), remaining);
+      assert.deepEqual((await search(pageParams("arborio rice"))).direct.map(row=>row.id).sort(), remaining);
+      const legacy = await fetch(legacyUrl+"?"+new URLSearchParams({ingredient:"arborio rice"}));
+      assert.equal(legacy.status,200);
+      assert.deepEqual((await legacy.json() as {items:{id:string}[]}).items.map(row=>row.id).sort(),remaining);
+      for (const row of rows) {
+        const target = row.components[0].item;
+        const result = await lookup(target);
+        assert.ok(!result.related.some(card => card.id===row.id));
+        if (target==="saffron") assert.ok(result.related.some(card => card.id==="reviewed-arborio-other-rice"));
+        const stored = (await client.query("SELECT id FROM substitutions WHERE id=$1",[row.id])).rows;
+        assert.equal(stored.length,1);
+        await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[row.id,JSON.stringify({action:"Subsequently authored fixture"})]);
+        assert.ok((await lookup("arborio rice")).direct.some(card=>card.id===row.id));
+      }
+    } finally {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2)",fixtureOwners);
+      await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2)",fixtureOwners);
+    }
+  }
+
   // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],
