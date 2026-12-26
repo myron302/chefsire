@@ -1,19 +1,24 @@
 /**
- * The feed's Trending box is cached per member.
+ * The feed's Trending box never caches one member's answer where a guest or another member will be shown it.
  *
- * Since 2026-12-25 (#1921), `GET /api/recipes/trending` answers per viewer: an approved follower sees a private account's recipe posts,
- * a private club's member sees its recipes. The client's query cache never goes stale by itself (`staleTime: Infinity` in
- * lib/queryClient.ts) and sign-out does not clear it, so a key without the member would hand one member's answer to the next member
- * who signs in on the same tab. The feed's own post list is keyed the same way, by `currentUserId`.
+ * Since 2026-12-25 (#1921), `GET /api/recipes/trending` answers per viewer (a private account's followers, a private club's members).
+ * The client cache never goes stale by itself (`staleTime: Infinity`), and sign-out does not clear it. Two windows made a key without
+ * the member unsafe, and the second made a key WITH the member insufficient (Greptile, #1921):
+ *   - Feed mounts before the session check finishes: the cookie is sent while `currentUserId` is still "".
+ *   - Sign-out publishes "signed out" before the server drops the cookie (session-controller.ts `logout()`).
+ * So the request is keyed by the member, and sent with no cookie whenever the page believes nobody is signed in.
  *
- * A source guard: it reads feed.tsx and fails if the trending query's key does not carry `currentUserId`, or if any other
- * useQuery in the client caches /api/recipes/trending under a key without the member.
+ *  K1  the key carries the member, and differs between a guest and each member
+ *  K2  a request made while the page believes nobody is signed in sends no cookie, so a server that answers per cookie gives the
+ *      public answer even while a member's cookie is still in the jar; a signed-in member's request does send it
+ *  K3  the feed builds its trending query from these, and no other client code fetches or caches /api/recipes/trending
  */
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fetchTrendingRecipes, trendingQueryKey, trendingRequest } from "../../lib/trending-recipes";
 
 const CLIENT_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -27,29 +32,38 @@ async function sources(dir: string): Promise<string[]> {
   return out;
 }
 
-/** Every `queryKey: [...]` whose first element is the trending path, with the file it is in. */
-async function trendingKeys() {
-  const found: Array<{ file: string; key: string }> = [];
-  for (const file of await sources(CLIENT_SRC)) {
-    const text = await readFile(file, "utf8");
-    for (const m of text.matchAll(/queryKey:\s*(\[\s*["'`]\/api\/recipes\/trending["'`][^\]]*\])/g)) {
-      found.push({ file: path.relative(CLIENT_SRC, file), key: m[1] });
-    }
-  }
-  return found;
-}
-
-test("the feed's trending query is keyed by the signed-in member", async () => {
-  const keys = await trendingKeys();
-  assert.ok(keys.some((k) => k.file === path.join("pages", "social", "feed.tsx")), `the feed still has a trending query: ${JSON.stringify(keys)}`);
-  for (const { file, key } of keys) {
-    assert.match(key, /currentUserId/, `${file} caches /api/recipes/trending without the member: ${key}`);
-  }
+test("K1 the trending cache key carries the member", () => {
+  assert.deepEqual(trendingQueryKey(""), ["/api/recipes/trending", ""]);
+  assert.notDeepEqual(trendingQueryKey(""), trendingQueryKey("member-a"));
+  assert.notDeepEqual(trendingQueryKey("member-a"), trendingQueryKey("member-b"));
 });
 
-test("the guard recognises the shape it was written for", () => {
-  const sample = `useQuery({ queryKey: ["/api/recipes/trending"], queryFn })`;
-  const m = [...sample.matchAll(/queryKey:\s*(\[\s*["'`]\/api\/recipes\/trending["'`][^\]]*\])/g)];
-  assert.equal(m.length, 1);
-  assert.doesNotMatch(m[0][1], /currentUserId/);
+test("K2 with nobody signed in on the page, the request carries no cookie, even while a member's cookie is still in the jar", async () => {
+  // A stand-in for the server: it answers as the member whose cookie arrives, and the jar still holds member A's cookie
+  // (the session check has not finished, or sign-out has been published but not yet confirmed).
+  const seen: RequestInit[] = [];
+  const server = (async (_url: string, init: RequestInit = {}) => {
+    seen.push(init);
+    const asMember = init.credentials === "include" || init.credentials === "same-origin" || init.credentials === undefined;
+    const recipes = asMember ? [{ title: "PUBLIC" }, { title: "A-ONLY" }] : [{ title: "PUBLIC" }];
+    return new Response(JSON.stringify({ ok: true, recipes }), { status: 200 });
+  }) as typeof fetch;
+
+  assert.deepEqual((await fetchTrendingRecipes<{ title: string }>("", server)).map((r) => r.title), ["PUBLIC"]);
+  assert.equal(seen.at(-1)!.credentials, "omit");
+  assert.deepEqual((await fetchTrendingRecipes<{ title: string }>("member-a", server)).map((r) => r.title), ["PUBLIC", "A-ONLY"]);
+  assert.equal(seen.at(-1)!.credentials, "include");
+  assert.equal(trendingRequest("")[1].credentials, "omit");
+});
+
+test("K3 the feed uses these, and nothing else in the client fetches or caches trending recipes", async () => {
+  const feed = await readFile(path.join(CLIENT_SRC, "pages", "social", "feed.tsx"), "utf8");
+  assert.match(feed, /queryKey:\s*trendingQueryKey\(currentUserId\)/);
+  assert.match(feed, /queryFn:\s*\(\)\s*=>\s*fetchTrendingRecipes<[^>]*>\(currentUserId\)/);
+  const others: string[] = [];
+  for (const file of await sources(CLIENT_SRC)) {
+    if (file.endsWith(path.join("lib", "trending-recipes.ts"))) continue;
+    if ((await readFile(file, "utf8")).includes("/api/recipes/trending")) others.push(path.relative(CLIENT_SRC, file));
+  }
+  assert.deepEqual(others, [], "another client file names /api/recipes/trending");
 });
