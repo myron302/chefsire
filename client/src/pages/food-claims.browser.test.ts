@@ -552,7 +552,10 @@ test("C6a: the display map is exact-key, total over the 20 approved names, and l
         window.alert = () => {};
       `);
       const page = await context.newPage();
-      const body = () => page.locator("body").innerText();
+      // Visible text plus the attributes a member or a screen reader gets (alt, title, aria-label, placeholder) and the tab title.
+      const body = async () => (await page.locator("body").innerText()) + "\n" + await page.evaluate(
+        "document.title + '\\n' + Array.from(document.querySelectorAll('[alt],[title],[aria-label],[placeholder]')).map((el) => ['alt', 'title', 'aria-label', 'placeholder'].map((a) => el.getAttribute(a) || '').join(' ')).join('\\n')",
+      );
       const options = async () => (await page.locator("select option").allInnerTexts()).map((o) => o.trim());
 
       for (const route of ["/drinks/detoxes/juice", "/drinks/detoxes/tea"]) {
@@ -608,6 +611,11 @@ test("C6a: the display map is exact-key, total over the 20 approved names, and l
         await page.getByText(target.shown).first().waitFor({ timeout: 30_000 });
         noStoredName(await body(), `/drinks/recipe/${slug} at ${width}px`);
       }
+
+      // The check itself sees a stored name that is only in an attribute.
+      await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<img alt=\"Liver Flush Tonic\" id=\"c6-probe\">')");
+      assert.ok((await body()).includes("Liver Flush Tonic"), "a stored name in an alt attribute is seen");
+      await page.evaluate("document.getElementById('c6-probe').remove()");
 
       // Old links: every renamed record's page opens and shows its display name.
       for (const { stored, shown } of RENAMED) {
