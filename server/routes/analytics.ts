@@ -376,11 +376,17 @@ router.post("/update-taste-profile", requireAuth, async (req, res) => {
     // Upsert taste profile. Every value is a bound parameter; only column names, from the fixed list below, are written into the SQL.
     // This used to build `INSERT INTO taste_profiles (user_id, sweet_score = 70, updated_at)` with sql.raw, so every non-empty update
     // was a syntax error, and list values were spliced in as '${JSON.stringify(v)}' (analytics-honesty T1, T2).
+    //
+    // A first update inserts EVERY score column: the sent value, or NULL. Production's score columns default to 50 (GPT's read-only
+    // catalogue read, 2026-12-26 06:37 UTC), so leaving one out of the INSERT stored an invented 50 for a score the member never gave.
+    // The conflict update still sets only the columns sent, so a later partial update never clears a stored score.
     const columns: Array<[column: string, value: SQL]> = [];
+    const insertOnly: Array<[column: string, value: SQL]> = [];
     const scoreColumns = { sweet: "sweet_score", salty: "salty_score", sour: "sour_score", bitter: "bitter_score", umami: "umami_score", spicy: "spicy_score" } as const;
     for (const [key, column] of Object.entries(scoreColumns)) {
       const value = data.tasteScores?.[key as keyof typeof scoreColumns];
       if (value !== undefined) columns.push([column, sql`${value}`]);
+      else insertOnly.push([column, sql`NULL`]);
     }
     const listColumns = {
       preferredCategories: "preferred_categories", avoidedCategories: "avoided_categories", favoriteIngredients: "favorite_ingredients",
@@ -392,8 +398,9 @@ router.post("/update-taste-profile", requireAuth, async (req, res) => {
     }
 
     if (columns.length > 0) {
-      const names = sql.join(columns.map(([column]) => sql.identifier(column)), sql`, `);
-      const values = sql.join(columns.map(([, value]) => value), sql`, `);
+      const inserted = [...columns, ...insertOnly];
+      const names = sql.join(inserted.map(([column]) => sql.identifier(column)), sql`, `);
+      const values = sql.join(inserted.map(([, value]) => value), sql`, `);
       const updates = sql.join(columns.map(([column]) => sql`${sql.identifier(column)} = EXCLUDED.${sql.identifier(column)}`), sql`, `);
       await db.execute(sql`
         INSERT INTO taste_profiles (user_id, ${names}, updated_at)

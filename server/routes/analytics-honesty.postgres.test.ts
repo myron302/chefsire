@@ -15,6 +15,10 @@
  * T1 a non-empty update succeeds and stores exactly the fields sent; a second update changes only its own fields.
  * T2 list values carrying quotes and SQL are stored verbatim as data, and the table is intact.
  * T3 with no stored profile, the read answers no scores at all, rather than invented ones.
+ * T4 a FIRST update that sends some scores, or only preferences, stores NULL for every score it did not send (production's columns
+ *    default to 50, GPT 2026-12-26 06:37 UTC), and the profile read and the dashboard answer null for them; a sent 0 or 50 is real.
+ *
+ * Not fixable here, and said so: a score already stored as 50 before this change cannot be told apart from one a member chose.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -64,7 +68,7 @@ if (!PG_URL) {
     return { status: r.status, text, json };
   };
   const profileRow = async (userId: string) =>
-    (await local.query(`SELECT sweet_score, salty_score, spicy_score, preferred_categories, avoided_ingredients, health_goals FROM taste_profiles WHERE user_id = $1`, [userId])).rows[0];
+    (await local.query(`SELECT sweet_score, salty_score, sour_score, bitter_score, umami_score, spicy_score, preferred_categories, avoided_ingredients, health_goals FROM taste_profiles WHERE user_id = $1`, [userId])).rows[0];
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -146,5 +150,36 @@ if (!PG_URL) {
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.tasteProfile, null, `no profile is stored, so there are no scores: ${r.text}`);
     assert.equal(r.json.confidence, 0);
+  });
+
+  test("T4 a first partial or preference-only update stores no score it was not sent, and the reads answer null for them", async () => {
+    // As production: every score column defaults to 50 (GPT's read-only catalogue read). The 0003 file this database is built from
+    // says the same; asserted so this test cannot pass on a database where the default was never there.
+    const defaults = (await local.query(`SELECT column_name, column_default FROM information_schema.columns WHERE table_name = 'taste_profiles' AND column_name LIKE '%_score'`)).rows;
+    assert.equal(defaults.length, 6);
+    for (const d of defaults) assert.match(String(d.column_default), /^50/, `${d.column_name} defaults to 50 here, as in production`);
+
+    const partial = await member("tp-partial");
+    assert.equal((await call(partial, "POST", "/api/analytics/update-taste-profile", { tasteScores: { sweet: 70, salty: 0, sour: 50 } })).status, 200);
+    let row = await profileRow(partial);
+    assert.deepEqual([row.sweet_score, row.salty_score, row.sour_score], [70, 0, 50], "sent scores, a 0 and a 50 included, are stored");
+    assert.deepEqual([row.bitter_score, row.umami_score, row.spicy_score], [null, null, null], "unsent scores are not the column's 50");
+    const read = (await call(partial, "GET", "/api/analytics/taste-profile")).json;
+    assert.deepEqual(read.tasteProfile, { sweet: 70, salty: 0, sour: 50, bitter: null, umami: null, spicy: null });
+    const dash = (await call(partial, "GET", "/api/analytics/dashboard")).json.tasteProfile;
+    assert.deepEqual([dash.sweet_score, dash.bitter_score, dash.umami_score, dash.spicy_score], [70, null, null, null]);
+
+    // A later partial update sets only its own score and clears nothing already stored.
+    assert.equal((await call(partial, "POST", "/api/analytics/update-taste-profile", { tasteScores: { bitter: 20 } })).status, 200);
+    row = await profileRow(partial);
+    assert.deepEqual([row.sweet_score, row.salty_score, row.sour_score, row.bitter_score, row.umami_score, row.spicy_score], [70, 0, 50, 20, null, null]);
+
+    const prefsOnly = await member("tp-prefs");
+    assert.equal((await call(prefsOnly, "POST", "/api/analytics/update-taste-profile", { preferences: { healthGoals: ["more fibre"] } })).status, 200);
+    row = await profileRow(prefsOnly);
+    assert.deepEqual([row.sweet_score, row.salty_score, row.sour_score, row.bitter_score, row.umami_score, row.spicy_score], [null, null, null, null, null, null]);
+    assert.deepEqual(row.health_goals, ["more fibre"]);
+    assert.deepEqual((await call(prefsOnly, "GET", "/api/analytics/taste-profile")).json.tasteProfile,
+      { sweet: null, salty: null, sour: null, bitter: null, umami: null, spicy: null });
   });
 }
