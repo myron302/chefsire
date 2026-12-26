@@ -16,6 +16,7 @@
  *   P2 a failed check (500) says it failed, shows no badge, and "Try again" asks again and shows the badge once the check works;
  *   P3 a check that runs and matches nothing shows no failure, and the limits note still says no badge does not mean safe;
  *   P4 a 200 answer without a warnings list is a failure, not "no warnings";
+ *   P5 a check that worked and then a refresh that fails keeps the earlier badge and still says the check failed;
  *   A1 Allergy Profiles promises no recipe or barcode check and says what the badges are, on screen, with no sideways scroll.
  * Every page is also checked for affirmative safety wording.
  */
@@ -73,9 +74,11 @@ const AFFIRMATIVE = /\b(is|are|looks?) safe\b|\bsafe (for|to eat)\b|\ballergen[-
 
 type Check = { status: number; body: unknown };
 
-async function open(browser: import("playwright").Browser, baseUrl: string, viewport: { width: number; height: number }, url: string, checks: Check[]) {
+async function open(browser: import("playwright").Browser, baseUrl: string, viewport: { width: number; height: number }, url: string, checks: Check[], options: { clock?: boolean } = {}) {
   const context = await browser.newContext({ viewport, baseURL: baseUrl });
   const page = await context.newPage();
+  // With a controllable clock the page's one-minute refresh can be brought forward instead of waited for.
+  if (options.clock) await page.clock.install();
   let checkCalls = 0;
   await page.route("**/api/**", (route) => {
     const p = new URL(route.request().url()).pathname;
@@ -178,6 +181,25 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
         await card(page, "Peanut butter").getByText(BADGE, { exact: true }).waitFor({ timeout: 10_000 });
         assert.ok(checkCalls() > before, "Try again asked the server again");
         assert.equal(await page.getByText(PANTRY_ALLERGEN_CHECK_FAILED).count(), 0, "the failure notice clears once the check works");
+        await context.close();
+      }
+      // P5: a check that worked, then a refresh that fails (Greptile on #1955). The badge from the last good check stays, and the
+      // failure is still said: the page must not hide either one.
+      {
+        const { context, page, checkCalls } = await open(browser, site.baseUrl, viewport, "/pantry", [
+          { status: 200, body: MATCH },
+          { status: 500, body: { message: "Failed to check pantry items" } },
+        ], { clock: true });
+        await card(page, "Peanut butter").getByText(BADGE, { exact: true }).waitFor({ timeout: 60_000 });
+        assert.equal(checkCalls(), 1, "one good check so far");
+        await page.clock.fastForward("01:05"); // the minute's refresh fails
+        await page.clock.fastForward("00:05"); // and so does its one retry
+        const failed = page.getByRole("alert").filter({ hasText: PANTRY_ALLERGEN_CHECK_FAILED });
+        await failed.waitFor({ timeout: 10_000 });
+        assert.ok(checkCalls() >= 3, `the refresh and its retry were asked for (${checkCalls()} calls)`);
+        assert.equal(await card(page, "Peanut butter").getByText(BADGE, { exact: true }).count(), 1, "the badge from the last good check stays");
+        await onScreenAndUncovered(page, failed.getByText(PANTRY_ALLERGEN_CHECK_FAILED), "the failure notice after a good check", viewport.width);
+        await noAffirmativeSafety(page, "Pantry after a failed refresh");
         await context.close();
       }
       // P3: the check runs and matches nothing.
