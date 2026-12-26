@@ -50,7 +50,13 @@ export function getImage(r: RecipeItem): string | null {
   return r.image || r.imageUrl || r.thumbnail || null;
 }
 
-/** Choose best source URL; fallback to a Google search by title */
+/**
+ * The recipe's own source address, when it has one that is a web link; otherwise null.
+ *
+ * It used to fall back to a Google search for the title, which the modal then labelled "View Original Source". No reader of a
+ * recipe returns a source address today, so EVERY "original source" link was that search (GPT, #1536, 2026-12-20 11:36 ET). A
+ * search is not a source: with no real address there is no link.
+ */
 export function getSourceUrl(r: RecipeItem): string | null {
   const candidates = [
     r.sourceUrl,
@@ -62,12 +68,7 @@ export function getSourceUrl(r: RecipeItem): string | null {
     // A member's recipe can carry any text here; only a web link is rendered as one.
     .map((candidate) => externalHttpLink(candidate))
     .filter(Boolean) as string[];
-  if (candidates.length) return candidates[0];
-  if (r.title) {
-    const q = encodeURIComponent(`${r.title} recipe`);
-    return `https://www.google.com/search?q=${q}`;
-  }
-  return null;
+  return candidates[0] ?? null;
 }
 
 export function getSourceLabel(r: RecipeItem): string {

@@ -3,7 +3,8 @@ import { viewerIdFrom } from "../lib/post-visibility";
 import { filterVisibleRecipeIds, recipeVisibleToViewer } from "../lib/recipe-visibility";
 import { Router } from "express";
 import type { Request, Response } from "express";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import {
   posts,
@@ -16,37 +17,67 @@ import {
 import { z } from "zod";
 import { optionalAuth, requireAuth } from "../middleware";
 import {
+  REMIX_TYPES,
   remixCreateSchema,
   remixPatchSchema,
   toRemixPatch,
 } from "../../shared/planner-remix-mutations";
+import { literalContains } from "../lib/search-trigram";
 import { sendRemixNotification } from "../services/notification-service";
 import { applyRemixEngagement } from "../lib/remix-engagement-cleanup";
+import { serializePublicUser } from "../serializers/public-user";
+
+/** The joined `users` row is the whole record (password hash, email, phone, provider ids); these lists are public, so only the profile. */
+const withPublicRemixer = <T extends { user: Parameters<typeof serializePublicUser>[0] }>(row: T) => ({ ...row, user: serializePublicUser(row.user) });
 import { hideServerError } from "../lib/server-error";
 
 const router = Router();
+
+/** The recipe a remix produced, joined beside the one it came from: its title is the remix's name. */
+const remixedRecipes = alias(recipes, "remixed_recipe");
+
+/**
+ * The Remixes page's two narrowings. `type` is one of the four kinds (anything else is a 400, never a filter that silently matches
+ * everything); `search` matches the remix's own name or the name of what it remixes, case-insensitively, as literal text.
+ */
+const remixListQuery = z.object({
+  type: z.enum(REMIX_TYPES).optional(),
+  search: z.string().trim().max(100).optional(),
+});
 
 // GET /api/remixes - Get all public remixes
 router.get("/", optionalAuth, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 20;
     const offset = parseInt(req.query.offset as string) || 0;
+    const query = remixListQuery.safeParse({ type: req.query.type, search: req.query.search });
+    if (!query.success) return res.status(400).json({ error: "Invalid remix filter" });
+    const { type, search } = query.data;
+    const pattern = search ? literalContains(search.toLowerCase()) : null;
 
     const remixes = await db
       .select({
         remix: recipeRemixes,
         originalRecipe: recipes,
+        remixedRecipe: { id: remixedRecipes.id, title: remixedRecipes.title },
         user: users,
       })
       .from(recipeRemixes)
       .innerJoin(recipes, eq(recipeRemixes.originalRecipeId, recipes.id))
+      .innerJoin(remixedRecipes, eq(recipeRemixes.remixedRecipeId, remixedRecipes.id))
       .innerJoin(users, eq(recipeRemixes.userId, users.id))
-      .where(and(eq(recipeRemixes.isPublic, true), recipeVisibleToViewer(sql`${recipeRemixes.originalRecipeId}`, viewerIdFrom(req)), recipeVisibleToViewer(sql`${recipeRemixes.remixedRecipeId}`, viewerIdFrom(req))))
+      .where(and(
+        eq(recipeRemixes.isPublic, true),
+        recipeVisibleToViewer(sql`${recipeRemixes.originalRecipeId}`, viewerIdFrom(req)),
+        recipeVisibleToViewer(sql`${recipeRemixes.remixedRecipeId}`, viewerIdFrom(req)),
+        type ? eq(recipeRemixes.remixType, type) : undefined,
+        pattern ? or(sql`lower(${remixedRecipes.title}) LIKE ${pattern}`, sql`lower(${recipes.title}) LIKE ${pattern}`) : undefined,
+      ))
       .orderBy(desc(recipeRemixes.createdAt))
       .limit(limit)
       .offset(offset);
 
-    return res.json({ remixes, count: remixes.length, limit, offset });
+    return res.json({ remixes: remixes.map(withPublicRemixer), count: remixes.length, limit, offset });
   } catch (error: any) {
     return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
@@ -77,7 +108,7 @@ router.get("/recipe/:recipeId", optionalAuth, async (req, res) => {
       .orderBy(desc(recipeRemixes.likesCount))
       .limit(limit);
 
-    return res.json({ remixes, count: remixes.length });
+    return res.json({ remixes: remixes.map(withPublicRemixer), count: remixes.length });
   } catch (error: any) {
     return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }

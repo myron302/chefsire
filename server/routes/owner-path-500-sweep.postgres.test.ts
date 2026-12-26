@@ -199,8 +199,9 @@ if (!PG_URL) {
   // a handler mounted with use() anywhere fails O0 until somebody decides what it is (Codex, #1580). Format: "<path> <name>/<arity>".
   const OPAQUE_LAYERS: string[] = [
     // Express's own and the application-level middleware in app.ts: body parsing, CORS, the ops-host boundary, compression, cookies,
-    // passport.initialize, request logging. Each calls next() for a GET it does not own.
-    "/ query/3", "/ expressInit/3", "/ <anonymous>/3", "/ <anonymous>/3", "/ jsonParser/3", "/ urlencodedParser/3", "/ compression/3",
+    // passport.initialize, request logging. Each calls next() for a GET it does not own. The two parsers are wrapped by
+    // lib/body-parse-refusal's markParserErrors (2026-12-25), which names each after the parser it wraps.
+    "/ query/3", "/ expressInit/3", "/ <anonymous>/3", "/ <anonymous>/3", "/ jsonParserMarked/3", "/ urlencodedParserMarked/3", "/ compression/3",
     "/ cookieParser/3", "/ initialize/3", "/ logger/3",
     // The staff portal (ops host only; off-host every /api/ops request is 404 before this). Gates, its rate limiter, its error handler,
     // and its terminal 404.

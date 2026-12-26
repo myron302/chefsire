@@ -1,0 +1,176 @@
+/**
+ * The parameterless creates, called with VALID bodies, have their successful answers scanned for secrets.
+ *
+ * Why this exists. #1915 gave every scratch member row a canary password hash and phone (test-support/secret-canary.ts) and scanned
+ * every write answer in `write-path-sweep` (C1) and the three cross-member sweeps (X5). But C1 sends an empty body, so a create is
+ * refused before it builds anything, and X5 only calls writes aimed at another member's parent. So the SUCCESSFUL answer of a
+ * parameterless create (`POST /api/posts`, `/api/remixes`, `/api/clubs` ...) was never seen by any canary: one of them answering the
+ * caller's whole `users` row, or the joined author of the thing it touched, passed every suite (found by a fresh agent's mutation on
+ * #1915, `…KhTCYL`'s Next item 1).
+ *
+ * This proves, for each create in CREATES, called by its own fresh member with a body that succeeds:
+ *   K1 the call succeeds (2xx), the row it writes for that caller is in the database afterwards, and its answer names what it made
+ *      or touched, so neither a refusal nor a 2xx that wrote nothing can pass the scan (Codex and Greptile, #1928);
+ *   K2 the answer carries no password hash (anyone's, the caller's own included), no member phone but the caller's, and no email but
+ *      the caller's, to the member who made it;
+ *   K3 the ledger is exact: every parameterless POST the live router serves is either in CREATES or in NOT_YET, and NOT_YET holds no
+ *      route that is gone, so the list can only shrink.
+ *
+ * The other members the creates touch (the author of the post liked, the member followed or messaged, the recipe's owner) are public
+ * accounts with complete rows, so a joined row of theirs carries their canary too.
+ *
+ * Measured 2026-12-26 (`…KhTDPs`) on `main` at 67fb0a94: 144 parameterless POST paths; this calls 13 social and recipe ones (a fourteenth, competitions, is BLOCKED below).
+ *
+ * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
+ */
+import "../test-support/auth-test-env";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import pg from "pg";
+import { testAuthHeader } from "../test-support/auth-test-env";
+// Imported before the app: it records mount paths as routers register.
+import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
+
+const PG_URL = process.env.CS_TEST_PG_URL;
+
+type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
+type Create = {
+  /** Counts the rows this create wrote for its caller ($1 caller, $2 other, $3 other's post, $4 other's comment, $5 other's recipe, $6 caller's post). */
+  persisted: string;
+  body: (f: Fixture) => Record<string, unknown>; names: (f: Fixture, json: any) => string };
+
+/** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
+const CREATES: Record<string, Create> = {
+  "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
+  "/api/posts/comments": { persisted: "SELECT count(*) FROM comments WHERE user_id = $1 AND post_id = $3", body: (f) => ({ postId: f.otherPost, text: "canary comment" }), names: (f) => f.otherPost },
+  "/api/posts/likes": { persisted: "SELECT count(*) FROM likes WHERE user_id = $1 AND post_id = $3", body: (f) => ({ postId: f.otherPost }), names: (f) => f.otherPost },
+  "/api/posts/comments/likes": { persisted: "SELECT count(*) FROM comment_likes WHERE user_id = $1 AND comment_id = $4", body: (f) => ({ commentId: f.otherComment }), names: (f) => f.otherComment },
+  // A follow answers its new state only ({"status":"following"}); that word is what it must say.
+  "/api/posts/follows": { persisted: "SELECT count(*) FROM follows WHERE follower_id = $1 AND following_id = $2", body: (f) => ({ followingId: f.other }), names: () => "following" },
+  "/api/recipes": { persisted: "SELECT count(*) FROM recipes WHERE post_id = $6 AND title = 'Canary stew'",
+    body: (f) => ({ postId: f.callerPost, title: "Canary stew", ingredients: ["water"], instructions: ["boil"] }),
+    names: (f) => f.callerPost,
+  },
+  "/api/reviews": { persisted: "SELECT count(*) FROM recipe_reviews WHERE user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, rating: 4, reviewText: "canary review" }), names: (f) => f.otherRecipe },
+  "/api/bites": { persisted: "SELECT count(*) FROM stories WHERE user_id = $1", body: () => ({ imageUrl: "/uploads/canary-bite.png", mediaType: "image", caption: "canary bite" }), names: (_f, j) => String(j?.id ?? j?.bite?.id ?? "") },
+  "/api/dm/threads": { persisted: "SELECT count(*) FROM dm_participants a JOIN dm_participants b ON b.thread_id = a.thread_id WHERE a.user_id = $1 AND b.user_id = $2", body: (f) => ({ participantIds: [f.other] }), names: (_f, j) => String(j?.threadId ?? "") },
+  "/api/clubs": { persisted: "SELECT count(*) FROM clubs WHERE creator_id = $1", body: () => ({ name: `Canary club ${randomUUID().slice(0, 6)}`, description: "d", category: "general", isPublic: true }), names: (_f, j) => String(j?.id ?? j?.club?.id ?? "") },
+  "/api/remixes": { persisted: "SELECT count(*) FROM recipe_remixes WHERE user_id = $1 AND original_recipe_id = $5",
+    body: (f) => ({ originalRecipeId: f.otherRecipe, remixedRecipeId: "__CALLER_RECIPE__", remixType: "variation", changes: { addedIngredients: ["salt"] }, isPublic: true }),
+    names: (f) => f.otherRecipe,
+  },
+  "/api/duets/create": { persisted: "SELECT count(*) FROM recipe_duets WHERE duet_user_id = $1 AND original_recipe_id = $5", body: (f) => ({ originalRecipeId: f.otherRecipe, originalUserId: f.other, duetImageUrl: "/uploads/canary-duet.png", caption: "duet" }), names: (f) => f.otherRecipe },
+  "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
+};
+
+/**
+ * Parameterless POSTs not yet called with a valid body here. Each is still called with an empty body by write-path-sweep (C1). The
+ * list can only shrink: K3 fails on a route that is gone, and on a new route that is in neither list.
+ */
+/**
+ * Parameterless POSTs that cannot yet be called successfully on this database, with why. Counted as covered by K3, and each reason
+ * names what would move it into CREATES.
+ */
+const BLOCKED: Record<string, string> = {
+  "/api/competitions":
+    "the production-shaped competitions table (server/drizzle/0002) has no creator_id, which the route's Drizzle table writes, so the " +
+    "create answers 409; known since 2026-12-05 and waiting on the read-only information_schema query in launch-campaign.md",
+};
+
+const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
+
+if (!PG_URL) {
+  test("create answer canary (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
+} else {
+  const { readFileSync } = await import("node:fs");
+  const NOT_YET: string[] = JSON.parse(readFileSync(NOT_YET_FILE, "utf8"));
+  const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
+  const { installSecretCanary } = await import("../test-support/secret-canary");
+  const scratch = await cloneProductionShapedDatabase(PG_URL, "create_canary");
+  const local = new pg.Pool({ ...scratch.config, max: 8 });
+  local.on("error", () => undefined);
+  // Before any member row exists, so every one of them carries a password hash and a phone.
+  const canary = await installSecretCanary(local, randomUUID().slice(0, 8));
+  process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
+  const { pool } = await import("../db/index");
+  (pool as any).connect = () => local.connect();
+  (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
+  const { default: app } = await import("../app");
+  let server: Server;
+  const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const stack = (app as unknown as { _router: { stack: Layer[] } })._router.stack;
+  const parameterless = enumerateMethod(stack, "post").paths.filter((p) => !p.includes(":") && !p.includes("*")).sort();
+
+  const member = async (tag: string) => {
+    const id = `${tag}-${randomUUID().slice(0, 12)}`;
+    // A complete, public row: the trigger gives it a canary hash and phone.
+    await local.query(`INSERT INTO users (id, username, email, display_name, is_private) VALUES ($1::varchar, $1::text, $1::text || '@test.invalid', $1::text, false)`, [id]);
+    return id;
+  };
+  const post = async (userId: string) =>
+    (await local.query(`INSERT INTO posts (user_id, caption, image_url) VALUES ($1, 'fixture', '/uploads/fixture.png') RETURNING id`, [userId])).rows[0].id as string;
+  const recipeOn = async (postId: string, title: string) =>
+    (await local.query(`INSERT INTO recipes (post_id, title, ingredients, instructions) VALUES ($1, $2, '["a"]'::jsonb, '["b"]'::jsonb) RETURNING id`, [postId, title])).rows[0].id as string;
+
+  const results = new Map<string, { status: number; text: string; named: boolean; rows: number; leaks: string[] }>();
+
+  test.before(async () => {
+    server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+    for (const [route, create] of Object.entries(CREATES)) {
+      // Fresh people per route, so one create's side effects (a follow, a thread, a like) cannot change the next one's answer.
+      const other = await member("canary-other");
+      const otherPost = await post(other);
+      const otherRecipe = await recipeOn(otherPost, "Other's recipe");
+      const otherComment = (await local.query(`INSERT INTO comments (post_id, user_id, content) VALUES ($1, $2, 'fixture comment') RETURNING id`, [otherPost, other])).rows[0].id as string;
+      const caller = await member("canary-caller");
+      const callerPost = await post(caller);
+      const f: Fixture = { other, otherPost, otherComment, otherRecipe, caller, callerPost };
+      let body = create.body(f);
+      if (body.remixedRecipeId === "__CALLER_RECIPE__") body = { ...body, remixedRecipeId: await recipeOn(await post(caller), "Caller's remix") };
+      const r = await fetch(base() + route, {
+        method: "POST", headers: { ...testAuthHeader(caller), "content-type": "application/json" }, body: JSON.stringify(body),
+        redirect: "manual", signal: AbortSignal.timeout(15_000),
+      });
+      const text = await r.text();
+      let json: unknown = null;
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      const id = create.names(f, json);
+      // Proof the create really ran (Codex and Greptile, #1928): the row it writes for this caller exists, which an answer that merely
+      // echoes the body, or invents an id, cannot fake.
+      // All six are typed up front, so a query that uses only some of them still runs.
+      const typed = `WITH _params AS (SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text) ${create.persisted}`;
+      const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost])).rows[0].count);
+      results.set(route, { status: r.status, text: text.replace(/\s+/g, " ").slice(0, 300), named: Boolean(id) && text.includes(id), rows, leaks: await canary.scan(text, caller) });
+    }
+  });
+
+  test.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await local.end();
+    await scratch.drop();
+  });
+
+  test("K1 every create succeeds with its body, wrote its row for the caller, and its answer names what it made or touched", () => {
+    const wrong = [...results].filter(([, r]) => r.status < 200 || r.status > 299 || !r.named || r.rows < 1)
+      .map(([route, r]) => `${route} -> ${r.status} named=${r.named} rows=${r.rows}: ${r.text}`);
+    assert.deepEqual(wrong, []);
+    assert.equal(results.size, Object.keys(CREATES).length);
+  });
+
+  test("K2 no create's answer carries a password hash, or another member's phone or email, to the member who made it", () => {
+    const leaks = [...results].flatMap(([route, r]) => r.leaks.map((what) => `${route}: ${what}`));
+    assert.deepEqual(leaks, []);
+  });
+
+  test("K3 every parameterless POST is called here or listed in NOT_YET, and NOT_YET lists nothing that is gone", () => {
+    assert.ok(parameterless.length >= 144, `only ${parameterless.length} parameterless POST paths -- the walk stopped seeing routers`);
+    const covered = new Set([...Object.keys(CREATES), ...Object.keys(BLOCKED), ...NOT_YET]);
+    assert.deepEqual(parameterless.filter((p) => !covered.has(p)), [], "a new parameterless POST: add it to CREATES with a valid body, or to NOT_YET");
+    assert.deepEqual([...covered].filter((p) => !parameterless.includes(p)), [], "listed but no longer served: remove it");
+    assert.deepEqual(NOT_YET.filter((p) => p in CREATES || p in BLOCKED), [], "in two lists");
+  });
+}

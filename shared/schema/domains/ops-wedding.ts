@@ -317,7 +317,10 @@ export const emailVerificationTokens = pgTable(
     // email being verified
     email: varchar("email", { length: 255 }).notNull(),
 
-    expiresAt: timestamp("expires_at").notNull().default(sql`now() + interval '24 hours'`),
+    // Production's default is `now() + '00:30:00'::interval` (GPT's read-only catalog read, #1536, 2026-12-25 17:36 ET: all six
+    // existing rows live ~30 minutes, none ~24 hours). AuthService inserts without an expiry, so this default IS the link's life.
+    // Declared to match, so drizzle-kit push never proposes lengthening it and every fixture built from this schema behaves like production.
+    expiresAt: timestamp("expires_at").notNull().default(sql`now() + interval '30 minutes'`),
 
     // set once used
     consumedAt: timestamp("consumed_at"),
