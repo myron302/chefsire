@@ -19,6 +19,7 @@ import { otherDrinkHubs, teaTypes } from '../../data/detoxes';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { detoxTeas } from '@/data/drinks/detoxes/tea';
 import { detoxDisplayName } from '@/data/drinks/detoxes/display-names';
+import { detoxInstructionDisplay } from '@/data/drinks/detoxes/instruction-display';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -100,7 +101,8 @@ export default function DetoxTeasPage() {
           `Add tea ingredients to infuser or pot`,
           `Steep for ${tea.steepTime}`,
           'Strain and serve hot',
-          ...(tea.specialInstructions ? [tea.specialInstructions] : [])
+          // Treatment-like timing, frequency and absorption claims are not shown; preparation and cautions are (GPT, #1536, 21:38 UTC).
+          ...(detoxInstructionDisplay(tea.specialInstructions) ? [detoxInstructionDisplay(tea.specialInstructions)!] : [])
         ]
       }
     }));
