@@ -341,9 +341,47 @@ async function recipeNames(): Promise<string[]> {
   const names = new Set<string>();
   for (const file of DETOX_SOURCES) {
     const text = await readFile(path.join(ROOT, file), "utf8");
-    for (const m of text.matchAll(/\b(?:name|drink):\s*'([^']+)'/g)) for (const part of m[1].split(" + ")) names.add(part.trim());
+    // The whole value and, for a schedule line ("A + B"), each part: each is exempt only where it is an element's or text node's WHOLE text.
+    for (const m of text.matchAll(/\b(?:name|drink):\s*'([^']+)'/g)) { names.add(m[1].trim()); for (const part of m[1].split(" + ")) names.add(part.trim()); }
   }
-  return [...names].sort((a, b) => b.length - a.length);
+  return [...names];
+}
+
+/**
+ * Every rendered piece of text that makes a health claim. A text node or element whose WHOLE text is an exempt recipe name or label is
+ * taken out; nothing else is (Codex on #1948: deleting name substrings from a line let "Enjoy a Metabolic Boost every morning" pass, since
+ * "Metabolic Boost" is a category name). Then each element's remaining text is tested, so a claim split across spans is seen as well.
+ */
+async function healthClaimsOnPage(page: import("playwright").Page, exempt: string[]): Promise<string[]> {
+  // tsx names the arrow functions below with an `__name` helper that the page does not have; a string is not transformed.
+  await page.evaluate("globalThis.__name = globalThis.__name || ((f) => f)");
+  return page.evaluate(({ source, flags, exempt }) => {
+    const re = new RegExp(source, flags);
+    const ok = new Set(exempt);
+    const skip = (el: Element | null) => !!el && (el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.tagName === "NOSCRIPT");
+    const isExempt = (node: Node) => {
+      const own = (node.nodeValue ?? "").trim();
+      if (ok.has(own)) return true;
+      for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
+        const whole = (el.textContent ?? "").trim();
+        if (whole.length > own.length + 80) break;
+        if (ok.has(whole)) return true;
+      }
+      return false;
+    };
+    const textOf = new Map<Element, string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (skip(node.parentElement) || isExempt(node)) continue;
+      for (let el = node.parentElement; el; el = el.parentElement) textOf.set(el, (textOf.get(el) ?? "") + (node.nodeValue ?? ""));
+    }
+    const found = new Set<string>();
+    for (const [el, raw] of textOf) {
+      const text = raw.replace(/\s+/g, " ").trim();
+      if (text && text.length <= 240 && re.test(text)) found.add(`${el.tagName.toLowerCase()}: ${text}`);
+    }
+    return [...found];
+  }, { source: HEALTH_CLAIM.source, flags: HEALTH_CLAIM.flags, exempt });
 }
 
 test("C4: the detox pages' source makes no affirmative health claim", async () => {
@@ -371,11 +409,21 @@ test("C4: the detox pages' source makes no affirmative health claim", async () =
   }
 });
 
-const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[] }[] = [
-  { route: "/drinks/detoxes", expect: /About These Drinks/, absent: [/Flush toxins/, /Organ Support/, /Weight Management/, /Full body reset/, /Total transformation/, /Detox Benefits/] },
-  { route: "/drinks/detoxes/juice", expect: /Kidney Cleanser Elixir/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/] },
-  { route: "/drinks/detoxes/tea", expect: /Chamomile Sleep Tonic/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/] },
-  { route: "/drinks/detoxes/water", expect: /Lemon Ginger Detox/, absent: [/Metabolism Boost$/m, /Blood Sugar Balance/, /Immune Support$/m] },
+/** `views`: buttons to press after the page loads, one at a time, each followed by the same check (Greptile on #1948: the type tabs and the
+ * hub's program details were never opened). `reload` puts the page back between views (the program modal has no labelled close). */
+const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { button: string; expect: RegExp; reload?: boolean }[] }[] = [
+  { route: "/drinks/detoxes", expect: /About These Drinks/, absent: [/Flush toxins/, /Organ Support/, /Weight Management/, /Full body reset/, /Total transformation/, /Detox Benefits/],
+    views: [
+      { button: "Start 1-Day Cleanse", expect: /One day of juices, teas and infused waters/, reload: true },
+      { button: "Start 3-Day Cleanse", expect: /Three days of juices, teas and infused waters/, reload: true },
+      { button: "Start 7-Day Cleanse", expect: /Seven days of juices, teas and infused waters/, reload: true },
+    ] },
+  { route: "/drinks/detoxes/juice", expect: /Kidney Cleanser Elixir/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/],
+    views: [{ button: "Detox Types", expect: /Mild juices for everyday drinking/ }, { button: "Featured", expect: /Kidney Cleanser Elixir|Green Cleanse Elixir/ }] },
+  { route: "/drinks/detoxes/tea", expect: /Chamomile Sleep Tonic/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/],
+    views: [{ button: "Tea Types", expect: /Catechin-rich green teas/ }, { button: "Featured", expect: /Chamomile Sleep Tonic|Matcha Energy Elixir|Green Tea Metabolism Boost/ }] },
+  { route: "/drinks/detoxes/water", expect: /Lemon Ginger Detox/, absent: [/Metabolism Boost$/m, /Blood Sugar Balance/, /Immune Support$/m],
+    views: [{ button: "Water Types", expect: /Lemon, ginger and herb infusions/ }, { button: "Featured", expect: /Lemon Ginger Detox|Cucumber Mint Refresher/ }] },
   // The drink pages read the same data (through the generated canonical file), so a description fixed on the card is fixed here too.
   { route: "/drinks/recipe/kidney-cleanser-elixir", expect: /Light, hydrating juice blend/, absent: [/flush toxins/i, /kidney function/i] },
   { route: "/drinks/recipe/heavy-metal-cleanse", expect: /Strong green juice with herbs/, absent: [/environmental toxins/i, /Chelating/i] },
@@ -385,21 +433,43 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[] }[] = [
 (built ? test : test.skip)("C5: the built detox pages show no affirmative health claim at 320, 390 and 1280 px", async () => {
   const names = await recipeNames();
   assert.ok(names.includes("Liver Flush Tonic") && names.includes("Beet & Carrot Liver Flush"), "recipe and schedule names were read");
+  const exempt = [...names, ...LEFT_FOR_REVIEW];
   const { chromium } = await import("playwright");
   const site = await serveDist();
   const browser = await chromium.launch();
   try {
+    // The checker itself: a claim beside an exempt name, inside a sentence that holds a category name, or split across spans, is seen; the
+    // exact name alone is not (Codex on #1948).
+    const probe = await browser.newPage();
+    await probe.setContent(`<main><h3>Green Tea Metabolism Boost</h3><p>Enjoy a Metabolic Boost every morning</p><p>Benefits: Green Tea Metabolism Boost</p>
+      <div><span>Liver Flush Tonic</span> <span>flushes toxins</span></div><p><span>Metabol</span><span>ism boost</span></p><select><option>Liver Support</option></select></main>`);
+    const probed = await healthClaimsOnPage(probe, exempt);
+    for (const want of ["p: Enjoy a Metabolic Boost every morning", "p: Benefits: Green Tea Metabolism Boost", "span: flushes toxins", "p: Metabolism boost"]) {
+      assert.ok(probed.includes(want), `the checker misses "${want}": ${JSON.stringify(probed)}`);
+    }
+    assert.ok(!probed.some((t) => t === "h3: Green Tea Metabolism Boost" || t.startsWith("option:") || t.startsWith("select:")), `an exempt name or label was flagged: ${JSON.stringify(probed)}`);
+    await probe.close();
+
     for (const width of [320, 390, 1280]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       for (const p of DETOX_PAGES) {
-        await page.goto(`${site.baseUrl}${p.route}`);
-        await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), p.expect.source, { timeout: 60_000 });
-        const text = await page.locator("body").innerText();
-        const claims = text.split("\n").map((line) => line.trim()).filter((line) => line && !LEFT_FOR_REVIEW.has(line))
-          .map((line) => names.reduce((rest, name) => rest.split(name).join(" "), line))
-          .filter((line) => HEALTH_CLAIM.test(line));
-        assert.deepEqual(claims, [], `${p.route} at ${width}px shows a health claim`);
-        for (const gone of p.absent) assert.doesNotMatch(text, gone, `${p.route} at ${width}px still shows ${gone}`);
+        const load = async () => {
+          await page.goto(`${site.baseUrl}${p.route}`);
+          await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), p.expect.source, { timeout: 60_000 });
+        };
+        const check = async (where: string) => {
+          assert.deepEqual(await healthClaimsOnPage(page, exempt), [], `${where} at ${width}px shows a health claim`);
+          const text = await page.locator("body").innerText();
+          for (const gone of p.absent) assert.doesNotMatch(text, gone, `${where} at ${width}px still shows ${gone}`);
+        };
+        await load();
+        await check(p.route);
+        for (const view of p.views ?? []) {
+          await page.getByRole("button", { name: view.button }).first().click();
+          await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), view.expect.source, { timeout: 30_000 });
+          await check(`${p.route} "${view.button}"`);
+          if (view.reload) await load();
+        }
       }
       await page.close();
     }
