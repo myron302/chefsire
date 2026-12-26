@@ -38,6 +38,8 @@ interface AutocompleteResult {
     category?: string;
     route?: string;
     matchKind?: "recipe-exact" | "category" | "external";
+    /** On a category: the server's one exact, unambiguous match for the query, the only route Enter opens unchosen. */
+    exact?: boolean;
     source?: "chefsire" | "external" | string;
     type: "drink";
   }>;
@@ -194,19 +196,14 @@ export default function SearchAutocomplete() {
         return;
       }
 
+      // Only a category the server marked as the one exact, unambiguous match. A broad or tied query ("tea": Caffeinated and
+      // Detoxes both claim it) used to open whichever route ranked first, silently; it now gets the typed drinks list for what was
+      // typed, as any other non-exact drink query does. A suggestion the member CHOSE is opened by the keyboard/click path instead.
       const drinkCategory = has.drinks.find(
-        (d) => d.matchKind === "category" && typeof d.route === "string" && d.route
+        (d) => d.matchKind === "category" && d.exact === true && typeof d.route === "string" && d.route
       );
       if (drinkCategory?.route) {
         setLocation(drinkCategory.route);
-        return;
-      }
-
-      const fallbackDrinkRoute = has.drinks.find(
-        (d) => typeof d.route === "string" && d.route
-      )?.route;
-      if (fallbackDrinkRoute) {
-        setLocation(fallbackDrinkRoute);
         return;
       }
 

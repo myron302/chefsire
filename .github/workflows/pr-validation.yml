@@ -716,6 +716,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/trending-pantry-recipe-visibility.postgres.test.ts
+      # "tea" opened /drinks/detoxes on Enter: the first category won, and Caffeinated and Detoxes both claim it.
+      - name: Header search -- autocomplete marks a drink route exact only when it is the query's one unambiguous match
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/search-drink-enter-routing.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
