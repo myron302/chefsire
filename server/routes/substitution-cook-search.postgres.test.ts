@@ -2271,6 +2271,39 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
   assert.equal((await lookup("smoked atsu-age")).direct.length,0,"no qualifier folding");
 
 
+  for (const [i, [input, owner, qualified]] of [
+    ["lo mein", "lo mein noodle", "fried lo mein"],
+    ["shanghai noodles", "shanghai noodle", "fresh shanghai noodles"],
+    ["cellophane noodles", "cellophane noodle", "sweet potato cellophane noodles"],
+    ["korean buckwheat noodles", "korean buckwheat noodle", "instant korean buckwheat noodles"],
+    ["seaweed noodles", "seaweed noodle", "dried seaweed noodles"],
+  ].entries()) {
+    const ownerId = "reviewed-noodle-owner-" + i;
+    const exactId = ownerId + "-exact";
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [ownerId, owner]);
+    try {
+      await client.query(
+        "INSERT INTO substitutions(id,ingredient_id,text,diet_tags) VALUES($1,$2,'Tagged native fixture','[\"vegan\"]'),($3,$2,'Untagged native fixture','[]')",
+        [ownerId + "-tagged", ownerId, ownerId + "-untagged"]);
+      const canonical = await lookup(owner);
+      assert.equal(canonical.ingredient, owner);
+      assert.equal(canonical.direct.length, 2);
+      assert.deepEqual((await lookup(input.toUpperCase().replace(" ", "  "))).direct, canonical.direct, input);
+      assert.deepEqual((await lookup(input, "vegan")).direct.map(row => row.id), [ownerId + "-tagged"]);
+      assert.deepEqual((await lookup(qualified)).direct, [], qualified);
+      const legacy = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:input}));
+      assert.equal(legacy.status, 200);
+      assert.ok(!(await legacy.json() as {items:{id:string}[]}).items.some(row => row.id.startsWith(ownerId)));
+      await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [exactId,input]);
+      assert.deepEqual((await lookup(input)).direct, [], "Even an empty exact label wins");
+      await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES($1,$2,'Exact fixture')", [exactId+"-swap",exactId]);
+      assert.deepEqual((await lookup(input)).direct.map(row=>row.id), [exactId+"-swap"]);
+    } finally {
+      await client.query("DELETE FROM substitutions WHERE ingredient_id IN ($1,$2)", [ownerId,exactId]);
+      await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,$2)", [ownerId,exactId]);
+    }
+  }
+
   // These observed false-empty queries are exact fallbacks only.
   for (const [i, plural, singular, qualified] of [
     [0, "mustard seeds", "mustard seed", "yellow mustard seeds"],

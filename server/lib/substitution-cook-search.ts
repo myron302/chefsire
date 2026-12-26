@@ -281,6 +281,12 @@ const COOK_INPUT_ALIASES = new Map([
   ["ground chipotle chili pepper", "ground chipotle chile pepper"],
   ["toasted sesame seeds", "toasted sesame seed"],
   ["dried garbanzo beans", "dried garbanzo bean"],
+  // Exact reviewed noodle labels only; never fold preparation or grain qualifiers.
+  ["lo mein", "lo mein noodle"],
+  ["shanghai noodles", "shanghai noodle"],
+  ["cellophane noodles", "cellophane noodle"],
+  ["korean buckwheat noodles", "korean buckwheat noodle"],
+  ["seaweed noodles", "seaweed noodle"],
 ]);
 
 const CREME_FRAICHE_ALTERNATE_SPELLINGS = new Set(["crème fraîche", "crème fraiche", "creme fraîche"]);

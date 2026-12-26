@@ -470,3 +470,21 @@ test("Dutch-process cocoa aliases keep the process qualifier and never claim nat
     assert.equal(cookIngredientFallback(normalized), normalized, q);
   }
 });
+
+
+test("reviewed noodle phrases recover the same form without broad stemming", () => {
+  for (const [alias, owner, qualified] of [
+    ["lo mein", "lo mein noodle", "fried lo mein"],
+    ["shanghai noodles", "shanghai noodle", "fresh shanghai noodles"],
+    ["cellophane noodles", "cellophane noodle", "sweet potato cellophane noodles"],
+    ["korean buckwheat noodles", "korean buckwheat noodle", "instant korean buckwheat noodles"],
+    ["seaweed noodles", "seaweed noodle", "dried seaweed noodles"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+    assert.equal(cookIngredientFallback(qualified), qualified);
+  }
+  for (const untouched of ["noodles", "rice noodles", "ramen", "somen"]) {
+    assert.equal(cookIngredientFallback(untouched), untouched);
+  }
+});
