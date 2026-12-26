@@ -382,3 +382,17 @@ test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
     assert.equal(cookIngredientFallback(input), input);
   }
 });
+
+test("five reviewed catalog spelling gaps use exact aliases without widening qualifiers", () => {
+  for (const [input, expected] of [
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
+  for (const input of ["chocolate dragées", "frosted cornflake crumbs", "ground fennel seeds",
+    "fresh lima beans", "dried lima beans", "frozen lingonberries", "lingonberry preserves"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});

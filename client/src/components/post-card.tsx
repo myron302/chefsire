@@ -7,7 +7,6 @@ import type { PostWithUser, Recipe } from "@shared/schema";
 import { isSamplePost, SAMPLE_POST_LABEL, SAMPLE_POST_NOTE } from "@shared/social-sample";
 import { MoreHorizontal, Plus, Minus, CalendarDays } from "lucide-react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { shareContent, getPostShareUrl } from "@/lib/share";
 import { Link } from "wouter";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
 import MediaCarousel from "@/components/posts/MediaCarousel";
@@ -423,26 +422,6 @@ export default function PostCard({
     saveRecipeMutation.mutate(!isSaved);
   };
 
-  const handleShare = async () => {
-    const shareUrl = getPostShareUrl(post.id);
-    const result = await shareContent({
-      title: post.caption || "Check out this post!",
-      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-      url: shareUrl,
-    });
-
-    if (result.success) {
-      if (result.method === "share") {
-        toast({ description: "Post shared successfully!" });
-      } else if (result.method === "clipboard") {
-        toast({ description: "Link copied to clipboard!" });
-      }
-    } else if (result.method !== "cancelled") {
-      toast({ variant: "destructive", description: "Failed to share" });
-    }
-    setMenuOpen(false);
-  };
-
   const handleEdit = () => {
     setIsEditing(true);
   };
@@ -547,13 +526,17 @@ export default function PostCard({
           </div>
         </div>
 
-        {/* More menu */}
+        {/* More menu: only the owner has anything in it (Edit, Delete). It used to hold "Share" for everyone, which
+            copied a /posts/<id> link the app has no page for (GPT, #1536, 2026-12-20 13:36 ET). */}
+        {effectiveUserId === post.user.id && (
         <div className="relative" ref={menuRef}>
           <Button
             variant="ghost"
             size="sm"
             onClick={handleMoreClick}
             className="p-2"
+            aria-label="Post options"
+            data-testid={`button-post-menu-${post.id}`}
           >
             <MoreHorizontal className="h-5 w-5" />
           </Button>
@@ -561,19 +544,6 @@ export default function PostCard({
           {menuOpen && (
             <div className="absolute right-0 top-10 bg-white border border-slate-200 rounded-md shadow-lg z-50 w-44">
               <ul className="py-1 text-sm">
-                <li>
-                  <button
-                    className="w-full text-left px-3 py-2 hover:bg-slate-100"
-                    onClick={() => {
-                      handleShare();
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Share
-                  </button>
-                </li>
-
-                {effectiveUserId === post.user.id && (
                   <>
                     <li>
                       <button
@@ -600,11 +570,11 @@ export default function PostCard({
                       </button>
                     </li>
                   </>
-                )}
               </ul>
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Post Image/Video */}
@@ -674,7 +644,7 @@ export default function PostCard({
       {/* Action buttons - Instagram-inspired layout */}
       <div className="px-4 pb-2">
         <div className="flex items-center justify-between">
-          {/* Left side: Like, Comment, Share icons with counts */}
+          {/* Left side: Like and Comment, with counts. There is no Share: see the More menu note above. */}
           <div className="flex items-center space-x-4">
             <Button
               variant="ghost"
@@ -695,15 +665,6 @@ export default function PostCard({
             >
               <span className="text-2xl">💬</span>
               <span className="text-sm font-semibold">{post.commentsCount || 0}</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleShare}
-              className="p-0 h-auto hover:bg-transparent hover:opacity-70 transition-opacity flex items-center gap-1"
-            >
-              <span className="text-2xl">📤</span>
-              <span className="text-sm font-semibold">0</span>
             </Button>
           </div>
 

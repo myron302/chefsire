@@ -346,7 +346,7 @@ const dietaryCategories = [
     name: 'Organic',
     icon: Leaf,
     color: 'bg-green-100 text-green-800',
-    description: 'Made with certified organic ingredients'
+    description: 'Recipes that call for organic ingredients'
   },
   {
     id: 'vegetarian',
