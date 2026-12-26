@@ -241,13 +241,17 @@ router.get("/random", optionalAuth, async (req, res) => {
  * GET /api/recipes/trending
  * Returns top recipes by likes/reviews (DB-based)
  */
-router.get("/trending", async (req, res) => {
+// optionalAuth: which posts may trend depends on who is looking (a private account's approved followers, a private club's members).
+router.get("/trending", optionalAuth, async (req, res) => {
   noStore(res);
   try {
     const limit = parseNumberParam(req.query.limit, DEFAULT_TRENDING_LIMIT);
-    const recipes = await storage.getTrendingRecipes(limit);
+    const viewerId = viewerIdFrom(req);
+    const recipes = await storage.getTrendingRecipes(limit, viewerId);
     // Each recipe's post carries its author as the whole joined `users` row -- password hash, email, phone. This list is public.
-    res.json({ ok: true, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
+    // `viewerId` says whom this answer is for (the caller's own id, or null), so the client can refuse to cache it under another
+    // member: its idea of who is signed in can lag the cookie (client/src/lib/trending-recipes.ts).
+    res.json({ ok: true, viewerId, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
   } catch (err: any) {
     console.error("recipes trending error:", err);
     res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });

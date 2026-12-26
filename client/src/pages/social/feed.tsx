@@ -16,6 +16,7 @@ import DailyQuests from "@/components/DailyQuests";
 import AISuggestions from "@/components/AISuggestions";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useUser } from "@/contexts/UserContext";
+import { fetchTrendingRecipes, trendingQueryKey } from "@/lib/trending-recipes";
 import { Link } from "wouter";
 import MediaCarousel from "@/components/posts/MediaCarousel";
 import { MEDIA_PLACEHOLDER, onMediaImageError } from "@/lib/image-fallback";
@@ -311,11 +312,9 @@ export default function Feed() {
   });
 
   const { data: trendingRecipes, error: recipesError } = useQuery<(Recipe & { post: PostWithUser })[]>({
-    queryKey: ["/api/recipes/trending"],
-    queryFn: async () => {
-      const response = await fetchJSON<{ ok: boolean; recipes: (Recipe & { post: PostWithUser })[] }>("/api/recipes/trending?limit=5");
-      return response.recipes;
-    },
+    // Per viewer: keyed by the member, and sent without a cookie while the page believes nobody is signed in (lib/trending-recipes.ts).
+    queryKey: trendingQueryKey(currentUserId),
+    queryFn: () => fetchTrendingRecipes<Recipe & { post: PostWithUser }>(currentUserId),
     retry: false,
   });
 

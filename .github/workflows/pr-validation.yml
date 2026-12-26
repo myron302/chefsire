@@ -711,6 +711,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/pantry-household-privacy.postgres.test.ts
+      # Trending and pantry matches filtered by date (or nothing) and then capped, so anyone was shown private accounts', suspended accounts' and private clubs' recipes.
+      - name: Trending recipes and pantry matches list only recipes the caller may see, filtered before the rank and the cap
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/trending-pantry-recipe-visibility.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -815,7 +820,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 3 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs client/src/components/catering/booking-terminal-convergence.test.ts client/src/components/catering/catering-review-state.test.ts client/src/components/catering/customer-inquiries-ui.test.ts client/src/contexts/UserContext.render.test.tsx client/src/lib/google-signin.test.ts client/src/lib/square-connection.test.ts client/src/pages/not-found.test.tsx client/src/pages/pantry/recipe-matches.test.ts client/src/pages/services/catering-activity-history.test.ts client/src/pages/services/catering-amendment-state.test.ts client/src/pages/services/catering-booking-adjustment-state.test.ts client/src/pages/services/catering-booking-billing-settlement.test.ts client/src/pages/services/catering-booking-billing-state.test.ts client/src/pages/services/catering-booking-billing-workspace.test.ts client/src/pages/services/catering-booking-closeout-notes-version.test.ts client/src/pages/services/catering-booking-closeout-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/catering/booking-terminal-convergence.test.ts client/src/components/catering/catering-review-state.test.ts client/src/components/catering/customer-inquiries-ui.test.ts client/src/contexts/UserContext.render.test.tsx client/src/pages/social/feed-trending-cache-key.test.ts client/src/lib/google-signin.test.ts client/src/lib/square-connection.test.ts client/src/pages/not-found.test.tsx client/src/pages/pantry/recipe-matches.test.ts client/src/pages/services/catering-activity-history.test.ts client/src/pages/services/catering-amendment-state.test.ts client/src/pages/services/catering-booking-adjustment-state.test.ts client/src/pages/services/catering-booking-billing-settlement.test.ts client/src/pages/services/catering-booking-billing-state.test.ts client/src/pages/services/catering-booking-billing-workspace.test.ts client/src/pages/services/catering-booking-closeout-notes-version.test.ts client/src/pages/services/catering-booking-closeout-state.test.ts
       - name: Remaining unit suites restored to CI, batch 4 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
