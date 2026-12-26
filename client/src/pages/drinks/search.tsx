@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Search, GlassWater, GitBranchPlus, Users, Trophy } from "lucide-react";
 
 import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
@@ -19,7 +19,10 @@ type CommunitySearchResults = {
 const EMPTY_RESULTS: CommunitySearchResults = { drinks: [], remixes: [], creators: [], challenges: [] };
 
 export default function DrinksCommunitySearchPage() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
+  // The search this page writes, /drinks/search?q=…, is read back from useSearch(): wouter's useLocation() is the pathname alone, so
+  // splitting it on "?" never found a query, and a shared link, a reload or Back showed an empty search (#1924).
+  const search = useSearch();
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -27,9 +30,9 @@ export default function DrinksCommunitySearchPage() {
   const [results, setResults] = useState<CommunitySearchResults>(EMPTY_RESULTS);
 
   const qsQuery = useMemo(() => {
-    const params = new URLSearchParams(location.split("?")[1] ?? "");
+    const params = new URLSearchParams(search);
     return (params.get("q") ?? "").trim();
-  }, [location]);
+  }, [search]);
 
   useEffect(() => {
     setQuery(qsQuery);

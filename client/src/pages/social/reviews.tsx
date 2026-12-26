@@ -1,7 +1,7 @@
 // client/src/pages/social/reviews.tsx
 import { useMemo, useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useSearch } from "wouter";
 import PostCard from "@/components/post-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -167,7 +167,7 @@ function StarDisplay({ rating }: { rating: number }) {
 }
 
 export default function ReviewsPage() {
-  const [location] = useLocation();
+  const search = useSearch();
   const { user } = useUser();
   const { toast } = useToast();
   const currentUserId = user?.id || "";
@@ -180,21 +180,18 @@ export default function ReviewsPage() {
   const [savedIds, setSavedIds] = useState<number[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // ✅ NEW: allow deep-linking from global search -> /reviews?q=RestaurantName
+  // Deep link from the header search: /reviews?q=RestaurantName. wouter's useLocation() is the pathname alone, so splitting it on
+  // "?" never found a query and /reviews?q=tea showed every review (Greptile, #1924). useSearch() is the query string. An address
+  // without ?q= (the nav link, Back to the plain feed) clears the filter, so the box never shows a search the address does not.
   useEffect(() => {
+    let next = "";
     try {
-      const qs = location.split("?")[1] || "";
-      if (!qs) return;
-      const params = new URLSearchParams(qs);
-      const qParam = params.get("q");
-      if (qParam && qParam.trim()) {
-        const next = qParam.trim();
-        setQ((prev) => (prev === next ? prev : next));
-      }
+      next = (new URLSearchParams(search).get("q") || "").trim();
     } catch {
       // ignore malformed querystrings
     }
-  }, [location]);
+    setQ((prev) => (prev === next ? prev : next));
+  }, [search]);
 
   useEffect(() => {
     const saved = localStorage.getItem("saved_reviews");
