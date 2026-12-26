@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, Search, X } from "lucide-react";
 
 type Swap = {
@@ -42,6 +42,18 @@ const IMPORTED_CONTEXT_LABEL = /\s+\((?:general|dairy|baking|seasoning)\)$/i;
 const pill = "rounded-full border border-purple-200 px-3 py-2 text-sm font-medium text-purple-900 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 const quiet = "rounded-md px-3 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-700";
 
+// Exact published Egg cards, not keyword matching or a product-label guarantee.
+const EXACT_ALLERGEN_NOTES = new Map([
+  ["224c6edb-70ae-4d17-8933-4ac9b682c2c0", {
+    text: "0.25 cup silken tofu, pureed (baking)", component: "silken tofu, pureed",
+    note: "Silken tofu is usually soy-based. Check the product label for soy.",
+  }],
+  ["7953b4cb-f40c-4144-b55d-b58b23d67584", {
+    text: "0.5 cup almond butter (baking)", component: "almond butter",
+    note: "Almond butter contains almonds (tree nuts). Check the product label.",
+  }],
+]);
+
 function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const card = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -54,8 +66,14 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   const action = swap.method?.action?.trim();
   const context = !fromPairs && swap.context && swap.context.toLowerCase() !== "general" ? swap.context : null;
   const components = (swap.components ?? []).filter((part) => part?.item);
+  const hasMeasuredComponent = components.some((part) =>
+    typeof part.amount === "number" && Number.isFinite(part.amount) && part.amount > 0 && !!part.unit?.trim());
   const showComponents = components.length > 1 || components.some((part) => part.amount != null || part.unit || part.note)
     || (components.length === 1 && components[0].item.toLowerCase() !== text.toLowerCase());
+  const verified = EXACT_ALLERGEN_NOTES.get(swap.id);
+  const ingredientNote = verified && swap.ingredient.toLowerCase() === "egg" &&
+    swap.text === verified.text && swap.context === "baking" &&
+    components.length === 1 && components[0].item === verified.component ? verified.note : null;
   const copy = async () => {
     if (!ratio) return;
     try {
@@ -79,7 +97,7 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
           {copyState === "copied" && <span role="status" className="sr-only">Ratio copied.</span>}
           {copyState === "failed" && <p role="status" className="w-full text-sm">Couldn’t copy. You can select the ratio above.</p>}
         </div>
-      ) : <p className="mt-2 text-sm text-slate-600">Ratio not available</p>}
+      ) : <p className="mt-2 text-sm text-slate-600">{hasMeasuredComponent ? "No separate ratio is listed. See the measured ingredients below." : "Ratio not available"}</p>}
       {showComponents && (
         <ul aria-label="Swap ingredients" className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-800">
           {components.map((part, index) => <li key={index}>
@@ -100,6 +118,9 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
       {(swap.dietTags?.length ?? 0) > 0 && <p className="mt-2 text-sm text-slate-700">
         <strong>Listed dietary tags:</strong> {swap.dietTags.map((tag) => DIET_NAMES[tag] ?? tag).join(", ")}
       </p>}
+      {ingredientNote && <p className="mt-2 text-sm font-medium text-amber-900">
+        <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden /> Allergen note: {ingredientNote}
+      </p>}
       {(swap.allergenFlags?.length ?? 0) > 0 && <p className="mt-2 text-sm font-medium text-amber-900">
         <AlertTriangle className="mr-1 inline h-4 w-4" aria-hidden /> Listed allergen warnings: {swap.allergenFlags.join(", ")}
       </p>}
@@ -107,8 +128,35 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   );
 }
 
+function initialCookQuery(): string {
+  if (typeof window === "undefined") return "";
+  // Decode only the ingredient parameter strictly. Unrelated URL parameters
+  // must not invalidate a valid ingredient or enable a dietary filter.
+  const decodeFormValue = (part: string) => decodeURIComponent(part.replace(/\+/g, " "));
+  const entries = window.location.search.slice(1).split("&").filter((part) => {
+    const name = part.split("=", 1)[0];
+    try {
+      return decodeFormValue(name) === "q";
+    } catch {
+      return false;
+    }
+  });
+  if (entries.length !== 1) return "";
+  const delimiter = entries[0].indexOf("=");
+  if (delimiter < 0) return "";
+  try {
+    const decoded = decodeFormValue(entries[0].slice(delimiter + 1));
+    if (/[\u0000-\u001f\u007f\ufffd]/u.test(decoded)) return "";
+    const value = decoded.trim();
+    // Do not truncate a deep link to a different ingredient.
+    return value.length >= 2 && value.length <= 80 ? value : "";
+  } catch {
+    return "";
+  }
+}
+
 export default function SubstitutionsPage() {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialCookQuery);
   const [diet, setDiet] = useState<string[]>([]);
   const [results, setResults] = useState<CookResults | null>(null);
   const [availableDietTags, setAvailableDietTags] = useState<string[]>([]);
@@ -170,7 +218,28 @@ export default function SubstitutionsPage() {
     };
   }, [term, diet, retry]);
 
-  async function loadMoreDirect() {
+  const directRecovery = useRef<HTMLButtonElement>(null);
+  const relatedRecovery = useRef<HTMLButtonElement>(null);
+  const recoveryFocus = useRef<{ lane: "direct" | "related"; trigger: HTMLButtonElement } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = recoveryFocus.current;
+    if (!pending) return;
+    const target = pending.lane === "direct" ? directRecovery.current : relatedRecovery.current;
+    if (!target) return;
+    recoveryFocus.current = null;
+    // The stale button may have been removed by this render. Don't override
+    // a choice the user made while waiting for the request.
+    if ((document.activeElement === document.body || document.activeElement === pending.trigger)
+      && target.closest("details")?.open) target.focus();
+  }, [pageError, relatedError]);
+
+  function refreshSwaps(keyboardActivated: boolean) {
+    if (keyboardActivated) search.current?.focus();
+    setRetry((count) => count + 1);
+  }
+
+  async function loadMoreDirect(trigger: HTMLButtonElement) {
     const cursor = results?.directPage?.nextCursor;
     if (!cursor || pageRequest.current) return;
     const controller = new AbortController();
@@ -184,6 +253,7 @@ export default function SubstitutionsPage() {
       const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 409) {
+        if (document.activeElement === trigger) recoveryFocus.current = { lane: "direct", trigger };
         setPageError("changed");
         return;
       }
@@ -204,7 +274,7 @@ export default function SubstitutionsPage() {
     }
   }
 
-  async function loadMoreRelated() {
+  async function loadMoreRelated(trigger: HTMLButtonElement) {
     const cursor = results?.relatedPage?.nextCursor;
     if (!cursor || relatedRequest.current) return;
     const controller = new AbortController();
@@ -218,6 +288,7 @@ export default function SubstitutionsPage() {
       const response = await fetch(`/api/substitutions?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 409) {
+        if (document.activeElement === trigger) recoveryFocus.current = { lane: "related", trigger };
         setRelatedError("changed");
         return;
       }
@@ -282,7 +353,7 @@ export default function SubstitutionsPage() {
                 </label>)}
               </div>
               {diet.length > 0 && <button type="button" className={quiet} onClick={() => setDiet([])}>Clear dietary filters</button>}
-              <p className="text-sm text-slate-600">Many swaps aren’t tagged. Check product labels for allergens; an unlisted warning does not mean allergen-free.</p>
+              <p className="text-sm text-slate-600">Dietary tags cover only a small part of the catalog. They aren’t allergy screening. Check product labels; an unlisted warning does not mean allergen-free.</p>
             </fieldset>
           )}
         </section>
@@ -314,10 +385,10 @@ export default function SubstitutionsPage() {
             <summary className="cursor-pointer py-2 text-sm font-semibold text-purple-800">Show {moreDirect.length} more direct swaps</summary>
             <div className={grid}>{moreDirect.map((swap) => <SwapCard key={swap.id} swap={swap} focus={focusSwapId === swap.id} />)}</div>
             {pageError === "changed" ? <p role="alert" className="mt-3 text-sm text-slate-700">
-              These swaps changed while you were browsing. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Refresh swaps</button>
+              These swaps changed while you were browsing. <button type="button" ref={directRecovery} className={quiet} onClick={(event) => refreshSwaps(event.detail === 0)}>Refresh swaps</button>
             </p> : results?.directPage?.nextCursor && <div className="mt-3">
               {pageError === "retry" && <p role="alert" className="text-sm text-slate-700">Couldn’t load more swaps. The ones already shown are still available.</p>}
-              <button type="button" className={pill} disabled={loadingMore} onClick={() => void loadMoreDirect()}>
+              <button type="button" className={pill} aria-disabled={loadingMore} onClick={(event) => void loadMoreDirect(event.currentTarget)}>
                 {loadingMore ? "Loading more swaps…" : pageError === "retry" ? "Try loading more again" : "Load more direct swaps"}
               </button>
             </div>}
@@ -329,10 +400,10 @@ export default function SubstitutionsPage() {
           <p className="mt-2 text-sm text-slate-700">These replace a different ingredient. They aren’t recommendations for replacing {term}.</p>
           <div className={grid}>{results.related.map((swap) => <SwapCard key={swap.id} swap={swap} focus={focusRelatedId === swap.id} />)}</div>
           {relatedError === "changed" ? <p role="alert" className="mt-3 text-sm text-slate-700">
-            Related matches changed while you were browsing. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Refresh related matches</button>
+            Related matches changed while you were browsing. <button type="button" ref={relatedRecovery} className={quiet} onClick={(event) => refreshSwaps(event.detail === 0)}>Refresh related matches</button>
           </p> : results.relatedPage?.nextCursor && <div className="mt-3">
             {relatedError === "retry" && <p role="alert" className="text-sm text-slate-700">Couldn’t load more related matches. The ones already shown are still available.</p>}
-            <button type="button" className={pill + " min-h-11"} disabled={loadingRelated} onClick={() => void loadMoreRelated()}>
+            <button type="button" className={pill + " min-h-11"} aria-disabled={loadingRelated} onClick={(event) => void loadMoreRelated(event.currentTarget)}>
               {loadingRelated ? "Loading related matches…" : relatedError === "retry" ? "Try loading related matches again" : "Load more related matches"}
             </button>
           </div>}

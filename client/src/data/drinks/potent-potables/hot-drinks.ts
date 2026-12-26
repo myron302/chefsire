@@ -1,4 +1,5 @@
 import { DrinkRecipe } from "@/data/drinks/types";
+import { WHISKEY_BOURBON_RECIPE_PHOTOS } from "@/constants/drink-images";
 
 export const hotDrinks: DrinkRecipe[] = [
   {
@@ -30,6 +31,8 @@ export const hotDrinks: DrinkRecipe[] = [
     id: 'hot-2',
     name: 'Hot Toddy',
     description: 'Warm whiskey with honey, lemon, and spices',
+    // Same drink as the Whiskey & Bourbon page's Hot Toddy, which this canonical recipe page stands for.
+    image: WHISKEY_BOURBON_RECIPE_PHOTOS.hotToddy,
     spiritType: 'Bourbon',
     origin: 'Scotland',
     glassware: 'Irish Coffee Glass',

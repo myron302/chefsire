@@ -10,6 +10,8 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import UniversalSearch from '@/components/UniversalSearch';
 import DrinkCategoryHeroImage from '@/components/drinks/DrinkCategoryHeroImage';
+import DrinkRecipeCardPhoto from '@/components/drinks/DrinkRecipeCardPhoto';
+import { getDrinkCategoryHeroVisual } from '@/constants/drink-images';
 import { whiskeyCocktails } from "@/data/drinks/potent-potables/whiskey-bourbon";
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { redirectToCanonicalRecipe } from '@/lib/canonical-routing';
@@ -112,6 +114,9 @@ const otherDrinkHubs = [
   { id: 'detox', name: 'Detoxes', icon: Leaf, route: '/drinks/detoxes', description: 'Cleansing blends' },
   { id: 'all', name: 'All Drinks', icon: Wine, route: '/drinks', description: 'Browse everything' }
 ];
+
+// Shown on a recipe card while that recipe has no photo of its own.
+const WHISKEY_CATEGORY_PHOTO = getDrinkCategoryHeroVisual('/drinks/potent-potables/whiskey-bourbon').image;
 
 export default function WhiskeyBourbonPage() {
   const { 
@@ -535,9 +540,14 @@ export default function WhiskeyBourbonPage() {
               return (
                 <Card 
                   key={cocktail.id} 
-                  className="hover:shadow-lg transition-all cursor-pointer bg-white border-amber-100 hover:border-amber-300"
+                  className="overflow-hidden hover:shadow-lg transition-all cursor-pointer bg-white border-amber-100 hover:border-amber-300"
                   onClick={(e) => { e.stopPropagation(); openRecipeModal(cocktail); }}
                 >
+                  <DrinkRecipeCardPhoto
+                    src={(cocktail as { image?: string }).image}
+                    fallbackSrc={WHISKEY_CATEGORY_PHOTO}
+                    alt={cocktail.name}
+                  />
                   <CardHeader>
                     <div className="flex items-start justify-between mb-2">
                       <CardTitle className="text-lg">{cocktail.name}</CardTitle>

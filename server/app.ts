@@ -18,6 +18,9 @@ import { createCorsMiddleware, currentCorsPolicy } from "./lib/cors-policy";
 import { resolveTrustProxy, TrustProxyConfigError, type TrustProxyResolution } from "./lib/proxy-trust";
 import { opsHostBoundary } from "./lib/ops-host";
 import { createOpsRouter } from "./routes/ops";
+import { classifyBodyParseRefusal, markParserErrors } from "./lib/body-parse-refusal";
+import { setServerPageHeaders } from "./lib/html-escape";
+import { isUndecodablePathParam, UNDECODABLE_PARAM_ERROR } from "./lib/undecodable-param";
 
 const app = express();
 
@@ -52,19 +55,20 @@ currentCorsPolicy(); // resolve now so configuration warnings print at boot, not
 const corsMiddleware = createCorsMiddleware();
 // The ops host is same-origin only: it never answers with CORS headers.
 app.use((req, res, next) => (res.locals.opsHost ? next() : corsMiddleware(req, res, next)));
-app.use(express.json({
+// Both parsers are wrapped so that a body they refuse is answered as the caller's mistake and never logged (lib/body-parse-refusal).
+app.use(markParserErrors(express.json({
   limit: "2mb",
   verify: (req, _res, buf) => {
     (req as Request & { rawBody?: string }).rawBody = buf.toString("utf8");
   },
-}));
-app.use(express.urlencoded({
+})));
+app.use(markParserErrors(express.urlencoded({
   extended: true,
   limit: "2mb",
   verify: (req, _res, buf) => {
     (req as Request & { rawBody?: string }).rawBody = buf.toString("utf8");
   },
-}));
+})));
 app.use(compression());
 app.use(cookieParser()); // Parse cookies before Passport
 
@@ -181,6 +185,29 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   const exposeDetail = process.env.NODE_ENV === "development";
   const message = err instanceof Error ? err.message : "Unknown error";
   const stack = err instanceof Error ? err.stack : undefined;
+
+  // A body the parsers above refused is the caller's mistake, not the server's: a 4xx with a fixed body, and the server-page headers
+  // (no-store, no-referrer, nosniff), because the bodies refused this way include token-bearing auth forms. Logged by KIND ONLY: the
+  // parser's error carries the whole raw body (`.body`) and its message quotes the text around the fault, and the path is left out
+  // because some paths carry a token (`/shared/:token`, `/gifts/:token`). A parser fault that is the server's (5xx) stays a 500, logged
+  // the same way. See lib/body-parse-refusal.ts.
+  const refusal = classifyBodyParseRefusal(err);
+  if (refusal) {
+    console.error(`[${refusal.clientFault ? "request body refused" : "ERROR body parser"}] ${refusal.kind} (${refusal.status}) on a ${_req.method} request`);
+    // Not `next(err)`: Express's default handler would log the parser's stack, whose message can quote the body.
+    if (res.headersSent) return next(new Error("a refused request body arrived after the response had started"));
+    setServerPageHeaders(res);
+    return res.status(refusal.status).json({ error: refusal.error });
+  }
+
+  // A path parameter that does not decode is the caller's mistake too, and Express's error for it quotes the raw parameter, which can be
+  // a share or gift token: a fixed 400, logged by kind only. See lib/undecodable-param.ts.
+  if (isUndecodablePathParam(err)) {
+    console.error(`[request refused] undecodable path parameter (400) on a ${_req.method} request`);
+    if (res.headersSent) return next(new Error("an undecodable path parameter arrived after the response had started"));
+    setServerPageHeaders(res);
+    return res.status(400).json({ error: UNDECODABLE_PARAM_ERROR });
+  }
 
   // ALWAYS log the error server-side
   console.error("[ERROR]", err);

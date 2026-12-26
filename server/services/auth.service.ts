@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { verificationCheckoutReturn } from "../../shared/verification-checkout-return";
 import { db } from "../db";
 import { emailVerificationTokens, users } from "../../shared/schema";
-import { eq, and, isNull, gt, sql } from "drizzle-orm";
+import { eq, and, isNull, gt, lt, ne, sql } from "drizzle-orm";
 import { sendVerificationEmail } from "../utils/mailer";
 import { hashPassword } from "../lib/password-hash";
 import { disconnectUserSockets } from "../realtime/socket-auth";
@@ -33,18 +33,15 @@ export class AuthService {
   }
 
   /**
-   * Create and store an email verification token for a user
-   * @param userId - User ID to create token for
-   * @param email - Email address to verify
+   * Store a NEW email verification token for a user, alongside any the account already has.
+   *
+   * It used to delete every existing token first, then insert, with no transaction. So a failed insert, or a send that failed
+   * after it, left the member with no working link at all, including the unexpired one already in their inbox (GPT, #1536,
+   * 2026-12-21 04:36 ET). Older links are now retired only once the new one has been delivered: see
+   * `retireOlderVerificationTokens`, called by `createAndSendVerification`.
    * @returns The raw token (unhashed) to send to user
    */
   static async createVerificationToken(userId: string, email: string): Promise<string> {
-    // Delete old tokens for this user
-    await db
-      .delete(emailVerificationTokens)
-      .where(eq(emailVerificationTokens.userId, userId));
-
-    // Generate new token
     const token = this.createToken();
     const tokenHash = this.hashToken(token);
 
@@ -56,6 +53,39 @@ export class AuthService {
     });
 
     return token;
+  }
+
+  /**
+   * After a link has been DELIVERED: delete this account's other tokens that are older than it, so only the newest link sent
+   * works, as before. Strictly older: two resends racing each keep their own row and retire only the one before it, so one of
+   * the two delivered links always survives (with an equal timestamp, both do). If the kept row is already gone, nothing goes.
+   */
+  static async retireOlderVerificationTokens(userId: string, keptToken: string): Promise<void> {
+    const keptHash = this.hashToken(keptToken);
+    await db
+      .delete(emailVerificationTokens)
+      .where(
+        and(
+          eq(emailVerificationTokens.userId, userId),
+          ne(emailVerificationTokens.tokenHash, keptHash),
+          lt(
+            emailVerificationTokens.createdAt,
+            sql`(SELECT k.created_at FROM email_verification_tokens k WHERE k.token_hash = ${keptHash} AND k.user_id = ${userId})`,
+          ),
+        ),
+      );
+  }
+
+  /** Remove a token whose email was never delivered, so a failed send leaves the account exactly as it was. Best effort. */
+  static async discardUndeliveredVerificationToken(userId: string, token: string): Promise<void> {
+    try {
+      await db
+        .delete(emailVerificationTokens)
+        .where(and(eq(emailVerificationTokens.userId, userId), eq(emailVerificationTokens.tokenHash, this.hashToken(token))));
+    } catch (error) {
+      // An undelivered token is harmless: nobody holds it. It expires like any other.
+      console.error("Could not discard an undelivered verification token:", isDatabaseUnavailableError(error) ? "database unavailable" : (error as Error)?.message);
+    }
   }
 
   /**
@@ -198,11 +228,19 @@ export class AuthService {
     }
     try {
       await this.sendVerificationEmail(email, token, appUrl, checkoutReturn);
-      return { success: true };
     } catch (error) {
       console.error("Failed to send verification email:", error);
+      // The link in the member's inbox, if any, is untouched: only this undelivered one goes.
+      await this.discardUndeliveredVerificationToken(userId, token);
       return { success: false, cause: "email_delivery", error: error instanceof Error ? error.message : "Unknown error" };
     }
+    try {
+      await this.retireOlderVerificationTokens(userId, token);
+    } catch (error) {
+      // The new link was delivered and works. An older one surviving until it expires is the lesser harm; say so and go on.
+      console.error("Could not retire older verification tokens:", isDatabaseUnavailableError(error) ? "database unavailable" : (error as Error)?.message);
+    }
+    return { success: true };
   }
 }
 

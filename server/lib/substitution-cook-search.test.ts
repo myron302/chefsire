@@ -383,6 +383,20 @@ test("Cook accepts the exact hyphenated quick-cooking tapioca name", () => {
   }
 });
 
+test("five reviewed catalog spelling gaps use exact aliases without widening qualifiers", () => {
+  for (const [input, expected] of [
+    ["dragées", "dragee"],
+    ["cornflake crumbs", "cornflake crumb"],
+    ["fennel seeds", "fennel seed"],
+    ["lima beans", "lima bean"],
+    ["lingonberries", "lingonberry"],
+  ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(input)), expected, input);
+  for (const input of ["chocolate dragées", "frosted cornflake crumbs", "ground fennel seeds",
+    "fresh lima beans", "dried lima beans", "frozen lingonberries", "lingonberry preserves"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
 test("reviewed pantry spellings do not collapse ingredient forms or varieties", () => {
   const pairs = [
     ["extra-virgin olive oil", "extra virgin olive oil"],
@@ -410,7 +424,7 @@ test("reviewed pantry spellings do not collapse ingredient forms or varieties", 
     "wine vinegar", "seasoned rice vinegar", "balsamic vinegar", "cider vinegar", "dried chickpeas",
     "garbanzo bean flour", "korean chili flakes", "aleppo pepper flakes", "smoked red pepper flakes",
     "tomatoes canned in juice", "fire-roasted crushed tomatoes", "cornflour", "cornstarch",
-    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "castor sugar", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
+    "potato starch", "potato flour", "crème de cacao", "creme de cacao", "dried asian pears", "fresh pears", "asian pears", "canned pears", "fresh figs", "pitted prunes", "black raspberries", "frozen raspberries"]) {
     assert.equal(cookIngredientFallback(q), q);
   }
 });
