@@ -7325,7 +7325,7 @@
       "recipe": {
         "id": "plant-3",
         "name": "Rice & Quinoa Complete",
-        "description": "Hypoallergenic blend with ancient grains",
+        "description": "Blend with ancient grains",
         "proteinSource": "Brown Rice + Quinoa",
         "proteinType": "rice-quinoa",
         "flavor": "Chocolate Cacao",
@@ -30097,7 +30097,7 @@
       "recipe": {
         "id": "plant-3",
         "name": "Rice & Quinoa Complete",
-        "description": "Hypoallergenic blend with ancient grains",
+        "description": "Blend with ancient grains",
         "proteinSource": "Brown Rice + Quinoa",
         "proteinType": "rice-quinoa",
         "flavor": "Chocolate Cacao",
@@ -45543,5 +45543,5 @@
       }
     }
   },
-  "generatedAt": "2026-12-25T23:25:37.438Z"
+  "generatedAt": "2026-12-26T08:59:08.083Z"
 }

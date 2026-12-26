@@ -252,6 +252,9 @@ jobs:
       # A header search made on /recipes changed the address but not the list, and a recipe suggestion went to the dead /recipes/<id>.
       - name: Recipe search address -- the list follows ?q= and ?source= while it stays open (header search, Back and Forward) without loading twice, and a recipe suggestion lands on a search for that recipe, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-search-address.browser.test.ts
+      # GPT, #1536, 2026-12-26 03:38 ET: with the source set to ChefSire, the list asked the random endpoint for ever, appending the same three recipes.
+      - name: ChefSire recipe browse -- choosing ChefSire loads a finite list page by page to its end with no duplicate cards and no request after it, and Random is one sample, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-browse-chefsire.browser.test.ts
       # GPT's acceptance on #1930: the checklist must be measured at phone width, not only rendered.
       - name: Profile checklist -- on a synthetic owner's profile at 320, 390 and 1280 px it counts only supported fields, its Add button is on screen, uncovered and opens Settings, and the page does not scroll sideways, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/components/profile-completion.browser.test.ts
@@ -617,6 +620,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/recipe-search-filters.postgres.test.ts
+      - name: ChefSire-only recipe browse with no search term is every visible recipe in one order, honouring pageSize, offset, count and the filters, with the true total and no provider call, over real HTTP and SQL
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/recipe-browse-chefsire.postgres.test.ts
       - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
         env:
           # Builds its own production-shaped database, like the sweeps above.

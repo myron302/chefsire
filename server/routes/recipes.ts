@@ -229,7 +229,9 @@ router.get("/random", optionalAuth, async (req, res) => {
     );
     const pageSize =
       Number.isFinite(requestedCount) && requestedCount > 0 ? requestedCount : DEFAULT_RECIPES_PAGE_SIZE;
-    const result = await searchRecipes({ pageSize, source, viewerId: viewerIdFrom(req) });
+    // `random`: with ChefSire's own recipes only, a random sample of at most `count` visible recipes (it used to be three, whatever
+    // `count` said). With the provider included, unchanged.
+    const result = await searchRecipes({ pageSize, source, viewerId: viewerIdFrom(req), random: true });
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes random error:", err);
