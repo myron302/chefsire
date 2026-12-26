@@ -17,6 +17,9 @@
  *       on CI at random (#1969: 4 requests, not 3): `loadMore` read `hasMore` from the render that built the observer, and cleared the
  *       in-flight request at once while `hasMore = false` waited for the next commit, so an intersection in that gap asked once more.
  *       C5 opens that gap on purpose: right after the page that brings nothing new has been read, every live observer fires.
+ *   C6  the list it de-duplicates against is the list as it is now, not as of the last commit (GPT's review of #1970): two pages
+ *       answered before React commits cannot both be "fresh", so no card appears twice and the second page ends the list. Proved on
+ *       the production helper (`appendFreshPage`), with the page's use of it checked in its source.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -25,6 +28,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
+import { appendFreshPage } from "./lib/append-fresh-page";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const DIST = path.join(ROOT, "dist", "public");
@@ -262,4 +266,25 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     }
   });
 }
+
+test("C6: two pages answered before a commit cannot both be fresh, and the page de-duplicates through that helper", async () => {
+  const a = { id: "a" }, b = { id: "b" }, c = { id: "c" };
+  const shown = { current: [a] };
+  // GPT's sequence: [b], then [b] again, both before any render.
+  assert.deepEqual(appendFreshPage(shown, [b]), [b]);
+  assert.deepEqual(appendFreshPage(shown, [b]), [], "the second answer brings nothing new: the list ends");
+  assert.deepEqual(shown.current.map((x) => x.id), ["a", "b"], "one card per recipe");
+  // A page that repeats an id inside itself, and one that is partly new.
+  assert.deepEqual(appendFreshPage(shown, [c, c, a]), [c]);
+  assert.deepEqual(shown.current.map((x) => x.id), ["a", "b", "c"]);
+  // A page with nothing new leaves the list as the same array, so nothing re-renders for it.
+  const before = shown.current;
+  appendFreshPage(shown, [a, b]);
+  assert.equal(shown.current, before);
+
+  const src = fs.readFileSync(path.join(ROOT, "client/src/pages/recipes/RecipesListPage.tsx"), "utf8");
+  assert.match(src, /appendFreshPage\(itemsRef, next\)/, "loadMore de-duplicates through the helper, against the ref");
+  assert.doesNotMatch(src, /itemsRef\.current\s*=\s*items\b/, "a render must not overwrite the ref with an older list");
+  assert.doesNotMatch(src, /setItems\(\s*\(prev\)/, "pages are not appended to a list the ref has not seen");
+});
 
