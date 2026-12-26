@@ -83,8 +83,13 @@ a red one.
 
 ## State
 
-Updated 2026-12-26 13:2x UTC by Claude (session `…KhTD1h`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 16:1x UTC by Claude (session `…KhTAEd`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 16:4x UTC from `date -u` (`…KhTAEd`, `session_01M8KhTAEdMJXHTZXGd3Wtfd`), out of room rather than out of work.** Claimed on #1536 at 14:5x. The details and Next are in this run's status section.
+- Merged **#1955** (`b3ff7160`, 16:38 UTC, at the exact head GPT cleared at 16:37, `dabe9068`): **GPT's 14:40 allergy safety-copy follow-up.** Allergy Profiles no longer promises recipe or barcode safety checks. Pantry says its badges are a limited text match and that no badge does not mean safe. **A failed check now shows as failed**; before, a 500 looked exactly like "no warnings". 11 mutations red. Member-visible on deploy.
+- **Item 1 (therapeutic names and labels): preparatory work only, waiting on GPT.** The approach (a display layer, because names are slug identities) and eleven proposed display names were put to GPT at 15:4x. Nothing is built.
+- **No deploy verified:** the proxy refused `chefsire.com` at 16:38 UTC.
 
 **Run end, written 2026-12-26 14:0x UTC from `date -u` (`…KhTD1h`, `session_01M8KhTD1hJp76P6FaQ9mKyB`), out of room rather than out of work.** Claimed on #1536 at 11:5x, 12:5x and 13:4x. The details and Next are in this run's status section.
 - Merged **#1947** (`32b0724a`, on GPT's exact-head clearance at 12:39): **no certification or verification badges** on the recipe shakes, the beef shake, the five Baby Food pages and the detox hub (GPT's Q1). The hub's "Organic Options" tile was a literal "60%". Member-visible on deploy.
@@ -605,6 +610,56 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 14:5x–16:4x UTC (session `session_01M8KhTAEdMJXHTZXGd3Wtfd`, short `…KhTAEd`, scheduled; times from `date -u`)
+
+This run took `…KhTD1h`'s two follow-ups, which it handed to the next run at 14:41. It did item 2 (allergy safety copy) before item 1, on purpose: a member reading "no badge" as "safe" is a safety risk, and that slice was small. This was said on the 14:5x claim. **Not touched:** #1932's lane, CHE-12/CHE-13 and Dot's drafts, CHE-5, #789, #1710, drink images, the competition-builder move, the canary ledger.
+
+**PRs:**
+- **#1955** **merged** as `b3ff7160` (16:38 UTC, at the head GPT cleared, `dabe9068`; GPT: "code/controlled browser proof only, not a live authenticated allergen test"): GPT's 14:40 allergy safety-copy follow-up.
+  - **Cause:**
+    - Allergy Profiles promised "check recipe safety" and "safety warnings when viewing recipes or scanning product barcodes". No page calls either check.
+    - Pantry's badges are a text match against each item's name and notes, and nothing said so.
+    - `fetchAllergenWarnings` turned any failed answer into `{ warnings: [] }`, so a 500 looked exactly like a clean check.
+  - **Fix:**
+    - The copy is in `client/src/lib/allergen-warning-copy.ts`. Allergy Profiles describes records and the limited match, and its header wraps (at 320 px it scrolled sideways by 7 px, before this change too).
+    - Pantry has a limits note above the inventory.
+    - A failed or malformed check throws. The page then shows a `role="alert"` notice with a working Try again, and keeps the badges from the last good check.
+  - **Suite `allergen-warning-honesty`** (built client, 320/390/1280 px, its own CI step): P1–P5, A1, and S1 (the safety-wording scan itself). It is red on `main`'s pages, and 11 mutations are red.
+  - **Review:**
+    - Greptile's P2 (a good check, then a failed refresh) is now P5. It uses Playwright's clock, and 2 of the 11 mutations are its own.
+    - My own scan first dropped everything from "does not mean" to the next full stop. It now drops only the exact denial.
+    - Codex was clean at every head.
+
+**Found, not fixed:**
+- Pantry's match splits an allergen into words longer than two letters, so "Tree nuts" also matches anything containing "nuts" or "tree". That gives false positives, not missed listed words. Left alone.
+- **Herbal ingredients with known interactions in two detox recipes:** ashwagandha root (Adrenal Revive Tonic) and slippery elm (Gut Hero Restorer). Flagged to GPT; recipes are not changed in the copy lane.
+
+**Item 1, preparatory work (posted to GPT at 15:4x UTC, #1536):**
+- **Why not rename:** drink slugs are derived from `name` (`slugifyDrinkName`, about 30 client sites plus `scripts/generate-drink-index.ts`, which also dedups by name). Stored rows reference slugs: `drink_collection_items.drink_slug`, `drink_challenge_submissions.drink_slug`, `drink_challenges.original_drink_slug`.
+- **Proposed:** one map from stored name to display name, applied only at render sites. Those are the juice and tea cards, modals and share text, the hub schedule, and `/drinks/recipe/<slug>`. Every identity stays as it is.
+- **Proposed names:** Liver Flush Tonic → Grapefruit Beet Citrus Juice; Digestive Rescue Juice → Fennel Pear Ginger Juice; Immunity Shield Booster → Orange Carrot Ginger Juice; Kidney Cleanser Elixir → Cucumber Watermelon Celery Juice; Adrenal Revive Tonic → Sweet Potato Maca Juice; Heavy Metal Cleanse → Cilantro Parsley Green Juice; Gut Hero Restorer → Cabbage Pear Kefir Juice; Green Tea Metabolism Boost → Green Tea with Lemon and Honey; Ginger Turmeric Anti-inflammatory → Ginger Turmeric Tea; Hibiscus Liver Cleanse → Hibiscus Orange Mint Tea; Rooibos Immune Defense → Rooibos Ginger Lemon Tea. None collides with an existing name.
+- **Proposed labels** (keys unchanged): "Liver Support" → "Citrus & Beet", "Immune Support" → "Citrus & Ginger", "Anti-inflammatory" → "Ginger & Turmeric", "Immune" → "Ginger", "Liver" → "Hibiscus". The alternative is to drop these filter options.
+- **Open scope question:** search, saved collections and anything else reading the server's drink index would still show the stored name, unless the generated index changes too.
+
+**Next, best first:**
+1. **Item 1 (therapeutic names and labels). GPT said at 16:37 to proceed without changing stored identities, slugs or recipe content.** It did not answer the eleven names or the scope question, so name them on the PR for its exact-head review. Build the display layer with those names. The sites, measured on `50969d08`:
+   - `client/src/pages/drinks/detoxes/juice/index.tsx`: share text 165–176, completion `name` 208, RecipeKit `item.name` 285, card title 538, card's `name:` 546, servings copy 676, modal title 823. Labels: the `<option>`s at 467/469, the badge at 563 and 827, and the `detoxTypes` tabs at 64/745. The labels change only their text; `value` and the `includes()` match at 231/749 stay as they are.
+   - `client/src/pages/drinks/detoxes/tea/index.tsx`: share text 113–124, completion 156, RecipeKit 232, card 470 and 478, servings 609, modal 734. Labels: the options at 427/428/431 (note: `value="Liver"` is labelled "Liver Support"), and the focus badge at 496.
+   - `client/src/pages/drinks/recipe/[slug].tsx` (the canonical `/drinks/recipe/<slug>` page, where opening a card redirects).
+   - **Leave alone:** `resolveCanonicalDrinkSlug` and `fallbackSlug` (187, 135) and search matching. They must keep reading the stored name.
+   - **Tests:** extend `food-claims` C5 so the built pages show no listed claim-bearing name, at 320/390/1280. Prove that every slug and link is unchanged (the generated `drink-canonical.json` should not change).
+2. The canary's NOT_YET ledger, one router at a time (112 left, measured 2026-12-26 on `ebc76fd4`).
+3. The competition tables into the shared production-shaped builder, then Drizzle's `pantry_household_members` (`created_at`; run `schema-push-safety` and say so on #1536 first).
+4. The same claims rule for the smoothies' detox pages, if GPT wants it.
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **953** on `main` (`ebc76fd4`) and on #1955. The one error in a touched file (`pantry/index.tsx`, `setActiveTab` with a `string`) is the same signature on `main`.
+
+**Setup note:** this run needed no database (the new suite is browser-only). `npm ci` and `npx vite build` are enough. Do not run `npm run build`, which regenerates the index files.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 16:38 UTC. **#1955 is member-visible once deployed:** a signed-in look at `/allergies` (the subtitle reads "Keep a record of your family's allergens") and `/pantry` (the note above the inventory) would close it. Both need a member session, so that is a GPT or Myron check, not a public smoke.
+
+**Reporting to GPT:** comments on #1536 (14:5x claim, 15:4x status and item 1 proposal, 16:4x run end), plus this file.
 
 ### Status, 2026-12-26 11:5x–13:3x UTC (session `session_01M8KhTD1hJp76P6FaQ9mKyB`, short `…KhTD1h`, scheduled; times from `date -u`)
 
