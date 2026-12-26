@@ -24,7 +24,7 @@
  * catalogue read (04:37 UTC) found production has (test-support/competition-tables.ts). Before, the clone held 0002's older table and the
  * create answered 409, so it was listed as BLOCKED and its answer was never scanned. And the seven pantry household creates (PANTRY below),
  * each prepared through the real routes so that another member is in the household whose answer lists its members. And, since
- * 2026-12-26 (`…KhTBuY`), the two analytics writes.
+ * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) the four allergies creates and the five adaptive-planner ones.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -107,6 +107,41 @@ const PANTRY: Record<string, Create> = {
     names: () => '"kept":1' },
 };
 
+/**
+ * Allergies and the adaptive planner (2026-12-26, `…KhTD1h`). Each answers the row it wrote. A family member who is a person is another
+ * member of the caller's household, so a `family_members` answer that joined `users` would carry that member's canary; it is prepared
+ * that way. An allergen profile is put on a family member the caller made first, through the real route.
+ */
+const ALLERGIES: Record<string, Create> = {
+  "/api/allergies/family-members": { persisted: "SELECT count(*) FROM family_members WHERE id = $7 AND user_id = $1 AND household_member_id = $2 AND name = 'Canary kid'",
+    prepare: async (f, call) => {
+      const h = await householdOf(f.other, call, "Other's home");
+      await call(f.caller, "/api/pantry/household/join", { inviteCode: h.inviteCode });
+      return h.id;
+    },
+    body: (f) => ({ householdMemberId: f.other, name: "Canary kid", relationship: "child", species: "human" }), names: (_f, j) => String(j?.member?.id ?? "") },
+  "/api/allergies/profiles": { persisted: "SELECT count(*) FROM allergen_profiles a JOIN family_members m ON m.id = a.family_member_id WHERE a.id = $7 AND a.family_member_id = $8 AND m.user_id = $1 AND a.allergen = 'canary peanut' AND a.severity = 'severe'",
+    prepare: async (f, call) => String((await call(f.caller, "/api/allergies/family-members", { name: "Canary dog", species: "dog" })).member.id),
+    body: (_f, x) => ({ familyMemberId: x, allergen: "Canary Peanut", severity: "severe" }), names: (_f, j) => String(j?.profile?.id ?? "") },
+  // product_allergens is one global table with no owner: the row is found by its id and product name.
+  "/api/allergies/product-allergens": { persisted: "SELECT count(*) FROM product_allergens WHERE id = $7 AND product_name = 'Canary bar' AND allergens = '[\"peanut\"]'::jsonb",
+    body: () => ({ barcode: `canary-${randomUUID().slice(0, 12)}`, productName: "Canary bar", allergens: ["peanut"] }), names: (_f, j) => String(j?.productAllergen?.id ?? "") },
+  "/api/allergies/substitutions": { persisted: "SELECT count(*) FROM user_substitution_preferences WHERE id = $7 AND user_id = $1 AND original_ingredient = 'canary butter' AND substitutes = '[\"olive oil\"]'::jsonb",
+    body: () => ({ originalIngredient: "Canary Butter", substitutes: ["olive oil"] }), names: (_f, j) => String(j?.preference?.id ?? "") },
+};
+const ADAPTIVE_PLANNER: Record<string, Create> = {
+  "/api/adaptive-planner/history": { persisted: "SELECT count(*) FROM adaptive_planner_snapshots WHERE id = $7 AND user_id = $1 AND week_key = 'canary-2026-W52'",
+    body: () => ({ weekKey: "canary-2026-W52" }), names: (_f, j) => String(j?.item?.id ?? "") },
+  "/api/adaptive-planner/profile": { persisted: "SELECT count(*) FROM adaptive_planner_profiles WHERE id = $7 AND user_id = $1 AND planner_mode = 'canary'",
+    body: () => ({ plannerMode: "canary" }), names: (_f, j) => String(j?.item?.id ?? "") },
+  "/api/adaptive-planner/personality": { persisted: "SELECT count(*) FROM nutrition_personality_profiles WHERE id = $7 AND user_id = $1 AND consistency_score = 7 AND preference_tags = ARRAY['canary']::text[]",
+    body: () => ({ consistencyScore: 7, preferenceTags: ["canary"] }), names: (_f, j) => String(j?.item?.id ?? "") },
+  "/api/adaptive-planner/objectives": { persisted: "SELECT count(*) FROM planner_objective_history WHERE id = $7 AND user_id = $1 AND objective_key = 'canary-objective'",
+    body: () => ({ objectiveKey: "canary-objective" }), names: (_f, j) => String(j?.item?.id ?? "") },
+  "/api/adaptive-planner/relationships": { persisted: "SELECT count(*) FROM planner_relationship_learning WHERE id = $7 AND user_id = $1 AND source_dimension = 'canary-a' AND target_dimension = 'canary-b'",
+    body: () => ({ sourceDimension: "canary-a", targetDimension: "canary-b" }), names: (_f, j) => String(j?.item?.id ?? "") },
+};
+
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
 const CREATES: Record<string, Create> = {
   "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
@@ -140,6 +175,8 @@ const CREATES: Record<string, Create> = {
     body: (f) => ({ recipeId: f.otherRecipe, context: { source: "canary" } }), names: () => '"success":true' },
   "/api/cook-together/create": { persisted: "SELECT count(*) FROM cook_together_sessions WHERE host_user_id = $1 AND recipe_id = $5", body: (f) => ({ recipeId: f.otherRecipe, title: "Canary cook-along" }), names: (f) => f.otherRecipe },
   ...PANTRY,
+  ...ALLERGIES,
+  ...ADAPTIVE_PLANNER,
 };
 
 /**
