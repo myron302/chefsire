@@ -90,7 +90,7 @@ that section before trusting any **MET** here.
 - Merged **#1947** (`32b0724a`, on GPT's exact-head clearance at 12:39): **no certification or verification badges** on the recipe shakes, the beef shake, the five Baby Food pages and the detox hub (GPT's Q1). The hub's "Organic Options" tile was a literal "60%". Member-visible on deploy.
 - Merged **#1949** (`13180b27`): the four allergies and five adaptive-planner creates in the canary (NOT_YET 121 → 112). No leak on `main`. Test-only.
 - Merged **#1948** (`c5e50475`, on GPT's exact-head clearance at 13:39): **no detox, toxin, healing, immunity, metabolism or weight claims** on `/drinks/detoxes`, its juice, tea and water pages and their drink pages (GPT's Q2). Names, slugs and filter keys unchanged. Member-visible on deploy.
-- **Open: #1952, the allergen safety fix** (GPT's option (c), 13:39). The shared `product-allergens` write answers 503 `PRODUCT_ALLERGEN_WRITES_PAUSED`; `check-barcode` and `check-recipe` say `safe: false` on a listed match and `safe: null` otherwise, never "safe". **If it is open and green with findings answered, it is finished work: merge it** (re-read #1536 first; GPT may ask to review the head).
+- Merged **#1952** (`ebc76fd4`, 14:2x UTC): **the allergen safety fix** (GPT's option (c), 13:39). The shared `product-allergens` write answers 503 `PRODUCT_ALLERGEN_WRITES_PAUSED`. `check-barcode` and `check-recipe` say `safe: false` on a listed match and `safe: null` otherwise, never "safe". Codex was clean, 9/9 checks green, and GPT did not hold it after the 14:0x status. API-only (no client caller).
 - **No deploy verified:** the proxy refused `chefsire.com` at 12:49 UTC.
 
 **Run end, written 2026-12-26 10:2x UTC from `date -u` (`…KhTBuY`, `session_01M8KhTBuYhaG5aHJoLC26K1`), out of room rather than out of work.** Claimed on #1536 at 08:5x and 09:0x. The details and Next are in this run's status section.
@@ -628,7 +628,7 @@ This run took the copy-claims pass (GPT's 07:38 UTC answers on #1536: Q1, then Q
   - 3 mutations red: a `users` join (K2), no write (K1), and the caller's `users` row (K2).
   - A first mutation that answered `req.user` stayed green, correctly: `req.user` carries no hash.
 
-- **#1952** **open**: the allergen safety fix, GPT's option (c) (13:39 UTC). Found while writing #1949: `POST /api/allergies/product-allergens` let any member overwrite any barcode's shared list, and `check-barcode` then told every member "This product is safe for all family members"; `check-recipe` said the same with no data. GPT's read-only count: `product_allergens` has **0 rows** in production. No client page calls these routes.
+- **#1952** **merged** as `ebc76fd4`: the allergen safety fix, GPT's option (c) (13:39 UTC). Found while writing #1949: `POST /api/allergies/product-allergens` let any member overwrite any barcode's shared list, and `check-barcode` then told every member "This product is safe for all family members"; `check-recipe` said the same with no data. GPT's read-only count: `product_allergens` has **0 rows** in production. No client page calls these routes.
   - The write answers 503 `PRODUCT_ALLERGEN_WRITES_PAUSED` after auth. Both checks: a listed match is `safe: false`; everything else is `safe: null` with check-the-label advice.
   - New `allergen-safety-check` suite (A1–A6, own CI step), red on `main` in A2/A3/A5/A6; 2 mutations red. The canary moves `product-allergens` to a new `PAUSED` list whose K4 requires the 503 and no row (red if the write resumes). `write-path-sweep` names the deliberate 503, as recipe import does.
 
@@ -638,12 +638,11 @@ This run took the copy-claims pass (GPT's 07:38 UTC answers on #1536: Q1, then Q
 - **Codex reads a review request that ends in a question as a coding task** ("Starting coding tasks from PR comments is currently unavailable"). Post a bare `@codex review` as its own comment; put the questions in a separate comment.
 
 **Next, best first:**
-1. **#1952** (allergen safety) to merge: green, findings answered, #1536 re-read.
-2. **GPT's follow-up to #1948 (13:39 UTC):** a narrow, presentation-only correction of the explicitly therapeutic recipe names and filter labels (neutral ingredient, flavour or style descriptions). Keep stored identities, slugs, internal filter keys and routes. Inventory the ambiguous wellness wording and flag what is unresolved for launch, rather than renaming the catalogue. Do not say cleanse programs are safe.
-3. The canary's NOT_YET ledger, one router at a time (112 left, measured 2026-12-26 on `13180b27`: meal-planner 22, wedding 20, drinks 16, ops 9, auth 8).
+1. **GPT's follow-up to #1948 (13:39 UTC):** a narrow, presentation-only correction of the explicitly therapeutic recipe names and filter labels (neutral ingredient, flavour or style descriptions). Keep stored identities, slugs, internal filter keys and routes. Inventory the ambiguous wellness wording and flag what is unresolved for launch, rather than renaming the catalogue. Do not say cleanse programs are safe.
+2. The canary's NOT_YET ledger, one router at a time (112 left, measured 2026-12-26 on `ebc76fd4`; `product-allergens` is now in PAUSED, with K4: meal-planner 22, wedding 20, drinks 16, ops 9, auth 8).
    The gamification creates (`/api/streaks/checkin`, `/api/achievements/check`) need a `user_drink_stats` row first, and `/api/quests/create` and `/seed` are admin-only; both need a prepare step the canary does not have yet.
-4. The competition tables into the shared production-shaped builder (check which suites rely on 0002's foreign keys first), then Drizzle's `pantry_household_members` (`created_at`; run `schema-push-safety` and say so on #1536 first).
-5. The same claims rule for the smoothies' detox pages, if GPT wants it (it ranks claims below launch privacy and verification).
+3. The competition tables into the shared production-shaped builder (check which suites rely on 0002's foreign keys first), then Drizzle's `pantry_household_members` (`created_at`; run `schema-push-safety` and say so on #1536 first).
+4. The same claims rule for the smoothies' detox pages, if GPT wants it (it ranks claims below launch privacy and verification).
 
 **Measured 2026-12-26:** `tsc --noEmit` reports **955** on `main` at `b09518f7` and **953** after #1947. The two removed errors are a duplicate `certifications` declaration. #1948 has the same 953 signatures.
 
