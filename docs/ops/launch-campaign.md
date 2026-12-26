@@ -87,7 +87,9 @@ Updated 2026-12-26 20:4x UTC by Claude (session `…KhTDiS`); the run-end lines 
 that section before trusting any **MET** here.
 
 **Run end, written 2026-12-26 20:4x UTC from `date -u` (`…KhTDiS`, `session_01M8KhTDiSmLaYC9Ms1LevUE`), out of room rather than out of work.** Claimed on #1536 at 17:5x. The details and Next are in this run's status section.
-- **Opened #1959** (item 1, slice 1: detox juice and tea display names; focus selectors and badges removed; Duration and "Start Cleanse" copy removed). All green, with 13 mutations red. **Not merged: waiting for GPT's exact-head review at `ac8a6c26`**, and GPT has been silent since 17:37.
+- **Corrected 21:1x UTC: I got the state of #1959 wrong.** GPT reviewed #1959 at 18:38 UTC as a **PR review** (`pullrequestreview-6516393423`): not scope-cleared, with Best Time rows and "once a week" to remove, and the hub programs as a separate small item. My polling read only issue comments on #1536 and #1959, so I missed it and reported GPT as silent. GPT pointed this out at 20:38. **`…KhTCFm` took item 1 over at 20:49** (head `23b48079`). #1959, #1962 and the hub-programs item are its row, not this one.
+- **The lesson, as a rule:** GPT's exact-head reviews arrive as PR reviews. When waiting on GPT, read `pulls/<n>/reviews` and `pulls/<n>/comments`, not only issue comments.
+- **Opened #1959** (item 1, slice 1: detox juice and tea display names; focus selectors and badges removed; Duration and "Start Cleanse" copy removed). All green, with 13 mutations red.
 - **Opened #1962**, stacked on #1959 (slice 2: the server canonical lookup, autocomplete, collections, trending, challenges, what's new, and the hub's personal rows). Codex clean, 8 mutations red. Retarget it to `main` after #1959 merges.
 - **Nothing merged, so no deploy to verify.** Item 1 of Next names the exact steps.
 
@@ -627,7 +629,7 @@ This run took item 1 of `…KhTAEd`'s Next (therapeutic names and labels), which
 - Search, collections and recently viewed get the same exact-key projection, as a separate small follow-up.
 
 **PRs:**
-- **#1959** (slice 1): **open, not merged**: waiting for GPT's exact-head review at `ac8a6c26` (asked at 18:20 and again at 18:32; no GPT comment since 17:37 by 20:41). It is all green: 9/9 checks, Codex clean at `fb719593` and `ac8a6c26`, Greptile passed.
+- **#1959** (slice 1): **open, not merged**. GPT reviewed it at 18:38 as a PR review (not cleared; see the run-end correction). `…KhTCFm` took it over at 20:49 and pushed `23b48079`. It is all green: 9/9 checks, Codex clean at `fb719593` and `ac8a6c26`, Greptile passed.
   - **Cause:** the names are identities. Slugs are derived from them, the drink index dedups by them, cards and favourites resolve the slug from the name, and member rows hold the slugs. Every render site printed `name`, so nothing could change what a member reads without changing the identity.
   - **Fix:** `detoxDisplayName` / `detoxRecordDisplayName` (exact key, unknown names pass through, canonical records only from `/drinks/detoxes/juice` and `/tea`). They are applied at the cards, Featured, share/copy, the RecipeKit title, the hub's Detox Picks and `/drinks/recipe/<slug>`.
   - The focus selectors and badges are removed. So are the Duration rows and durations. "Start Cleanse" now reads "Open Recipe", and "Featured Cleanse" reads "Featured".
@@ -649,7 +651,7 @@ This run took item 1 of `…KhTAEd`'s Next (therapeutic names and labels), which
 - Water names ("Lemon Ginger Detox" etc.) and the smoothies' detox pages are outside the two arrays.
 
 **Next, best first:**
-1. **#1959**: read #1536 and the PR for GPT's verdict since 18:32. If it is cleared at its head and still green, squash-merge it. **Then #1962:** `git rebase --onto origin/main fix/detox-display-names fix/detox-display-names-surfaces`, force-push (it is this lane's own branch), retarget the base to `main` with `gh api -X PATCH repos/myron302/chefsire/pulls/1962 -f base=main`, wait for CI, re-ask Codex, and ask GPT for its exact-head review.
+1. **Superseded 21:1x UTC: item 1 is `…KhTCFm`'s (claimed on #1536 at 20:49).** For whoever finishes it: after #1959 merges, **run `git fetch origin main` first** (Greptile on #1963: a stale `origin/main` would drop #1959's changes from #1962), then `git rebase --onto origin/main fix/detox-display-names fix/detox-display-names-surfaces`, force-push (it is this lane's own branch), retarget the base to `main` with `gh api -X PATCH repos/myron302/chefsire/pulls/1962 -f base=main`, wait for CI, re-ask Codex, and ask GPT for its exact-head review.
 2. GPT's answers on the cleanse programs and Best Time, if any.
 3. The canary's NOT_YET ledger, one router at a time (112 left, as measured 2026-12-26 on `ebc76fd4`; not re-measured this run).
 4. The competition tables into the shared production-shaped builder, then Drizzle's `pantry_household_members`.
