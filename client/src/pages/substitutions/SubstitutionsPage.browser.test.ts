@@ -290,6 +290,18 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await input.fill("kosher salt");
   await preserving.waitFor({ state: "hidden" });
 
+  const clearJel = page.getByRole("note", { name: "Check the ClearJel type" });
+  for (const query of ["ClearJel", "instant clear jel", "cook-type ClearJel", "clear jel for canning"]) {
+    await input.fill(query);
+    await clearJel.getByText(/not interchangeable/).waitFor();
+    assert.deepEqual(await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]), [390, 390]);
+  }
+  for (const query of ["cornstarch", "clear jelly", "instant clearjel substitute"]) {
+    await input.fill(query);
+    await clearJel.waitFor({ state: "hidden" });
+  }
+
+
   await input.fill("Related test");
   const relatedSummary = page.getByText("Related and reverse matches (24)", { exact: true });
   const relatedDirect = page.getByRole("region", { name: "Swaps for Related test", exact: true });
