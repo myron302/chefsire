@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
-  Heart, Plus, AlertTriangle, Shield, User, Crown, Edit, Trash2,
+  Heart, Plus, AlertTriangle, Info, Shield, User, Crown, Edit, Trash2,
   Calendar, Stethoscope, FileText, ChevronRight
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { ALLERGY_PROFILES_INFO, ALLERGY_PROFILES_INFO_TITLE, ALLERGY_PROFILES_SUBTITLE } from "@/lib/allergen-warning-copy";
 
 type FamilyMember = {
   id: string;
@@ -366,14 +367,14 @@ export default function AllergiesDashboard() {
     <div className="max-w-7xl mx-auto px-4 py-8">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h1 className="text-4xl font-bold flex items-center gap-3">
               <Heart className="w-10 h-10 text-red-500" />
               Allergy Profiles
             </h1>
             <p className="text-muted-foreground mt-2">
-              Manage allergen profiles for your family and check recipe safety
+              {ALLERGY_PROFILES_SUBTITLE}
             </p>
           </div>
           <Dialog open={showAddMemberDialog} onOpenChange={setShowAddMemberDialog}>
@@ -516,13 +517,10 @@ export default function AllergiesDashboard() {
         <Card className="bg-gradient-to-r from-red-50 to-pink-50 border-red-200">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
-              <Shield className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-              <div className="text-sm">
-                <p className="font-medium text-red-900 mb-1">Safety First</p>
-                <p className="text-red-800">
-                  Add family members and their allergen profiles to get safety warnings when viewing recipes
-                  or scanning product barcodes. We'll highlight ingredients that may cause allergic reactions.
-                </p>
+              <Info className="w-5 h-5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-sm" data-allergy-info>
+                <p className="font-medium text-red-900 mb-1">{ALLERGY_PROFILES_INFO_TITLE}</p>
+                <p className="text-red-800">{ALLERGY_PROFILES_INFO}</p>
               </div>
             </div>
           </CardContent>

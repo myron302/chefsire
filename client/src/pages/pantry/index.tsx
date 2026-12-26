@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
-  Package, Plus, ScanLine, ChefHat, Calendar, Users, ShoppingCart
+  Package, Plus, ScanLine, ChefHat, Calendar, Users, ShoppingCart, AlertTriangle, Info
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import CookingToolsReference from "@/components/meal-planner/CookingToolsReference";
 import { useToast } from "@/hooks/use-toast";
+import { PANTRY_ALLERGEN_CHECK_FAILED, PANTRY_ALLERGEN_MATCH_LIMITS } from "@/lib/allergen-warning-copy";
 import {
   addItemsToGroceryList,
   addScannedPantryItem,
@@ -109,10 +110,17 @@ export default function PantryDashboard() {
   });
 
   // Fetch allergen warnings for pantry items
-  const { data: allergenWarningsData } = useQuery({
+  // A failed check keeps the badges from the last check that worked (react-query keeps that data) and says the check failed.
+  const {
+    data: allergenWarningsData,
+    isError: allergenCheckFailed,
+    refetch: retryAllergenCheck,
+    isFetching: allergenCheckRunning,
+  } = useQuery({
     queryKey: ["/api/allergies/pantry/check"],
     queryFn: fetchAllergenWarnings,
     refetchInterval: 60000, // Refresh every minute
+    retry: 1,
   });
 
   const allergenWarnings = normalizeAllergenWarningsResponse(allergenWarningsData);
@@ -383,6 +391,34 @@ export default function PantryDashboard() {
         </TabsList>
 
         <TabsContent value="inventory">
+          <div className="mb-4 space-y-3" data-allergen-notices>
+            {allergenCheckFailed && (
+              <div
+                role="alert"
+                data-allergen-check-failed
+                className="flex flex-col gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 sm:flex-row sm:items-start"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="flex-1 min-w-0">{PANTRY_ALLERGEN_CHECK_FAILED}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 self-start"
+                  disabled={allergenCheckRunning}
+                  onClick={() => { void retryAllergenCheck(); }}
+                >
+                  {allergenCheckRunning ? "Checking..." : "Try again"}
+                </Button>
+              </div>
+            )}
+            <div
+              data-allergen-match-limits
+              className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="min-w-0">{PANTRY_ALLERGEN_MATCH_LIMITS}</p>
+            </div>
+          </div>
           <div data-items-section>
             <PantryInventorySection
               filteredItems={filteredItems}
