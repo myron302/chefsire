@@ -22,6 +22,17 @@ import {
   type RecipeSearchFilters,
 } from "./lib/recipeSearchApi";
 
+/** One card per recipe id: a page that repeats an id (a random provider page can) must not show the same recipe twice. */
+function uniqueById(list: RecipeItem[]): RecipeItem[] {
+  const seen = new Set<string>();
+  return list.filter((item) => {
+    const key = String(item.id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
   const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
   return keys.every((key) => JSON.stringify(a[key] ?? []) === JSON.stringify(b[key] ?? []));
@@ -38,6 +49,9 @@ export default function RecipesListPage() {
   const [isFetchingNext, setIsFetchingNext] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<RecipeItem[]>([]);
+  // What is on screen, for the next page's de-duplication (loadMore runs from an observer callback, outside the render).
+  const itemsRef = React.useRef<RecipeItem[]>([]);
+  itemsRef.current = items;
   const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
   const [hasMore, setHasMore] = React.useState(true);
@@ -84,7 +98,7 @@ export default function RecipesListPage() {
       // from an earlier visit and Apply would run it again (Greptile, #1893).
       setFilterQuery("");
       if (hasStructuredFilters) startNewSearch("", source);
-      else startRandom(source); // initial random
+      else startDefault(source); // initial list
     }
     return () => {
       // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
@@ -114,7 +128,7 @@ export default function RecipesListPage() {
     setFilterQuery(term);
     setSourceFilter(source);
     if (term || hasStructuredFilters) startNewSearch(term, source);
-    else startRandom(source);
+    else startDefault(source);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addressSearch]);
 
@@ -140,7 +154,7 @@ export default function RecipesListPage() {
       startNewSearch(term, source);
     } else {
       // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
-      startRandom(source);
+      startDefault(source);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
@@ -177,8 +191,10 @@ export default function RecipesListPage() {
             signal: controller.signal,
           });
       if (!isCurrent()) return;
-      setItems(first);
-      setHasMore(intent.kind === "random" || first.length === DEFAULT_PAGE_SIZE);
+      setItems(uniqueById(first));
+      // A random page from the provider has more behind it. ChefSire's own random sample does not: it is at most one page of the
+      // visible recipes, so asking again only shuffles the same ones (and appended them again, as duplicates, without end).
+      setHasMore(intent.kind === "random" ? intent.source !== "chefsire" : first.length === DEFAULT_PAGE_SIZE);
       if (intent.kind === "search") setOffset(first.length);
     } catch (e: any) {
       if (!isCurrent()) return;
@@ -195,6 +211,14 @@ export default function RecipesListPage() {
 
   function startRandom(source: ContentSourceFilter = sourceFilter) {
     return startFirstPage({ kind: "random", source });
+  }
+
+  // The list shown with no search and no filter. With every source, or the provider's, that is the random page it always was. With
+  // ChefSire's own recipes only it is the finite list: every recipe the viewer may see, in one order, a page at a time, to its end
+  // (GPT, #1536, 2026-12-26 03:38 ET). "Random" still gives a random sample of them.
+  function startDefault(source: ContentSourceFilter = sourceFilter) {
+    if (source === "chefsire") return startNewSearch("", source);
+    return startRandom(source);
   }
 
   function startNewSearch(term: string, source: ContentSourceFilter = sourceFilter) {
@@ -221,10 +245,16 @@ export default function RecipesListPage() {
             signal: controller.signal,
           });
       if (!isCurrent()) return;
-      setItems((prev) => [...prev, ...next]);
+      const shown = new Set(itemsRef.current.map((item) => String(item.id)));
+      const fresh = uniqueById(next).filter((item) => !shown.has(String(item.id)));
+      setItems((prev) => [...prev, ...fresh]);
       if (intent.kind === "search") {
         setOffset((prev) => prev + next.length);
         setHasMore(next.length === DEFAULT_PAGE_SIZE);
+      } else if (!fresh.length) {
+        // A random page that brings nothing new is the end: the provider (or ChefSire's own recipes, with the provider off) has no
+        // more to give, and asking again would repeat the same request without end.
+        setHasMore(false);
       }
     } catch (e: any) {
       if (isCurrent()) setErr(e?.message || "Something went wrong");
@@ -245,7 +275,7 @@ export default function RecipesListPage() {
     setLocation(recipesListHref(q, sourceFilter), { replace: true });
     if (q.trim()) startNewSearch(q);
     else if (hasStructuredFilters) startNewSearch("");
-    else startRandom();
+    else startDefault();
   };
 
   // "Random" shows unfiltered recipes, so the search goes from the box and the address with it. Before, the address kept the
@@ -263,7 +293,7 @@ export default function RecipesListPage() {
     if (q.trim() || hasStructuredFilters) {
       startNewSearch(q, source);
     } else {
-      startRandom(source);
+      startDefault(source);
     }
   };
 

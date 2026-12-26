@@ -139,31 +139,80 @@ export class RecipeService {
         .limit(searchParams.pageSize || 24)
         .offset(searchParams.offset || 0);
 
-      return results.map((recipe) => ({
-        id: recipe.id,
-        title: recipe.title,
-        ingredients: recipe.ingredients,
-        instructions: recipe.instructions,
-        cookTime: recipe.cookTime,
-        servings: recipe.servings,
-        difficulty: recipe.difficulty,
-        nutrition: recipe.nutrition,
-        calories: recipe.calories,
-        protein: recipe.protein,
-        carbs: recipe.carbs,
-        fat: recipe.fat,
-        fiber: recipe.fiber,
-        source: "local",
-        imageUrl: recipe.imageUrl,
-        cuisine: recipe.cuisine,
-        mealType: recipe.mealType,
-        averageRating: recipe.averageRating,
-        reviewCount: recipe.reviewCount,
-      }));
+      return results.map(RecipeService.localRecipeRow);
     } catch (error) {
       console.error("Local recipe search error:", error);
       return [];
     }
+  }
+
+  /**
+   * ChefSire's own recipes with no search term, as a finite list: the visible rows that match the structured filters, in one fixed
+   * order (title, then id), one page at a time, with the true number of matching rows.
+   *
+   * This is what the Recipes list shows when the source is ChefSire only (or the provider is switched off). Before it, that list was
+   * served by the provider-mixing branch of `searchRecipes`: up to three recipes picked at random from an arbitrary ten, only those
+   * with a picture, nothing at all unless three such existed, `pageSize` ignored and every later page empty (GPT, #1536, 2026-12-26
+   * 03:38 ET). With `random`, the same visible rows come in random order instead: the "Random" button's sample, at most `pageSize`.
+   *
+   * Unlike `searchLocalRecipes`, a database failure is thrown, not answered as "no recipes": an empty list with a total of 0 would
+   * be a made-up answer.
+   */
+  static async browseLocalRecipes(
+    db: any,
+    params: {
+      cuisines?: string[];
+      diets?: string[];
+      mealTypes?: string[];
+      pageSize: number;
+      offset: number;
+      viewerId?: string | null;
+      random?: boolean;
+    }
+  ): Promise<{ total: number; recipes: any[] }> {
+    const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+    // As in searchLocalRecipes: `recipes` records no diet, so a diet choice matches no ChefSire recipe.
+    if (wanted(params.diets).length) return { total: 0, recipes: [] };
+    const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, params.viewerId)];
+    const cuisines = wanted(params.cuisines);
+    const mealTypes = wanted(params.mealTypes);
+    if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
+    if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
+    const where = and(...conditions);
+
+    const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(recipes).where(where);
+    const rows = await db
+      .select()
+      .from(recipes)
+      .where(where)
+      .orderBy(...(params.random ? [sql`random()`] : [recipes.title, recipes.id]))
+      .limit(params.pageSize)
+      .offset(params.random ? 0 : params.offset);
+    return { total: Number(total), recipes: rows.map(RecipeService.localRecipeRow) };
+  }
+
+  private static localRecipeRow(recipe: any) {
+    return {
+      id: recipe.id,
+      title: recipe.title,
+      ingredients: recipe.ingredients,
+      instructions: recipe.instructions,
+      cookTime: recipe.cookTime,
+      servings: recipe.servings,
+      difficulty: recipe.difficulty,
+      nutrition: recipe.nutrition,
+      calories: recipe.calories,
+      protein: recipe.protein,
+      carbs: recipe.carbs,
+      fat: recipe.fat,
+      fiber: recipe.fiber,
+      source: "local",
+      imageUrl: recipe.imageUrl,
+      cuisine: recipe.cuisine,
+      mealType: recipe.mealType,
+      averageRating: recipe.averageRating,
+      reviewCount: recipe.reviewCount,
+    };
   }
 
   /**
