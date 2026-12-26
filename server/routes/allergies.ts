@@ -421,7 +421,20 @@ router.delete("/profiles/:id", requireAuth, async (req: Request, res: Response) 
 // RECIPE & PRODUCT SAFETY CHECKS
 // ============================================================
 
-// Check if recipe is safe for all family members
+/**
+ * These checks can say that a listed allergen IS present (`safe: false`). They can never say that something is safe: the recipe and
+ * product allergen lists are incomplete, and the product list was written by members (GPT, #1536, 2026-12-26 13:39 UTC, option (c)).
+ * So every other outcome (no family, no profiles, no allergen data, no listed match) is `safe: null`, with advice to check for themselves.
+ */
+const ALLERGEN_CHECK_UNKNOWN = {
+  noProfiles: "No allergens are tracked for your family yet, so nothing was checked.",
+  recipeNoData: "ChefSire has no allergen information for this recipe. Check every ingredient yourself.",
+  recipeNoMatch: "None of your family's tracked allergens is in this recipe's allergen list. That list may be incomplete: check every ingredient yourself.",
+  productNoData: "ChefSire has no allergen information for this product. Check the label.",
+  productNoMatch: "None of your family's tracked allergens is in this product's allergen list. That list may be incomplete: check the label.",
+} as const;
+
+// Check a recipe against the family's tracked allergens
 router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -439,11 +452,7 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .where(eq(familyMembers.userId, userId));
 
     if (members.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No family members to check",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get all allergen profiles
@@ -458,11 +467,7 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .where(inArray(allergenProfiles.familyMemberId, memberIds));
 
     if (profiles.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No allergens tracked",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get recipe allergens
@@ -473,6 +478,9 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .limit(1);
 
     const recipeAllergenList = recipeAllergenData?.allergens || [];
+    if (recipeAllergenList.length === 0) {
+      return res.json({ safe: null, hasSevereWarning: false, message: ALLERGEN_CHECK_UNKNOWN.recipeNoData, warnings: [] });
+    }
 
     // Check for matches
     const warnings: any[] = [];
@@ -493,11 +501,11 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
     });
 
     res.json({
-      safe: warnings.length === 0,
+      safe: warnings.length === 0 ? null : false,
       hasSevereWarning,
       warnings,
       message: warnings.length === 0
-        ? "This recipe is safe for all family members"
+        ? ALLERGEN_CHECK_UNKNOWN.recipeNoMatch
         : `Warning: This recipe contains allergens for ${warnings.length} family ${warnings.length === 1 ? "member" : "members"}`,
     });
   } catch (error) {
@@ -519,11 +527,7 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .where(eq(familyMembers.userId, userId));
 
     if (members.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No family members to check",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     const memberIds = members.map(m => m.id);
@@ -537,11 +541,7 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .where(inArray(allergenProfiles.familyMemberId, memberIds));
 
     if (profiles.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No allergens tracked",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get product allergens
@@ -552,16 +552,14 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .limit(1);
 
     if (!productAllergenData) {
-      return res.json({
-        safe: null,
-        message: "Product allergen information not available",
-        warnings: [],
-        note: "This product hasn't been scanned yet. Please add allergen info if available.",
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.productNoData, warnings: [] });
     }
 
     const productAllergenList = productAllergenData.allergens || [];
     const mayContain = productAllergenData.mayContain || [];
+    if (productAllergenList.length === 0 && mayContain.length === 0) {
+      return res.json({ safe: null, hasSevereWarning: false, productName: productAllergenData.productName, message: ALLERGEN_CHECK_UNKNOWN.productNoData, warnings: [] });
+    }
 
     // Check for matches
     const warnings: any[] = [];
@@ -586,12 +584,12 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
     });
 
     res.json({
-      safe: warnings.length === 0,
+      safe: warnings.length === 0 ? null : false,
       hasSevereWarning,
       warnings,
       productName: productAllergenData.productName,
       message: warnings.length === 0
-        ? "This product is safe for all family members"
+        ? ALLERGEN_CHECK_UNKNOWN.productNoMatch
         : `Warning: This product has allergens for ${warnings.length} family ${warnings.length === 1 ? "member" : "members"}`,
     });
   } catch (error) {
@@ -600,8 +598,22 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
   }
 });
 
+/**
+ * Paused (GPT, #1536, 2026-12-26 13:39 UTC). `product_allergens` is one table shared by every member, with no owner, and this route let
+ * any member overwrite any barcode's list -- an empty list included -- which `check-barcode` then read for everyone. It answers 503 and
+ * writes nothing. The handler below is kept, unreachable, so that resuming is a deliberate change, not a rewrite.
+ */
+export const PRODUCT_ALLERGEN_WRITES_PAUSED = "PRODUCT_ALLERGEN_WRITES_PAUSED";
+const productAllergenWritesPaused = true;
+
 // Add product allergen info (when scanning a new product)
 router.post("/product-allergens", requireAuth, async (req: Request, res: Response) => {
+  if (productAllergenWritesPaused) {
+    return res.status(503).json({
+      code: PRODUCT_ALLERGEN_WRITES_PAUSED,
+      message: "Adding product allergen information is paused. Nothing was saved.",
+    });
+  }
   try {
     const { barcode, productName, allergens, mayContain } = req.body;
 

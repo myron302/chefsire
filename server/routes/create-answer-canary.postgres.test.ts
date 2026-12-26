@@ -24,7 +24,8 @@
  * catalogue read (04:37 UTC) found production has (test-support/competition-tables.ts). Before, the clone held 0002's older table and the
  * create answered 409, so it was listed as BLOCKED and its answer was never scanned. And the seven pantry household creates (PANTRY below),
  * each prepared through the real routes so that another member is in the household whose answer lists its members. And, since
- * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) the four allergies creates and the five adaptive-planner ones.
+ * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) three allergies creates and the five adaptive-planner ones; the fourth,
+ * `product-allergens`, is PAUSED below and K4 proves its refusal.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -123,9 +124,6 @@ const ALLERGIES: Record<string, Create> = {
   "/api/allergies/profiles": { persisted: "SELECT count(*) FROM allergen_profiles a JOIN family_members m ON m.id = a.family_member_id WHERE a.id = $7 AND a.family_member_id = $8 AND m.user_id = $1 AND a.allergen = 'canary peanut' AND a.severity = 'severe'",
     prepare: async (f, call) => String((await call(f.caller, "/api/allergies/family-members", { name: "Canary dog", species: "dog" })).member.id),
     body: (_f, x) => ({ familyMemberId: x, allergen: "Canary Peanut", severity: "severe" }), names: (_f, j) => String(j?.profile?.id ?? "") },
-  // product_allergens is one global table with no owner: the row is found by its id and product name.
-  "/api/allergies/product-allergens": { persisted: "SELECT count(*) FROM product_allergens WHERE id = $7 AND product_name = 'Canary bar' AND allergens = '[\"peanut\"]'::jsonb",
-    body: () => ({ barcode: `canary-${randomUUID().slice(0, 12)}`, productName: "Canary bar", allergens: ["peanut"] }), names: (_f, j) => String(j?.productAllergen?.id ?? "") },
   "/api/allergies/substitutions": { persisted: "SELECT count(*) FROM user_substitution_preferences WHERE id = $7 AND user_id = $1 AND original_ingredient = 'canary butter' AND substitutes = '[\"olive oil\"]'::jsonb",
     body: () => ({ originalIngredient: "Canary Butter", substitutes: ["olive oil"] }), names: (_f, j) => String(j?.preference?.id ?? "") },
 };
@@ -191,6 +189,17 @@ const BLOCKED: Record<string, string> = {
   // Empty since 2026-12-26: `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
 };
 
+/**
+ * Creates that are paused on purpose, called with a body that would succeed if they were not. Each must refuse with its code and write
+ * nothing (K4), and its answer is scanned like any other (K2). Counted as covered by K3. Moving one back to CREATES is resuming it.
+ */
+const PAUSED: Record<string, { code: string; body: () => Record<string, unknown>; unwritten: string }> = {
+  // GPT, #1536 2026-12-26 13:39 UTC: any member could overwrite the shared allergen list that check-barcode reads for everyone.
+  "/api/allergies/product-allergens": { code: "PRODUCT_ALLERGEN_WRITES_PAUSED",
+    body: () => ({ barcode: "canary-paused-barcode", productName: "Canary bar", allergens: ["peanut"] }),
+    unwritten: "SELECT count(*) FROM product_allergens WHERE barcode = 'canary-paused-barcode'" },
+};
+
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
 
 if (!PG_URL) {
@@ -246,6 +255,7 @@ if (!PG_URL) {
   };
 
   const results = new Map<string, { status: number; text: string; named: boolean; rows: number; leaks: string[] }>();
+  const pausedResults = new Map<string, { status: number; code: string; rows: number; text: string; leaks: string[] }>();
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -277,6 +287,18 @@ if (!PG_URL) {
       const rows = Number((await local.query(typed, [caller, other, otherPost, otherComment, otherRecipe, callerPost, id, x])).rows[0].count);
       results.set(route, { status: r.status, text: text.replace(/\s+/g, " ").slice(0, 300), named: Boolean(id) && text.includes(id), rows, leaks: await canary.scan(text, caller) });
     }
+    for (const [route, paused] of Object.entries(PAUSED)) {
+      const caller = await member("canary-paused");
+      const r = await fetch(base() + route, {
+        method: "POST", headers: { ...testAuthHeader(caller), "content-type": "application/json" }, body: JSON.stringify(paused.body()),
+        redirect: "manual", signal: AbortSignal.timeout(15_000),
+      });
+      const text = await r.text();
+      let code = "";
+      try { code = String(JSON.parse(text)?.code ?? ""); } catch { /* not JSON */ }
+      const rows = Number((await local.query(paused.unwritten)).rows[0].count);
+      pausedResults.set(route, { status: r.status, code, rows, text: text.replace(/\s+/g, " ").slice(0, 300), leaks: await canary.scan(text, caller) });
+    }
   });
 
   test.after(async () => {
@@ -293,15 +315,23 @@ if (!PG_URL) {
   });
 
   test("K2 no create's answer carries a password hash, or another member's phone or email, to the member who made it", () => {
-    const leaks = [...results].flatMap(([route, r]) => r.leaks.map((what) => `${route}: ${what}`));
+    const leaks = [...results, ...pausedResults].flatMap(([route, r]) => r.leaks.map((what) => `${route}: ${what}`));
     assert.deepEqual(leaks, []);
   });
 
   test("K3 every parameterless POST is called here or listed in NOT_YET, and NOT_YET lists nothing that is gone", () => {
     assert.ok(parameterless.length >= 144, `only ${parameterless.length} parameterless POST paths -- the walk stopped seeing routers`);
-    const covered = new Set([...Object.keys(CREATES), ...Object.keys(BLOCKED), ...NOT_YET]);
+    const covered = new Set([...Object.keys(CREATES), ...Object.keys(BLOCKED), ...Object.keys(PAUSED), ...NOT_YET]);
     assert.deepEqual(parameterless.filter((p) => !covered.has(p)), [], "a new parameterless POST: add it to CREATES with a valid body, or to NOT_YET");
     assert.deepEqual([...covered].filter((p) => !parameterless.includes(p)), [], "listed but no longer served: remove it");
-    assert.deepEqual(NOT_YET.filter((p) => p in CREATES || p in BLOCKED), [], "in two lists");
+    assert.deepEqual(NOT_YET.filter((p) => p in CREATES || p in BLOCKED || p in PAUSED), [], "in two lists");
+    assert.deepEqual(Object.keys(PAUSED).filter((p) => p in CREATES || p in BLOCKED), [], "paused and also a create");
+  });
+
+  test("K4 every paused create refuses with its code and writes nothing", () => {
+    const wrong = [...pausedResults].filter(([route, r]) => r.status !== 503 || r.code !== PAUSED[route].code || r.rows !== 0)
+      .map(([route, r]) => `${route} -> ${r.status} code=${r.code} rows=${r.rows}: ${r.text}`);
+    assert.deepEqual(wrong, []);
+    assert.equal(pausedResults.size, Object.keys(PAUSED).length);
   });
 }
