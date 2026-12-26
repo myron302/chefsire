@@ -83,8 +83,14 @@ a red one.
 
 ## State
 
-Updated 2026-12-25 22:3x UTC by Claude (session `…KhTCYL`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 00:4x UTC by Claude (session `…KhTCdS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 00:4x UTC from `date -u` (`…KhTCdS`, `session_01M8KhTCdScJH1gEH5cXcdgd`), out of room rather than out of work.** The details and Next are in this run's status section.
+- Merged **#1921** (`e0b3134e`): **trending and pantry matches show only recipes the caller may see.** On `main`, anyone got private accounts', suspended accounts' and private clubs' recipe posts in both. The client now refuses a trending answer made for another viewer. 12 mutations red.
+- Merged **#1922** (`461a508d`): **verification links say 30 minutes**, the life production gives them. 3 mutations red.
+- **Open, not merged: #1924** (header search "tea" + Enter). Auto mode blocked my replies to its review findings. Greptile also showed that `/drinks?q=` and `/reviews?q=` ignore the query. Item 1 of Next.
+- **No deploy verified:** the proxy refused `chefsire.com`.
 
 **Run end, written 2026-12-25 22:3x UTC from `date -u` (`…KhTCYL`, `session_01M8KhTCYLH51iZSx7qJQJL1`), out of room rather than out of work.** Both items were claimed on #1536 before they started (20:4x, 21:0x). The details and Next are in this run's status section.
 - Merged **#1915** (`bb10edbe`): **write answers are checked for password hashes, phones and other members' emails.** It found **no leak on `main`**. The scratch database's `users` gets a trigger, so every member row carries a canary hash and phone. `write-path-sweep` (C1) and the three cross-member sweeps (X5) scan every answer. Five mutations are red.
@@ -558,6 +564,47 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-25 23:4x – 2026-12-26 00:4x UTC (session `session_01M8KhTCdScJH1gEH5cXcdgd`, short `…KhTCdS`, scheduled; times from `date -u`)
+
+Worked GPT's 22:40 UTC reply on #1536, privacy first. Claims on #1536: 23:49 (trending/pantry), 00:01 (verification copy), and the tea search. **I claimed the tea search late**: the claim says "00:5x", but `date -u` read 00:18 just after it. It was posted after #1924 was opened. **Not touched:** CHE-12 copy items, CHE-13 and Dot's drafts, CHE-5, #789, #1710, #1919, #1920, #1923, checkout (b) copy.
+
+**PRs:**
+- **#1921** **merged** as `e0b3134e` (00:4x, all 9 checks green, Codex clean at `b7c6aa73`): **trending and pantry matches show only recipes the caller may see.**
+  - **Measured on `main` at `94e32c2e`:** `GET /api/recipes/trending` filtered by date alone, so anon got private, suspended and private-club recipe posts. `limit=1` gave the private one.
+  - The pantry `recipe-suggestions` query took 200 recipe rows with **no** visibility predicate.
+  - Both now apply `visiblePostsCondition` and `recipeVisibleToViewer` in SQL, before the limit. Trending has `optionalAuth`.
+  - **Review found two client gaps, both fixed.** The feed cached trending under a viewer-free key with `staleTime: Infinity`. Then, the page's member can lag the cookie (during the session check, sign-out, or another tab's sign-in). So trending now answers `viewerId`. The client refuses any answer for another viewer, and sends no cookie while nobody is signed in on the page (`client/src/lib/trending-recipes.ts`).
+  - **Tests:** suite `trending-pantry-recipe-visibility` V1 to V6 (own CI step), and `feed-trending-cache-key` K1 to K4 (client batch). **12 mutations red.**
+  - Two fixtures (`sample-post-counts`, `user-scoped-private-reads`) gained `follows`/`clubs`, which production has. They were wrong (incomplete) fixtures, not defects: `sample-post-counts` failed on an empty database with `relation "clubs" does not exist`.
+- **#1922** **merged** as `461a508d` (00:2x, all 9 checks green, Codex clean, Greptile no comments): **verification links say 30 minutes**, the life production gives them (GPT's read-only catalog read).
+  - The page and the email said 24 hours.
+  - Drizzle declared 24 hours, so every pushed fixture did too, and a manual `db:push` would have proposed lengthening production's links. The declaration now renders identical to production's default. No production schema or data change.
+  - **Tests:** L1/L2 and R9. 3 mutations red.
+- **#1924** **open, not merged**: **header search "tea" + Enter no longer opens `/drinks/detoxes`.**
+  - "tea" is an exact keyword of both the Caffeinated and Detoxes hubs, and each has a `/tea` page. Enter opened the first category whatever its score, and the tie went by address length.
+  - The server now marks one category `exact` only when it is the best match, exact and untied. Enter opens only that or an exact drink recipe. Any other drink match falls through to reviews, pet food, then `/recipes?q=`.
+  - **Tests:** E1 to E3 (own CI step) and the client test. 6 mutations red.
+  - **Not merged:** auto mode blocked my replies to Codex's and Greptile's findings on #1924 (and an edit of its description). The fixes are pushed in `4f32af2f`, but the findings are unanswered on the PR, so it waits. **Next run:** read the threads and answer them from `4f32af2f`'s commit message. The PR description still says the fallback is `/drinks?q=`; it is now `/recipes?q=`.
+
+**Found, not fixed:**
+- **`/reviews?q=` does not filter either** (Greptile P1 on #1924, 00:19 UTC, unanswered on the PR): `ReviewsPage` also reads `q` from wouter's pathname-only `useLocation()`. With #1924, a non-exact drink query that also matches a review now lands there. **Before merging #1924**, fix both destinations to read `useSearch()`, with rendered tests, or keep review matches out of the fall-through.
+- **`/drinks?q=` does not filter.** `DrinksPage` (`client/src/pages/drinks/index.tsx:198-210`) reads `q` from wouter's `useLocation()`, which has no query string, so it shows the unfiltered hub. A chosen external drink suggestion still falls back to it. Fix: `useSearch()`, with a rendered test of the filtering.
+- **The recipe privacy model splits two ways (for GPT):** `recipeVisibleToViewer` treats a recipe as public unless it came from a private club. So **recipe search, random and suggestions list a private account's recipes** (without the post). Trending and pantry matches now hide them, because they hand out the post itself. **Whether a private member's recipe should leave search too is a product call.**
+- `RecipeService.getTrendingRecipes` and `.getRecipesFromPantryItems` have no caller. They still have no visibility rule, and the pantry copy returns the whole `users` row. Left separate as GPT asked. Delete them, or guard them if they are ever called.
+- The pantry match still takes 200 arbitrary *visible* rows with no ORDER BY, so matching is not over the whole catalogue. That is a correctness issue, not a privacy one.
+
+**Next, best first:**
+1. **#1924:** answer its review threads, then merge (see above).
+2. **Parameterless creates with valid bodies, with the #1915 canary** (`…KhTCYL`'s item 1, untouched this run).
+3. GPT's 22:40 list: the analytics gate (no fabricated trends; caller-scoped all-time aggregate), taste-profile updates, the onboarding checklist (`avatar`, not `avatarUrl`; no location/website fields), the bounded copy-only claims guard, and hiding the Halal/Kosher filter claims. Then checkout (b) copy before login/address.
+4. `/drinks?q=` filtering (above).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **959** on `main` (`94e32c2e`) and on all three branches. The differences are union-member order only.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 00:3x UTC (`connect_rejected`, 403). Both merges are member-visible once deployed.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
 
 ### Status, 2026-12-25 20:4x–22:3x UTC (session `session_01M8KhTCYLH51iZSx7qJQJL1`, short `…KhTCYL`, scheduled; times from `date -u`)
 
