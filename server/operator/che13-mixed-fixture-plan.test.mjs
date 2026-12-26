@@ -207,3 +207,52 @@ for (const action of [null, {}, "bad\0action", "bad\uD800action"]) {
     assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /method text/);
   });
 }
+
+function measuredCorrection() {
+  const { fixture, packet } = inputs();
+  packet.version = "che13-synthetic-mixed-v2";
+  const source = fixture.buckets[0].rows[3];
+  source.ratio = "Incorrect synthetic fraction";
+  source.context = "fixture baking";
+  source.components = [{ item: "synthetic Meal X", amount: "½", unit: "test cup" }];
+  source.diet_tags = ["fixture-only"];
+  source.provenance = ["fixture debug tag"];
+  packet.changes.push({ kind: "correct", ownerId: source.ingredient_id, rowId: source.id,
+    beforeRowSha: fingerprint(source), replacement: { text: "Synthetic measured correction",
+      ratio: "2 test cups", components: [{ item: "synthetic Meal Y", amount: 2, unit: "test cup" }],
+      method: { action: "Combine for fixture" } } });
+  return { fixture, packet, source };
+}
+test("mixed v2 rekeys the same synthetic row, preserves scope and verifies exact readback", () => {
+  const { fixture, packet, source } = measuredCorrection();
+  const pin = pins(fixture, packet);
+  const result = planMixedFixture(fixture, packet, pin);
+  const actual = result.projected.buckets[0].rows[3];
+  assert.deepEqual(actual,{ ...source, ...packet.changes.at(-1).replacement,
+    signature: "synthetic measured correction | fixture baking",
+    signature_hash: digest("synthetic measured correction | fixture baking") });
+  assert.deepEqual([result.proof.enriched,result.proof.inserted,result.proof.corrected],[2,1,1]);
+  assert.equal(result.proof.productionAuthority,false);
+  assert.equal(verifyFixtureObservation(fixture,packet,pin,materialize(result.projected)).syntheticMatch,true);
+});
+for (const [name, corrupt, error] of [
+  ["legacy v1", (f,p)=>p.version="che13-synthetic-mixed-v1", /fields/],
+  ["stale before row", (f,p)=>p.changes.at(-1).beforeRowSha="0".repeat(64), /stale/],
+  ["wrong owner", (f,p)=>p.changes.at(-1).ownerId=f.buckets[1].owner.id, /Wrong/],
+  ["repeat within packet", (f,p)=>p.changes.push(p.changes.at(-1)), /repeated/],
+  ["replacement supplies dietary tags", (f,p)=>p.changes.at(-1).replacement.diet_tags=[], /fields/],
+  ["replacement supplies a signature", (f,p)=>p.changes.at(-1).replacement.signature="forged", /fields/],
+  ["correction to unmeasured component", (f,p)=>delete p.changes.at(-1).replacement.components[0].amount, /Incomplete/],
+  ["existing destination", (f,p)=>{ const r=f.buckets[0].rows[4];r.signature="synthetic measured correction | fixture baking";r.signature_hash=digest(r.signature); }, /reserved/],
+  ["late insert into a freed original key",(f,p,s)=>{
+    const i=p.changes.splice(-2,1)[0];i.row.text=s.text;i.row.signature=s.signature;i.row.signature_hash=s.signature_hash;
+    p.changes.push(i);
+  }, /Colliding/],
+  ["late correction into earlier insert key",(f,p,s)=>{
+    s.context=""; p.changes.at(-1).beforeRowSha=fingerprint(s);p.changes.at(-1).replacement.text=p.changes.at(-2).row.text;
+  }, /reserved/],
+]) test(`mixed v2 rejects ${name}`, () => {
+  const { fixture, packet, source } = measuredCorrection();
+  corrupt(fixture,packet,source);
+  assert.throws(()=>planMixedFixture(fixture,packet,pins(fixture,packet)),error);
+});
