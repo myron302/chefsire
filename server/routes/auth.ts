@@ -514,7 +514,7 @@ function forgotPasswordForm(error?: string) {
   return `<p>Enter the email address of your ChefSire account and we'll email you a link to choose a new password.</p>
 ${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
 <form method="POST" action="/api/auth/forgot-password">
-<label>Email address<br><input type="email" name="email" autocomplete="email" required maxlength="255" style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<label>Email address<br><input type="email" name="email" autocomplete="email" required maxlength="255" style="box-sizing:border-box;width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
 <button type="submit" style="padding:.5rem 1rem">Email me a link</button>
 </form>
 <p><a href="/login">Back to sign in</a></p>`;
@@ -525,7 +525,7 @@ function resetPasswordForm(token: string, error?: string) {
 ${error ? `<p role="alert" style="color:#b00020">${escapeHtml(error)}</p>` : ""}
 <form method="POST" action="/api/auth/reset-password">
 <input type="hidden" name="token" value="${escapeHtml(token)}">
-<label>New password<br><input type="password" name="password" minlength="${MIN_PASSWORD_LENGTH}" autocomplete="new-password" required style="width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
+<label>New password<br><input type="password" name="password" minlength="${MIN_PASSWORD_LENGTH}" autocomplete="new-password" required style="box-sizing:border-box;width:100%;padding:.5rem;margin:.25rem 0 1rem"></label>
 <button type="submit" style="padding:.5rem 1rem">Save new password</button>
 </form>`;
 }
