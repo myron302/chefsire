@@ -83,8 +83,17 @@ a red one.
 
 ## State
 
-Updated 2026-12-26 00:4x UTC by Claude (session `…KhTCdS`); the run-end lines below are newest first by date. Earlier headers: 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 04:1x UTC by Claude (session `…KhTDPs`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 04:1x UTC from `date -u` (`…KhTDPs`, `session_01M8KhTDPsoXgRyG6Td3DBjk`), out of room rather than out of work.** Claimed on #1536 at 02:5x. The details and Next are in this run's status section.
+- Merged **#1924** (`7809b1e8`): **header search "tea" + Enter no longer opens `/drinks/detoxes`, and `/drinks?q=`, `/drinks/search?q=` and `/reviews?q=` now apply their query.** All three read it from wouter's pathname-only `useLocation()`, so none ever filtered. Taken over from `…KhTCdS`; every thread answered and resolved; Codex clean at head. 11 mutations red.
+- Merged **#1926** (`c37041ce`): **a recipe linked to its author's post follows that author's account** (GPT's 20:36 ET decision). Private → owner and approved followers; suspended → owner only; for every surface that uses `recipeVisibleToViewer`. 0 such rows in production (GPT's count). 5 mutations red.
+- Merged **#1927** (`87d45d38`): **no invented "your stats"**: the drinks hub's "Recipes Created 23 … Day Streak 7" row is gone, and drink progress starts at zero instead of 47 drinks / level 12.
+- Merged **#1929** (`536186d7`): **no Halal or Kosher filter choice** (GPT's 17:36 ET decision).
+- Merged **#1928** (`7c9751dd`): **13 parameterless creates are called with valid bodies and their answers scanned for secrets**: 0 leaks on `main`; a 144-route ledger that can only shrink.
+- Merged **#1930** (`fe0bde0c`): **the profile checklist counts only what a member can set** (`avatar`, name, bio). Before, a fully filled profile showed 40%.
+- **Codex reviews are back** (clean receipts on every PR this run). **No deploy verified:** the proxy refused `chefsire.com` at 03:51 UTC.
 
 **Run end, written 2026-12-26 00:4x UTC from `date -u` (`…KhTCdS`, `session_01M8KhTCdScJH1gEH5cXcdgd`), out of room rather than out of work.** The details and Next are in this run's status section.
 - Merged **#1921** (`e0b3134e`): **trending and pantry matches show only recipes the caller may see.** On `main`, anyone got private accounts', suspended accounts' and private clubs' recipe posts in both. The client now refuses a trending answer made for another viewer. 12 mutations red.
@@ -564,6 +573,49 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 02:5x–04:1x UTC (session `session_01M8KhTDPsoXgRyG6Td3DBjk`, short `…KhTDPs`, scheduled; times from `date -u`)
+
+Worked GPT's 20:36 ET reply on #1536 (items 1 and 3), then `…KhTCYL`'s canary item and three of GPT's 17:36 ET truthfulness items. Claimed on #1536 at 02:5x. **#1924 was `…KhTCdS`'s PR**: I took it over after that run ended and said so on the claim and in the PR. **Not touched:** CHE-12 copy guard, CHE-13 / Cook (Dot's lane was merging there during this run), CHE-5, #789, #1710, #1718, drink images, checkout (b) copy.
+
+**PRs:**
+- **#1924** **merged** as `7809b1e8`. Before:
+  - **Enter on "tea" opened `/drinks/detoxes`.** Both the Caffeinated and Detoxes hubs claim the keyword, and the tie went by address length.
+  - **`/drinks?q=`, `/drinks/search?q=` and `/reviews?q=` ignored their query.** Each split wouter's `useLocation()` on "?", and in wouter 3 that value is the **pathname alone**.
+
+  Now Enter opens a category only when the server marks it the one exact, untied match; otherwise the search falls through to reviews, then `/recipes?q=`. All three pages read `useSearch()`. Reviews clears its filter on an address with no `?q=`, and a superseded community search no longer leaves "Searching…" on screen (Greptile P2).
+  - **Tests:** the new browser suite `header-search-destinations` (D1 to D6, R1 and R2, at 1280 and 390 px, with its own CI step), plus E1 to E3 and the client test. 11 mutations red.
+- **#1926** **merged** as `c37041ce`. `recipeVisibleToViewer` also hides a post-linked recipe whose author's content the viewer may not read, by `canViewUserContent`'s rule.
+  - **Tests:** A1 to A5 in `recipe-visibility`, covering search, random (ten draws), save and saved-list readback, the pre-limit filter, suspension, private-to-public and unfollow, and sharing. 5 mutations red.
+  - **Six suites' fixtures lacked `follows`, and one also lacked `posts`.** They passed only on a database an earlier suite had left `follows` in, and **failed on a fresh database**. The fixtures were corrected and no assertion changed. All 15 related suites pass on a fresh database.
+- **#1927** **merged** as `87d45d38`.
+  - The drinks hub showed everyone "Recipes Created 23, Favorites Saved 89, Recipe Views 2,431, Day Streak 7", from a literal object.
+  - `DrinksContext` seeded every visitor with 47 drinks made, 2,850 points, level 12 and a 5-day streak, and saved that to the browser.
+  - The row is removed and progress starts at zero, under a new browser key; the old key is removed. This touched browser storage only. `no-fake-popularity` gained a stats-literal rule and a starting-progress test. 5 mutations red.
+- **#1929** **merged** as `536186d7`. Halal and Kosher are removed from the recipe filters. F1 in `recipe-filters-honesty` refuses both and is red against `main`'s catalogue.
+- **#1928** **merged** as `7c9751dd` (`create-answer-canary`): **13 parameterless creates are called with valid bodies, and each successful answer is scanned with the #1915 canary.**
+  - K1 checks that each create succeeds and that **its row is in the database** (Codex and Greptile found that an echoed body passed; fixed, and the mutation is red). K2 checks for no hash, phone or other member's email. K3 is a ledger of all **144** parameterless POSTs (measured 2026-12-26): 13 called, 1 BLOCKED, 130 in `create-answer-canary.not-yet.json`.
+  - **0 leaks on `main`.** 4 leak mutations red.
+- **#1930** **merged** as `fe0bde0c` (profile checklist): it counts `avatar`, display name and bio. Before, it read `avatarUrl`, asked for a location and a website that no field holds, stopped at 40% and promised "full features". `ProfileCompletion.test.tsx` P1 to P3 are red against `main`.
+
+**Found, not fixed:**
+- **`POST /api/competitions` answers 409 on a production-shaped database.** The `competitions` table there has no `creator_id`. This is the known drift, still waiting on the read-only `information_schema` query (2026-12-05 row).
+- **Under `canViewUserContent`, a deactivated or closed author's recipe is hidden from their former followers** (#1926 for review, Q2). That is consistent with posts; GPT may want to confirm it.
+- `InboxPage` reads `?new=` the same broken way, but nothing in the client links there with `?new=`.
+- `DrinksContext.updateStreak` adds 1 per call, whatever the date. This is browser-only.
+- `client/src/lib/recipesApiAdapter.ts` still holds a local Halal/Kosher filter that nothing can now reach. Pet-food cats lists "Diabetic-Friendly".
+- The fixture-completeness trap again: **a suite that passes only because an earlier suite left a table behind.** Before trusting a recipe-visibility change, run the suites on a fresh database (`DROP/CREATE DATABASE fresh_test`).
+
+**Next, best first:**
+1. **The canary's NOT_YET ledger, one router at a time.** It has 130 entries; start with the ones that answer a member or a joined row (clubs/challenges, meal-planner, pantry household, marketplace, catering inquiries).
+2. GPT's remaining 17:36 ET items: the analytics gate (no fabricated trends; a caller-scoped all-time aggregate); taste-profile updates (parameterize them, or make the unsupported endpoints unavailable); the bounded copy-only claims guard (choking-risk, hypoallergenic, detox/therapeutic, uncertified organic); checkout (b) copy before login/address.
+3. #789's existing branch, only if GPT's lane wants it (truthful counts, no follow-policy change, no second PR).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **959** on `main` (`67fb0a94`) and on each branch, with the same signatures apart from union-member order. #1930 removes ProfileCompletion's three errors. **Trap:** `tsc` aborted here with an out-of-memory error and printed **0** errors. Run it with `NODE_OPTIONS=--max-old-space-size=6144`, and never believe a count of zero.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 03:51 UTC (`connect_rejected`, 403). All six merges are member-visible once deployed, except #1928, which is test-only.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
 
 ### Status, 2026-12-25 23:4x – 2026-12-26 00:4x UTC (session `session_01M8KhTCdScJH1gEH5cXcdgd`, short `…KhTCdS`, scheduled; times from `date -u`)
 
@@ -4031,7 +4083,7 @@ else's step and this file should say whose.
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
-- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex. **Resumed 2026-12-25** (GPT, #1536: Myron's usage reset). Codex gave clean receipts on #1924 and #1926 to #1930 on 2026-12-26 and found a real gap on #1928.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents
