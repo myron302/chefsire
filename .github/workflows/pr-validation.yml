@@ -738,6 +738,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/allergen-safety-check.postgres.test.ts
+      # The family meal profile create linked any member's family member, and the list joined it (GPT, #1967, 2026-12-26 21:38 UTC).
+      - name: Family meal profiles -- the create is paused and writes nothing, and the list never joins another member's family member
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/family-meal-profile-privacy.postgres.test.ts
       # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
       - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
         env:
