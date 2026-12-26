@@ -60,7 +60,7 @@ export const infusedWaters: DetoxRecipe[] = [
   {
     id: 'water-3',
     name: 'Lemon Ginger Detox',
-    description: 'Warming and cleansing for metabolism support',
+    description: 'Warming lemon and ginger infusion',
     waterType: 'Metabolic',
     flavorProfile: 'Spicy & Citrus',
     infusionTime: '1-2 hours',
@@ -71,7 +71,7 @@ export const infusedWaters: DetoxRecipe[] = [
       vitamins: 'C'
     },
     ingredients: ['Lemon (1 whole sliced)', 'Fresh Ginger (2 inch sliced)', 'Cayenne Pepper (pinch)', 'Warm Water (32 oz)'],
-    benefits: ['Metabolism Boost', 'Digestive Aid', 'Anti-inflammatory', 'Immune Support'],
+    benefits: ['Digestive Aid', 'Warming'],
     difficulty: 'Easy',
     prepTime: 3,
     rating: 4.6,
@@ -127,7 +127,7 @@ export const infusedWaters: DetoxRecipe[] = [
       electrolytes: 'Low'
     },
     ingredients: ['Orange (1/2 sliced)', 'Grapefruit (1/4 sliced)', 'Lime (1/2 sliced)', 'Lemon (1/2 sliced)', 'Cold Water (32 oz)'],
-    benefits: ['Vitamin C Boost', 'Energy', 'Immune Support', 'Alkalizing'],
+    benefits: ['Vitamin C Boost', 'Energy', 'Alkalizing'],
     difficulty: 'Easy',
     prepTime: 6,
     rating: 4.5,
@@ -183,7 +183,7 @@ export const infusedWaters: DetoxRecipe[] = [
       warming: 'High'
     },
     ingredients: ['Apple (1 sliced)', 'Cinnamon Stick (2)', 'Cloves (3)', 'Star Anise (1)', 'Warm Water (32 oz)'],
-    benefits: ['Blood Sugar Balance', 'Warming', 'Antioxidants', 'Comforting'],
+    benefits: ['Warming', 'Antioxidants', 'Comforting'],
     difficulty: 'Easy',
     prepTime: 4,
     rating: 4.6,
@@ -267,7 +267,7 @@ export const infusedWaters: DetoxRecipe[] = [
       antioxidants: 'High'
     },
     ingredients: ['Green Tea (1 bag)', 'Peach (1 sliced)', 'Lemon (1/4 sliced)', 'Mint (4 leaves)', 'Cold Water (32 oz)'],
-    benefits: ['Light Energy', 'Antioxidants', 'Metabolism', 'Fruity Flavor'],
+    benefits: ['Light Energy', 'Antioxidants', 'Fruity Flavor'],
     difficulty: 'Easy',
     prepTime: 5,
     rating: 4.7,

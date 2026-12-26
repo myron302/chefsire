@@ -282,3 +282,129 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
     await site.close();
   }
 });
+
+/**
+ * C4/C5 (GPT's Q2 on #1536, 2026-12-26 07:38 UTC; `…KhTD1h`): the detox pages make no affirmative claim that a drink detoxifies or
+ * cleanses the body or an organ, removes toxins or heavy metals, cures, heals, treats, relieves or prevents a condition, boosts immunity
+ * or metabolism, burns fat, or gives a weight outcome. Bounded to `/drinks/detoxes` and its juice, tea and water pages, and their data.
+ *
+ * Kept, as GPT said: route and category identifiers ("Detox", "Cleanse Programs"), recipe names and slugs, ingredients, preparation,
+ * sensory wording, and advice to consult a clinician. Left for explicit review and listed below, NOT enforced: recipe names that state a
+ * claim ("Liver Flush Tonic", "Rooibos Immune Defense", …), and the filter/category labels whose values are identifiers ("Liver Support",
+ * "Immune Support", "Anti-inflammatory", "Immune", "Liver"). Removing an entry from LEFT_FOR_REVIEW makes the guard enforce it.
+ */
+const HEALTH_CLAIM = new RegExp(
+  [
+    String.raw`\bdetoxif\w*`,
+    String.raw`\btoxins?\b`,
+    String.raw`\bheavy metals?\b`,
+    String.raw`\bchelat\w*`,
+    String.raw`\bcleans\w*\s+(the |your )?(body|liver|kidneys?|colon|blood|system|organs?)\b`,
+    String.raw`\b(liver|kidney|gallbladder|adrenal|organ|immune|immunity|nervous system)[- ](support\w*|health|function|cleans\w*|detox\w*|boost\w*|defen[cs]e|fortification)\b`,
+    String.raw`\b(blood|liver|kidney)[- ]purif\w*`,
+    String.raw`\b(immune|immunity|metabolism|metabolic)[- ](boost\w*|enhanc\w*|support)\b`,
+    String.raw`\bboosts?\s+(your\s+)?(immun\w*|metabolism)\b`,
+    String.raw`\bmetabolism\b`,
+    String.raw`\bfat[- ]burn\w*|\bburns?\s+fat\b`,
+    String.raw`\b(weight (loss|support|management)|healthy weight)\b`,
+    String.raw`\bheal(s|ing|ed)?\b`,
+    String.raw`\bcures?\b`,
+    String.raw`\banti[- ]?inflammatory\b|\binflammation\b`,
+    String.raw`\bantiviral\b`,
+    String.raw`\b(pain|allergy|bloating) relief\b`,
+    String.raw`\banti[- ]anxiety\b`,
+    String.raw`\bleaky gut\b`,
+    String.raw`\bhormone regulation\b`,
+    String.raw`\bblood (pressure|sugar)\b`,
+    String.raw`\bsedative\b`,
+    String.raw`\bcellular (protection|detox\w*|cleans\w*)\b`,
+    String.raw`\bfull[- ](body|system) reset\b`,
+    String.raw`\btotal transformation\b`,
+    String.raw`\bmaximum detox\b`,
+    String.raw`\bdeep (cellular )?cleansing\b`,
+    String.raw`\btherapeutic\b`,
+    String.raw`\bcollagen (production|support)\b`,
+  ].join("|"),
+  "i",
+);
+const DETOX_SOURCES = [
+  "client/src/data/drinks/detoxes/juice.ts", "client/src/data/drinks/detoxes/tea.ts", "client/src/data/drinks/detoxes/water.ts",
+  "client/src/pages/drinks/data/detoxes.ts", "client/src/pages/drinks/detoxes/index.tsx", "client/src/pages/drinks/detoxes/juice/index.tsx",
+  "client/src/pages/drinks/detoxes/tea/index.tsx", "client/src/pages/drinks/detoxes/water/index.tsx",
+];
+// Category labels whose values are identifiers (filters and the card's focus badge). Left for GPT's or Myron's review, not enforced.
+const LEFT_FOR_REVIEW = new Set(["Liver Support", "Immune Support", "Anti-inflammatory", "Immune", "Liver"]);
+// A source line that only names a recipe, a slug, a route or one of those identifiers is not copy and is not checked.
+const NOT_COPY = /^\s*(name|id|slug|route|detoxFocus|detoxType):\s|\{\s*time:\s*'[^']*',\s*drink:|<option value=|\bdetox(Focus|Type|Level|Intensity)\b/;
+
+async function recipeNames(): Promise<string[]> {
+  const names = new Set<string>();
+  for (const file of DETOX_SOURCES) {
+    const text = await readFile(path.join(ROOT, file), "utf8");
+    for (const m of text.matchAll(/\b(?:name|drink):\s*'([^']+)'/g)) for (const part of m[1].split(" + ")) names.add(part.trim());
+  }
+  return [...names].sort((a, b) => b.length - a.length);
+}
+
+test("C4: the detox pages' source makes no affirmative health claim", async () => {
+  const found: string[] = [];
+  for (const file of DETOX_SOURCES) {
+    const lines = (await readFile(path.join(ROOT, file), "utf8")).split("\n");
+    lines.forEach((line, i) => {
+      if (!NOT_COPY.test(line) && HEALTH_CLAIM.test(line)) found.push(`${file}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(found, []);
+  // The guard recognises the shapes it was written for, each as it was on `main`.
+  for (const shape of ["description: 'Flush toxins with optimal hydration'", "'Liver detoxification'", "'Heavy metal chelation'", "'Blood purification'",
+    "description: 'Gentle diuretic blend to support kidney function and flush toxins',", "'Immune boosting'", "'Immune Support'", "'Metabolism Boost'",
+    "'Fat burning'", "'Gut healing'", "'Anti-inflammatory'", "'Antiviral'", "'Pain relief'", "'Anti-anxiety'", "'Leaky gut support'", "'Blood Sugar Balance'",
+    "'Steep longer for stronger sedative effects'", "description: 'Comprehensive detox for full body reset',", "'Total transformation'", "'Maximum detox'",
+    "description: 'Powerful chlorophyll-rich blend for deep cellular cleansing',", "description: 'Jumpstart healthy weight goals'", "'Therapeutic'",
+    "'Collagen production'", "description: 'Liver-cleansing herbal tea with dandelion and burdock',", "description: 'Calming bedtime tea for restful sleep and nervous system support',"]) {
+    assert.match(shape, HEALTH_CLAIM, shape);
+  }
+  for (const neutral of ["description: 'Infused waters and juices for everyday sipping'", "<li>• Consult your doctor before starting</li>", "'Antioxidant rich'",
+    "Detox Hub", "Popular Cleanse Programs", "'Digestive aid'", "<li>• Continue healthy eating habits</li>", "'Hydration'", "'Sleep support'",
+    "specialInstructions: 'Consult a healthcare provider before starting any cleanse'"]) {
+    assert.doesNotMatch(neutral, HEALTH_CLAIM, neutral);
+  }
+});
+
+const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[] }[] = [
+  { route: "/drinks/detoxes", expect: /About These Drinks/, absent: [/Flush toxins/, /Organ Support/, /Weight Management/, /Full body reset/, /Total transformation/, /Detox Benefits/] },
+  { route: "/drinks/detoxes/juice", expect: /Kidney Cleanser Elixir/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/] },
+  { route: "/drinks/detoxes/tea", expect: /Chamomile Sleep Tonic/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/] },
+  { route: "/drinks/detoxes/water", expect: /Lemon Ginger Detox/, absent: [/Metabolism Boost$/m, /Blood Sugar Balance/, /Immune Support$/m] },
+  // The drink pages read the same data (through the generated canonical file), so a description fixed on the card is fixed here too.
+  { route: "/drinks/recipe/kidney-cleanser-elixir", expect: /Light, hydrating juice blend/, absent: [/flush toxins/i, /kidney function/i] },
+  { route: "/drinks/recipe/heavy-metal-cleanse", expect: /Strong green juice with herbs/, absent: [/environmental toxins/i, /Chelating/i] },
+  { route: "/drinks/recipe/lemon-ginger-detox", expect: /Warming lemon and ginger infusion/, absent: [/metabolism support/i] },
+];
+
+(built ? test : test.skip)("C5: the built detox pages show no affirmative health claim at 320, 390 and 1280 px", async () => {
+  const names = await recipeNames();
+  assert.ok(names.includes("Liver Flush Tonic") && names.includes("Beet & Carrot Liver Flush"), "recipe and schedule names were read");
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      for (const p of DETOX_PAGES) {
+        await page.goto(`${site.baseUrl}${p.route}`);
+        await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), p.expect.source, { timeout: 60_000 });
+        const text = await page.locator("body").innerText();
+        const claims = text.split("\n").map((line) => line.trim()).filter((line) => line && !LEFT_FOR_REVIEW.has(line))
+          .map((line) => names.reduce((rest, name) => rest.split(name).join(" "), line))
+          .filter((line) => HEALTH_CLAIM.test(line));
+        assert.deepEqual(claims, [], `${p.route} at ${width}px shows a health claim`);
+        for (const gone of p.absent) assert.doesNotMatch(text, gone, `${p.route} at ${width}px still shows ${gone}`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});

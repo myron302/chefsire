@@ -2,7 +2,7 @@ export const detoxTeas = [
   {
     id: 'green-detox-tea',
     name: 'Green Tea Metabolism Boost',
-    description: 'Antioxidant-rich green tea with metabolism-enhancing herbs',
+    description: 'Antioxidant-rich green tea with herbs',
     nutrition: { calories: 2, protein: 0, carbs: 0, fat: 0, fiber: 0, caffeine: 35 },
     difficulty: 'Easy',
     prepTime: 5,
@@ -19,13 +19,13 @@ export const detoxTeas = [
     brewTemp: '175°F (80°C)',
     steepTime: '3-4 minutes',
     ingredients: ['1 tsp green tea leaves', '1 cup water', '1 slice lemon', '1 tsp honey'],
-    benefits: ['Metabolism boost', 'Antioxidant rich', 'Fat burning', 'Energy enhancement'],
+    benefits: ['Antioxidant rich', 'Energy enhancement'],
     specialInstructions: 'Do not oversteep to avoid bitterness'
   },
   {
     id: 'dandelion-detox',
     name: 'Dandelion Root Cleanse',
-    description: 'Liver-cleansing herbal tea with dandelion and burdock',
+    description: 'Herbal tea with dandelion and burdock',
     nutrition: { calories: 5, protein: 0, carbs: 1, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 8,
@@ -42,13 +42,13 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '7-10 minutes',
     ingredients: ['1 tbsp dandelion root', '1 tsp burdock root', '2 cups water', '1 cinnamon stick'],
-    benefits: ['Liver detoxification', 'Digestive aid', 'Anti-inflammatory', 'Skin health'],
-    specialInstructions: 'Best consumed warm for maximum liver benefits'
+    benefits: ['Digestive aid', 'Skin health'],
+    specialInstructions: 'Best consumed warm'
   },
   {
     id: 'ginger-turmeric-blend',
     name: 'Ginger Turmeric Anti-inflammatory',
-    description: 'Warming spice blend for inflammation reduction and digestion',
+    description: 'Warming ginger and turmeric spice blend',
     nutrition: { calories: 8, protein: 0, carbs: 2, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 10,
@@ -65,13 +65,13 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '8-12 minutes',
     ingredients: ['1 inch fresh ginger', '1 tsp turmeric powder', '2 cups water', '1 tsp honey', 'pinch black pepper'],
-    benefits: ['Anti-inflammatory', 'Digestive support', 'Immune boosting', 'Pain relief'],
+    benefits: ['Digestive support', 'Warming'],
     specialInstructions: 'Add black pepper to enhance turmeric absorption'
   },
   {
     id: 'peppermint-digestive',
     name: 'Peppermint Digestive Aid',
-    description: 'Soothing mint tea for digestive comfort and bloating relief',
+    description: 'Soothing mint tea for after meals',
     nutrition: { calories: 2, protein: 0, carbs: 0, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 5,
@@ -88,13 +88,13 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '5-7 minutes',
     ingredients: ['1 tbsp fresh peppermint leaves', '1 cup water', '1 tsp fennel seeds'],
-    benefits: ['Digestive comfort', 'Bloating relief', 'Stress reduction', 'Fresh breath'],
+    benefits: ['Digestive comfort', 'Stress reduction', 'Fresh breath'],
     specialInstructions: 'Steep covered to preserve volatile oils'
   },
   {
     id: 'white-tea-antioxidant',
     name: 'White Tea Antioxidant Boost',
-    description: 'Delicate white tea with high antioxidant content for cellular protection',
+    description: 'Delicate white tea with high antioxidant content',
     nutrition: { calories: 3, protein: 0, carbs: 1, fat: 0, fiber: 0, caffeine: 25 },
     difficulty: 'Medium',
     prepTime: 7,
@@ -118,7 +118,7 @@ export const detoxTeas = [
   {
     id: 'hibiscus-liver-cleanse',
     name: 'Hibiscus Liver Cleanse',
-    description: 'Vibrant hibiscus tea with liver-supporting herbs and citrus',
+    description: 'Vibrant hibiscus tea with herbs and citrus',
     nutrition: { calories: 6, protein: 0, carbs: 2, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 8,
@@ -135,13 +135,13 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '6-8 minutes',
     ingredients: ['2 tbsp dried hibiscus', '1 cup water', '1 slice orange', '1 tsp honey', 'sprig of mint'],
-    benefits: ['Liver detoxification', 'Blood pressure support', 'Rich in vitamin C', 'Diuretic properties'],
+    benefits: ['Rich in vitamin C', 'Diuretic properties'],
     specialInstructions: 'Can be served hot or iced'
   },
   {
     id: 'chamomile-sleep-tonic',
     name: 'Chamomile Sleep Tonic',
-    description: 'Calming bedtime tea for restful sleep and nervous system support',
+    description: 'Calming bedtime chamomile tea',
     nutrition: { calories: 3, protein: 0, carbs: 1, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 6,
@@ -158,8 +158,8 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '8-10 minutes',
     ingredients: ['2 tbsp chamomile flowers', '1 cup water', '1 tsp lavender buds', '1 tsp raw honey'],
-    benefits: ['Sleep support', 'Stress reduction', 'Digestive calm', 'Anti-anxiety'],
-    specialInstructions: 'Steep longer for stronger sedative effects'
+    benefits: ['Sleep support', 'Stress reduction', 'Digestive calm'],
+    specialInstructions: 'Steep longer for a stronger flavor'
   },
   {
     id: 'matcha-energy-elixir',
@@ -181,13 +181,13 @@ export const detoxTeas = [
     brewTemp: '175°F (80°C)',
     steepTime: 'Whisk until frothy',
     ingredients: ['1 tsp ceremonial matcha', '1/2 cup hot water', '1/2 cup almond milk', '1 tsp honey'],
-    benefits: ['Sustained energy', 'Mental clarity', 'Metabolism boost', 'Antioxidant rich'],
+    benefits: ['Sustained energy', 'Mental clarity', 'Antioxidant rich'],
     specialInstructions: 'Whisk vigorously to prevent clumping and create froth'
   },
   {
     id: 'rooibos-immune-defense',
     name: 'Rooibos Immune Defense',
-    description: 'Caffeine-free rooibos with immune-boosting herbs and spices',
+    description: 'Caffeine-free rooibos with herbs and spices',
     nutrition: { calories: 5, protein: 0, carbs: 1, fat: 0, fiber: 0, caffeine: 0 },
     difficulty: 'Easy',
     prepTime: 7,
@@ -204,7 +204,7 @@ export const detoxTeas = [
     brewTemp: '212°F (100°C)',
     steepTime: '5-7 minutes',
     ingredients: ['1 tbsp rooibos tea', '1 cup water', '1 slice lemon', '1 inch ginger', '1 tsp honey'],
-    benefits: ['Immune support', 'Antioxidant rich', 'Caffeine-free energy', 'Anti-inflammatory'],
+    benefits: ['Antioxidant rich', 'Caffeine-free energy'],
     specialInstructions: 'Can withstand longer steeping without bitterness'
   }
 ];

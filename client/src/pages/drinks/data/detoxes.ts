@@ -64,7 +64,7 @@ export const detoxSubcategories: DetoxSubcategory[] = [
   {
     id: 'juice-cleanse',
     name: 'Detox Juices',
-    description: 'Cold-pressed juices for deep cleansing',
+    description: 'Cold-pressed fruit and vegetable juices',
     icon: Apple,
     image: '/images/detox-juice.svg',
     path: '/drinks/detoxes/juice',
@@ -80,7 +80,7 @@ export const detoxSubcategories: DetoxSubcategory[] = [
   {
     id: 'detox-tea',
     name: 'Detox Teas',
-    description: 'Herbal infusions for gentle detoxification',
+    description: 'Herbal and green tea infusions',
     icon: Coffee,
     image: '/images/detox-tea.svg',
     path: '/drinks/detoxes/tea',
@@ -127,10 +127,10 @@ export const waterTypes: WaterType[] = [
   {
     id: 'detox',
     name: 'Detox Waters',
-    description: 'Cleansing and metabolism support',
+    description: 'Lemon, ginger and herb infusions',
     icon: Sparkles,
     color: 'text-green-600',
-    benefits: ['Cleansing', 'Metabolism', 'Digestion'],
+    benefits: ['Citrus', 'Herbs', 'Refreshing'],
     bestFor: 'Morning rituals and cleanses'
   },
   {
@@ -139,7 +139,7 @@ export const waterTypes: WaterType[] = [
     description: 'Berry and fruit-based for cellular health',
     icon: Star,
     color: 'text-purple-600',
-    benefits: ['Antioxidants', 'Anti-aging', 'Immune'],
+    benefits: ['Antioxidants', 'Anti-aging'],
     bestFor: 'Daily wellness and skin health'
   },
   {
@@ -158,21 +158,21 @@ export const teaTypes: WaterType[] = [
   {
     id: 'green-tea',
     name: 'Green Tea Blends',
-    description: 'Catechin-rich teas for metabolism and antioxidants',
+    description: 'Catechin-rich green teas',
     icon: Leaf,
     color: 'text-green-600',
     caffeine: 'Low-Moderate',
-    benefits: ['Metabolism', 'Antioxidants', 'Fat Burning'],
-    bestFor: 'Morning energy and weight support'
+    benefits: ['Antioxidants'],
+    bestFor: 'Morning energy'
   },
   {
     id: 'herbal',
     name: 'Herbal Infusions',
-    description: 'Caffeine-free botanical blends for targeted support',
+    description: 'Caffeine-free botanical blends',
     icon: Sparkles,
     color: 'text-purple-600',
     caffeine: 'None',
-    benefits: ['Caffeine-Free', 'Therapeutic', 'Relaxing'],
+    benefits: ['Caffeine-Free', 'Relaxing'],
     bestFor: 'Evening and sensitive individuals'
   },
   {
@@ -188,11 +188,11 @@ export const teaTypes: WaterType[] = [
   {
     id: 'spiced',
     name: 'Spiced Detox',
-    description: 'Warming spices for circulation and digestion',
+    description: 'Warming spice blends',
     icon: Flame,
     color: 'text-orange-600',
     caffeine: 'Varies',
-    benefits: ['Warming', 'Digestive', 'Circulation'],
+    benefits: ['Warming', 'Spiced'],
     bestFor: 'Cold weather and after meals'
   }
 ];
@@ -202,17 +202,17 @@ export const detoxTypes: DetoxType[] = [
   {
     id: 'deep-cleanse',
     name: 'Deep Cleanse',
-    description: 'Intensive detoxification and system reset',
+    description: 'Our most concentrated juice blends',
     icon: Flame,
     color: 'text-orange-600',
     intensity: 'Intense',
     duration: '1-3 Days',
-    benefits: ['Full System Reset', 'Liver Support', 'Alkalizing']
+    benefits: ['Concentrated', 'Alkalizing']
   },
   {
     id: 'gentle-detox',
     name: 'Gentle Detox',
-    description: 'Mild cleansing for daily wellness',
+    description: 'Mild, everyday blends',
     icon: Leaf,
     color: 'text-green-600',
     intensity: 'Gentle',
@@ -222,21 +222,21 @@ export const detoxTypes: DetoxType[] = [
   {
     id: 'targeted',
     name: 'Targeted Support',
-    description: 'Specific organ or system focus',
+    description: 'Blends built around one ingredient theme',
     icon: Target,
     color: 'text-blue-600',
     intensity: 'Moderate',
     duration: '1-5 Days',
-    benefits: ['Organ Support', 'Specific Goals', 'Therapeutic']
+    benefits: ['Themed Blends']
   },
   {
     id: 'metabolic',
     name: 'Metabolic Boost',
-    description: 'Enhance metabolism and energy',
+    description: 'Bright, energizing blends',
     icon: Zap,
     color: 'text-yellow-600',
     intensity: 'Moderate',
     duration: '1-7 Days',
-    benefits: ['Metabolism', 'Energy', 'Weight Support']
+    benefits: ['Energy']
   }
 ];

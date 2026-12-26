@@ -2,7 +2,7 @@ export const detoxJuices = [
   {
     id: 'green-detox-1',
     name: 'Green Cleanse Elixir',
-    description: 'Powerful chlorophyll-rich blend for deep cellular cleansing',
+    description: 'Chlorophyll-rich green juice blend',
     nutrition: { calories: 85, protein: 2, carbs: 18, fat: 1, fiber: 4 },
     difficulty: 'Easy',
     prepTime: 8,
@@ -17,13 +17,13 @@ export const detoxJuices = [
     duration: '3-5 days',
     estimatedCost: 3.50,
     ingredients: ['2 cups kale', '1 cucumber', '2 celery stalks', '1 green apple', '1 lemon', '1 inch ginger'],
-    benefits: ['Liver detoxification', 'Alkalizing', 'Digestive cleanse', 'Skin clarity'],
+    benefits: ['Alkalizing', 'Skin clarity'],
     specialInstructions: 'Drink immediately after juicing for maximum enzyme activity'
   },
   {
     id: 'liver-flush-1',
     name: 'Liver Flush Tonic',
-    description: 'Targeted liver support with bitter herbs and citrus',
+    description: 'Bitter herbs and citrus',
     nutrition: { calories: 95, protein: 1, carbs: 22, fat: 0, fiber: 3 },
     difficulty: 'Easy',
     prepTime: 7,
@@ -38,13 +38,13 @@ export const detoxJuices = [
     duration: '7-10 days',
     estimatedCost: 4.20,
     ingredients: ['1 grapefruit', '2 lemons', '1 beet', '1 carrot', '1 inch turmeric'],
-    benefits: ['Liver cleansing', 'Gallbladder support', 'Antioxidant boost', 'Inflammation reduction'],
+    benefits: ['Antioxidant boost'],
     specialInstructions: 'Best consumed 2 hours after meals'
   },
   {
     id: 'digestive-rescue',
     name: 'Digestive Rescue Juice',
-    description: 'Soothing blend for gut health and digestive restoration',
+    description: 'Soothing, mild juice blend',
     nutrition: { calories: 78, protein: 2, carbs: 16, fat: 1, fiber: 5 },
     difficulty: 'Easy',
     prepTime: 6,
@@ -59,13 +59,13 @@ export const detoxJuices = [
     duration: 'Ongoing',
     estimatedCost: 3.80,
     ingredients: ['1 fennel bulb', '2 carrots', '1 pear', '1 inch ginger', '1 tsp aloe vera'],
-    benefits: ['Gut healing', 'Anti-inflammatory', 'Bloating relief', 'Digestive enzyme support'],
+    benefits: ['Digestive enzyme support'],
     specialInstructions: 'Sip slowly 20 minutes before main meals'
   },
   {
     id: 'immunity-shield',
     name: 'Immunity Shield Booster',
-    description: 'Vitamin C powerhouse for immune system fortification',
+    description: 'Vitamin C–rich citrus blend',
     nutrition: { calories: 112, protein: 2, carbs: 26, fat: 1, fiber: 4 },
     difficulty: 'Easy',
     prepTime: 5,
@@ -80,13 +80,13 @@ export const detoxJuices = [
     duration: 'Seasonal',
     estimatedCost: 4.50,
     ingredients: ['3 oranges', '1 lemon', '2 carrots', '1 inch ginger', '1 tsp manuka honey'],
-    benefits: ['Immune boosting', 'Antiviral', 'Vitamin C rich', 'Energy enhancement'],
-    specialInstructions: 'Consume daily during cold/flu season'
+    benefits: ['Vitamin C rich', 'Energy enhancement'],
+    specialInstructions: 'Best fresh; drink soon after juicing'
   },
   {
     id: 'red-radiance',
     name: 'Red Radiance Cleanse',
-    description: 'Antioxidant-rich red juice for cellular protection',
+    description: 'Antioxidant-rich red juice',
     nutrition: { calories: 105, protein: 2, carbs: 24, fat: 1, fiber: 5 },
     difficulty: 'Easy',
     prepTime: 9,
@@ -101,13 +101,13 @@ export const detoxJuices = [
     duration: '5-7 days',
     estimatedCost: 5.20,
     ingredients: ['2 beets', '3 carrots', '1 apple', '1 cup strawberries', '1 lemon'],
-    benefits: ['Blood purification', 'Antioxidant rich', 'Skin health', 'Circulation boost'],
+    benefits: ['Antioxidant rich', 'Skin health', 'Circulation boost'],
     specialInstructions: 'Stain alert: beet juice can temporarily color urine'
   },
   {
     id: 'kidney-cleanser',
     name: 'Kidney Cleanser Elixir',
-    description: 'Gentle diuretic blend to support kidney function and flush toxins',
+    description: 'Light, hydrating juice blend',
     nutrition: { calories: 65, protein: 1, carbs: 15, fat: 0, fiber: 3 },
     difficulty: 'Easy',
     prepTime: 6,
@@ -122,13 +122,13 @@ export const detoxJuices = [
     duration: '3-7 days',
     estimatedCost: 3.20,
     ingredients: ['1 cucumber', '2 celery stalks', '1 pear', '1 lemon', '1 cup watermelon', 'sprig of parsley'],
-    benefits: ['Kidney support', 'Natural diuretic', 'Hydration', 'Electrolyte balance'],
+    benefits: ['Natural diuretic', 'Hydration', 'Electrolyte balance'],
     specialInstructions: 'Drink 2-3 times daily during cleanse period'
   },
   {
     id: 'skin-glow-elixir',
     name: 'Skin Glow Elixir',
-    description: 'Beauty-focused juice for radiant skin and collagen support',
+    description: 'Bright, beauty-themed juice blend',
     nutrition: { calories: 120, protein: 3, carbs: 28, fat: 1, fiber: 6 },
     difficulty: 'Medium',
     prepTime: 10,
@@ -143,13 +143,13 @@ export const detoxJuices = [
     duration: 'Ongoing',
     estimatedCost: 6.50,
     ingredients: ['2 carrots', '1 cup papaya', '1 orange', '1 tbsp chia seeds', '1 inch turmeric', '1 cup spinach'],
-    benefits: ['Collagen production', 'Skin hydration', 'Anti-aging', 'Vitamin A & C boost'],
+    benefits: ['Skin hydration', 'Anti-aging', 'Vitamin A & C boost'],
     specialInstructions: 'Add chia seeds after juicing for fiber benefits'
   },
   {
     id: 'adrenal-revive',
     name: 'Adrenal Revive Tonic',
-    description: 'Adaptogenic juice to support adrenal function and stress resilience',
+    description: 'Juice blend with adaptogenic herbs',
     nutrition: { calories: 88, protein: 2, carbs: 20, fat: 1, fiber: 4 },
     difficulty: 'Medium',
     prepTime: 8,
@@ -164,13 +164,13 @@ export const detoxJuices = [
     duration: '2-4 weeks',
     estimatedCost: 5.80,
     ingredients: ['1 sweet potato', '2 carrots', '1 orange', '1 tsp maca powder', '1 inch ashwagandha root'],
-    benefits: ['Adrenal support', 'Stress adaptation', 'Energy balance', 'Hormone regulation'],
+    benefits: ['Stress adaptation', 'Energy balance'],
     specialInstructions: 'Best consumed before stressful events or in the morning'
   },
   {
     id: 'heavy-metal-cleanse',
     name: 'Heavy Metal Cleanse',
-    description: 'Chelating juice to help remove environmental toxins and heavy metals',
+    description: 'Strong green juice with herbs',
     nutrition: { calories: 95, protein: 2, carbs: 21, fat: 1, fiber: 5 },
     difficulty: 'Hard',
     prepTime: 12,
@@ -181,17 +181,17 @@ export const detoxJuices = [
     detoxType: 'Deep Cleanse',
     detoxLevel: 'Intense',
     category: 'Green',
-    bestTime: 'Under supervision',
+    bestTime: 'Occasionally',
     duration: 'Medical supervision required',
     estimatedCost: 7.20,
     ingredients: ['2 cups cilantro', '1 cup parsley', '2 celery stalks', '1 lemon', '1 green apple', '1 tsp chlorella'],
-    benefits: ['Heavy metal chelation', 'Antioxidant protection', 'Liver support', 'Cellular detox'],
-    specialInstructions: 'CONSULT HEALTHCARE PROVIDER - Intensive detox protocol'
+    benefits: ['Antioxidant protection'],
+    specialInstructions: 'Consult a healthcare provider before starting any cleanse'
   },
   {
     id: 'morning-glory',
     name: 'Morning Glory Energizer',
-    description: 'Morning juice to kickstart metabolism and provide natural energy',
+    description: 'Morning juice for a bright start',
     nutrition: { calories: 92, protein: 2, carbs: 20, fat: 1, fiber: 4 },
     difficulty: 'Easy',
     prepTime: 7,
@@ -206,13 +206,13 @@ export const detoxJuices = [
     duration: 'Daily',
     estimatedCost: 4.10,
     ingredients: ['2 cups spinach', '1 green apple', '1/2 lemon', '1 inch ginger', '1 tbsp wheatgrass powder'],
-    benefits: ['Metabolism boost', 'Natural energy', 'Alkalizing', 'Mental clarity'],
+    benefits: ['Natural energy', 'Alkalizing', 'Mental clarity'],
     specialInstructions: 'Best consumed on empty stomach for maximum absorption'
   },
   {
     id: 'sunset-serenity',
     name: 'Sunset Serenity Juice',
-    description: 'Evening juice to promote relaxation and overnight detoxification',
+    description: 'Evening juice to wind down with',
     nutrition: { calories: 78, protein: 1, carbs: 18, fat: 1, fiber: 3 },
     difficulty: 'Easy',
     prepTime: 6,
@@ -227,13 +227,13 @@ export const detoxJuices = [
     duration: 'Daily',
     estimatedCost: 3.90,
     ingredients: ['1 beet', '2 carrots', '1/2 cup cherries', '1 tsp lavender', '1 cup coconut water'],
-    benefits: ['Relaxation support', 'Sleep quality', 'Overnight detox', 'Blood sugar balance'],
+    benefits: ['Relaxation support', 'Sleep quality'],
     specialInstructions: 'Consume 1-2 hours before bedtime for best results'
   },
   {
     id: 'gut-hero',
     name: 'Gut Hero Restorer',
-    description: 'Specialized juice for gut microbiome and digestive system healing',
+    description: 'Mild juice blend that pairs with kefir',
     nutrition: { calories: 85, protein: 2, carbs: 19, fat: 1, fiber: 5 },
     difficulty: 'Medium',
     prepTime: 9,
@@ -248,7 +248,7 @@ export const detoxJuices = [
     duration: '2-4 weeks',
     estimatedCost: 5.50,
     ingredients: ['1 cabbage', '2 carrots', '1 pear', '1 inch ginger', '1 tsp slippery elm', '1 cup kefir'],
-    benefits: ['Gut microbiome', 'Leaky gut support', 'Inflammation reduction', 'Digestive healing'],
+    benefits: ['Gut microbiome'],
     specialInstructions: 'Add kefir after juicing for probiotic benefits'
   }
 ];
