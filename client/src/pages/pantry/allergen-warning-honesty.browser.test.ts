@@ -116,12 +116,26 @@ async function noSidewaysScroll(page: Page, where: string) {
   assert.ok(overflow <= 0, `${where} scrolls sideways by ${overflow}px`);
 }
 
-async function noAffirmativeSafety(page: Page, where: string) {
-  // Drop each denial clause ("No badge does not mean an item is safe.") first, so only what is left is judged.
-  const text = (await page.locator("body").innerText()).replace(/\bdoes not mean\b[^.]*\./gi, " ");
-  const hit = text.match(AFFIRMATIVE);
-  assert.equal(hit, null, `${where} must not say anything is safe or promise a safety check: "${hit?.[0]}"`);
+/** The affirmative safety wording in `text`, or null. Only the exact denial "does not mean a(n) food/item is safe (for anyone)" is
+ *  dropped first, so a claim placed beside a looser denial ("this does not mean anything; rice is safe") is still caught. */
+function affirmativeSafety(text: string): string | null {
+  const judged = text.replace(/\bdoes not mean an? (?:item|food) is safe(?: for anyone)?(?=[.:;,]|\s|$)/gi, " ");
+  return judged.match(AFFIRMATIVE)?.[0] ?? null;
 }
+
+async function noAffirmativeSafety(page: Page, where: string) {
+  const hit = affirmativeSafety(await page.locator("body").innerText());
+  assert.equal(hit, null, `${where} must not say anything is safe or promise a safety check: "${hit}"`);
+}
+
+test("the safety-wording scan drops only the exact denial", () => {
+  assert.equal(affirmativeSafety(PANTRY_ALLERGEN_MATCH_LIMITS), null);
+  assert.equal(affirmativeSafety(ALLERGY_PROFILES_INFO), null);
+  assert.equal(affirmativeSafety(PANTRY_ALLERGEN_CHECK_FAILED), null);
+  assert.equal(affirmativeSafety("This does not mean anything; rice is safe."), "is safe");
+  assert.equal(affirmativeSafety("No badge does not mean an item is safe. Rice is safe for all family members."), "is safe");
+  assert.equal(affirmativeSafety("This product is allergen-free"), "allergen-free");
+});
 
 for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   browserTest(`allergen warnings are honest on Pantry and Allergy Profiles at ${viewport.width}px`, async () => {
