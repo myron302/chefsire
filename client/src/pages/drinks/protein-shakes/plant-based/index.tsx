@@ -60,9 +60,9 @@ const scaleAmount = (baseAmount: number | string, servings: number) => {
 // ---------- Data ----------
 // meta cards
 const proteinTypes = [
-  { id: 'pea', name: 'Pea Protein', description: 'Complete amino acid profile, easy digestion', icon: Sprout, color: 'text-green-600', benefits: ['Complete Protein', 'BCAA Rich', 'Iron Source', 'Allergen-Free'], digestibility: 98 },
+  { id: 'pea', name: 'Pea Protein', description: 'Complete amino acid profile, easy digestion', icon: Sprout, color: 'text-green-600', benefits: ['Complete Protein', 'BCAA Rich', 'Iron Source'], digestibility: 98 },
   { id: 'hemp', name: 'Hemp Protein', description: 'Omega fatty acids with complete nutrition', icon: Leaf, color: 'text-emerald-600', benefits: ['Omega 3&6', 'High Fiber', 'Magnesium', 'Heart Health'], digestibility: 87 },
-  { id: 'rice-quinoa', name: 'Rice & Quinoa', description: 'Hypoallergenic ancient grain blend', icon: Apple, color: 'text-amber-600', benefits: ['Hypoallergenic', 'Ancient Grains', 'Complete Amino', 'Gentle'], digestibility: 94 },
+  { id: 'rice-quinoa', name: 'Rice & Quinoa', description: 'Ancient grain blend', icon: Apple, color: 'text-amber-600', benefits: ['Ancient Grains', 'Complete Amino', 'Gentle'], digestibility: 94 },
   { id: 'soy', name: 'Soy Protein', description: 'Traditional complete protein powerhouse', icon: Target, color: 'text-blue-600', benefits: ['Complete Protein', 'Fast Absorption', 'Isoflavones', 'Proven'], digestibility: 100 }
 ];
 
@@ -86,7 +86,6 @@ export default function PlantBasedProteinPage() {
   const [activeTab, setActiveTab] = useState<'browse'|'types'|'goals'|'featured'>('browse');
   const [selectedProteinType, setSelectedProteinType] = useState('');
   const [selectedGoal, setSelectedGoal] = useState('');
-  const [selectedAllergen, setSelectedAllergen] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name'|'protein'|'price'|'calories'>('name');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
@@ -213,10 +212,9 @@ export default function PlantBasedProteinPage() {
         shake.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = !selectedProteinType || shake.proteinType === selectedProteinType;
       const matchesGoal = !selectedGoal || shake.fitnessGoal.toLowerCase().includes(selectedGoal.toLowerCase());
-      const matchesAllergen =
-        !selectedAllergen ||
-        (shake.allergenFree || []).some((a: string) => (a || '').toLowerCase().includes(selectedAllergen.toLowerCase()));
-      return matchesSearch && matchesType && matchesGoal && matchesAllergen;
+      // No allergen filter: it matched hand-written `allergenFree` tags that the ingredients contradict (shakes tagged nut-free call for
+      // almond or cashew milk; GPT on #1938), so choosing "Nut-Free" could list a shake made with nuts.
+      return matchesSearch && matchesType && matchesGoal;
     });
 
     filtered.sort((a, b) => {
@@ -417,13 +415,6 @@ export default function PlantBasedProteinPage() {
                 <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={selectedGoal} onChange={(e) => setSelectedGoal(e.target.value)}>
                   <option value="">All Goals</option>
                   {fitnessGoals.map(goal => (<option key={goal.id} value={goal.name}>{goal.name}</option>))}
-                </select>
-                <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={selectedAllergen} onChange={(e) => setSelectedAllergen(e.target.value)}>
-                  <option value="">All Allergen-Free</option>
-                  <option value="Dairy">Dairy-Free</option>
-                  <option value="Soy">Soy-Free</option>
-                  <option value="Gluten">Gluten-Free</option>
-                  <option value="Nuts">Nut-Free</option>
                 </select>
                 <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
                   <option value="name">Sort by Name</option>

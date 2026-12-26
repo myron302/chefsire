@@ -2,7 +2,6 @@ type HouseholdMember = {
   userId: string;
   role: string;
   username: string | null;
-  email: string | null;
 };
 
 type HouseholdInfo = {
@@ -25,7 +24,8 @@ export function serializeHouseholdPayload(householdInfo: HouseholdInfo) {
       createdAt: householdInfo.createdAt,
     },
     userRole: householdInfo.myRole,
-    members: householdInfo.members,
+    // Field by field: a member's email address or any other private column must never ride along to the rest of the household.
+    members: householdInfo.members.map((m) => ({ userId: m.userId, role: m.role, username: m.username })),
   };
 }
 
@@ -36,7 +36,6 @@ export function serializeHouseholdInviteRow(row: any) {
     householdName: String(row.household_name),
     invitedBy: {
       username: row.invited_by_username,
-      email: row.invited_by_email,
     },
     createdAt: row.created_at,
   };

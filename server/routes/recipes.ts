@@ -10,6 +10,7 @@ import { canViewRecipe } from "../lib/recipe-visibility";
 import { resolveSelfUserId } from "../lib/self-scope";
 import { resolveSaveRouteUserId } from "./recipes/auth";
 import { normalizeIngredients, normalizeInstructions, withItemsFromResults } from "./recipes/serializers";
+import { serializePublicUser } from "../serializers/public-user";
 import {
   DEFAULT_RECIPES_PAGE_SIZE,
   DEFAULT_TRENDING_LIMIT,
@@ -228,7 +229,9 @@ router.get("/random", optionalAuth, async (req, res) => {
     );
     const pageSize =
       Number.isFinite(requestedCount) && requestedCount > 0 ? requestedCount : DEFAULT_RECIPES_PAGE_SIZE;
-    const result = await searchRecipes({ pageSize, source, viewerId: viewerIdFrom(req) });
+    // `random`: with ChefSire's own recipes only, a random sample of at most `count` visible recipes (it used to be three, whatever
+    // `count` said). With the provider included, unchanged.
+    const result = await searchRecipes({ pageSize, source, viewerId: viewerIdFrom(req), random: true });
     res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes random error:", err);
@@ -240,12 +243,17 @@ router.get("/random", optionalAuth, async (req, res) => {
  * GET /api/recipes/trending
  * Returns top recipes by likes/reviews (DB-based)
  */
-router.get("/trending", async (req, res) => {
+// optionalAuth: which posts may trend depends on who is looking (a private account's approved followers, a private club's members).
+router.get("/trending", optionalAuth, async (req, res) => {
   noStore(res);
   try {
     const limit = parseNumberParam(req.query.limit, DEFAULT_TRENDING_LIMIT);
-    const recipes = await storage.getTrendingRecipes(limit);
-    res.json({ ok: true, recipes });
+    const viewerId = viewerIdFrom(req);
+    const recipes = await storage.getTrendingRecipes(limit, viewerId);
+    // Each recipe's post carries its author as the whole joined `users` row -- password hash, email, phone. This list is public.
+    // `viewerId` says whom this answer is for (the caller's own id, or null), so the client can refuse to cache it under another
+    // member: its idea of who is signed in can lag the cookie (client/src/lib/trending-recipes.ts).
+    res.json({ ok: true, viewerId, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
   } catch (err: any) {
     console.error("recipes trending error:", err);
     res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });

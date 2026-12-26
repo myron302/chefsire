@@ -1,12 +1,12 @@
 import { DrinkRecipe } from "@/data/drinks/types";
-import { POTENT_POTABLES_RECIPE_ASSET_PATHS } from "@/constants/drink-images";
+import { POTENT_POTABLES_RECIPE_ASSET_PATHS, RUM_RECIPE_PHOTOS } from "@/constants/drink-images";
 
 export const rumCocktails: DrinkRecipe[] = [
   {
     id: 'rum-1',
     name: 'Mojito',
     description: 'Refreshing Cuban classic with mint and lime',
-    image: POTENT_POTABLES_RECIPE_ASSET_PATHS.mojito,
+    image: RUM_RECIPE_PHOTOS.mojito,
     spiritType: 'White Rum',
     origin: 'Havana, Cuba',
     glassware: 'Highball Glass',

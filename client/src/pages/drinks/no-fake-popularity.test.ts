@@ -42,6 +42,9 @@ const RULES: Array<[RegExp, string]> = [
   // Rendered values.
   [/\{[\w.?]+\.rating\}|\{[\w.?]+\.metadata\.rating\}/, "renders a rating value"],
   [/\{[\w.?]+\.reviews\}|\breviews<\/span>/, "renders a review count"],
+  // A member's own numbers written into the page: the drinks hub showed every visitor "Recipes Created 23, Favorites Saved 89,
+  // Recipe Views 2,431, Day Streak 7" from `const userStats = { recipesCreated: 23, ... }` (2026-12-26).
+  [/\bconst\s+\w*[Ss]tats\s*=\s*\{\s*\w+\s*:\s*\d/, "hard-coded stats object"],
 ];
 
 test("built-in recipe pages and shared drink code never rank by, label, or show invented ratings/popularity", () => {
@@ -62,6 +65,85 @@ test("the rules catch the forms that slipped through before", () => {
     "<span>{drink.reviews} reviews</span>",
     ".sort((a, b) => (b.reviews || 0) - (a.reviews || 0))",
     "if (activeFilters.includes('trending')) {",
+    "const userStats = {\n  recipesCreated: 23,",
   ];
   for (const sample of samples) assert.ok(RULES.some(([re]) => re.test(sample)), sample);
+});
+
+test("a visitor's drink progress starts at nothing, and the invented starting values are no longer read", async () => {
+  const ctx = await import("../../contexts/DrinksContext");
+  assert.deepEqual(ctx.INITIAL_USER_PROGRESS, {
+    totalDrinksMade: 0, totalPoints: 0, level: 1, currentStreak: 0, achievements: [], favoriteCategories: [], dailyGoalProgress: 0,
+  });
+  assert.notEqual(ctx.USER_PROGRESS_STORAGE_KEY, "userProgress", "the old key holds the invented values plus later additions");
+});
+
+test("the provider leaves legacy progress untouched and restores genuine v2 activity before saving", async () => {
+  const React = (await import("react")).default;
+  const { act, create } = await import("react-test-renderer");
+  const ctx = await import("../../contexts/DrinksContext");
+  const legacy = '{"totalDrinksMade":52,"totalPoints":3000,"level":13,"achievements":["First Drink","Real action"]}';
+  const storage = new Map<string, string>([["userProgress", legacy]]);
+  const reads: string[] = [];
+  const writes: Array<[string, string]> = [];
+  const removals: string[] = [];
+  const priorStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem(key: string) {
+        reads.push(key);
+        return storage.get(key) ?? null;
+      },
+      setItem(key: string, value: string) {
+        writes.push([key, value]);
+        storage.set(key, value);
+      },
+      removeItem(key: string) {
+        removals.push(key);
+        storage.delete(key);
+      },
+    },
+  });
+  let view: ReturnType<typeof create> | undefined;
+  let observed: ReturnType<typeof ctx.useDrinks> | undefined;
+  function Probe() {
+    observed = ctx.useDrinks();
+    return null;
+  }
+  const mount = () => act(() => {
+    view = create(React.createElement(React.StrictMode, null,
+      React.createElement(ctx.DrinksProvider, { children: React.createElement(Probe) })));
+  });
+  const unmount = () => {
+    act(() => view?.unmount());
+    view = undefined;
+  };
+  try {
+    mount();
+    assert.deepEqual(observed?.userProgress, ctx.INITIAL_USER_PROGRESS, "legacy data is not displayed as genuine v2 progress");
+    act(() => {
+      observed!.addPoints(25);
+      observed!.incrementDrinksMade();
+    });
+    assert.equal(observed?.userProgress.totalPoints, 75); // 25 explicit + 50 for making a drink
+    assert.equal(observed?.userProgress.totalDrinksMade, 1);
+    const saved = storage.get(ctx.USER_PROGRESS_STORAGE_KEY);
+    assert.ok(saved, "genuine v2 progress is saved");
+    unmount();
+    const writesBeforeRemount = writes.length;
+    mount();
+    assert.deepEqual(observed?.userProgress, JSON.parse(saved), "genuine v2 progress survives a fresh provider mount");
+    const v2Writes = writes.slice(writesBeforeRemount).filter(([key]) => key === ctx.USER_PROGRESS_STORAGE_KEY);
+    assert.ok(v2Writes.length > 0);
+    for (const [, value] of v2Writes) assert.equal(value, saved, "remount never saves a false zero over v2");
+    assert.equal(storage.get("userProgress"), legacy, "mixed legacy bytes are not deleted or rewritten");
+    assert.ok(!reads.includes("userProgress"), "legacy progress is never trusted or read");
+    assert.ok(!removals.includes("userProgress"), "legacy progress is never removed");
+    assert.ok(!writes.some(([key]) => key === "userProgress"), "legacy progress is never overwritten");
+  } finally {
+    unmount();
+    if (priorStorage) Object.defineProperty(globalThis, "localStorage", priorStorage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });

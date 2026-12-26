@@ -13,6 +13,11 @@ type SearchParams = {
   source?: ContentSourceFilter;
   /** Signed-in viewer (if any); decides whether club-created recipes of private clubs are included. */
   viewerId?: string | null;
+  /**
+   * `/api/recipes/random`: with no search term and only ChefSire's own recipes in play, a random sample of at most `pageSize`
+   * visible recipes instead of the fixed-order page. It has no next page. Ignored once the provider is included.
+   */
+  random?: boolean;
 };
 
 // Fisher-Yates shuffle algorithm for randomizing arrays
@@ -172,6 +177,32 @@ async function getRandomMeals(target = 24): Promise<MealDBMeal[]> {
   return out;
 }
 
+/** A ChefSire recipe row (RecipeService's shape) as a list item. */
+function localRecipeItem(recipe: any): RecipeItem {
+  return {
+    id: recipe.id,
+    title: recipe.title,
+    image: recipe.imageUrl,
+    imageUrl: recipe.imageUrl,
+    cuisine: recipe.cuisine || null,
+    mealType: recipe.mealType || null,
+    dietTags: recipe.dietTags,
+    instructions: Array.isArray(recipe.instructions) ? recipe.instructions.join("\n") : null,
+    ratingSpoons: recipe.averageRating ? Number(recipe.averageRating) : null,
+    cookTime: recipe.cookTime,
+    servings: recipe.servings,
+    ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
+    calories: recipe.calories ?? null,
+    protein: recipe.protein ?? null,
+    carbs: recipe.carbs ?? null,
+    fat: recipe.fat ?? null,
+    fiber: recipe.fiber ?? null,
+    nutrition: recipe.nutrition ?? null,
+    source: "chefsire",
+    averageRating: recipe.averageRating,
+  };
+}
+
 export async function searchRecipes(params: SearchParams): Promise<{
   total: number;
   source: ContentSourceFilter;
@@ -183,6 +214,23 @@ export async function searchRecipes(params: SearchParams): Promise<{
   const sourceFilter = params.source ?? "all";
   const includeChefsire = sourceFilter === "all" || sourceFilter === "chefsire";
   const includeExternal = EXTERNAL_RECIPES_ENABLED && (sourceFilter === "all" || sourceFilter === "external");
+
+  // Empty query, ChefSire's own recipes only (the source chosen, or the provider switched off): a finite list. Every visible
+  // recipe that matches the filters, picture or not, in one fixed order, `pageSize` at a time from `offset`, with the true total, so
+  // the list's scroll reaches its end with no repeats. Before this it fell into the provider branch below: three random recipes
+  // with pictures, or none, whatever `pageSize`, and nothing past `offset` 0 (GPT, #1536, 2026-12-26 03:38 ET).
+  if ((!params.q || params.q.trim() === "") && includeChefsire && !includeExternal) {
+    const { total, recipes } = await RecipeService.browseLocalRecipes(db, {
+      viewerId: params.viewerId,
+      cuisines: params.cuisines,
+      diets: params.diets,
+      mealTypes: params.mealTypes,
+      pageSize,
+      offset,
+      random: params.random === true,
+    });
+    return { total, source: sourceFilter, results: recipes.map(localRecipeItem) };
+  }
 
   // Empty query => serve a fresh random page every request (original behavior)
   if (!params.q || params.q.trim() === "") {
@@ -279,28 +327,7 @@ export async function searchRecipes(params: SearchParams): Promise<{
     offset: 0,
   });
 
-  const localResults: RecipeItem[] = localRecipes.map((recipe) => ({
-    id: recipe.id,
-    title: recipe.title,
-    image: recipe.imageUrl,
-    imageUrl: recipe.imageUrl,
-    cuisine: recipe.cuisine || null,
-    mealType: recipe.mealType || null,
-    dietTags: recipe.dietTags,
-    instructions: Array.isArray(recipe.instructions) ? recipe.instructions.join("\n") : null,
-    ratingSpoons: recipe.averageRating ? Number(recipe.averageRating) : null,
-    cookTime: recipe.cookTime,
-    servings: recipe.servings,
-    ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
-    calories: recipe.calories ?? null,
-    protein: recipe.protein ?? null,
-    carbs: recipe.carbs ?? null,
-    fat: recipe.fat ?? null,
-    fiber: recipe.fiber ?? null,
-    nutrition: recipe.nutrition ?? null,
-    source: "chefsire",
-    averageRating: recipe.averageRating,
-  }));
+  const localResults: RecipeItem[] = localRecipes.map(localRecipeItem);
 
   let externalResults: RecipeItem[] = [];
 

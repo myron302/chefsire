@@ -1,4 +1,5 @@
 import { tryResolveSquareEnvironment, type SquareEnvironmentName } from "./square-environment";
+import { CHECKOUT_UNAVAILABLE_CODE, CHECKOUT_UNAVAILABLE_MESSAGE } from "../../shared/checkout-unavailable";
 
 /**
  * THE gate in front of every NEW member purchase: a new drinks checkout session, a new Marketplace order or a Marketplace order's FIRST
@@ -40,8 +41,9 @@ const REQUIRED_PLATFORM_SETTINGS: Readonly<Record<NewCommerceSurface, readonly s
   catering: [],
 });
 
-export const NEW_COMMERCE_UNAVAILABLE_CODE = "CHECKOUT_NOT_AVAILABLE";
-export const NEW_COMMERCE_UNAVAILABLE_MESSAGE = "Checkout isn't available right now. Nothing was charged.";
+// The pages read the same two values (shared/checkout-unavailable.ts), so the refusal they recognise is the one sent here.
+export const NEW_COMMERCE_UNAVAILABLE_CODE = CHECKOUT_UNAVAILABLE_CODE;
+export const NEW_COMMERCE_UNAVAILABLE_MESSAGE = CHECKOUT_UNAVAILABLE_MESSAGE;
 
 export type NewCommerceRefusal =
   | "environment_unsafe"

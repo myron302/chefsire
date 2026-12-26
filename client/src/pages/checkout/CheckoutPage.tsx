@@ -14,6 +14,7 @@ import { isDigitalMarketplaceProduct, marketplaceCheckoutMethods, resolveMarketp
 import { onProductImageError } from "@/lib/image-fallback";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
+import { CHECKOUT_AVAILABILITY_NOTICE, CHECKOUT_PROVIDER_NOTE, CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
 
 export default function CheckoutPage() {
   const { user } = useUser();
@@ -54,6 +55,9 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
   // Form state
   const [selectedMethod, setSelectedMethod] = useState<"shipping" | "local_pickup">("shipping");
   const [creatingOrder, setCreatingOrder] = useState(false);
+  // Set only by the server's typed new-commerce refusal (shared/checkout-unavailable). The gate answers every retry the same way
+  // until its settings change, so the page disables the button instead of inviting the member to fail again.
+  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
   const [shippingAddress, setShippingAddress] = useState({
     street: "",
     city: "",
@@ -167,6 +171,13 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
       // A request already sent may have persisted an order. Never replay it
       // or attach its response to a different purchase/account after navigation.
       if (!active.current) return;
+
+      // The gate refuses before any order row is written, so "no order was placed" is as true as "nothing was charged".
+      if (isCheckoutUnavailable(response.status, data)) {
+        setCheckoutUnavailable(true);
+        toast({ title: "Checkout isn't available", description: `${CHECKOUT_UNAVAILABLE_MESSAGE} No order was placed.` });
+        return;
+      }
 
       if (response.ok && data.ok) {
         setOrderId(data.order.id);
@@ -316,7 +327,8 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
   return (
     <div className="min-h-screen bg-gray-50 py-12">
       <div className="max-w-4xl mx-auto px-4">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Checkout</h1>
+        <p data-checkout-availability-notice className="mb-8 text-sm text-gray-600">{CHECKOUT_AVAILABILITY_NOTICE}</p>
 
         <div className="grid md:grid-cols-3 gap-6">
           {/* Left column - Form */}
@@ -507,16 +519,21 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
                 </div>
 
                 {!validQuantity && <p role="status">This quantity is unavailable. Return to the product page to choose another quantity.</p>}
+                {checkoutUnavailable && (
+                  <p role="status" data-checkout-unavailable className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-800">
+                    {CHECKOUT_UNAVAILABLE_MESSAGE} No order was placed.
+                  </p>
+                )}
                 <Button
                   onClick={handleCreateOrder}
-                  disabled={creatingOrder || !fulfillmentMethod || !validQuantity}
+                  disabled={creatingOrder || checkoutUnavailable || !fulfillmentMethod || !validQuantity}
                   className="w-full bg-orange-500 hover:bg-orange-600"
                 >
-                  {creatingOrder ? "Creating order…" : "Continue to Payment"}
+                  {checkoutUnavailable ? "Checkout unavailable" : creatingOrder ? "Creating order…" : "Continue to Payment"}
                 </Button>
 
-                <p className="text-xs text-gray-500 text-center">
-                  Secure checkout powered by Square
+                <p data-checkout-provider-note className="text-xs text-gray-500 text-center">
+                  {CHECKOUT_PROVIDER_NOTE}
                 </p>
               </CardContent>
             </Card>

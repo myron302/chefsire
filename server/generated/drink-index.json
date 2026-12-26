@@ -1805,7 +1805,7 @@
       "slug": "old-fashioned",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/old-fashioned.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/old-fashioned.webp",
       "route": "/drinks/recipe/old-fashioned"
     },
     "martini": {
@@ -1821,7 +1821,7 @@
       "slug": "manhattan",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/manhattan.webp",
       "route": "/drinks/recipe/manhattan"
     },
     "negroni": {
@@ -1837,7 +1837,7 @@
       "slug": "whiskey-sour",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-sour.webp",
       "route": "/drinks/recipe/whiskey-sour"
     },
     "daiquiri": {
@@ -1853,7 +1853,7 @@
       "slug": "sazerac",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/sazerac.webp",
       "route": "/drinks/recipe/sazerac"
     },
     "mint julep": {
@@ -1861,7 +1861,7 @@
       "slug": "mint-julep",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/mint-julep.webp",
       "route": "/drinks/recipe/mint-julep"
     },
     "sidecar": {
@@ -2269,7 +2269,7 @@
       "slug": "hot-toddy",
       "sourceRoute": "/drinks/potent-potables/hot-drinks",
       "sourceTitle": "Hot Drinks",
-      "image": "/images/drinks/potent-potables/hot-drinks.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/hot-toddy.webp",
       "route": "/drinks/recipe/hot-toddy"
     },
     "mulled wine": {
@@ -2605,7 +2605,7 @@
       "slug": "mojito",
       "sourceRoute": "/drinks/potent-potables/rum",
       "sourceTitle": "Rum",
-      "image": "/images/drinks/potent-potables/premium/mojito.svg",
+      "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
       "route": "/drinks/recipe/mojito"
     },
     "piña colada": {
@@ -2925,7 +2925,7 @@
       "slug": "classic-margarita",
       "sourceRoute": "/drinks/potent-potables/tequila-mezcal",
       "sourceTitle": "Tequila & Mezcal",
-      "image": "/images/drinks/potent-potables/premium/margarita.svg",
+      "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
       "route": "/drinks/recipe/classic-margarita"
     },
     "paloma": {
@@ -3149,7 +3149,7 @@
       "slug": "boulevardier",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/boulevardier.webp",
       "route": "/drinks/recipe/boulevardier"
     },
     "whiskey highball": {
@@ -3157,7 +3157,7 @@
       "slug": "whiskey-highball",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-highball.webp",
       "route": "/drinks/recipe/whiskey-highball"
     },
     "gold rush": {
@@ -3165,7 +3165,7 @@
       "slug": "gold-rush",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/gold-rush.webp",
       "route": "/drinks/recipe/gold-rush"
     },
     "new york sour": {
@@ -3173,7 +3173,7 @@
       "slug": "new-york-sour",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/new-york-sour.webp",
       "route": "/drinks/recipe/new-york-sour"
     },
     "whiskey smash": {
@@ -3181,7 +3181,7 @@
       "slug": "whiskey-smash",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-smash.webp",
       "route": "/drinks/recipe/whiskey-smash"
     },
     "paper plane": {
@@ -3189,7 +3189,7 @@
       "slug": "paper-plane",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/paper-plane.webp",
       "route": "/drinks/recipe/paper-plane"
     }
   },
@@ -4999,7 +4999,7 @@
       "slug": "old-fashioned",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/old-fashioned.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/old-fashioned.webp",
       "route": "/drinks/recipe/old-fashioned"
     },
     "martini": {
@@ -5015,7 +5015,7 @@
       "slug": "manhattan",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/manhattan.webp",
       "route": "/drinks/recipe/manhattan"
     },
     "negroni": {
@@ -5031,7 +5031,7 @@
       "slug": "whiskey-sour",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-sour.webp",
       "route": "/drinks/recipe/whiskey-sour"
     },
     "daiquiri": {
@@ -5047,7 +5047,7 @@
       "slug": "sazerac",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/sazerac.webp",
       "route": "/drinks/recipe/sazerac"
     },
     "mint-julep": {
@@ -5055,7 +5055,7 @@
       "slug": "mint-julep",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/mint-julep.webp",
       "route": "/drinks/recipe/mint-julep"
     },
     "sidecar": {
@@ -5463,7 +5463,7 @@
       "slug": "hot-toddy",
       "sourceRoute": "/drinks/potent-potables/hot-drinks",
       "sourceTitle": "Hot Drinks",
-      "image": "/images/drinks/potent-potables/hot-drinks.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/hot-toddy.webp",
       "route": "/drinks/recipe/hot-toddy"
     },
     "mulled-wine": {
@@ -5799,7 +5799,7 @@
       "slug": "mojito",
       "sourceRoute": "/drinks/potent-potables/rum",
       "sourceTitle": "Rum",
-      "image": "/images/drinks/potent-potables/premium/mojito.svg",
+      "image": "/images/drinks/potent-potables/recipes/rum/mojito.webp",
       "route": "/drinks/recipe/mojito"
     },
     "pia-colada": {
@@ -6119,7 +6119,7 @@
       "slug": "classic-margarita",
       "sourceRoute": "/drinks/potent-potables/tequila-mezcal",
       "sourceTitle": "Tequila & Mezcal",
-      "image": "/images/drinks/potent-potables/premium/margarita.svg",
+      "image": "/images/drinks/potent-potables/recipes/tequila-mezcal/classic-margarita.webp",
       "route": "/drinks/recipe/classic-margarita"
     },
     "paloma": {
@@ -6343,7 +6343,7 @@
       "slug": "boulevardier",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/boulevardier.webp",
       "route": "/drinks/recipe/boulevardier"
     },
     "whiskey-highball": {
@@ -6351,7 +6351,7 @@
       "slug": "whiskey-highball",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-highball.webp",
       "route": "/drinks/recipe/whiskey-highball"
     },
     "gold-rush": {
@@ -6359,7 +6359,7 @@
       "slug": "gold-rush",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/gold-rush.webp",
       "route": "/drinks/recipe/gold-rush"
     },
     "new-york-sour": {
@@ -6367,7 +6367,7 @@
       "slug": "new-york-sour",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/new-york-sour.webp",
       "route": "/drinks/recipe/new-york-sour"
     },
     "whiskey-smash": {
@@ -6375,7 +6375,7 @@
       "slug": "whiskey-smash",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/whiskey-smash.webp",
       "route": "/drinks/recipe/whiskey-smash"
     },
     "paper-plane": {
@@ -6383,7 +6383,7 @@
       "slug": "paper-plane",
       "sourceRoute": "/drinks/potent-potables/whiskey-bourbon",
       "sourceTitle": "Whiskey & Bourbon",
-      "image": "/images/drinks/potent-potables/premium/whiskey-bourbon-rich.svg",
+      "image": "/images/drinks/potent-potables/recipes/whiskey-bourbon/paper-plane.webp",
       "route": "/drinks/recipe/paper-plane"
     }
   },
@@ -6721,5 +6721,5 @@
       "duplicateRoute": "/drinks/potent-potables/whiskey-bourbon"
     }
   ],
-  "generatedAt": "2026-10-27T07:52:35.791Z"
+  "generatedAt": "2026-12-26T08:59:08.083Z"
 }

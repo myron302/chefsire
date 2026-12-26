@@ -30,10 +30,11 @@ if (!PG_URL) {
   await local.query(`
     DROP TABLE IF EXISTS users, posts, recipes, clubs, club_memberships, club_posts, meal_plans, meal_plan_entries, meal_favorites,
       meal_streaks, grocery_list_items, meal_planner_analytics_events, meal_plan_week_shares,
-      meal_plan_likes, meal_plan_saves, meal_plan_comments, meal_plan_blueprints CASCADE;
+      meal_plan_likes, meal_plan_saves, meal_plan_comments, meal_plan_blueprints, follows CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.posts, "posts")};
-    ${ddl(schema.recipes, "recipes")};
+    ${ddl(schema.recipes, "recipes")};  -- production has posts and follows; the shared recipe rule reads them: a recipe follows its author account
+    ${ddl(schema.follows, "follows")};
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.clubPosts, "club_posts")};
@@ -67,7 +68,7 @@ if (!PG_URL) {
   const leaks = (text: string) => [PRIVATE_TITLE, PRIVATE_INGREDIENT, PRIVATE_STEP].filter((needle) => text.includes(needle));
 
   test.beforeEach(async () => {
-    await local.query(`TRUNCATE users, posts, recipes, clubs, club_memberships, club_posts, meal_plans, meal_plan_entries, meal_favorites, meal_streaks, grocery_list_items CASCADE`);
+    await local.query(`TRUNCATE users, posts, recipes, clubs, club_memberships, club_posts, meal_plans, meal_plan_entries, meal_favorites, meal_streaks, grocery_list_items, follows CASCADE`);
     await local.query(`TRUNCATE meal_plan_week_shares`);
     for (const name of ["owner", "member", "outsider", "receiver"]) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password, nutrition_premium) VALUES ($1, $2, $1, 'x', true) RETURNING id`, [name, `${name}@example.com`])).rows[0].id;

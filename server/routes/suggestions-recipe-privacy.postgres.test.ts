@@ -21,9 +21,11 @@ if (!PG_URL) {
   const local = await connectLocalPg();
   const schema = await import("../../shared/schema");
   await local.query(`
-    DROP TABLE IF EXISTS users, recipes, clubs, club_memberships, ai_suggestions, user_drink_stats, nutrition_logs CASCADE;
+    DROP TABLE IF EXISTS users, recipes, clubs, club_memberships, ai_suggestions, user_drink_stats, nutrition_logs, follows, posts CASCADE;
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
-    ${ddl(schema.recipes, "recipes")};
+    ${ddl(schema.recipes, "recipes")};  -- production has posts and follows; the shared recipe rule reads them: a recipe follows its author account
+    ${ddl(schema.posts, "posts")};
+    ${ddl(schema.follows, "follows")};
     ${ddl(schema.clubs, "clubs")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.aiSuggestions, "ai_suggestions")};
@@ -46,7 +48,7 @@ if (!PG_URL) {
   const row = async (id: string) => (await local.query(`SELECT accepted, dismissed FROM ai_suggestions WHERE id = $1`, [id])).rows[0];
 
   test.beforeEach(async () => {
-    await local.query(`TRUNCATE users, recipes, clubs, club_memberships, ai_suggestions, user_drink_stats, nutrition_logs CASCADE`);
+    await local.query(`TRUNCATE users, recipes, clubs, club_memberships, ai_suggestions, user_drink_stats, nutrition_logs, follows, posts CASCADE`);
     for (const name of ["owner", "member", "outsider"]) {
       ids[name] = (await local.query(`INSERT INTO users (username, email, display_name, password) VALUES ($1, $2, $1, 'x') RETURNING id`, [name, `${name}@example.com`])).rows[0].id;
     }

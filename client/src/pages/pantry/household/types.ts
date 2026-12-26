@@ -32,7 +32,6 @@ export type HouseholdInvite = {
   householdName: string;
   invitedBy: {
     username: string | null;
-    email: string | null;
   };
   createdAt: string;
 };

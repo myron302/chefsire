@@ -234,13 +234,13 @@ export default function PetFoodHub() {
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4 text-center">
               <Shield className="h-8 w-8 mb-2 mx-auto" />
-              <div className="text-3xl font-bold">100%</div>
-              <div className="text-sm text-white/80">Vet-Approved</div>
+              <div className="text-3xl font-bold">Ask Your Vet</div>
+              <div className="text-sm text-white/80">Before Switching Diets</div>
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4 text-center">
               <Heart className="h-8 w-8 mb-2 mx-auto" />
-              <div className="text-3xl font-bold">Safe</div>
-              <div className="text-sm text-white/80">Ingredients Only</div>
+              <div className="text-3xl font-bold">Safety</div>
+              <div className="text-sm text-white/80">Tips on Every Page</div>
             </div>
           </div>
         </div>

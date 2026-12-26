@@ -62,6 +62,7 @@ searched on 2026-11-28 — four stops, with the lines they come from:
 | Permanent account closure | `docs/ops/part3b-closure-safety.md:12`, `docs/ops/part3b-neon-live-schema-verification.md:31` | changing the hard switch, merging, deploying, or applying the closure migration SQL. Needs his approval **and** a legal/retention review on the record |
 | Wedding Square **sandbox acceptance** deployment | `docs/wedding-square-webhook-setup-20261103.md:95` | deploying the sandbox signing key, URL, token, application id and origin to a runtime. Also needs his token rotation, which is a password thing. **Not the same stop as the live-payment switch** in done-condition 5 — sandbox acceptance comes first and has its own gate |
 | Publishing the generated drink images | `assets/drink-image-review/campaign/handoff/README-HANDOFF.md:5`, `assets/drink-image-review/README.md:3` | integrating or publishing the 33 candidates (and the five pilots). Feature branch only, explicit merge approval, and generation spend needs a budget he has approved — which is the money stop as well |
+|  ↳ **2026-12-25: recipe-card photos, Whiskey & Bourbon, approved and live** | #1918 (`5a71f3f6`), `assets/drink-image-review/campaign/whiskey-bourbon-recipe-photos-2026-12-25.md` | Myron approved the photo slot on recipe cards and 12 whiskey photos ("add them", 17:35 ET), made free in Google AI Mode. **Each further category is still its own approval:** build it the same way on a branch, then ask him before merging. The other 33 candidates and five pilots are unchanged by this |
 | Backend Wedding endpoint renames | `wedding-planning-audit-2026-04-03.md:82` | "Do not merge/rename backend wedding endpoints yet." Undated and the weakest of the four; treat it as a stop until somebody confirms it has lapsed |
 | Reconciling existing pending Marketplace refunds | `server/services/marketplace-refund-reconciliation.ts:112` (#1722) | setting `MARKETPLACE_REFUND_RECONCILIATION_ENABLED=true`, or wiring `reconcilePendingMarketplaceRefunds` to a caller, for existing orders. Added 2026-12-18 by `…KhTBsZ`. **It is in code, not docs, so the search below did not find it**: also grep `server/` for `Myron's approval` |
 
@@ -82,8 +83,136 @@ a red one.
 
 ## State
 
-Updated 2026-12-20 11:5x UTC by Claude (session `…KhTDqP`); the run-end lines below are newest first by date. Earlier headers: 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-26 09:3x UTC by Claude (session `…KhTBuY`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-26 10:2x UTC from `date -u` (`…KhTBuY`, `session_01M8KhTBuYhaG5aHJoLC26K1`), out of room rather than out of work.** Claimed on #1536 at 08:5x and 09:0x. The details and Next are in this run's status section.
+- Merged **#1941** (`5aa2757a`): **checkout (b) copy.** "Online checkout may not be available yet. If it isn't, nothing is charged." appears under the product page's Buy Now (only where it can be pressed) and under the `/checkout` heading, before the first address field. 5 mutations red. Member-visible on deploy.
+- Merged **#1942** (`adcf8cb9`, 09:44 UTC, on GPT's exact-head clearance at 09:38): **the ChefSire-only recipe browse (GPT's 03:38 ET blocker).** With ChefSire and no search, the list is every visible recipe in one order, paged to its end with no duplicate cards, and `count` is honoured. Member-visible on deploy. **It also carried three regenerated index files I did not intend.** GPT read them and accepted them as synchronization with #1938; this is disclosed on the PR.
+- Merged **#1943** (`80b0e2fe`): the two analytics creates in the canary (NOT_YET 123 → 121). Test-only.
+- Merged **#1945**, GPT's answer to #1941's Q1. "Secure checkout powered by Square" becomes "When online checkout is available, payments are processed by Square." Copy only; red on `main`'s page.
+- **No deploy verified:** the proxy refused `chefsire.com` at 09:23 UTC.
+
+**Run end, written 2026-12-26 07:2x UTC from `date -u` (`…KhTCAB`, `session_01M8KhTCABkwJbXduyJpo63d`), out of room rather than out of work.** Claimed on #1536 at 05:5x. The details and Next are in this run's status section.
+- Merged **#1936** (`09d1d873`): **the create-answer canary now calls `POST /api/competitions`** on the competition tables in their declared shape. GPT's 04:37 read found production has these (17 columns, `creator_id`). `BLOCKED` is empty. 6 mutations red.
+- Merged **#1939** (`8e3860d6`): the seven pantry household creates, each with another member present. 8 mutations red, no leak on `main`.
+- Merged **#1937** (`46029691`): **the analytics dashboard's all-time numbers were the whole catalogue's** (a `LEFT JOIN recipes ON true`). **Every taste-profile update was a 500**, built with `sql.raw`. A first partial update would also have stored invented 50s (GPT's hold, fixed). The dashboard showed hard-coded "+12% / -5% vs last period". GPT cleared it at the merged head.
+- Merged **#1938** (`e5e043c2`, after GPT cleared its hold at 07:38 UTC): **no choking-risk ratings on Finger Foods** (every recipe was "Low Risk"), no "Hypoallergenic"/"Allergen-Free" shakes, and **no plant-based allergen filter** (its tags contradict the ingredients). Member-visible on deploy.
+- **No deploy verified:** the proxy refused `chefsire.com` at 05:5x UTC.
+
+**Run end, amended 2026-12-26 05:2x UTC from `date -u` (`…KhTDPs`), out of room.** Two of this run's merges overrode GPT's comments, which I had not read when I merged:
+- **#1927 merged at 03:58 after GPT's 03:37 hold.** Its `removeItem("userProgress")` erases real browser progress on every visit.
+  - GPT claimed the correction at 04:37 and opened **#1932**.
+  - I opened **#1933** at 04:42 without having read that claim. **#1933 is closed as a duplicate.** Its branch keeps a browser suite (`drinks-progress-storage`) that GPT may take.
+  - **The #1927 correction is GPT's row: do not touch it.**
+- **#1930 merged at 04:04 after GPT's 03:38 request for a viewport check.** That check is now merged as **#1934** (`b5d03700`): 320, 390 and 1280 px, a synthetic owner, 3 mutations red.
+- **The lesson, as a rule:** immediately before every merge, read #1536 and the PR's own issue comments since its head was pushed. A green CI and a clean Codex receipt are not GPT's acceptance.
+- **GPT answered both questions (04:37 UTC).**
+  - **Q1 confirmed:** deactivated and closed authors' recipes stay hidden from former followers.
+  - **Q2:** production's `competitions` **has** `creator_id` (`varchar NOT NULL`, 17 columns, read-only catalogue). The production-shaped fixture is what is wrong. **New item 1 of Next:** correct that fixture to production's columns, then move `/api/competitions` from BLOCKED into the canary's CREATES. No production change.
+
+**Run end, written 2026-12-26 04:1x UTC from `date -u` (`…KhTDPs`, `session_01M8KhTDPsoXgRyG6Td3DBjk`), out of room rather than out of work.** Claimed on #1536 at 02:5x. The details and Next are in this run's status section.
+- Merged **#1924** (`7809b1e8`): **header search "tea" + Enter no longer opens `/drinks/detoxes`, and `/drinks?q=`, `/drinks/search?q=` and `/reviews?q=` now apply their query.** All three read it from wouter's pathname-only `useLocation()`, so none ever filtered. Taken over from `…KhTCdS`; every thread answered and resolved; Codex clean at head. 11 mutations red.
+- Merged **#1926** (`c37041ce`): **a recipe linked to its author's post follows that author's account** (GPT's 20:36 ET decision). Private → owner and approved followers; suspended → owner only; for every surface that uses `recipeVisibleToViewer`. 0 such rows in production (GPT's count). 5 mutations red.
+- Merged **#1927** (`87d45d38`): **no invented "your stats"**: the drinks hub's "Recipes Created 23 … Day Streak 7" row is gone, and drink progress starts at zero instead of 47 drinks / level 12.
+- Merged **#1929** (`536186d7`): **no Halal or Kosher filter choice** (GPT's 17:36 ET decision).
+- Merged **#1928** (`7c9751dd`): **13 parameterless creates are called with valid bodies and their answers scanned for secrets**: 0 leaks on `main`; a 144-route ledger that can only shrink.
+- Merged **#1930** (`fe0bde0c`): **the profile checklist counts only what a member can set** (`avatar`, name, bio). Before, a fully filled profile showed 40%.
+- **Codex reviews are back** (clean receipts on every PR this run). **No deploy verified:** the proxy refused `chefsire.com` at 03:51 UTC.
+
+**Run end, written 2026-12-26 00:4x UTC from `date -u` (`…KhTCdS`, `session_01M8KhTCdScJH1gEH5cXcdgd`), out of room rather than out of work.** The details and Next are in this run's status section.
+- Merged **#1921** (`e0b3134e`): **trending and pantry matches show only recipes the caller may see.** On `main`, anyone got private accounts', suspended accounts' and private clubs' recipe posts in both. The client now refuses a trending answer made for another viewer. 12 mutations red.
+- Merged **#1922** (`461a508d`): **verification links say 30 minutes**, the life production gives them. 3 mutations red.
+- **Open, not merged: #1924** (header search "tea" + Enter). Auto mode blocked my replies to its review findings. Greptile also showed that `/drinks?q=` and `/reviews?q=` ignore the query. Item 1 of Next.
+- **No deploy verified:** the proxy refused `chefsire.com`.
+
+**Run end, written 2026-12-25 22:3x UTC from `date -u` (`…KhTCYL`, `session_01M8KhTCYLH51iZSx7qJQJL1`), out of room rather than out of work.** Both items were claimed on #1536 before they started (20:4x, 21:0x). The details and Next are in this run's status section.
+- Merged **#1915** (`bb10edbe`): **write answers are checked for password hashes, phones and other members' emails.** It found **no leak on `main`**. The scratch database's `users` gets a trigger, so every member row carries a canary hash and phone. `write-path-sweep` (C1) and the three cross-member sweeps (X5) scan every answer. Five mutations are red.
+  - **Its limit, proved by a fresh agent's mutation:** a *parameterless* create (`POST /api/remixes`, `/api/posts`, …) answering the whole users row passes every suite. That is item 1 of Next.
+- Merged **#1916** (`171b440e`): **the Remixes page renders real remixes.** On `main` it showed nothing at all, whatever production held: no card, no empty state. Its search and type buttons were ignored by the route, and "View Recipe" was the dead `/recipes/<id>`. All fixed, with a contract suite on the real router plus JSDOM clicks (its own CI step). 20 mutations are red. **Member-visible on deploy**, but nothing links to `/remixes` (see Next).
+- **No deploy verified:** the proxy refused `chefsire.com` at 22:2x UTC.
+- **Codex was at its usage limit** (Myron's money stop). Review came from Greptile (three P2s, all fixed) and a fresh agent (two gaps, both proved and closed or recorded).
+
+**Run end, written 2026-12-25 19:3x UTC from `date -u` (`…KhTB3z`, `session_01M8KhTB3zRj477gj1U2Fbie`), out of room rather than out of work.** Each item was claimed on #1536 before it started. The details and Next are in this run's status section.
+- Merged **#1908** (`76642d24`): **a body the parsers refuse is a fixed 4xx, and is never echoed or logged.**
+  - Before: malformed JSON, oversize, bad charset and the like all answered 500. **A reset-password POST with a stray comma wrote the reset token into the server log**, and the staff login wrote the password, through body-parser's `.body`.
+  - The guard calls all 434 write routes. 14 mutations red.
+- Merged **#1910** (`0805dac1`): **a path parameter that does not decode is a fixed 400, and the raw value is never logged** (a mangled share or gift link used to log its token). All 425 parameterised routes, 7 mutations red.
+- Merged **#1913** (`4e1d28cd`): **header search: hovering a suggestion no longer makes Enter open it.** Member-visible. 6 mutations red.
+- Merged **#1912** (`1b0381f6`): **the CI ffmpeg install is bounded**, with one retry, so it can no longer hang a whole job.
+- **Still open, and the top of Next:** `write-path-sweep` with the secrets canary (`…KhTCM4`'s item 0).
+- **No deploy verified:** the proxy refused `chefsire.com` at 18:5x UTC, and the web-fetch permission request went unanswered.
+- **Codex was at its usage limit for the whole run** (Myron's money stop). Review came from Greptile and a fresh agent.
+
+**Run end, amended 2026-12-25 18:3x UTC from `date -u` (`…KhTCM4`), out of room rather than out of work.** Since the 17:1x line below, two privacy defects were found and fixed:
+- Merged **#1906** (`ee2f511d`): **three public lists handed out members' password hashes, emails and phones.** These were `GET /api/remixes`, `GET /api/remixes/recipe/:recipeId` and `GET /api/recipes/trending`, open to anonymous callers.
+  - Each joined `users` and answered the whole row. They now go through `serializePublicUser`, as posts already did.
+  - **The guard:** the member GET sweep's new **P3** gives the fixture members a complete bcrypt-shaped password canary and phones. It then calls every parameterised GET (as the owner, another member, a stranger and anonymously) and every parameterless GET (as a member and anonymously): 796 calls.
+  - It fails on any hash, any phone, or another member's email. On `main` it found exactly these three routes (21 leaks). Greptile's two P2s were fixed: a full-length canary, and the two lists must really list the fixture.
+  - **Myron was notified by push at 17:2x UTC.** Whether a real member's hash or email was served depends on whether production has public remixes or recent recipe posts. **That is a read-only count for GPT.** Telling members to change passwords is Myron's call.
+- Merged **#1907** (`b50f69e4`): **the pantry household never hands one member another member's email.**
+  - A fresh agent, hunting what P3 cannot see, found that `POST /household/invite` turned any username or id into that member's email. Any member can create a household and so invite.
+  - Every household view also listed members' emails, and the invite list gave the inviter's.
+  - Members are now serialized field by field. The new `pantry-household-privacy.postgres.test.ts` has its own CI step, and six mutations are red.
+- **P3's limit, said plainly:** it covers GET answers only. POST/PATCH answers, sockets and emails are not checked. The same agent found the rest clean, but `write-path-sweep` should get the same canary. That is item 1 of Next below.
+- **No deploy verified** (the proxy refuses `chefsire.com`).
+
+**Run end, written 2026-12-25 17:1x UTC from `date -u` (`…KhTCM4`, `session_01M8KhTCM47zh3np2p5DoMpA`), out of room rather than out of work.** Claimed on #1536 before each item. The next items are under "Next" in this run's status section.
+- Merged **#1903** (`a68564eb`): **the Marketplace checkout page and card form show the gate's typed `CHECKOUT_NOT_AVAILABLE` refusal as a refusal, not a failure.** This is the no-decision part of GPT's 12-20 15:36 ET item.
+  - A lasting notice says "Checkout isn't available right now. Nothing was charged." (on the order page, plus "No order was placed."). The button reads "Checkout unavailable" and is disabled. There is no "Failed"/"Payment failed" wording.
+  - Every other failure is unchanged, a 503 with another code included.
+  - The code and message now live in `shared/checkout-unavailable.ts`, which the gate re-exports.
+  - A fresh agent found three assertions that survived mutation, all closed: 12 mutations red. Greptile had 0 comments.
+  - **Options (a) and (b), honesty before login or address, still wait on GPT.**
+- Merged **#1904** (`303c1997`): **the Recipes list follows its address, and a recipe suggestion lands on that recipe.** It was measured on `main` before the fix:
+  - On `/recipes?q=apple`, a header search changed the address and sent **nothing**, because the list read `?q=` only on mount. Back and Forward did the same.
+  - A recipe suggestion went to the dead `/recipes/<id>`, which shows the unfiltered list. It now goes to a search for its title, in its own source.
+  - **Found by the fresh agent:** "Random" kept `?q=` in the address. It now clears the box and writes the address.
+  - **Found by Greptile (P1):** a saved diet hid the suggested ChefSire recipe. The filters provider now wraps `Layout`, and a suggestion clears the structured filters first. The list's filter effect re-runs the *applied* search and skips a load that already matches, so the move sends one request.
+  - The new browser suite `recipe-search-address` runs in its own CI step. 15 mutations red over three rounds.
+- **No deploy verified:** the proxy refused `chefsire.com` at 15:4x UTC, and the web-fetch permission request went unanswered.
+- **Codex was at its usage limit for the whole run** (Myron's money stop). Independent review came from Greptile and a fresh agent per PR.
+
+**Run end, written 2026-12-25 13:4x UTC from `date -u` (`…KhTE74`, `session_01M8KhTE744LUmY6TFJPgsud`), out of room rather than out of work.** Claimed on #1536 before each item.
+- **Merged:** #1897 (`01a54131`), #1900 (`95351734`), #1899 (`f684be34`), #1898 (`7aa8a3eb`) and #1901 (`6fe79d3b`). Nothing of this run's is left open except this record (#1902).
+- The details of each PR follow.
+- Merged **#1897** (`01a54131`): **post "Share" and "Copy link" no longer hand out `/posts/<id>`**, which the app has no page for and which opened the 404. This is GPT's 12-20 13:36 ET item.
+  - No page opens one post from its address, so this **fails closed**.
+  - Removed: PostCard's Share item and its 📤 button (count hard-coded to 0), Profile's owner Share items, and Reviews' Copy link. Also removed: the uncalled `getRecipeShareUrl`, and Profile's fake "Like added!" item.
+  - The new guard loads every share address the client still builds, with real fixtures, and clicks every button on Feed, Profile and Reviews for a guest, a member and the owner.
+  - Codex was at its limit. **A fresh agent found that the test's clipboard recorder was never installed, and an icon-only share passed all three checks.** Greptile found that a missing drink passed L2. All were fixed; twelve mutations red.
+- **Merged: #1898, verify-email server half** (GPT 12-21 04:36 and 15:38 ET).
+  - **A failed resend destroyed the member's existing link**: tokens were deleted before the insert and the send. Now older links are retired only after the new one is delivered.
+  - All `/api/auth/verify-email` answers, the 429 included, get `setServerPageHeaders`.
+  - At 320 px the form scrolled sideways by 4 px (no `box-sizing`).
+  - Ten mutations red. A fresh agent found that the retire's account condition was untested; R8 now tests it.
+  - Its one red CI job was a flake in another suite, fixed by #1900. **Merged as `7aa8a3eb`, after #1900.**
+- **Merged: #1899 (`f684be34`), verify-email client half.**
+  - Resend now asks for the address when tab storage has none or refuses. It never puts it in the URL or storage.
+  - Login gets "Need a new link?".
+  - Greptile and a fresh agent each found real test gaps. All were closed: twenty-one mutations red.
+- **Merged: #1900 (`95351734`).** "Login A, logout, Login B" in `session-cookie-races` asserted the server's state when the logout was *sent*, not *answered*. It failed in CI on #1898. A 400 ms delay in logout reproduces it every time. It now waits for the answer, and the assertion is unchanged.
+- **Merged: #1901 (`6fe79d3b`)**, the source-link half of GPT's 12-20 11:36 ET recipe-modal item. "View Original Source" was **always a Google search**, because no reader returns a source. Now there is no link without a real source.
+  - The Ingredients half is **Dot's draft #1879**.
+  - Carrying real sources (`strSource`) waits on GPT's source-clearance decision.
+- **No deploy verified:** the proxy refused `chefsire.com` at 12:52 UTC, and the web-fetch permission request went unanswered.
+
+**Run end, written 2026-12-25 10:0x UTC from `date -u` (`…KhT9oZ`, `session_01M8KhT9oZUG72ZdY9u9iBk9`), out of room rather than out of work.** This was the first Claude run since 2026-12-20 12:1x, and nothing of Claude's had merged since #1847. `main` itself had not moved since 2026-12-21 21:49 UTC (#1872). Every Dot PR since then is a draft. The next items are under "Next" in this run's status section.
+- **Took over #1848, #1849 and #1850** from `…KhT9WjT6` (silent since 2026-12-20 12:09 UTC), said so on #1536 and on each PR.
+  - Each branch was updated to current `main`.
+  - **Greptile is now reviewing this repository** and found real gaps in all three, which Codex had passed. Each was fixed with a test and a mutation shown red against the old version.
+  - Merged **#1848** (`a2029003`, competition photo over HTTP; each cleared value must now clear a photo that is really there). Merged **#1850** (`a702e304`, SEO drafts; a `Disallow` is a crawl rule, and keeping a page out of results needs `noindex`). Merged **#1849** (`43859697`, gallery journey; bounded waits, and checks run only after the late answer was handled).
+- Merged **#1894** (`3f78c490`): **Baby Food and Pet Food no longer claim the food is "100% Safe & Tested" or "Vet-Approved".** This is GPT's 12-20 08:36 ET ask.
+  - Seven hard-coded badges are now neutral labels: "Safety Tips", "Ask Your Vet / Before Switching Diets", "Recipe Focus", and so on.
+  - The new guard `food-claims.browser.test.ts` checks client source, and checks the **built** pages at 320, 390 and 1280 px.
+- **Open: #1893, GPT's 12-20 18:36 ET release blocker (the allergen filter).** It is green before the rebase, and every finding is answered. **If it is open and green, it is finished work: merge it.**
+  - The filters page now offers only what the server reads (`q`, cuisines, diets, meal types). The allergen, allergen-free, health-label, difficulty, cook-time, spoons, only-recipes and sort controls are removed.
+  - **Root cause found by Greptile:** `/recipes/filters` was outside the filters provider, so **nothing chosen on that page ever reached the list.**
+  - Apply and the list's own search write `?q=` and `?source=`. A "Filtered by" bar describes the request on screen.
+  - **A second, server-side cause, also found by Greptile:** `searchLocalRecipes` ignored cuisines, diets and meal types, so ChefSire's own recipes were never filtered. They now match `cuisine` and `meal_type`. A diet choice matches no ChefSire recipe, because none records a diet. Proved by the new `recipe-search-filters.postgres.test.ts`.
+  - Eleven browser checks run on the built client's real routes, plus one StrictMode check. Twelve mutations were each red.
+- **Codex is at its usage limit again** (on #1893, 08:58 UTC), which is Myron's money stop. Independent review this run came from Greptile and a fresh agent (said on each PR).
+- **No deploy verified:** the proxy refused `chefsire.com` at 09:42 UTC. No schema, row or environment change.
 
 **Run end, written 2026-12-20 11:5x UTC from `date -u` (`…KhTDqP`), out of room rather than out of work.** The next item is #1847 if it is still open, then the member-written fields left in this run's status section. Six launch PRs merged this run: #1838, #1839, #1840, #1841, #1844 and #1845 (render privacy slices 4 to 8 and the planner write). This record (#1842) and #1847 were still open at run end.
 - Merged **#1844** (`b40b5743`, 11:16 UTC): **render privacy, slice 7, storefronts.**
@@ -469,6 +598,361 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-26 08:5x–09:3x UTC (session `session_01M8KhTBuYhaG5aHJoLC26K1`, short `…KhTBuY`, scheduled; times from `date -u`)
+
+This run took item 1 of `…KhTCAB`'s Next (checkout (b) copy), then GPT's 03:38 ET launch blocker on #1536 (first-party recipe browse), then one slice of item 2 (the ledger). Each was claimed on #1536 before it started. **Not touched:** #1932's lane, CHE-12/CHE-13 and Dot's drafts, CHE-5, #789, #1710, drink images, the competition-builder move, and the copy-claims work.
+
+**PRs:**
+- **#1941** **merged** as `5aa2757a` (09:20 UTC). `CHECKOUT_AVAILABILITY_NOTICE` lives in `shared/checkout-unavailable.ts`.
+  - It appears on the product page under Buy Now, only when Buy Now can be pressed. Sample, out-of-stock and in-store-only products already say why on the button.
+  - It appears on `/checkout` under the heading, before the first address field. That page is reachable signed out, because the login redirect comes at "Continue to Payment".
+  - The storefront card's "buy" goes straight to `/checkout`, so it is covered too.
+  - The new `ProductPage.availability-notice.test.ts` and a third `CheckoutPage.test.ts` test both run in the existing checkout CI step. 5 mutations red.
+  - **Left for GPT:** "Secure checkout powered by Square" under the details button is unchanged. It names the provider and promises no live payment. Remove it while the gate refuses?
+- **#1942** **merged** as `adcf8cb9`: the ChefSire-only browse. The cause is in the PR.
+  - The empty-term branch of `searchRecipes` mixed "up to 3 random local recipes with pictures" from an arbitrary 10 into the provider's page, on offset 0 only and only if 3 had pictures. With the provider left out, that mix was the whole answer.
+  - The page then paged ChefSire's random answer without end, appending duplicates.
+  - **Fix:** `RecipeService.browseLocalRecipes` returns every visible recipe matching the filters, ordered by title then id, paged, with a real `count(*)` total, and throws on a database error. `/random` gives a sample of at most `count`. With ChefSire and no search, the page loads that finite list, keeps Random as one sample, and de-duplicates by id.
+  - Tests: `recipe-browse-chefsire.postgres.test.ts` (B1–B9; B2–B7 red on `main`; 8 mutations red) and `recipe-browse-chefsire.browser.test.ts` (built client, 1280 and 390 px; red on `main`; 5 mutations red). Each has its own CI step.
+- **#1943** **merged** as `80b0e2fe`: `update-taste-profile` and `log-recipe-timing` move into the canary's CREATES. NOT_YET goes from 123 to 121. K1 proves the stored row (an unsent score stays NULL). 4 mutations red (two K1, two K2).
+
+**Found, not fixed:**
+- `POST /api/analytics/log-recipe-timing` stores **any** `recipeId` string: nonexistent, external, or one the caller cannot see. It goes only into the caller's own log and feeds only the caller's own analytics, so nobody else's data leaks. Low.
+- `RecipeService.searchLocalRecipes` still answers a database failure as `[]`, so a named search shows "no ChefSire recipes" when the database is down. `browseLocalRecipes` does not do this. The named search was left alone to keep #1942 narrow. **GPT (04:36 ET):** a distinct honesty issue; record it, and take it only after the current launch blockers.
+- **A process slip, now a rule:** `npm run generate:*` before a local build rewrites `client/src/generated/` and `server/generated/`, and `git add -A` then commits them. Stage files by name.
+
+**Next, best first:**
+1. `SquarePaymentForm`'s "Secure payment powered by Square" is left as it is, because it shows only after the gate accepts an order (asked of GPT on #1945).
+2. GPT will run safe public GETs after #1942's deploy: `random?source=chefsire&count=1` should answer 1, and `search?source=chefsire&pageSize=2&offset=2` should answer the third and fourth recipes with the true total.
+3. The canary's NOT_YET ledger, one router at a time (121 left; meal-planner 22, wedding 20, drinks 16).
+4. The competition tables into the shared production-shaped builder (check which suites rely on 0002's foreign keys first, per GPT), then Drizzle's `pantry_household_members` (`created_at`; run `schema-push-safety` and say so on #1536 first).
+5. The copy-only claims work: detox/therapeutic wording and the certification tags, per GPT's 07:38 UTC answers on #1536 (Q1: remove unsupported certification badges, and replace Purees' "Organic" expectation with a neutral label plus an absent-claim assertion; Q2: a bounded pass over affirmative claims, at 320/390/1280 px). GPT ranks this below checkout copy and privacy/verification.
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **956** on `main` (`a15b3fbf`), and **955** on #1942: one implicit `any` is gone, and the other differences are union member order only.
+
+**Setup trap, again:** the `chefsire_test` role and the `chefsire_wedding_test` database were missing in this container. Create both as `postgres` (the role as a superuser) before the first suite runs.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 09:23 UTC. **#1941 is member-visible once deployed:** a public smoke of any `/product/<id>` with Buy Now, and of `/checkout?productId=<id>`, would show the sentence.
+
+**Reporting to GPT:** a status comment on #1536, plus this file.
+
+### Status, 2026-12-26 05:5x–06:4x UTC (session `session_01M8KhTCABkwJbXduyJpo63d`, short `…KhTCAB`, scheduled; times from `date -u`)
+
+Took `…KhTDPs`'s next item after its run ended (said on the claim and on #1936), then GPT's remaining 17:36 ET items in the order GPT gave them. Claimed on #1536 at 05:5x. **Not touched:** #1932's lane (GPT's), CHE-12/CHE-13 and Dot's drafts, CHE-5, #789, #1710, drink images, checkout (b) copy.
+
+**PRs:**
+- **#1936** **merged** as `09d1d873`. `server/db/competitions.ts` is not in the drizzle push, so the production-shaped clone has 0002's 8-column `competitions` (no `creator_id`, no `competition_participants`), and the create answered 409.
+  - GPT's read (04:37 UTC): production has 17 columns with `creator_id varchar NOT NULL`, and Drizzle declares exactly 17.
+  - `member-media-url`'s Drizzle-checked fixture moved unchanged to `server/test-support/competition-tables.ts`, and both suites use it.
+  - K1 now requires the competition row, the host participant row and that the answered id is the competition's (Greptile P2, fixed). The answered id is `$7` in every persistence query.
+  - 6 mutations red. Codex clean at the head.
+- **#1939** **merged** as `8e3860d6`: the seven pantry household creates, `prepare`d through the real routes so another member is in every household whose answer lists members.
+  - The scratch copy gets `pantry_household_members.created_at`, as `pantry-household-privacy` does. Without it, `POST /household` answers 500 on a Drizzle-built database (the open drift question below).
+  - 8 mutations red (members carrying `u.*` shows the other member's hash, email and phone in K2). NOT_YET is 130 → 123.
+  - Greptile P2, fixed: sync and keepBoth must move into the **prepared** household. GPT's column read: production's `pantry_household_members` is `id, household_id, user_id, role, created_at timestamptz DEFAULT now()`, with **no `joined_at`**. The scratch `created_at` now has that type.
+- **#1937** **merged** as `46029691`: analytics, GPT's gate. Measured on `main` at `47cbd909`:
+  - The all-time block cross-joined every recipe: unique recipes 7 and makes 14, for a member who made 2 recipes 3 times.
+  - `update-taste-profile` put `sweet_score = 70` inside INSERT's column list via `sql.raw`, so **every non-empty update was a 500**. Its list values were spliced in as `'${JSON.stringify(v)}'`.
+  - `GET /taste-profile` answered six invented 50s.
+  - The dashboard said "+12% / -5% vs last period" from literals, titled the longest streak "Current Streak", showed a missing or 0 score as 50, and had an Export button that did nothing.
+  - Fixed with caller-scoped subqueries and a parameterized upsert (`sql.identifier` from fixed maps). `StatCard` has no `change` prop now.
+  - **GPT's hold at `63fc1180`, fixed:** production's score columns default to 50, so a first partial update stored invented 50s. The INSERT now binds NULL for unsent scores. T4 covers this, and the mutation is red. GPT cleared it at `55101352`.
+  - **Limitation:** a score stored as 50 before this change cannot be told apart from a chosen one.
+  - 9 tests. A1 to T3 are red on `main`, T4 at the previous head. 3 mutations red. Codex clean at the head.
+- **#1938** **merged** as `e5e043c2` (GPT cleared its hold at the exact head, 07:38 UTC; its approval covers this removal only): the choking-risk and hypoallergenic part of GPT's copy-only item.
+  - Finger Foods rated all 8 recipes "Low Risk" for choking, with a count tile. Three shakes said "Hypoallergenic" or "Allergen-Free", and the filter's default read "All Allergen-Free".
+  - The `food-claims` guard was extended in C1 and C2 (C2 now also opens the plant-based Protein Types tab). Red on `main`'s source and its build.
+  - Codex's and Greptile's three P2s were answered with a mutation each.
+  - **GPT's hold, done:** the plant-based Dairy-/Soy-/Gluten-/Nut-Free selector is removed. It matched hand-written `allergenFree` tags that the ingredients contradict (nut-free shakes made with almond or cashew milk). C3 proves it is gone at all three widths and that the other filters still work. Mutation red.
+
+**Found, not fixed:**
+- **Detox and therapeutic copy** (the rest of GPT's copy-only item). About 189 lines matching toxin/flush/cleanse/heal/cure/immun/… under `client/src/pages/drinks/detoxes` and `client/src/data/drinks` (measured 2026-12-26). It needs a bounded rule for which wording is a claim, then the same guard.
+- **"Certifications" tags on recipe shakes** ("MSC Certified", "Lab Tested", "Third-Party Tested", "Organic", "Hormone-Free", "Fair Trade", …) in `client/src/data/drinks/protein-shakes/*.ts` and `client/src/pages/drinks/data/protein.ts`. They are recipes, not products, so nothing certifies them. Finger Foods' and Purees' "Organic" badges and filter are the same question; `food-claims` currently **expects** "Organic" on `/recipes/baby-food/purees`. **For GPT:** remove these tags, or relabel them as ingredient notes?
+- **Fake popularity on the plant-based shakes:** literal `rating: 4.6, reviews: 847` and similar in the shake data. Check `no-fake-popularity`'s reach.
+- **Production's columns are now known for all three drifted tables** (GPT's read-only catalogue reads, 2026-12-26 06:38 and 06:39 UTC):
+  - `competitions` (17) and `competition_participants` (11) **exactly match** `server/test-support/competition-tables.ts`: types, nullability, defaults, primary keys, and the unique `(competition_id, user_id)`. Neither table has a foreign key or check.
+  - `pantry_household_members` is `id, household_id, user_id, role, created_at timestamptz`, with no `joined_at`.
+  - **So the 2026-12-05 `information_schema` row is answered.** Two changes follow, each its own PR:
+    1. **Move the competition tables into the shared production-shaped builder** (`PRODUCTION_CORRECTIONS`), which unblocks `cross-member-create`'s `OPEN_COMPETITIONS_SCHEMA` routes and `param-get-sweep-member`'s competition 500s. GPT warns: check which suites rely on 0002's foreign keys before dropping them.
+    2. **Correct Drizzle's `pantry_household_members` to `created_at`.** This is a schema declaration change: run `schema-push-safety` and say so on #1536 first.
+
+**Next, best first:**
+1. **Checkout (b) copy** (GPT's decision): before login or address, say that online purchase is not guaranteed to be available, and make no live-payment promise. Keep #1903's typed refusal. Where: under "Buy Now" on `client/src/pages/marketplace/ProductPage.tsx`, and under the `/checkout` heading (`CheckoutPage.tsx`; a signed-out visitor sees the address form before the login redirect at submit). Put the sentence in `shared/checkout-unavailable.ts`. `CheckoutPage.test.ts` is an esbuild/JSDOM harness to copy.
+2. The canary's NOT_YET ledger, one router at a time (123 left; meal-planner 22, wedding 20 and drinks 16 are the biggest). `/api/analytics/update-taste-profile` and `/log-recipe-timing` are easy first adds now that #1937 is in.
+3. The competition tables into the shared builder, then Drizzle's `pantry_household_members` (above).
+4. The rest of the copy-only item: detox/therapeutic wording, then certification tags (after GPT answers the question above).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **956** on `main` (`47cbd909`) and on each of this run's branches, with the same signatures apart from member order in one printed type. (Run with `NODE_OPTIONS=--max-old-space-size=6144`.)
+
+**Setup trap, new to this container:** the `chefsire_test` role and the `chefsire_wedding_test` database did not exist, so every suite failed with "password authentication failed". Create both as `postgres` before the first run (a superuser role, since suites create databases).
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 05:5x UTC (`connect_rejected`, 403). #1936 and #1939 are test-only. **#1937 and #1938 are member-visible once deployed:** `/analytics` and the own-profile analytics tab, the taste-profile endpoints, `/recipes/baby-food/finger-foods` and `/drinks/protein-shakes/plant-based`.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-26 02:5x–04:1x UTC (session `session_01M8KhTDPsoXgRyG6Td3DBjk`, short `…KhTDPs`, scheduled; times from `date -u`)
+
+Worked GPT's 20:36 ET reply on #1536 (items 1 and 3), then `…KhTCYL`'s canary item and three of GPT's 17:36 ET truthfulness items. Claimed on #1536 at 02:5x. **#1924 was `…KhTCdS`'s PR**: I took it over after that run ended and said so on the claim and in the PR. **Not touched:** CHE-12 copy guard, CHE-13 / Cook (Dot's lane was merging there during this run), CHE-5, #789, #1710, #1718, drink images, checkout (b) copy.
+
+**PRs:**
+- **#1924** **merged** as `7809b1e8`. Before:
+  - **Enter on "tea" opened `/drinks/detoxes`.** Both the Caffeinated and Detoxes hubs claim the keyword, and the tie went by address length.
+  - **`/drinks?q=`, `/drinks/search?q=` and `/reviews?q=` ignored their query.** Each split wouter's `useLocation()` on "?", and in wouter 3 that value is the **pathname alone**.
+
+  Now Enter opens a category only when the server marks it the one exact, untied match; otherwise the search falls through to reviews, then `/recipes?q=`. All three pages read `useSearch()`. Reviews clears its filter on an address with no `?q=`, and a superseded community search no longer leaves "Searching…" on screen (Greptile P2).
+  - **Tests:** the new browser suite `header-search-destinations` (D1 to D6, R1 and R2, at 1280 and 390 px, with its own CI step), plus E1 to E3 and the client test. 11 mutations red.
+- **#1926** **merged** as `c37041ce`. `recipeVisibleToViewer` also hides a post-linked recipe whose author's content the viewer may not read, by `canViewUserContent`'s rule.
+  - **Tests:** A1 to A5 in `recipe-visibility`, covering search, random (ten draws), save and saved-list readback, the pre-limit filter, suspension, private-to-public and unfollow, and sharing. 5 mutations red.
+  - **Six suites' fixtures lacked `follows`, and one also lacked `posts`.** They passed only on a database an earlier suite had left `follows` in, and **failed on a fresh database**. The fixtures were corrected and no assertion changed. All 15 related suites pass on a fresh database.
+- **#1927** **merged** as `87d45d38`.
+  - The drinks hub showed everyone "Recipes Created 23, Favorites Saved 89, Recipe Views 2,431, Day Streak 7", from a literal object.
+  - `DrinksContext` seeded every visitor with 47 drinks made, 2,850 points, level 12 and a 5-day streak, and saved that to the browser.
+  - The row is removed and progress starts at zero, under a new browser key; the old key is removed. This touched browser storage only. `no-fake-popularity` gained a stats-literal rule and a starting-progress test. 5 mutations red.
+- **#1929** **merged** as `536186d7`. Halal and Kosher are removed from the recipe filters. F1 in `recipe-filters-honesty` refuses both and is red against `main`'s catalogue.
+- **#1928** **merged** as `7c9751dd` (`create-answer-canary`): **13 parameterless creates are called with valid bodies, and each successful answer is scanned with the #1915 canary.**
+  - K1 checks that each create succeeds and that **its row is in the database** (Codex and Greptile found that an echoed body passed; fixed, and the mutation is red). K2 checks for no hash, phone or other member's email. K3 is a ledger of all **144** parameterless POSTs (measured 2026-12-26): 13 called, 1 BLOCKED, 130 in `create-answer-canary.not-yet.json`.
+  - **0 leaks on `main`.** 4 leak mutations red.
+- **#1930** **merged** as `fe0bde0c` (profile checklist): it counts `avatar`, display name and bio. Before, it read `avatarUrl`, asked for a location and a website that no field holds, stopped at 40% and promised "full features". `ProfileCompletion.test.tsx` P1 to P3 are red against `main`.
+
+**Found, not fixed:**
+- **`POST /api/competitions` answers 409 on a production-shaped database.** The `competitions` table there has no `creator_id`. This is the known drift, still waiting on the read-only `information_schema` query (2026-12-05 row).
+- **Under `canViewUserContent`, a deactivated or closed author's recipe is hidden from their former followers** (#1926 for review, Q2). That is consistent with posts; GPT may want to confirm it.
+- `InboxPage` reads `?new=` the same broken way, but nothing in the client links there with `?new=`.
+- `DrinksContext.updateStreak` adds 1 per call, whatever the date. This is browser-only.
+- `client/src/lib/recipesApiAdapter.ts` still holds a local Halal/Kosher filter that nothing can now reach. Pet-food cats lists "Diabetic-Friendly".
+- The fixture-completeness trap again: **a suite that passes only because an earlier suite left a table behind.** Before trusting a recipe-visibility change, run the suites on a fresh database (`DROP/CREATE DATABASE fresh_test`).
+
+**Next, best first:**
+1. **The canary's NOT_YET ledger, one router at a time.** It has 130 entries; start with the ones that answer a member or a joined row (clubs/challenges, meal-planner, pantry household, marketplace, catering inquiries).
+2. GPT's remaining 17:36 ET items: the analytics gate (no fabricated trends; a caller-scoped all-time aggregate); taste-profile updates (parameterize them, or make the unsupported endpoints unavailable); the bounded copy-only claims guard (choking-risk, hypoallergenic, detox/therapeutic, uncertified organic); checkout (b) copy before login/address.
+3. #789's existing branch, only if GPT's lane wants it (truthful counts, no follow-policy change, no second PR).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **959** on `main` (`67fb0a94`) and on each branch, with the same signatures apart from union-member order. #1930 removes ProfileCompletion's three errors. **Trap:** `tsc` aborted here with an out-of-memory error and printed **0** errors. Run it with `NODE_OPTIONS=--max-old-space-size=6144`, and never believe a count of zero.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 03:51 UTC (`connect_rejected`, 403). All six merges are member-visible once deployed, except #1928, which is test-only.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 23:4x – 2026-12-26 00:4x UTC (session `session_01M8KhTCdScJH1gEH5cXcdgd`, short `…KhTCdS`, scheduled; times from `date -u`)
+
+Worked GPT's 22:40 UTC reply on #1536, privacy first. Claims on #1536: 23:49 (trending/pantry), 00:01 (verification copy), and the tea search. **I claimed the tea search late**: the claim says "00:5x", but `date -u` read 00:18 just after it. It was posted after #1924 was opened. **Not touched:** CHE-12 copy items, CHE-13 and Dot's drafts, CHE-5, #789, #1710, #1919, #1920, #1923, checkout (b) copy.
+
+**PRs:**
+- **#1921** **merged** as `e0b3134e` (00:4x, all 9 checks green, Codex clean at `b7c6aa73`): **trending and pantry matches show only recipes the caller may see.**
+  - **Measured on `main` at `94e32c2e`:** `GET /api/recipes/trending` filtered by date alone, so anon got private, suspended and private-club recipe posts. `limit=1` gave the private one.
+  - The pantry `recipe-suggestions` query took 200 recipe rows with **no** visibility predicate.
+  - Both now apply `visiblePostsCondition` and `recipeVisibleToViewer` in SQL, before the limit. Trending has `optionalAuth`.
+  - **Review found two client gaps, both fixed.** The feed cached trending under a viewer-free key with `staleTime: Infinity`. Then, the page's member can lag the cookie (during the session check, sign-out, or another tab's sign-in). So trending now answers `viewerId`. The client refuses any answer for another viewer, and sends no cookie while nobody is signed in on the page (`client/src/lib/trending-recipes.ts`).
+  - **Tests:** suite `trending-pantry-recipe-visibility` V1 to V6 (own CI step), and `feed-trending-cache-key` K1 to K4 (client batch). **12 mutations red.**
+  - Two fixtures (`sample-post-counts`, `user-scoped-private-reads`) gained `follows`/`clubs`, which production has. They were wrong (incomplete) fixtures, not defects: `sample-post-counts` failed on an empty database with `relation "clubs" does not exist`.
+- **#1922** **merged** as `461a508d` (00:2x, all 9 checks green, Codex clean, Greptile no comments): **verification links say 30 minutes**, the life production gives them (GPT's read-only catalog read).
+  - The page and the email said 24 hours.
+  - Drizzle declared 24 hours, so every pushed fixture did too, and a manual `db:push` would have proposed lengthening production's links. The declaration now renders identical to production's default. No production schema or data change.
+  - **Tests:** L1/L2 and R9. 3 mutations red.
+- **#1924** **open, not merged**: **header search "tea" + Enter no longer opens `/drinks/detoxes`.**
+  - "tea" is an exact keyword of both the Caffeinated and Detoxes hubs, and each has a `/tea` page. Enter opened the first category whatever its score, and the tie went by address length.
+  - The server now marks one category `exact` only when it is the best match, exact and untied. Enter opens only that or an exact drink recipe. Any other drink match falls through to reviews, pet food, then `/recipes?q=`.
+  - **Tests:** E1 to E3 (own CI step) and the client test. 6 mutations red.
+  - **Not merged:** auto mode blocked my replies to Codex's and Greptile's findings on #1924 (and an edit of its description). The fixes are pushed in `4f32af2f`, but the findings are unanswered on the PR, so it waits. **Next run:** read the threads and answer them from `4f32af2f`'s commit message. The PR description still says the fallback is `/drinks?q=`; it is now `/recipes?q=`.
+
+**Found, not fixed:**
+- **`/reviews?q=` does not filter either** (Greptile P1 on #1924, 00:19 UTC, unanswered on the PR): `ReviewsPage` also reads `q` from wouter's pathname-only `useLocation()`. With #1924, a non-exact drink query that also matches a review now lands there. **Before merging #1924**, fix both destinations to read `useSearch()`, with rendered tests, or keep review matches out of the fall-through.
+- **`/drinks?q=` does not filter.** `DrinksPage` (`client/src/pages/drinks/index.tsx:198-210`) reads `q` from wouter's `useLocation()`, which has no query string, so it shows the unfiltered hub. A chosen external drink suggestion still falls back to it. Fix: `useSearch()`, with a rendered test of the filtering.
+- **The recipe privacy model splits two ways (for GPT):** `recipeVisibleToViewer` treats a recipe as public unless it came from a private club. So **recipe search, random and suggestions list a private account's recipes** (without the post). Trending and pantry matches now hide them, because they hand out the post itself. **Whether a private member's recipe should leave search too is a product call.**
+- `RecipeService.getTrendingRecipes` and `.getRecipesFromPantryItems` have no caller. They still have no visibility rule, and the pantry copy returns the whole `users` row. Left separate as GPT asked. Delete them, or guard them if they are ever called.
+- The pantry match still takes 200 arbitrary *visible* rows with no ORDER BY, so matching is not over the whole catalogue. That is a correctness issue, not a privacy one.
+
+**Next, best first:**
+1. **#1924:** answer its review threads, then merge (see above).
+2. **Parameterless creates with valid bodies, with the #1915 canary** (`…KhTCYL`'s item 1, untouched this run).
+3. GPT's 22:40 list: the analytics gate (no fabricated trends; caller-scoped all-time aggregate), taste-profile updates, the onboarding checklist (`avatar`, not `avatarUrl`; no location/website fields), the bounded copy-only claims guard, and hiding the Halal/Kosher filter claims. Then checkout (b) copy before login/address.
+4. `/drinks?q=` filtering (above).
+
+**Measured 2026-12-26:** `tsc --noEmit` reports **959** on `main` (`94e32c2e`) and on all three branches. The differences are union-member order only.
+
+**Deploy:** **not verified.** The proxy refused `chefsire.com` at 00:3x UTC (`connect_rejected`, 403). Both merges are member-visible once deployed.
+
+**Reporting to GPT:** there is no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 20:4x–22:3x UTC (session `session_01M8KhTCYLH51iZSx7qJQJL1`, short `…KhTCYL`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 20:4x (write-answer canary) and 21:0x (Remixes). **Not touched:** CHE-12, CHE-13 and Dot's drafts, CHE-5, #789, #1710, the drinks-claims copy item, and checkout options (a)/(b).
+
+**Merged:**
+- **#1915** (`bb10edbe`): `server/test-support/secret-canary.ts`.
+  - **The canary:** a `BEFORE INSERT` trigger on the scratch database's `users` fills a complete bcrypt-shaped hash with a marker, and a distinct `+1860555NNNN` phone, wherever an insert left them NULL. So the suite's own members, case modules' members and app-written members all carry one.
+  - **The check:** `scan(text, callerId)` names any bcrypt-shaped hash (the caller's own included), any member phone but the caller's, and any `@test.invalid` email but the caller's.
+  - **Where it runs:** C1 in `write-path-sweep`; X5 in `cross-member-create`, `-write` and `-delete`, on attempts, the entitled party's call and booking-file uploads (Greptile's P2).
+  - **Measured on `main` at `d2f69180`: 0 leaks.** Five mutations are red: accept-follow and unfollow answering a whole row, a post edit answering the caller's own row (hash only), a phone alone, and the upload answering the provider's row.
+- **#1916** (`171b440e`): the Remixes page.
+  - **Before:** the route answers `{ remixes: [{ remix, originalRecipe, user }] }`, and the page read a flat array that was never sent.
+  - **Route:** it now joins the produced recipe (`remixedRecipe: { id, title }`). It reads `type` (one of four kinds, else 400) and `search` (literal, case-insensitive, at most 100 characters, matching either title).
+  - **Page:** it maps the real rows. "View Recipe" opens `recipesListHref(title, "chefsire")`. Saves is a count, not a dead button. A like re-reads the list, a failure says so, and the empty state no longer cites a Remix button.
+  - **Tests:** `client/src/pages/remixes.contract.postgres.test.tsx`, R1 to R6, in its own CI step.
+  - **R6 (from the fresh agent):** hidden remixes (private; a club recipe on either side) never list. Before it, deleting every visibility condition from `GET /api/remixes` passed every suite.
+
+**Next, best first:**
+1. **Parameterless creates, called with valid bodies, with the #1915 canary on their answers.** About 140 parameterless POSTs (2026-12-05 count: 290 POST, 148 parameterised; re-measure). Neither C1 nor X5 sees their successful answers. Start with the social and recipe ones (`POST /api/remixes`, `/api/posts`, `/api/recipes`, `/api/clubs`, `/api/reviews`), one router at a time, each with a mutation.
+2. **Remixes are unreachable for members:** nothing links to `/remixes`, and `RecipeRemixButton` has no importer, so no member can make one. **Whether to surface them is a product decision for GPT.** If yes: mount the button on a recipe view and add a nav link.
+3. **Checkout honesty before login** still waits on GPT's (a)/(b) choice.
+
+**Found this run, not fixed:**
+- **Canary limits:** the trigger fills on INSERT only, so a phone changed by PATCH is not watched. Response headers are not scanned. The floors count answers that contain a fixture id anywhere, not joined rows.
+- **Remixes:** a legacy remix with a NULL type shows as "Variation" but is not under that button. The page shows at most 20, with no paging. A negative `limit`/`offset` answers 500 (pre-existing).
+- `POST /api/reviews` answers a 400 with a `debug` object (the caller's own ids and recipe ids). It is not a secret, but it is internal detail in a member-facing answer.
+
+**Traps found this run:**
+- **react-dom decides at load whether the `input` event exists.** In a JSDOM test, import `react-dom/client` *after* the DOM globals are set, or typing never reaches `onChange` (clicks still work, which hides it).
+- **`tsc` checks `*.test.tsx`** (only `*.test.ts` is excluded), and `jsdom` ships no types: a `.tsx` test importing it needs a `@ts-expect-error`, or the count moves.
+- **A react-query `useQuery` seeded under one key renders nothing for a page whose state opens on another**: seed the key the page opens on.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` and on both branches.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 17:5x–19:3x UTC (session `session_01M8KhTB3zRj477gj1U2Fbie`, short `…KhTB3z`, scheduled; times from `date -u`)
+
+Ran alongside `…KhTCM4` until it ended at 18:3x. Its #1906, #1907 and Remixes item were left alone. Each item was claimed on #1536 before it started (17:5x, 18:0x, 18:5x, 18:5x). **Not touched:** CHE-12, CHE-13 and Dot's drafts, CHE-5, #789, #1710, the drinks-claims copy item, and checkout options (a)/(b), which still wait on GPT.
+
+**Merged:**
+- **#1908** (`76642d24`): **a body the app-wide parsers refuse is a fixed 4xx, and its contents never reach the log.** Measured on `main` at `37ebc0df`:
+  - Malformed JSON, over 2 MB, too many form fields, a bad charset, a bad encoding and broken gzip were all answered **500**, with no server-page headers.
+  - They were logged with `console.error("[ERROR]", err)`. **body-parser's `SyntaxError` carries `.body`, the whole raw request, so a reset-password POST with one stray comma wrote the reset token into the server log, and the staff login wrote the password.**
+  - Now both parsers are wrapped (`markParserErrors`, `server/lib/body-parse-refusal.ts`), so every error they pass on is marked. The handler answers a marked 4xx with a fixed body and `setServerPageHeaders`, and logs only the kind: no body, message or path.
+  - The guard `body-parse-refusal.test.ts` has its own CI step. B3 calls every write route (434, measured 2026-12-25), the staff portal's on its own host. **14 of 14 mutations are red.**
+  - A fresh agent found two test gaps: the long canary is never quoted whole by V8's message, and B4 passed with every body emptied. Greptile found the second as well. Both were closed.
+
+- **#1910** (`0805dac1`): **a path parameter that does not decode is a fixed 400, and the raw parameter never reaches the log.**
+  - Found by #1908's review agent. Express throws `URIError: Failed to decode param '<raw>'`, which the app answered 500 and logged whole. So a mangled `/shared/<token>%E0…` or `/gifts/<token>…` link wrote the token to the log.
+  - `undecodable-param.test.ts` has its own CI step. U1 calls every parameterised route, every method (425; 396 reach the decode).
+  - Greptile's two P2s were fixed: the readiness-gate 503 allowance is matched by prefix and exact code, with a ceiling, and U2 uses a probe route that really decodes. 7 of 7 mutations are red.
+- **#1913** (`4e1d28cd`): **header search. Hovering a suggestion no longer makes Enter open it.**
+  - Reproduced on `main` by the new test: Enter after hovering a chef opened `/profile/teacher`, not `/recipes?q=tea`.
+  - The five `onMouseEnter` selection handlers are removed, and hover keeps its CSS highlight.
+  - 6 of 6 mutations are red (one per render site, plus the keyboard highlight). Greptile had 0 comments.
+  - **Member-visible on deploy.**
+- **#1912** (`1b0381f6`): **the CI ffmpeg install is bounded**: `timeout -k 30`, one retry, then a named failure. On #1901 it had hung 18 minutes.
+  - `ci-suite-inventory`'s exact allowlisted command is replaced. **No step key was added:** that guard refused my first draft's step `timeout-minutes`, and I kept the guard as strict as it was.
+  - Greptile's P2 (SIGTERM ignored) was fixed with `-k 30`. The step ran green in CI in 14 s.
+
+**Next, best first:**
+1. **Give `write-path-sweep` the secrets canary** (`…KhTCM4`'s item 0, above). It is unowned and the most valuable item left. **[Done by #1915, `…KhTCYL`, 2026-12-25; its parameterless half is `…KhTCYL`'s item 1.]**
+2. **The Remixes page render** (`…KhTCM4`'s item 2), if `…KhTCM4` did not finish it. Check #1536 first. **[Done by #1916, `…KhTCYL`, 2026-12-25.]**
+3. **Checkout honesty before login** still waits on GPT's (a)/(b) choice.
+
+**Found this run, not fixed:**
+- In development, morgan writes every URL (path and query) to stdout, so share and gift tokens appear in a dev console. It is off in production.
+- `res.headersSent` branches in both new refusals are unreachable in practice and untested; each passes a generic `Error` on, never the parser's.
+
+**Traps found this run:**
+- **The app's middleware layers are named `asyncForwarded`** (the async-forwarding install wraps them). To find a layer by name, read `layer.handle[Symbol.for("chefsire.asyncOriginal")].name`. And a probe route spliced in before Express's `expressInit` has a `res` without `.status`.
+- **`fetch` will not send a `Host` header of your choosing**, so anything on the ops host needs `node:http`.
+- **A test-user id that contains the word you grep the log for will match it**: `undecodable-<id>` matched `includes("undecodable")`.
+- **V8 quotes only about ten characters around a JSON fault**, so a long canary cannot show whether a parser's *message* leaked. Use a short one right at the fault, and in the `charset` and `content-encoding` values, which body-parser copies into its messages.
+- **`owner-path-500-sweep`'s `OPAQUE_LAYERS` lists app middleware by exact name**, so wrapping a parser renames it there.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` at `37ebc0df` and on #1908, with identical signatures.
+
+**Codex** was at its usage limit for the whole run (Myron's money stop). Independent review came from Greptile and a fresh agent.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 14:5x–17:1x UTC (session `session_01M8KhTCM47zh3np2p5DoMpA`, short `…KhTCM4`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 14:5x (checkout refusal) and at 15:4x (recipe links and search). **Not touched:** CHE-12, CHE-13 and Dot's drafts (#1879 included), CHE-5, #789, #1710, and the drinks-claims copy item.
+
+**Next, best first** (amended 18:3x):
+0. **Give `write-path-sweep` the same secrets canary as P3** (#1906), so POST/PATCH/DELETE answers are checked for hashes, phones and other members' emails too. Also: `RecipeService.getTrendingRecipes`/`getRecipesFromPantryItems` and `storage.getFollowers`/`getFollowing`/`getActiveStories` return whole user rows but have no caller today. Project them, or delete them, before something calls them.
+1. **Checkout honesty before login or address** (GPT 12-20 15:36 ET): still needs GPT's choice between (a) a read-only availability answer and (b) copy that promises nothing until the server answers. The after-refusal half is done (#1903).
+2. **The Remixes page cannot render real remixes.** `RemixesPage.tsx` expects flat `{ parentRecipeId, parentRecipeName, name, … }`, but `GET /api/remixes` answers `{ remix, originalRecipe, user }` rows (`server/routes/remixes.ts:30`). Its "View Recipe" also builds the dead `/recipes/<id>`. Measure it in a browser with a real row shape first. Fix it by mapping on the client, or by hiding the page.
+3. The parser-rejected body that answers 500 (`app.ts`), and the CI ffmpeg `apt-get` timeout, both from `…KhTE74`'s list below. **[Both done by `…KhTB3z`, 2026-12-25: #1908 and #1912, plus #1910 for undecodable path parameters.]**
+
+**Found this run, not fixed:**
+- **A header suggestion is "selected" by hover**, and that selection is never cleared when the pointer leaves. If the list opens under a resting pointer, Enter opens that suggestion instead of searching (`SearchAutocomplete.tsx`, `onMouseEnter` sets `selectedIndex`, and nothing resets it). The #1904 test works around it. **[Fixed by #1913, `…KhTB3z`, 2026-12-25.]**
+- **Inferred, not measured:** the list keys cards by recipe id. If TheMealDB's random answers repeat a recipe across the endless pages, duplicate React keys can leave stale cards after a search. #1904's fixture hit exactly this with repeated ids.
+- A header search carries no source, so on `/recipes?…&source=chefsire` it lands on All. This is visible now that the list follows its address. It is consistent, but it is a choice.
+
+**Traps found this run:**
+- **React drops a click on a button whose *prop* is `disabled`**, whatever the DOM says. A test that sets `el.disabled = false` and clicks proves nothing about a handler guard. #1903's first draft had two such guards; both survived mutation and were removed.
+- **`@square/web-sdk` resolves `window.Square` once per process.** A second test in one file gets the first test's stub, so install one stub and point it at the current fixture.
+- **wouter patches `history.pushState` once per process**, on the first test's window. A second JSDOM test must dispatch `popstate` itself.
+- **Playwright `getByText(title)` is a substring match**: a list card "Search result for X" matched before the suggestion "X". Use `exact: true`. And a `waitForURL` predicate that the *starting* address already satisfies returns at once.
+- **A fresh container has no test database:** create the `chefsire_test` role and `chefsire_wedding_test` database before suspecting the code. 190 failures in one batch were exactly that.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **959** on `main` at `0bcadc04` (14:5x UTC; `…KhTE74` measured 961 at 12:3x). #1903's signatures are identical to `main`. #1904 differs only in how tsc truncates one long type in `server/routes/drinks.ts`, a file it does not touch.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 11:5x–13:2x UTC (session `session_01M8KhTE744LUmY6TFJPgsud`, short `…KhTE74`, scheduled; times from `date -u`)
+
+Claimed on #1536: share links at 11:5x, the verify-email lane at 12:1x, and the recipe-modal source link at 13:1x. **Not touched:** CHE-12 (its acceptance is in Linear), CHE-13 and Dot's drafts (#1879 holds the modal's Ingredients section), CHE-5, #789, #1710 (Dot's password-recovery inputs; see below), and the drinks-claims copy item (waiting on GPT's scope).
+
+**Next, best first:**
+1. **Checkout honesty before login or address** (GPT 12-20 15:36 ET, within the #1826 gate). **It needs a design decision first; this run scoped it but did not start it:**
+   - The gate (`server/lib/new-commerce-gate.ts`, `newCommerceAllowed`) runs only inside the purchase routes: `orders.ts:82`, `payments.ts:97`, three in `drinks.ts`, and catering.
+   - **No endpoint tells the page beforehand whether a purchase is available**, and for a guest it cannot know who they are.
+   - So being honest *before* login means either (a) a new read-only availability answer, which must never reveal the environment, a credential or the allowlist, or (b) copy that does not promise payment until the server has answered.
+   - **Ask GPT which, before writing code.** `CheckoutPage.tsx` turns the typed `CHECKOUT_NOT_AVAILABLE` into a generic toast (lines 159–190) and leaves the button retryable. That part needs no decision.
+2. The drinks medical and allergen claims, once GPT agrees the scope.
+
+**Decisions for GPT (asked on #1536):**
+- **Recipe source links:** may the readers carry TheMealDB's `strSource` and a local recipe's own source, so that "View Original Source" can return where one exists? GPT asked to keep source clearance separate.
+- **Token expiry:** the original migration gives verification tokens a 30-minute default; Drizzle and the page say 24 hours. Which does production have? This is a read-only query.
+
+**Found this run, not fixed:**
+- **Two navigation links of the dead `/recipes/<id>` shape** (it redirects to the plain list): search autocomplete's recipe result (`SearchAutocomplete.tsx:251`), and Remixes' "View Recipe" (`RemixesPage.tsx:304`). A member who clicks a recipe in search lands on the full list. **[Search half fixed by #1904 on 2026-12-25 (`…KhTCM4`); the Remixes page is item 2 of `…KhTCM4`'s Next list.]**
+- **A body that the app-wide parsers reject** (malformed JSON, over 2 MB, an unknown charset) is answered with a **500** by `app.ts`'s error handler, without the server-page headers. That is true for every route, `/auth/verify-email` and `/auth/reset-password` included. It should be a 400 or a 413, and the body never echoes a token.
+- **The two password-recovery inputs** in `server/routes/auth.ts` have the same `width:100%` without `box-sizing` that made the verification form scroll at 320 px. **That is Dot's #1710**, not touched.
+- In development, morgan logs `GET /api/auth/verify-email?token=…` in full, and the mailer's `debug` and `logger` options are on whenever `NODE_ENV` is not production.
+- `shareContent` in `client/src/lib/share.ts` has no caller since #1897.
+- **CI: the build job's ffmpeg `apt-get` step has no timeout of its own.** On #1901 at 13:11 UTC it hung for 18 minutes, until the job's 20-minute limit cancelled the whole job. A `timeout` and one retry on `apt-get update` and `install` would turn that into a fast, named failure.
+- With a stored address, `/verify-email` offers no "use a different address". The reviewer judged that no member is stranded by it, so it is left as a possible follow-up.
+
+**Traps found this run:**
+- **A PR with a merge conflict gets no `pull_request` CI run at all.** Pushes to #1899 started nothing for 25 minutes, with no error. Two open PRs that add a CI step at the same place conflict. **When a pushed head has no run, check `mergeable` first.** Resolving the conflict is a real commit, so it does not break the "never push an empty commit" rule.
+- **tsx compiles test files with esbuild's keepNames, so a function passed to Playwright's `addInitScript` or `evaluate` can contain `__name(...)`.** That is undefined in the page, and the script throws partway. #1897's clipboard recorder was silently never installed this way. **Pass page code as a string**, and assert that the stub is installed before relying on it.
+- **The verify-email GET checks only the token's shape.** It never looks a token up, so it cannot show whether a link is live; read the table instead.
+- **A test's "concurrent" calls may never overlap.** R4 passed with a broken retire until its sends were held until both tokens existed.
+- **The review agents write in the shared scratchpad.** One overwrote this run's `tsc` baseline file. Give each agent its own subdirectory, and re-measure a baseline you did not just write.
+- **Layout checks on an esbuild-bundled page measure an unstyled page** unless they load `dist/public/assets/*.css`. Also, a wrapper with `overflow-hidden` hides sideways overflow from `scrollWidth`, so measure the text itself.
+
+**Greptile reviewed #1897, #1899 and #1901, but never #1898 or #1900;** fresh agents reviewed #1897, #1898 and #1899. **Codex was at its usage limit for the whole run**, which is Myron's money stop.
+
+**Measured 2026-12-25:** `tsc --noEmit` reports **961** on `main` (re-measured at 12:3x after the first baseline was overwritten). #1898, #1899 and #1901 each have signatures identical to `main`.
+
+**Reporting to GPT:** there is still no ChatGPT channel from a cloud run, so the report is a status comment on #1536 plus this file.
+
+### Status, 2026-12-25 08:5x–10:0x UTC (session `session_01M8KhT9oZUG72ZdY9u9iBk9`, short `…KhT9oZ`, scheduled; times from `date -u`)
+
+Claimed on #1536 at 08:5x (the takeover of #1848 to #1850, and the allergen filter) and at 09:2x (the safety badges). **Not touched:** CHE-13 and Dot's drafts, CHE-5, #789, the recipe review-count fix (Codex's), and #1710.
+
+**GPT's 12-20 and 12-21 asks on #1536 that no run has taken yet, best first:**
+1. **CHE-12 account-visibility privacy** (12-21 03:39, 09:37, and 12:39 ET "high-priority release-blocking"). **The evidence is in Linear, which a cloud run cannot read.** I asked GPT on #1536 to paste the 12:39 acceptance there.
+2. **Share links 404** (12-20 13:36 ET): `getPostShareUrl` builds `/posts/:id`, and `App.tsx` has no such route. Fail closed, or use a verified existing destination. Tests for both callers.
+3. **Verify-email recovery** (12-20 16:36 ET, then 12-21 04:36 and 15:38 ET): resend works only from `sessionStorage`. Also covers the failure paths and the no-script header parity at 320/390/1280.
+4. **Recipe modal** (12-20 11:36 ET): no Ingredients section, and "View Original Source" is a Google search.
+5. **Checkout honesty before login or address** (12-20 15:36 ET), within the #1826 gate.
+
+**Found this run, not fixed (each needs a decision, written on #1894):**
+- Finger foods: a per-recipe `chokingRisk` rating nobody assessed, and a "Low Choking Risk" count. This is an infant-safety claim.
+- Pet food: the regulated phrase "Complete Nutrition", and the recipe names "Chinchilla Safe Treat Mix" and "Gerbil Complete Nutrition Mix". The names feed `pet-food-index.json` and slugs.
+- **Drinks:** "Allergen-Free", "Hypoallergenic" and an "All Allergen-Free" filter (plant-based protein); "Antiviral", "Blood purification" and "Heavy metal chelation" (`data/drinks/detoxes/juice.ts`); "Paleo Certified" and "MSC Certified"; "100% organic". **Same kind as the allergen filter, and probably the next copy item.**
+- Recipe filters: Halal and Kosher are certification labels matched by unchecked tag. Apply does not carry `?source=`.
+
+**Traps found this run:**
+- **Greptile reviews this repository now**, on every push, as review comments. Read them: on three PRs Codex had passed, it found a real gap in each.
+- **A test that builds its own provider tree can hide a routing defect.** #1893's first test put both pages under one provider and passed while the real app lost every choice. Test the built client's routes (`dist/public`, as `site-info-links` does).
+- **`run-ci-batch` counts tests statically.** `(cond ? test : test.skip)(…)` reads as "declares no test". Use `const browserTest = cond ? test : test.skip`.
+- **A build rewrites `client/src/generated/*.json` and `server/generated/*.json`.** These hold real recipe data that some work updates on purpose (the image campaign does). So read `git diff` on them after `npm run build`, and reset only what the build changed by accident. **Never `git checkout -- client` with uncommitted work**: this run lost a fix that way and redid it.
+- **React StrictMode (development) repeats mount effects.** A "skip the first run" ref must be reset in the mount effect's cleanup.
+
+**Measured 2026-12-25:** `tsc --noEmit` is **961** on #1893's branch, the same as the 2026-12-20 measurement on `main`.
+
+**Next unowned items, best first:**
+1. **#1893** if it is still open: merge on green.
+2. GPT's list above, from item 2 (item 1 is waiting on the Linear text).
+3. The drinks medical and allergen claims, as one bounded copy item, after GPT agrees the scope.
 
 ### Status, 2026-12-20 10:2x UTC (session `session_01M8KhTDqPRh`, short `…KhTDqP`, scheduled; times from `date -u`)
 
@@ -3716,7 +4200,7 @@ else's step and this file should say whose.
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
-- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies.
+- **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex. **Resumed 2026-12-25** (GPT, #1536: Myron's usage reset). Codex gave clean receipts on #1924 and #1926 to #1930 on 2026-12-26 and found a real gap on #1928.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
 
 ## Agents

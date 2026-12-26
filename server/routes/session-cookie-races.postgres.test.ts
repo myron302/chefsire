@@ -145,7 +145,7 @@ if (!RAW) {
       assert.equal(controller.getState().user?.id ?? null, authoritative, `${label}: UI vs server session`);
       assert.equal(JSON.parse(store.get(USER_STORAGE_KEY) ?? "null")?.id ?? null, authoritative, `${label}: localStorage vs server session`);
     };
-    return { jar, store, held, sent, delivered, controller, flush, deliver, serverView, assertSynchronized, mangle };
+    return { jar, store, held, sent, delivered, controller, flush, deliver, untilHeld, serverView, assertSynchronized, mangle };
   }
   const login = (b: ReturnType<typeof browser>, who: string, pw = "pw-correct") => b.controller.login(`${who}@example.test`, pw);
 
@@ -180,7 +180,11 @@ if (!RAW) {
     // The logout was sent once Alice's login settled, so it carried her real cookie, and the server has processed it: since sign-out
     // revocation (auth-logout-revocation.postgres.test.ts) her token is dead server-side now, before the clearing Set-Cookie is even
     // delivered. This used to assert "u-alice" ("briefly real"): that pinned the defect, a signed-out token the server still honoured.
-    assert.deepEqual(b.sent.slice(0, 2), ["login", "logout"], "the logout had reached the server");
+    assert.deepEqual(b.sent.slice(0, 2), ["login", "logout"], "the logout was sent");
+    // "Sent" is not "processed": wait until the REAL server has answered the logout (its response is held, not yet delivered) before
+    // asking the server what it did. Asserting after a fixed flush instead failed in CI on 2026-12-25 (#1898), when the server had
+    // not yet processed the logout and still saw Alice; a 400 ms delay in the logout route reproduces that every time.
+    await b.untilHeld(2);
     assert.equal(await b.serverView(), null, "the logout ended the stale login's session server-side, ahead of its Set-Cookie");
     await b.deliver(1); // the real logout's clearing Set-Cookie
     await out;

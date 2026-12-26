@@ -152,3 +152,107 @@ test("row ceiling refuses a batch of two insertions that overflows a single buck
     text: label, signature: label, signature_hash: digest(label) } });
   assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /Projected fixture row limit/);
 });
+
+test("compound fixture preserves exact component values and preparation action", () => {
+  const { fixture, packet } = inputs();
+  const insertion = packet.changes.at(-1).row;
+  insertion.components = [
+    { item: "synthetic liquid", amount: 1, unit: "tablespoon" },
+    { item: "synthetic powder", amount: "⅛–¼", unit: "teaspoon", note: "optional synthetic note" },
+  ];
+  insertion.method = { action: "Mix completely." };
+  const pin = pins(fixture, packet);
+  const { projected, proof } = planMixedFixture(fixture, packet, pin);
+  const result = projected.buckets[0].rows.at(-1);
+  assert.deepEqual(result, insertion);
+  assert.equal(proof.writes, 0);
+  assert.equal(proof.productionAuthority, false);
+  const observed = materialize(projected);
+  assert.equal(verifyFixtureObservation(fixture, packet, pin, observed).syntheticMatch, true);
+  observed.buckets[0].rows.at(-1).components[1].amount = 0.125;
+  assert.throws(() => verifyFixtureObservation(fixture, packet, pin, observed), /exact projection/);
+});
+
+for (const [label, mutate] of [
+  ["missing unit", component => delete component.unit],
+  ["blank unit", component => component.unit = " "],
+  ["missing amount", component => delete component.amount],
+  ["zero denominator", component => component.amount = "1/0"],
+  ["trailing newline", component => component.amount = "1\n"],
+  ["negative amount", component => component.amount = -1],
+  ["nonfinite amount", component => component.amount = Infinity],
+  ["unexpected component field", component => component.other = "extra"],
+  ["NUL in unit", component => component.unit = "cup\0"],
+  ["unpaired surrogate in item", component => component.item = "item\uD800"],
+]) test(`repinned measured insert rejects ${label}`, () => {
+  const {fixture, packet} = inputs();
+  const component = {item: "synthetic liquid", amount: 1, unit: "cup"};
+  mutate(component);
+  packet.changes.at(-1).row.components = [component];
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /fixture|fields/i);
+});
+
+test("note-only enrichment cannot discard existing component measurements", () => {
+  const { fixture, packet } = inputs();
+  const existing = fixture.buckets[0].rows[1];
+  existing.components = [{item: existing.text, amount: 1, unit: "cup", note: ""}];
+  packet.changes[1].beforeRowSha = fingerprint(existing);
+  assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /existing component evidence/);
+});
+
+for (const action of [null, {}, "bad\0action", "bad\uD800action"]) {
+  test(`repinned measured insert rejects invalid method ${JSON.stringify(action)}`, () => {
+    const { fixture, packet } = inputs();
+    packet.changes.at(-1).row.method = { action };
+    assert.throws(() => planMixedFixture(fixture, packet, pins(fixture, packet)), /method text/);
+  });
+}
+
+function measuredCorrection() {
+  const { fixture, packet } = inputs();
+  packet.version = "che13-synthetic-mixed-v2";
+  const source = fixture.buckets[0].rows[3];
+  source.ratio = "Incorrect synthetic fraction";
+  source.context = "fixture baking";
+  source.components = [{ item: "synthetic Meal X", amount: "½", unit: "test cup" }];
+  source.diet_tags = ["fixture-only"];
+  source.provenance = ["fixture debug tag"];
+  packet.changes.push({ kind: "correct", ownerId: source.ingredient_id, rowId: source.id,
+    beforeRowSha: fingerprint(source), replacement: { text: "Synthetic measured correction",
+      ratio: "2 test cups", components: [{ item: "synthetic Meal Y", amount: 2, unit: "test cup" }],
+      method: { action: "Combine for fixture" } } });
+  return { fixture, packet, source };
+}
+test("mixed v2 rekeys the same synthetic row, preserves scope and verifies exact readback", () => {
+  const { fixture, packet, source } = measuredCorrection();
+  const pin = pins(fixture, packet);
+  const result = planMixedFixture(fixture, packet, pin);
+  const actual = result.projected.buckets[0].rows[3];
+  assert.deepEqual(actual,{ ...source, ...packet.changes.at(-1).replacement,
+    signature: "synthetic measured correction | fixture baking",
+    signature_hash: digest("synthetic measured correction | fixture baking") });
+  assert.deepEqual([result.proof.enriched,result.proof.inserted,result.proof.corrected],[2,1,1]);
+  assert.equal(result.proof.productionAuthority,false);
+  assert.equal(verifyFixtureObservation(fixture,packet,pin,materialize(result.projected)).syntheticMatch,true);
+});
+for (const [name, corrupt, error] of [
+  ["legacy v1", (f,p)=>p.version="che13-synthetic-mixed-v1", /fields/],
+  ["stale before row", (f,p)=>p.changes.at(-1).beforeRowSha="0".repeat(64), /stale/],
+  ["wrong owner", (f,p)=>p.changes.at(-1).ownerId=f.buckets[1].owner.id, /Wrong/],
+  ["repeat within packet", (f,p)=>p.changes.push(p.changes.at(-1)), /repeated/],
+  ["replacement supplies dietary tags", (f,p)=>p.changes.at(-1).replacement.diet_tags=[], /fields/],
+  ["replacement supplies a signature", (f,p)=>p.changes.at(-1).replacement.signature="forged", /fields/],
+  ["correction to unmeasured component", (f,p)=>delete p.changes.at(-1).replacement.components[0].amount, /Incomplete/],
+  ["existing destination", (f,p)=>{ const r=f.buckets[0].rows[4];r.signature="synthetic measured correction | fixture baking";r.signature_hash=digest(r.signature); }, /reserved/],
+  ["late insert into a freed original key",(f,p,s)=>{
+    const i=p.changes.splice(-2,1)[0];i.row.text=s.text;i.row.signature=s.signature;i.row.signature_hash=s.signature_hash;
+    p.changes.push(i);
+  }, /Colliding/],
+  ["late correction into earlier insert key",(f,p,s)=>{
+    s.context=""; p.changes.at(-1).beforeRowSha=fingerprint(s);p.changes.at(-1).replacement.text=p.changes.at(-2).row.text;
+  }, /reserved/],
+]) test(`mixed v2 rejects ${name}`, () => {
+  const { fixture, packet, source } = measuredCorrection();
+  corrupt(fixture,packet,source);
+  assert.throws(()=>planMixedFixture(fixture,packet,pins(fixture,packet)),error);
+});
