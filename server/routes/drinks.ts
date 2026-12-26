@@ -29971,7 +29971,8 @@ r.get("/user-drink-stats/:userId", requireAuth, async (req, res) => {
  *
  * Every other column on `user_drink_stats` is derived by the server from recorded activity
  * (`storage.recordDrinkMade` and the helpers around it), and the one legitimate client write sends exactly one
- * field: `client/src/pages/drinks/detoxes` sends `{ activeCleanseProgramIds: [...] }`. So the allow-list is
+ * field: `client/src/pages/drinks/detoxes` sent `{ activeCleanseProgramIds: [...] }`. Since #1966 (2026-12-26) no client
+ * sends it -- the hub no longer offers cleanse programs -- and members' stored ids are kept as they are. So the allow-list is
  * that single field, and it is `.strict()` on purpose -- a schema that merely STRIPPED unknown keys would
  * apply the legal half of a mixed body and answer 200, which reads as success and teaches the caller nothing.
  */

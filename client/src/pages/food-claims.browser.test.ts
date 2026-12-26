@@ -418,11 +418,8 @@ test("C4: the detox pages' source makes no affirmative health claim", async () =
  * hub's program details were never opened). `reload` puts the page back between views (the program modal has no labelled close). */
 const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { button: string; expect: RegExp; reload?: boolean }[] }[] = [
   { route: "/drinks/detoxes", expect: /About These Drinks/, absent: [/Flush toxins/, /Organ Support/, /Weight Management/, /Full body reset/, /Total transformation/, /Detox Benefits/],
-    views: [
-      { button: "Start 1-Day Cleanse", expect: /One day of juices, teas and infused waters/, reload: true },
-      { button: "Start 3-Day Cleanse", expect: /Three days of juices, teas and infused waters/, reload: true },
-      { button: "Start 7-Day Cleanse", expect: /Seven days of juices, teas and infused waters/, reload: true },
-    ] },
+    // No views: the three "Start N-Day Cleanse" buttons and their modals are removed (GPT, #1959 review, 18:38 UTC). C8 proves they are absent.
+  },
   { route: "/drinks/detoxes/juice", expect: /Cucumber Watermelon Celery Juice/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/],
     views: [{ button: "Detox Types", expect: /Mild juices for everyday drinking/ }, { button: "Featured", expect: /Kale Cucumber Apple Juice/ }] },
   { route: "/drinks/detoxes/tea", expect: /Chamomile Lavender Tea/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/],
@@ -437,7 +434,8 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
 
 (built ? test : test.skip)("C5: the built detox pages show no affirmative health claim at 320, 390 and 1280 px", async () => {
   const names = await recipeNames();
-  assert.ok(names.includes("Liver Flush Tonic") && names.includes("Beet & Carrot Liver Flush"), "recipe and schedule names were read");
+  // The hub's program schedule ("Beet & Carrot Liver Flush", …) is gone with the programs (C8), so the read is proved on recipe names alone.
+  assert.ok(names.includes("Liver Flush Tonic") && names.includes("Lemon Ginger Detox"), "recipe names were read");
   const exempt = [...names, ...LEFT_FOR_REVIEW];
   const { chromium } = await import("playwright");
   const site = await serveDist();
@@ -643,6 +641,131 @@ test("C6a: the display map is exact-key, total over the 20 approved names, and l
       }
       assert.ok(!(await body()).includes("Green Cleanse Elixir") && !(await body()).includes("Dandelion Root Cleanse"), `the hub at ${width}px shows a stored name`);
       await context.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+/**
+ * C8 (GPT's exact-head review of #1959, item 2, 2026-12-26 18:38 UTC, `pullrequestreview-6516393423`; `…KhTCFm`): the detox hub offers
+ * no cleanse program. Its 1-, 3- and 7-day plans (a schedule, "6 servings per day", "Slowly reintroduce solid foods") read as a course
+ * of treatment, and starting one awarded 100–500 points and stored the program's id. For launch they are hidden, not replaced:
+ *
+ * - no program card, start button, schedule, modal, tips for "your cleanse", or the hard-coded "12 Cleanse Programs" tile;
+ * - the category cards keep Calories, not "Duration" ("1-3 days") or "Guided";
+ * - pressing every button left on the page, as a guest and as a member, sends no write, awards no points, and does not start a program;
+ * - nothing a member already has is touched: a stored `detox-started-programs` (guest) is left exactly as it was, the member's
+ *   `activeCleanseProgramIds` is never written, and their points stay what they were;
+ * - browsing still works: every category card links to its page, which lists its drinks, and the search box takes input.
+ */
+const PROGRAM_COPY = /Cleanse Programs?\b|Start \d-Day Cleanse|Start Program|Program Active|Program Started|XP earned|servings per day|juice servings|During Your Cleanse|After Completing|Before You Start|reintroduce solid foods|mini-cleanses|Herbal regimen|\bDuration\b|\bGuided\b/i;
+// Progress already earned before this change (Greptile on #1966): it must survive loading the hub and pressing every button.
+const C8_EARNED = { totalDrinksMade: 7, totalPoints: 340, level: 2, currentStreak: 1, achievements: [], favoriteCategories: [], dailyGoalProgress: 20 };
+const C8_MEMBER = {
+  id: "c8-member", username: "c8member", email: "c8member@example.test", displayName: "C8 Member", bio: "", avatar: null,
+  isPrivate: false, isChef: false, specialty: null, cateringEnabled: false, cateringLocation: null, cateringLatitude: null,
+  cateringLongitude: null, cateringRadius: null, cateringBio: null, cateringAvailable: false, createdAt: "2026-12-01T00:00:00.000Z",
+};
+
+(built ? test : test.skip)("C8: the detox hub offers no cleanse program, cannot start one or award points, leaves stored programs alone, and still browses", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      for (const who of ["guest", "member"] as const) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        await context.addInitScript(`
+          if (!sessionStorage.getItem("c8-seeded")) {
+            sessionStorage.setItem("c8-seeded", "1");
+            localStorage.setItem("detox-started-programs", JSON.stringify(["1-day"]));
+            localStorage.setItem("drinksUserProgress.v2", JSON.stringify(${JSON.stringify(C8_EARNED)}));
+          }
+        `);
+        const page = await context.newPage();
+        const writes: string[] = [];
+        let statsReads = 0;
+        await page.route("**/api/**", (route) => {
+          const req = route.request();
+          const p = new URL(req.url()).pathname;
+          if (req.method() !== "GET") writes.push(`${req.method()} ${p}`);
+          if (p === "/api/auth/me") {
+            return who === "member"
+              ? route.fulfill({ contentType: "application/json", body: JSON.stringify({ success: true, user: C8_MEMBER }) })
+              : route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+          }
+          if (p === `/api/drinks/user-drink-stats/${C8_MEMBER.id}`) {
+            statsReads++;
+            return route.fulfill({ contentType: "application/json", body: JSON.stringify({ stats: { activeCleanseProgramIds: ["3-day"] } }) });
+          }
+          return route.fulfill({ contentType: "application/json", body: "[]" });
+        });
+        const body = async () => (await page.locator("body").innerText()) + "\n" + await page.evaluate(
+          "document.title + '\\n' + Array.from(document.querySelectorAll('[alt],[title],[aria-label],[placeholder]')).map((el) => ['alt', 'title', 'aria-label', 'placeholder'].map((a) => el.getAttribute(a) || '').join(' ')).join('\\n')",
+        );
+        const where = `/drinks/detoxes as a ${who} at ${width}px`;
+
+        await page.goto(`${site.baseUrl}/drinks/detoxes`);
+        await page.getByText("Detox Picks").first().waitFor({ timeout: 60_000 });
+        await page.getByText("Browse Detox Types").first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(500);
+        const before = await page.evaluate("JSON.stringify({ programs: localStorage.getItem('detox-started-programs'), progress: JSON.parse(localStorage.getItem('drinksUserProgress.v2') || 'null') })");
+
+        assert.doesNotMatch(await body(), PROGRAM_COPY, `${where} shows program copy`);
+        assert.equal(await page.locator(".fixed.inset-0").count(), 0, `${where} has a modal open`);
+
+        // Press every visible button that is not a link to another page, each on a freshly loaded hub so that a menu or overlay one
+        // button opens cannot block the next (Greptile on #1966). A button that cannot be pressed fails the test.
+        const buttons = page.locator("button:not(a button)");
+        const n = await buttons.count();
+        let pressed = 0;
+        for (let i = 0; i < n; i++) {
+          if (i > 0) { await page.goto(`${site.baseUrl}/drinks/detoxes`); await page.getByText("Browse Detox Types").first().waitFor({ timeout: 30_000 }); }
+          const b = buttons.nth(i);
+          if (!(await b.isVisible())) continue;
+          const label = ((await b.innerText()) || (await b.getAttribute("aria-label")) || `button ${i}`).trim();
+          await b.click({ timeout: 5_000 }).catch((e: Error) => { throw new Error(`${where}: could not press "${label}": ${e.message.split("\n")[0]}`); });
+          pressed++;
+          await page.waitForTimeout(200);
+          assert.doesNotMatch(await body(), PROGRAM_COPY, `${where}: pressing "${label}" showed program copy`);
+          assert.equal(await page.locator(".fixed.inset-0").filter({ hasText: /Cleanse|Program|Schedule/i }).count(), 0, `${where}: pressing "${label}" opened a program modal`);
+        }
+        assert.ok(pressed >= 1, `${where}: pressed no button`);
+        await page.goto(`${site.baseUrl}/drinks/detoxes`);
+        await page.getByText("Browse Detox Types").first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(500);
+        assert.doesNotMatch(await body(), PROGRAM_COPY, `${where} shows program copy after pressing every button`);
+        assert.equal(await page.locator(".fixed.inset-0").count(), 0, `${where} opened a modal`);
+        assert.deepEqual(writes, [], `${where} sent a write`);
+        const after = await page.evaluate("JSON.stringify({ programs: localStorage.getItem('detox-started-programs'), progress: JSON.parse(localStorage.getItem('drinksUserProgress.v2') || 'null') })");
+        const b4 = JSON.parse(before as string), af = JSON.parse(after as string);
+        assert.equal(af.programs, JSON.stringify(["1-day"]), `${where}: a stored program list is left exactly as it was`);
+        assert.equal(b4.progress?.totalPoints, C8_EARNED.totalPoints, `${where}: points already earned were changed on load`);
+        assert.equal(b4.progress?.totalDrinksMade, C8_EARNED.totalDrinksMade, `${where}: drinks already made were changed on load`);
+        assert.equal(af.progress?.totalPoints, C8_EARNED.totalPoints, `${where} awarded points`);
+        assert.equal(af.progress?.totalDrinksMade, C8_EARNED.totalDrinksMade, `${where} counted a drink made`);
+        // The member's stored program ids are not even read any more; they stay in the database as they are.
+        assert.equal(statsReads, 0, `${where} read the member's cleanse programs`);
+
+        // Browsing still works: each category card links to its page, which lists drinks; the search box takes input.
+        for (const [href, drink] of [["/drinks/detoxes/juice", "Sunset Serenity Juice"], ["/drinks/detoxes/tea", "Search detox teas..."], ["/drinks/detoxes/water", "Lemon Ginger Detox"]]) {
+          await page.goto(`${site.baseUrl}/drinks/detoxes`);
+          await page.getByText("Browse Detox Types").first().waitFor({ timeout: 30_000 });
+          // The category card itself (its badge reads "N recipes"); the header menu also links these pages, hidden at narrow widths.
+          const link = page.locator(`a[href="${href}"]`).filter({ hasText: /\d+ recipes/ });
+          assert.equal(await link.count(), 1, `${where} links ${href}`);
+          await link.click();
+          await page.waitForURL(`**${href}`, { timeout: 30_000 });
+          await page.getByText(drink).or(page.getByPlaceholder(drink)).first().waitFor({ timeout: 60_000 });
+        }
+        await page.goto(`${site.baseUrl}/drinks/detoxes`);
+        const search = page.getByPlaceholder("Search all drinks or find detox inspiration...");
+        await search.fill("ginger");
+        assert.equal(await search.inputValue(), "ginger", `${where}: the search box takes input`);
+        await context.close();
+      }
     }
   } finally {
     await browser.close();
