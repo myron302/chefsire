@@ -14,7 +14,7 @@ import { isDigitalMarketplaceProduct, marketplaceCheckoutMethods, resolveMarketp
 import { onProductImageError } from "@/lib/image-fallback";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
-import { CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
+import { CHECKOUT_AVAILABILITY_NOTICE, CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
 
 export default function CheckoutPage() {
   const { user } = useUser();
@@ -327,7 +327,8 @@ function CheckoutSession({ productId, quantity }: { productId: string | null; qu
   return (
     <div className="min-h-screen bg-gray-50 py-12">
       <div className="max-w-4xl mx-auto px-4">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Checkout</h1>
+        <p data-checkout-availability-notice className="mb-8 text-sm text-gray-600">{CHECKOUT_AVAILABILITY_NOTICE}</p>
 
         <div className="grid md:grid-cols-3 gap-6">
           {/* Left column - Form */}

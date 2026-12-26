@@ -10,6 +10,14 @@
 export const CHECKOUT_UNAVAILABLE_CODE = "CHECKOUT_NOT_AVAILABLE";
 export const CHECKOUT_UNAVAILABLE_MESSAGE = "Checkout isn't available right now. Nothing was charged.";
 
+/**
+ * Said before the visitor signs in or types an address (under the product page's "Buy Now", and under the `/checkout` heading),
+ * because the gate may refuse every new purchase and the page cannot know that until the order is sent. It promises no live payment:
+ * only that online checkout may not be available, and that if it is not, nothing is charged, which the gate guarantees by refusing
+ * before any order row or Square call.
+ */
+export const CHECKOUT_AVAILABILITY_NOTICE = "Online checkout may not be available yet. If it isn't, nothing is charged.";
+
 /** True only for the gate's own typed refusal: the status AND the code, never a message match. */
 export function isCheckoutUnavailable(status: number, body: unknown): boolean {
   return status === 503 && typeof body === "object" && body !== null && (body as { code?: unknown }).code === CHECKOUT_UNAVAILABLE_CODE;
