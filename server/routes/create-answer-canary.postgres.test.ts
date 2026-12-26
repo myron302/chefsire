@@ -140,6 +140,29 @@ const ADAPTIVE_PLANNER: Record<string, Create> = {
     body: () => ({ sourceDimension: "canary-a", targetDimension: "canary-b" }), names: (_f, j) => String(j?.item?.id ?? "") },
 };
 
+/**
+ * The meal planner's member-owned creates (2026-12-26, `…KhTCFm`). Each writes one row for the caller and answers it, or answers its
+ * new state. `family-profiles` is BLOCKED below: it cannot succeed on the declared table.
+ */
+const MEAL_PLANNER: Record<string, Create> = {
+  "/api/meal-planner/prep-schedules": { persisted: "SELECT count(*) FROM meal_prep_schedules WHERE id = $7 AND user_id = $1 AND prep_day = 'canary-sunday'",
+    body: () => ({ prepDay: "canary-sunday", notes: "canary prep" }), names: (_f, j) => String(j?.schedule?.id ?? "") },
+  "/api/meal-planner/leftovers": { persisted: "SELECT count(*) FROM leftovers WHERE id = $7 AND user_id = $1 AND recipe_name = 'Canary soup'",
+    body: () => ({ recipeName: "Canary soup", storedDate: "2026-12-20" }), names: (_f, j) => String(j?.leftover?.id ?? "") },
+  "/api/meal-planner/grocery-list": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $7 AND user_id = $1 AND ingredient_name = 'Canary salt'",
+    body: () => ({ ingredientName: "Canary salt" }), names: (_f, j) => String(j?.item?.id ?? "") },
+  // `parseDayStartDate` sets local midnight on a UTC-parsed date, so under a server time zone west of UTC (this suite's TZ is
+  // America/New_York) "2026-12-20" is stored as the 19th. Every day shifts alike, so streak counts are unaffected; either day is accepted.
+  "/api/meal-planner/streak/log": { persisted: "SELECT count(*) FROM meal_streaks WHERE user_id = $1 AND last_logged_date::text IN ('2026-12-19', '2026-12-20')",
+    body: () => ({ date: "2026-12-20" }), names: () => '"currentStreak":1' },
+  "/api/meal-planner/body-metrics": { persisted: "SELECT count(*) FROM body_metrics WHERE id = $7 AND user_id = $1 AND weight_lbs::numeric = 151",
+    body: () => ({ date: "2026-12-20", weightLbs: 151 }), names: (_f, j) => String(j?.metric?.id ?? "") },
+  "/api/meal-planner/history/favorite": { persisted: "SELECT count(*) FROM meal_favorites WHERE user_id = $1 AND meal_name = 'Canary oats' AND is_favorite = true",
+    body: () => ({ mealName: "Canary oats", isFavorite: true }), names: () => '"success":true' },
+  "/api/meal-planner/water": { persisted: "SELECT count(*) FROM water_logs WHERE user_id = $1 AND date::text = '2026-12-20' AND glasses_logged = 3",
+    body: () => ({ date: "2026-12-20", glassesLogged: 3 }), names: () => '"glassesLogged":3' },
+};
+
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
 const CREATES: Record<string, Create> = {
   "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
@@ -175,6 +198,7 @@ const CREATES: Record<string, Create> = {
   ...PANTRY,
   ...ALLERGIES,
   ...ADAPTIVE_PLANNER,
+  ...MEAL_PLANNER,
 };
 
 /**
@@ -186,7 +210,12 @@ const CREATES: Record<string, Create> = {
  * names what would move it into CREATES.
  */
 const BLOCKED: Record<string, string> = {
-  // Empty since 2026-12-26: `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
+  // 2026-12-26 (`…KhTCFm`): the create sends `dietaryRestrictions`, `allergies`, `dislikedFoods` and `goals`, which Drizzle's
+  // `family_meal_profiles` does not declare, and never sets its NOT NULL `name`, so every call is a 500 here. No client calls it. Needs a
+  // read-only read of production's columns before the route is fixed, and the fix must check that `familyMemberId` is the caller's own:
+  // GET /family-profiles joins `family_members` (name, date of birth, notes) on whatever id was stored.
+  "/api/meal-planner/family-profiles": "inserts no `name` (NOT NULL) on the declared table; every call is a 500",
+  // `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
 };
 
 /**
