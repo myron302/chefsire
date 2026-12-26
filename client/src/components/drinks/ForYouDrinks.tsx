@@ -10,6 +10,7 @@ import {
   getCanonicalDrinkRecipeBySlug,
   type CanonicalDrinkRecipeEntry,
 } from "@/data/drinks/canonical";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type TrendingDrink = {
   slug: string;
@@ -60,7 +61,7 @@ function recipeImage(entry: CanonicalDrinkRecipeEntry): string | null {
 function mapCanonical(entry: CanonicalDrinkRecipeEntry, reason: string): ForYouDrink {
   return {
     slug: entry.slug,
-    name: entry.name,
+    name: detoxRecordDisplayName(entry),
     image: recipeImage(entry),
     sourceTitle: entry.sourceTitle,
     reason,

@@ -9,6 +9,7 @@ import {
   canonicalDrinkRecipeBySlug,
   type CanonicalDrinkRecipeEntry,
 } from "@/data/drinks/canonical";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 export const RECENTLY_VIEWED_DRINKS_STORAGE_KEY = "chefsire:drinks:recently-viewed";
 const MAX_RECENTLY_VIEWED_DRINKS = 10;
@@ -42,7 +43,9 @@ export default function RecentlyViewedDrinks() {
     () =>
       slugs
         .map((slug) => canonicalDrinkRecipeBySlug[slug])
-        .filter((entry): entry is CanonicalDrinkRecipeEntry => Boolean(entry)),
+        .filter((entry): entry is CanonicalDrinkRecipeEntry => Boolean(entry))
+        // What a member reads; the slug stays the link (#1536, GPT 2026-12-26 17:37 UTC).
+        .map((entry) => ({ ...entry, name: detoxRecordDisplayName(entry) })),
     [slugs]
   );
 

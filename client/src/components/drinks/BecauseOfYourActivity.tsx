@@ -10,6 +10,7 @@ import {
   type CanonicalDrinkRecipeEntry,
 } from "@/data/drinks/canonical";
 import { hasRecentDrinkActivity, readDrinkActivityState } from "@/lib/drinks-activity";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type RecommendedResponse = { items?: Array<{ slug?: string | null }> };
 
@@ -83,7 +84,7 @@ export default function BecauseOfYourActivity() {
 
         selected.push({
           slug: canonical.slug,
-          name: canonical.name,
+          name: detoxRecordDisplayName(canonical),
           sourceTitle: canonical.sourceTitle,
           image: toImage(canonical),
           reason: "Inspired by your recent activity",
@@ -103,7 +104,7 @@ export default function BecauseOfYourActivity() {
 
         selected.push({
           slug: entry.slug,
-          name: entry.name,
+          name: detoxRecordDisplayName(entry),
           sourceTitle: entry.sourceTitle,
           image: toImage(entry),
           reason: remixedMatch

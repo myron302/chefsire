@@ -182,9 +182,11 @@ const built = fs.existsSync(path.join(DIST, "index.html"));
 if (!built) console.log("# dist/public/index.html is missing (run `npm run build` first) -- C2 skipped");
 
 /** Serves the built client with SPA fallback, as client/public/.htaccess does; the API answers as it would to a stranger. */
-function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+function serveDist(api: Record<string, unknown> = {}): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+    // `api`: a fixed JSON answer for a named API path (C7); every other API call answers as it would to a stranger.
+    if (Object.prototype.hasOwnProperty.call(api, pathname)) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(api[pathname])); return; }
     if (pathname.startsWith("/api/")) { res.writeHead(401, { "content-type": "application/json" }).end("{}"); return; }
     let file = path.join(DIST, pathname);
     if (!path.resolve(file).startsWith(DIST)) { res.writeHead(403).end(); return; }
@@ -766,6 +768,66 @@ const C8_MEMBER = {
         assert.equal(await search.inputValue(), "ginger", `${where}: the search box takes input`);
         await context.close();
       }
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+/**
+ * C7 (GPT's 17:37 UTC decision, second slice; `…KhTDiS`): the drinks hub's "Continue where you left off", "Because of your activity" and
+ * "For you" rows and the remix page read canonical drinks by slug, so they show a renamed detox drink under its display name; the
+ * stored slugs in the browser are untouched. (Collections, trending, challenges and search are projected on the server and tested in
+ * `drink-collection-premium-access` S and `search-drink-enter-routing` E4.)
+ */
+(built ? test : test.skip)("C7: the drinks hub's personal rows and the remix page show display names for renamed detox drinks", async () => {
+  const { chromium } = await import("playwright");
+  const slugOf = (stored: string) => stored.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const recent = RENAMED.slice(0, 10);
+  // "Because of your activity" takes the server's recommendations first (three renamed drinks), then fills from the browser's own
+  // remixed drinks (three more renamed ones), so both of its paths render a renamed drink.
+  const recommended = RENAMED.slice(10, 13);
+  const remixed = RENAMED.slice(13, 16);
+  const site = await serveDist({ "/api/drinks/recommended": { items: recommended.map((r) => ({ slug: slugOf(r.stored) })) } });
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const seeded = JSON.stringify(recent.map((r) => slugOf(r.stored)));
+      const activity = JSON.stringify({ streakDays: 1, lastActiveDate: new Date().toISOString().slice(0, 10), recentViewedSlugs: recent.map((r) => slugOf(r.stored)),
+        recentViewedCategories: [], recentViewedCreators: [], recentRemixedSlugs: remixed.map((r) => slugOf(r.stored)) });
+      await context.addInitScript(`
+        if (!sessionStorage.getItem("c7-seeded")) {
+          localStorage.setItem("chefsire:drinks:recently-viewed", ${JSON.stringify(seeded)});
+          localStorage.setItem("chefsire:drinks:activity", ${JSON.stringify(activity)});
+          sessionStorage.setItem("c7-seeded", "1");
+        }
+      `);
+      const page = await context.newPage();
+      const pageText = async () => (await page.locator("body").innerText()) + "\n" + await page.evaluate(
+        "Array.from(document.querySelectorAll('[alt],[title],[aria-label]')).map((el) => ['alt', 'title', 'aria-label'].map((a) => el.getAttribute(a) || '').join(' ')).join('\\\\n')",
+      );
+      await page.goto(`${site.baseUrl}/drinks`);
+      await page.getByText("Continue where you left off").first().waitFor({ timeout: 60_000 });
+      await page.getByText(recent[0].shown).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(1_000);
+      const text = await pageText();
+      for (const { shown } of recent) assert.ok(text.includes(shown), `/drinks at ${width}px shows "${shown}" in recently viewed`);
+      const because = await page.locator("div.rounded-lg, div.rounded-xl").filter({ has: page.getByText("Because of your activity", { exact: true }) }).last().innerText();
+      for (const { shown } of [...recommended, ...remixed]) assert.ok(because.includes(shown), `"Because of your activity" at ${width}px shows "${shown}": ${because}`);
+      for (const { stored } of RENAMED) assert.ok(!text.includes(stored), `/drinks at ${width}px shows the stored name "${stored}"`);
+      // The saved slugs are what they were.
+      assert.equal(await page.evaluate(`localStorage.getItem("chefsire:drinks:recently-viewed")`), seeded);
+
+      await page.goto(`${site.baseUrl}/drinks/submit?remix=liver-flush-tonic`);
+      await page.getByText("Original drink: Grapefruit Beet Citrus Juice").first().waitFor({ timeout: 60_000 });
+      const remixText = await pageText();
+      assert.ok(!remixText.includes("Liver Flush Tonic"), `the remix page at ${width}px shows the stored name`);
+      const values = await page.locator("input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+      assert.ok(values.some((v) => v.startsWith("Grapefruit Beet Citrus Juice")), `the draft's default name: ${JSON.stringify(values)}`);
+      assert.ok(!values.some((v) => v.includes("Liver Flush Tonic")), `a draft field holds the stored name: ${JSON.stringify(values)}`);
+      await context.close();
     }
   } finally {
     await browser.close();
