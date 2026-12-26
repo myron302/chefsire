@@ -1162,6 +1162,36 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     await client.query("DELETE FROM substitutions WHERE ingredient_id=$1",[onion.ingredientId]);
     await client.query("DELETE FROM substitution_ingredients WHERE id IN ($1,'fixture-blend-onion')",[onion.ingredientId]);
   }
+  {
+    const creminiLiquid = {"id":"34c25fce-5734-4b1e-861d-482f004521ea","ingredientId":"b33a3545-76a8-4f03-8a37-e339c337bb76","text":"liquid (general)","signature":"cremini mushroom => liquid | context:general","context":"general","components":[{"item":"liquid"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"40263544","ingredient_processed_id":"88f0d304","substitution_original_id":"755fbfd1","substitution_processed_id":"dde25e8b"}]};
+    await client.query(
+      "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'cremini mushroom'),('fixture-cremini-pairing-control','other cremini fixture'),('fixture-liquid-ingredient','liquid')",
+      [creminiLiquid.ingredientId]);
+    await client.query(
+      "INSERT INTO substitutions(id,ingredient_id,text,signature,context,ratio,components,provenance) VALUES($1,$2,$3,$4,'general','',$5::jsonb,$6::jsonb)",
+      [creminiLiquid.id,creminiLiquid.ingredientId,creminiLiquid.text,creminiLiquid.signature,JSON.stringify(creminiLiquid.components),JSON.stringify(creminiLiquid.provenance)]);
+    await client.query(`
+      INSERT INTO substitutions(id,ingredient_id,text) VALUES
+        ('cremini-control-one',$1,'shiitake mushroom'), ('cremini-control-two',$1,'white mushroom'),
+        ('liquid-different-owner','fixture-cremini-pairing-control','liquid (general)'),
+        ('liquid-direct-control','fixture-liquid-ingredient','synthetic liquid option');
+    `,[creminiLiquid.ingredientId]);
+    const [originalCreminiLiquid] = (await client.query("SELECT * FROM substitutions WHERE id=$1",[creminiLiquid.id])).rows;
+    const directCreminis = (data: Results) => data.direct.map(row => row.id).sort();
+    assert.deepEqual(directCreminis(await lookup("cremini mushroom")),["cremini-control-one","cremini-control-two"]);
+    assert.deepEqual(directCreminis(await search(pageParams("cremini mushroom"))),["cremini-control-one","cremini-control-two"]);
+    const oldCreminiResponse = await fetch(legacyUrl + "?" + new URLSearchParams({ingredient:"cremini mushroom"}));
+    assert.equal(oldCreminiResponse.status,200);
+    const oldCremini = await oldCreminiResponse.json() as {items:Row[]};
+    assert.deepEqual(oldCremini.items.map(row=>row.id).sort(),["cremini-control-one","cremini-control-two"]);
+    assert.deepEqual(directCreminis(await lookup("liquid")),["liquid-direct-control"]);
+    assert.ok((await lookup("liquid")).related.some(row=>row.id==="liquid-different-owner"));
+    assert.ok(!(await lookup("liquid")).related.some(row=>row.id===creminiLiquid.id));
+    assert.deepEqual((await client.query("SELECT * FROM substitutions WHERE id=$1",[creminiLiquid.id])).rows,[originalCreminiLiquid]);
+    await client.query("UPDATE substitutions SET method=$2::jsonb WHERE id=$1",[creminiLiquid.id,JSON.stringify({action:"Different authored fixture"})]);
+    assert.ok((await lookup("cremini mushroom")).direct.some(row=>row.id===creminiLiquid.id),"a later independently authored row is not silently hidden");
+    await client.query("DELETE FROM substitutions WHERE id=$1",[creminiLiquid.id]);
+  }
   const wineCoffee = {"id":"1648443d-759b-4796-bdbf-68c6740e44a8","ingredientId":"bfd5a564-3c58-4432-888d-ec797420b22d","text":"coffee (general)","signature":"dessert wine => coffee | context:general","context":"general","components":[{"item":"coffee"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"944a70ee","ingredient_processed_id":"ab2143b4","substitution_original_id":"1308f452","substitution_processed_id":"a0641bf0"}]};
   await client.query(
     "INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,'dessert wine'),('fixture-wine-pairing-control','other dessert drink'),('fixture-coffee-ingredient','coffee')",
