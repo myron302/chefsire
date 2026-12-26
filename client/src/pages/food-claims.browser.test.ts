@@ -171,3 +171,41 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
     await site.close();
   }
 });
+
+/**
+ * C3 (GPT on #1938, 2026-12-26 06:38 UTC): the plant-based shakes' allergen selector is gone. It matched hand-written `allergenFree`
+ * tags that the ingredients contradict (shakes tagged nut-free call for almond or cashew milk), so "Nut-Free" could list a shake made
+ * with nuts. At each width no Dairy-/Soy-/Gluten-/Nut-Free option exists, and search, protein type and goal still narrow the list.
+ */
+(built ? test : test.skip)("C3: the plant-based shakes offer no allergen filter, and their other filters still work", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [320, 390, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.goto(`${site.baseUrl}/drinks/protein-shakes/plant-based`);
+      await page.getByText("Hemp Heart Hero").first().waitFor({ timeout: 60_000 });
+      const options = await page.locator("select option").allInnerTexts();
+      assert.ok(options.includes("All Protein Types") && options.includes("All Goals"), `the other selectors are there at ${width}px: ${options.join(" | ")}`);
+      assert.deepEqual(options.filter((o) => /(dairy|soy|gluten|nut|allergen)[- ]?free/i.test(o)), [], `no allergen option at ${width}px`);
+      const shown = async () => page.evaluate(() => document.body.innerText);
+      const search = page.getByPlaceholder("Search plant-based proteins...");
+      await search.fill("hemp");
+      await page.waitForFunction(() => !document.body.innerText.includes("Pea Power Green Machine"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Hemp Heart Hero/, `search still narrows at ${width}px`);
+      await search.fill("");
+      await page.locator("select").filter({ hasText: "All Protein Types" }).selectOption("soy");
+      await page.waitForFunction(() => !document.body.innerText.includes("Hemp Heart Hero"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Soy Supreme Classic/, `protein type still narrows at ${width}px`);
+      await page.locator("select").filter({ hasText: "All Protein Types" }).selectOption("");
+      await page.locator("select").filter({ hasText: "All Goals" }).selectOption("Weight Management");
+      await page.waitForFunction(() => !document.body.innerText.includes("Pea Power Green Machine"), undefined, { timeout: 10_000 });
+      assert.match(await shown(), /Rice & Quinoa Complete/, `goal still narrows at ${width}px`);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});

@@ -86,7 +86,6 @@ export default function PlantBasedProteinPage() {
   const [activeTab, setActiveTab] = useState<'browse'|'types'|'goals'|'featured'>('browse');
   const [selectedProteinType, setSelectedProteinType] = useState('');
   const [selectedGoal, setSelectedGoal] = useState('');
-  const [selectedAllergen, setSelectedAllergen] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name'|'protein'|'price'|'calories'>('name');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
@@ -213,10 +212,9 @@ export default function PlantBasedProteinPage() {
         shake.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = !selectedProteinType || shake.proteinType === selectedProteinType;
       const matchesGoal = !selectedGoal || shake.fitnessGoal.toLowerCase().includes(selectedGoal.toLowerCase());
-      const matchesAllergen =
-        !selectedAllergen ||
-        (shake.allergenFree || []).some((a: string) => (a || '').toLowerCase().includes(selectedAllergen.toLowerCase()));
-      return matchesSearch && matchesType && matchesGoal && matchesAllergen;
+      // No allergen filter: it matched hand-written `allergenFree` tags that the ingredients contradict (shakes tagged nut-free call for
+      // almond or cashew milk; GPT on #1938), so choosing "Nut-Free" could list a shake made with nuts.
+      return matchesSearch && matchesType && matchesGoal;
     });
 
     filtered.sort((a, b) => {
@@ -417,13 +415,6 @@ export default function PlantBasedProteinPage() {
                 <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={selectedGoal} onChange={(e) => setSelectedGoal(e.target.value)}>
                   <option value="">All Goals</option>
                   {fitnessGoals.map(goal => (<option key={goal.id} value={goal.name}>{goal.name}</option>))}
-                </select>
-                <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={selectedAllergen} onChange={(e) => setSelectedAllergen(e.target.value)}>
-                  <option value="">All Shakes</option>
-                  <option value="Dairy">Dairy-Free</option>
-                  <option value="Soy">Soy-Free</option>
-                  <option value="Gluten">Gluten-Free</option>
-                  <option value="Nuts">Nut-Free</option>
                 </select>
                 <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
                   <option value="name">Sort by Name</option>
