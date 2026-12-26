@@ -120,6 +120,9 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   // The shared product allergen write is paused (GPT, #1536, 2026-12-26 13:39 UTC): any member could overwrite any barcode's list, which
   // check-barcode read for everyone. A deliberate 503 with PRODUCT_ALLERGEN_WRITES_PAUSED (allergen-safety-check A2); delete when it resumes.
   "POST /api/allergies/product-allergens": { status: 503, why: "shared product allergen writes paused: any member could overwrite any barcode's list" },
+  // The family meal profile create is paused (GPT, #1967, 2026-12-26 21:38 UTC): it linked any member's family member, which the list joined.
+  // A deliberate 503 with FAMILY_MEAL_PROFILE_CREATE_PAUSED (family-meal-profile-privacy); delete when it resumes.
+  "POST /api/meal-planner/family-profiles": { status: 503, why: "family meal profile create paused: it linked another member's family member" },
   // OPEN SCHEMA QUESTIONS, both already in the record and both settled by one read-only query of production's columns.
   "POST /api/competitions/:id/start": { status: 500, why: "OPEN SCHEMA QUESTION: competitions' columns (creator_id); same as the GET sweeps' /api/competitions entries" },
   "POST /api/competitions/:id/end": { status: 500, why: "same" },

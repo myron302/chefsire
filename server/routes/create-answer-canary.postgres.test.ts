@@ -142,7 +142,7 @@ const ADAPTIVE_PLANNER: Record<string, Create> = {
 
 /**
  * The meal planner's member-owned creates (2026-12-26, `…KhTCFm`). Each writes one row for the caller and answers it, or answers its
- * new state. `family-profiles` is BLOCKED below: it cannot succeed on the declared table.
+ * new state. `family-profiles` is PAUSED below (GPT, #1967).
  */
 const MEAL_PLANNER: Record<string, Create> = {
   "/api/meal-planner/prep-schedules": { persisted: "SELECT count(*) FROM meal_prep_schedules WHERE id = $7 AND user_id = $1 AND prep_day = 'canary-sunday'",
@@ -210,12 +210,7 @@ const CREATES: Record<string, Create> = {
  * names what would move it into CREATES.
  */
 const BLOCKED: Record<string, string> = {
-  // 2026-12-26 (`…KhTCFm`): the create sends `dietaryRestrictions`, `allergies`, `dislikedFoods` and `goals`, which Drizzle's
-  // `family_meal_profiles` does not declare, and never sets its NOT NULL `name`, so every call is a 500 here. No client calls it. Needs a
-  // read-only read of production's columns before the route is fixed, and the fix must check that `familyMemberId` is the caller's own:
-  // GET /family-profiles joins `family_members` (name, date of birth, notes) on whatever id was stored.
-  "/api/meal-planner/family-profiles": "inserts no `name` (NOT NULL) on the declared table; every call is a 500",
-  // `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
+  // Empty again since 2026-12-26: `/api/meal-planner/family-profiles` was here (#1967) until it was paused below. `/api/competitions` was here (0002's table, no creator_id, 409) until the declared tables were built below.
 };
 
 /**
@@ -227,6 +222,11 @@ const PAUSED: Record<string, { code: string; body: () => Record<string, unknown>
   "/api/allergies/product-allergens": { code: "PRODUCT_ALLERGEN_WRITES_PAUSED",
     body: () => ({ barcode: "canary-paused-barcode", productName: "Canary bar", allergens: ["peanut"] }),
     unwritten: "SELECT count(*) FROM product_allergens WHERE barcode = 'canary-paused-barcode'" },
+  // GPT, #1967 2026-12-26 21:38 UTC: it linked any member's family member, which GET /family-profiles joined; and it could not succeed
+  // (no `name`). Its own suite, family-meal-profile-privacy, proves the refusal for an own and another member's family member.
+  "/api/meal-planner/family-profiles": { code: "FAMILY_MEAL_PROFILE_CREATE_PAUSED",
+    body: () => ({ familyMemberId: "canary-paused-family-member", preferences: ["canary"] }),
+    unwritten: "SELECT count(*) FROM family_meal_profiles" },
 };
 
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);

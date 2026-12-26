@@ -716,7 +716,24 @@ router.post("/grocery-list/from-pantry", requireAuth, async (req: Request, res: 
 // ============================================================
 
 // Create family meal profile
+/**
+ * Paused (GPT, #1967, 2026-12-26 21:38 UTC). The create took any `familyMemberId` without checking whose it was, and the list below joined
+ * `family_members` on that id, so a member could have read another member's family member (name, date of birth, notes). It also cannot
+ * succeed as written: it sends four properties `family_meal_profiles` does not have (GPT's read-only read of production confirms they are
+ * not columns) and never sets its NOT NULL `name`, so every call was a 500. No client calls it. GPT's aggregate read found 0 profiles and
+ * 0 cross-owner links in production. It answers 503 and writes nothing; the handler below is kept, with an owner check, so that resuming
+ * is a deliberate change.
+ */
+export const FAMILY_MEAL_PROFILE_CREATE_PAUSED = "FAMILY_MEAL_PROFILE_CREATE_PAUSED";
+const familyMealProfileCreatePaused = true;
+
 router.post("/family-profiles", requireAuth, async (req: Request, res: Response) => {
+  if (familyMealProfileCreatePaused) {
+    return res.status(503).json({
+      code: FAMILY_MEAL_PROFILE_CREATE_PAUSED,
+      message: "Creating family meal profiles is paused. Nothing was saved.",
+    });
+  }
   try {
     const userId = req.user!.id;
     const {
@@ -730,6 +747,12 @@ router.post("/family-profiles", requireAuth, async (req: Request, res: Response)
 
     if (!familyMemberId) {
       return res.status(400).json({ message: "Family member ID is required" });
+    }
+    // Only the caller's own family member; a missing one and another member's answer the same.
+    const [ownMember] = await db.select({ id: familyMembers.id }).from(familyMembers)
+      .where(and(eq(familyMembers.id, String(familyMemberId)), eq(familyMembers.userId, userId))).limit(1);
+    if (!ownMember) {
+      return res.status(404).json({ message: "Family member not found" });
     }
 
     const [profile] = await db
@@ -764,9 +787,11 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
         familyMember: familyMembers,
       })
       .from(familyMealProfiles)
+      // Only ever the caller's own family member: a profile that points at anyone else's (none can be made now, but a row may predate
+      // the pause) lists with `familyMember: null` and `familyMemberId: null`, and discloses nothing, not even the other id.
       .leftJoin(
         familyMembers,
-        eq(familyMealProfiles.familyMemberId, familyMembers.id)
+        and(eq(familyMealProfiles.familyMemberId, familyMembers.id), eq(familyMembers.userId, userId))
       )
       .where(
         and(
@@ -775,7 +800,10 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
         )
       );
 
-    res.json({ profiles });
+    // A link that did not pass the owner-bound join is not answered (GPT on #1969): the stored row is unchanged.
+    res.json({
+      profiles: profiles.map((row) => (row.familyMember ? row : { ...row, profile: { ...row.profile, familyMemberId: null } })),
+    });
   } catch (error) {
     console.error("Error fetching family profiles:", error);
     res.status(500).json({ message: "Failed to fetch family profiles" });
