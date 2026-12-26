@@ -158,20 +158,20 @@ const PAGES: { route: string; expect: RegExp[]; absent?: RegExp[]; tabs?: { butt
   { route: "/pet-food/birds", expect: [/Fresh Foods/] },
   { route: "/pet-food/small-pets", expect: [/High Fiber/] },
 ];
-/** Every rendered text node that is a certification badge on its own. Lines are not enough: inline badges share a line with their
- * neighbours ("Featured Collagen✓ Organic"), so a badge built at run time passed a line check (#1947, found by mutation). */
+/** Every rendered element whose whole text is a certification badge. Lines are not enough: inline badges share a line with their
+ * neighbours ("Featured Collagen✓ Organic"), so a badge built at run time passed a line check (#1947, found by mutation). Text nodes are
+ * not enough either: `<Badge><span>Org</span><span>anic</span></Badge>` has no text node that matches (Codex on #1947). An element's
+ * whole text is: the badge's is "Organic", while its card's and an ingredient line's are longer and do not match. */
 async function certBadgeTexts(page: import("playwright").Page): Promise<string[]> {
   return page.evaluate(({ source, flags }) => {
     const re = new RegExp(source, flags);
-    const found: string[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const tag = node.parentElement?.tagName;
-      if (tag === "SCRIPT" || tag === "STYLE") continue;
-      const text = (node.nodeValue ?? "").trim();
-      if (text && re.test(text)) found.push(text);
+    const found = new Set<string>();
+    for (const el of Array.from(document.body.querySelectorAll("*"))) {
+      if (el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.tagName === "NOSCRIPT") continue;
+      const text = (el.textContent ?? "").trim();
+      if (text && text.length < 60 && re.test(text)) found.add(`${el.tagName.toLowerCase()}: ${text}`);
     }
-    return found;
+    return Array.from(found);
   }, { source: CERT_BADGE_LINE.source, flags: CERT_BADGE_LINE.flags });
 }
 
