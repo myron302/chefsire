@@ -6,13 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp,
-  TrendingDown,
   DollarSign,
   Clock,
   Flame,
   Apple,
   Award,
-  Download,
   Calendar,
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
@@ -102,12 +100,6 @@ export function AnalyticsDashboard() {
           <h1 className="text-3xl font-bold">Analytics Dashboard</h1>
           <p className="text-muted-foreground">Track your culinary journey</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export Report
-          </Button>
-        </div>
       </div>
 
       {/* Time Range Selector */}
@@ -141,8 +133,7 @@ export function AnalyticsDashboard() {
           title="Recipes This Week"
           value={week.recipes_this_week || 0}
           icon={<Apple className="h-5 w-5" />}
-          change="+12%"
-          positive
+          subtitle="last 7 days"
         />
         <StatCard
           title="Total Calories"
@@ -154,14 +145,12 @@ export function AnalyticsDashboard() {
           title="Avg Cost/Recipe"
           value={`$${(costData?.avgCostPerRecipe || 0).toFixed(2)}`}
           icon={<DollarSign className="h-5 w-5" />}
-          change="-5%"
-          positive
         />
         <StatCard
-          title="Current Streak"
+          title="Longest Streak"
           value={`${allTime.longest_streak || 0} days`}
           icon={<Award className="h-5 w-5" />}
-          subtitle="longest streak"
+          subtitle="all time"
         />
       </div>
 
@@ -336,17 +325,14 @@ function StatCard({
   title,
   value,
   icon,
-  change,
-  positive,
   subtitle,
 }: {
   title: string;
   value: string | number;
   icon: React.ReactNode;
-  change?: string;
-  positive?: boolean;
   subtitle?: string;
 }) {
+  // No "vs last period" change: nothing computes one, and the two that were shown (+12%, -5%) were written into this file.
   return (
     <Card>
       <CardContent className="p-6">
@@ -355,19 +341,6 @@ function StatCard({
           <div className="p-2 bg-primary/10 rounded-lg">{icon}</div>
         </div>
         <p className="text-2xl font-bold mb-1">{value}</p>
-        {change && (
-          <div className="flex items-center gap-1 text-sm">
-            {positive ? (
-              <TrendingUp className="h-4 w-4 text-green-500" />
-            ) : (
-              <TrendingDown className="h-4 w-4 text-red-500" />
-            )}
-            <span className={positive ? "text-green-500" : "text-red-500"}>
-              {change}
-            </span>
-            <span className="text-muted-foreground">vs last period</span>
-          </div>
-        )}
         {subtitle && (
           <p className="text-xs text-muted-foreground">{subtitle}</p>
         )}
@@ -452,14 +425,20 @@ function CategoryBreakdown({ categories }: { categories: Record<string, number> 
   );
 }
 
+function scoreOf(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
 function TasteProfileRadar({ profile }: { profile: any }) {
   const tastes = [
-    { name: "Sweet", score: profile.sweet_score || 50 },
-    { name: "Salty", score: profile.salty_score || 50 },
-    { name: "Sour", score: profile.sour_score || 50 },
-    { name: "Bitter", score: profile.bitter_score || 50 },
-    { name: "Umami", score: profile.umami_score || 50 },
-    { name: "Spicy", score: profile.spicy_score || 50 },
+    // The stored score, 0 included; a missing one shows as missing, never as an invented 50.
+    { name: "Sweet", score: scoreOf(profile.sweet_score) },
+    { name: "Salty", score: scoreOf(profile.salty_score) },
+    { name: "Sour", score: scoreOf(profile.sour_score) },
+    { name: "Bitter", score: scoreOf(profile.bitter_score) },
+    { name: "Umami", score: scoreOf(profile.umami_score) },
+    { name: "Spicy", score: scoreOf(profile.spicy_score) },
   ];
 
   return (
@@ -468,12 +447,12 @@ function TasteProfileRadar({ profile }: { profile: any }) {
         <div key={taste.name}>
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium">{taste.name}</span>
-            <span className="text-sm text-muted-foreground">{taste.score}/100</span>
+            <span className="text-sm text-muted-foreground">{taste.score === null ? "Not set" : `${taste.score}/100`}</span>
           </div>
           <div className="h-2 bg-muted rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-primary to-purple-500 transition-all"
-              style={{ width: `${taste.score}%` }}
+              style={{ width: `${taste.score ?? 0}%` }}
             />
           </div>
         </div>

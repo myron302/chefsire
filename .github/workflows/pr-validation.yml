@@ -46,10 +46,19 @@ jobs:
         # nothing here needs; on 2026-12-12 at 03:01 UTC it answered 403, `apt-get update` exited 100, and this job
         # failed for every PR (it had passed at 00:36). Dropping that one source keeps a third-party outage out of
         # this job. It does not weaken the suite: the batch wrapper still fails if the transcode suite skips.
+        # Bounded, with one retry: on #1901 (2026-12-25 13:11 UTC) `apt-get` hung for 18 minutes until the job's own limit cancelled
+        # every later step, which read as a failure of whatever ran next. Now a stuck mirror is a fast failure that names this step.
+        # Still not a weakening: if ffmpeg is missing, the transcode suite skips and the batch wrapper fails the job. Worst case
+        # about 13 minutes (two attempts of 2 + 4, plus a 30 s SIGKILL grace each if apt ignores SIGTERM), inside the job's limit.
         run: |
           for source in $(grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null || true); do sudo rm -f "$source"; done
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          for attempt in 1 2; do
+            if sudo timeout -k 30 120 apt-get update -qq && sudo timeout -k 30 240 apt-get install -y -qq ffmpeg; then break; fi
+            if [ "$attempt" = 2 ]; then echo "::error::apt-get could not install ffmpeg in two bounded attempts"; exit 1; fi
+            echo "::warning::apt-get attempt $attempt did not finish; retrying once"
+            sleep 15
+          done
+          ffmpeg -version | head -n 1
       - name: Test Marketplace checkout and private file isolation
         run: node server/scripts/run-ci-batch.mjs client/src/components/SquarePaymentForm.test.ts shared/marketplace-fulfillment.test.ts shared/marketplace-sample.test.ts shared/marketplace-order-status.test.ts client/src/components/feed-widgets-endpoints.test.ts client/src/pages/signed-out-prompts.test.ts client/src/lib/signup-username.test.ts shared/phone.test.ts client/src/pages/auth/phone-ui.test.ts client/src/index-html-first-party-scripts.test.ts client/src/pages/auth/signup-password-on-link.test.ts client/src/pages/social/feed-counts.test.ts server/routes/marketplace-checkout-atomicity.test.ts server/routes/marketplace-payment-fulfillment.test.ts server/routes/upload-active-content.test.ts server/lib/closure-feature.test.ts server/lib/closure-provider-evidence.test.ts server/lib/nutrition-paywall.test.ts server/routes/meal-planner-week/week-anchor.test.ts server/services/video-codec.test.ts server/services/video-transcode.ffmpeg.test.ts server/lib/uploads-static-missing.test.ts
       - name: Test Marketplace checkout session isolation
@@ -222,9 +231,36 @@ jobs:
       # Signup's required Terms/Privacy links, About, Contact and the site footer all fell to NotFound until 2026-12-19.
       - name: Terms, Privacy, About and Contact are reachable from signup, verify-email and home, desktop and phone
         run: node server/scripts/run-ci-batch.mjs client/src/pages/site-info/site-info-links.browser.test.ts
+      # Baby Food and Pet Food showed "100% Safe & Tested" and "Vet-Approved" badges with nothing behind them (GPT, 2026-12-20).
+      - name: No blanket safety, testing or approval claim about food in client source or on the built Baby Food and Pet Food pages, at 320, 390 and 1280 px
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/food-claims.browser.test.ts
       # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
+      # #1807 made every post gallery image an upload; GPT asked (2026-12-19 16:36 UTC) for the journey to be proved in a browser.
+      - name: Post gallery -- upload, add, reorder, remove, the order sent, and an in-flight upload cancelled or replaced, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/social/create-post-gallery.browser.test.ts
+      # Resend on /verify-email worked only from tab storage, and login had no way there (GPT, #1536, 2026-12-20 16:36 ET).
+      - name: Verify-email resend -- asks for the address when none is stored or storage is refused, sends it once with the validated checkout return, never puts it in the URL or storage, and login links there, at 320, 390 and 1280 px in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/auth/verify-email-resend.browser.test.ts
+      # Every post "Share" and "Copy link" built /posts/<id>, which the app has no page for, and said "Link copied" (GPT, 2026-12-20 13:36 ET).
+      - name: Post share links -- no control builds a dead /posts/<id> link, every share address reaches a real page, and Feed, Profile and Reviews offer no dead share to a guest, a member or the owner, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/social/post-share-links.browser.test.ts
+      # The filters page promised to exclude allergens across all recipes, and Apply dropped the search; the server reads neither.
+      - name: Recipe filters -- no allergen exclusion or control the server ignores is offered, and Apply keeps the search and shows the applied filters, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-filters-honesty.browser.test.ts
+      # A header search made on /recipes changed the address but not the list, and a recipe suggestion went to the dead /recipes/<id>.
+      - name: Recipe search address -- the list follows ?q= and ?source= while it stays open (header search, Back and Forward) without loading twice, and a recipe suggestion lands on a search for that recipe, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-search-address.browser.test.ts
+      # GPT's acceptance on #1930: the checklist must be measured at phone width, not only rendered.
+      - name: Profile checklist -- on a synthetic owner's profile at 320, 390 and 1280 px it counts only supported fields, its Add button is on screen, uncovered and opens Settings, and the page does not scroll sideways, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/components/profile-completion.browser.test.ts
+      # /drinks?q=, /drinks/search?q= and /reviews?q= read the query by splitting wouter's useLocation(), which is the pathname alone (#1924).
+      - name: Header search destinations -- /drinks?q=, /drinks/search?q= and /reviews?q= apply the query they are opened with (directly, from the header, and on Back), and Enter on an ambiguous drink query lands on a recipes search that runs it, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/components/header-search-destinations.browser.test.ts
+      # "View Original Source" on the recipe modal was always a Google search for the title (GPT, #1536, 2026-12-20 11:36 ET).
+      - name: Recipe modal -- "View Original Source" links only to the recipe's own http(s) source, never a search, safely, and the modal fits at 320, 390 and 1280 px, in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/recipes/recipe-source-link.browser.test.ts
       # Rows written before #1807 can hold an outside image address; rendering it tells that host every viewer's IP and browser.
       - name: Render privacy -- an avatar, post picture or video, club post, notification snapshot, recipe picture, product picture, club cover, Bite, duet or review photo, store logo, banner or url() colour, catering picture or competition dish photo with a refused address makes no request and shows its fallback, in real Chromium; first-party and named provider shapes still load
         run: node server/scripts/run-ci-batch.mjs shared/image-source-policy.test.ts server/routes/media-sources.test.ts client/src/components/ui/avatar.browser.test.ts client/src/components/posts/post-media.browser.test.ts client/src/pages/recipes/recipe-image.browser.test.ts client/src/pages/store/product-image.browser.test.ts client/src/components/bites/bite-media.browser.test.ts client/src/components/duet-review-media.browser.test.ts client/src/pages/store/storefront-media.browser.test.ts client/src/components/catering/catering-media.browser.test.ts client/src/pages/competitions/competition-photo.browser.test.ts
@@ -383,7 +419,7 @@ jobs:
       - name: Cook substitution search over HTTP on an isolated fixture
         env:
           CHE13_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/chef_substitution_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/substitution-cook-search.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/substitution-cook-search.postgres.test.ts server/routes/substitution-muffin-imports.postgres.test.ts
 
   wedding-square-postgres-migration-tests:
     name: Wedding Square PostgreSQL migration and Drizzle parity
@@ -546,6 +582,12 @@ jobs:
       - name: No route and no DM socket event answers with the text of an error it caught -- every route, every method, with every database call failing
         # No database: the suite replaces the pool with one whose every query fails with a canary message, and requires it in no answer.
         run: node server/scripts/run-ci-batch.mjs server/routes/error-detail-sweep.test.ts server/realtime/dm-socket-error-disclosure.test.ts server/routes/upload-error-disclosure.test.ts
+      - name: A body the parsers refuse (malformed JSON, too large, bad charset or encoding) is a fixed 4xx, never echoed, never logged -- every write route
+        # No database: a refused body never reaches a route; the suite asserts that no query was made.
+        run: node server/scripts/run-ci-batch.mjs server/routes/body-parse-refusal.test.ts
+      - name: A path parameter that does not decode is a fixed 400 and never reaches the log -- every parameterised route, every method
+        # No database: the pool fails every query and the session lookup is substituted.
+        run: node server/scripts/run-ci-batch.mjs server/routes/undecodable-param.test.ts
       - name: Every parameterised GET outside drinks and ops, called by the member who owns the row -- 2xx, and the row is in the answer; a catering booking's customer and strangers see only what they may
         env:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
@@ -556,11 +598,25 @@ jobs:
           # Builds its own production-shaped database, like the two GET sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/write-path-sweep.postgres.test.ts
+      # The empty-body sweep never sees a create succeed, so no canary ever saw a parameterless create's successful answer (#1915's limit).
+      - name: Parameterless creates, called with valid bodies -- each succeeds, names what it made, and answers no password hash or other member's phone or email
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/create-answer-canary.postgres.test.ts
+      - name: The analytics dashboard's all-time block counts only the caller's rows, and taste-profile updates store exactly what they are sent
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/analytics-honesty.postgres.test.ts
       - name: A member's recipe import is never written as a public recipe nobody owns (import paused until it can be private)
         env:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/recipe-import-privacy.postgres.test.ts
+      - name: The Recipes list's cuisine, meal type and diet choices apply to ChefSire's own recipes too, over real HTTP and SQL
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/recipe-search-filters.postgres.test.ts
       - name: Every parameterised DELETE, aimed at another member's real row -- refused or touching nothing, and the owner's own call does remove it
         env:
           # Builds its own production-shaped database, like the sweeps above.
@@ -626,6 +682,15 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/password-reset.postgres.test.ts
+      # A resend that failed (token insert or mail) destroyed the member's existing link, and the token-bearing verify-email answers
+      # lacked the server-page headers (GPT, #1536, 2026-12-21 04:36 and 15:38 ET). R7 renders the real form, so it needs Chromium.
+      - name: Install Chromium for the verification form check
+        run: npx playwright install --with-deps chromium
+      - name: Verification links -- a failed resend keeps the member's existing link, a successful one retires it, racing resends leave a delivered link, and every verify-email answer carries the server-page headers; the form fits at 320, 390 and 1280 px
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/verification-link-recovery.postgres.test.ts server/utils/verification-link-lifetime.test.ts
       - name: Liking or saving a remix the caller cannot see -- undo discloses nothing, and a remix made private while a like waits for its lock is refused
         env:
           # Builds its own production-shaped database, like the sweeps above.
@@ -645,6 +710,10 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs client/src/components/cook-together-duets.contract.postgres.test.tsx
+      - name: The Remixes page renders what GET /api/remixes really answers, and its type buttons and search narrow it
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/remixes.contract.postgres.test.tsx
       - name: A shared week's routes work as the first request on a fresh database -- every reader creates meal_plan_week_shares, not only the week planner
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -653,6 +722,21 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/services/pantry-cron.postgres.test.ts
+      # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
+      - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/pantry-household-privacy.postgres.test.ts
+      # Trending and pantry matches filtered by date (or nothing) and then capped, so anyone was shown private accounts', suspended accounts' and private clubs' recipes.
+      - name: Trending recipes and pantry matches list only recipes the caller may see, filtered before the rank and the cap
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/trending-pantry-recipe-visibility.postgres.test.ts
+      # "tea" opened /drinks/detoxes on Enter: the first category won, and Caffeinated and Detoxes both claim it.
+      - name: Header search -- autocomplete marks a drink route exact only when it is the query's one unambiguous match
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/search-drink-enter-routing.postgres.test.ts
       - name: Every raw SQL statement in shipped server code names tables and columns the production-shaped database has
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
@@ -757,7 +841,7 @@ jobs:
       - name: Remaining unit suites restored to CI, batch 3 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs client/src/components/catering/booking-terminal-convergence.test.ts client/src/components/catering/catering-review-state.test.ts client/src/components/catering/customer-inquiries-ui.test.ts client/src/contexts/UserContext.render.test.tsx client/src/lib/google-signin.test.ts client/src/lib/square-connection.test.ts client/src/pages/not-found.test.tsx client/src/pages/pantry/recipe-matches.test.ts client/src/pages/services/catering-activity-history.test.ts client/src/pages/services/catering-amendment-state.test.ts client/src/pages/services/catering-booking-adjustment-state.test.ts client/src/pages/services/catering-booking-billing-settlement.test.ts client/src/pages/services/catering-booking-billing-state.test.ts client/src/pages/services/catering-booking-billing-workspace.test.ts client/src/pages/services/catering-booking-closeout-notes-version.test.ts client/src/pages/services/catering-booking-closeout-state.test.ts
+        run: node server/scripts/run-ci-batch.mjs client/src/components/catering/booking-terminal-convergence.test.ts client/src/components/catering/catering-review-state.test.ts client/src/components/catering/customer-inquiries-ui.test.ts client/src/contexts/UserContext.render.test.tsx client/src/pages/social/feed-trending-cache-key.test.ts client/src/lib/google-signin.test.ts client/src/lib/square-connection.test.ts client/src/pages/not-found.test.tsx client/src/components/ProfileCompletion.test.tsx client/src/components/AnalyticsDashboard.test.tsx client/src/pages/pantry/recipe-matches.test.ts client/src/pages/services/catering-activity-history.test.ts client/src/pages/services/catering-amendment-state.test.ts client/src/pages/services/catering-booking-adjustment-state.test.ts client/src/pages/services/catering-booking-billing-settlement.test.ts client/src/pages/services/catering-booking-billing-state.test.ts client/src/pages/services/catering-booking-billing-workspace.test.ts client/src/pages/services/catering-booking-closeout-notes-version.test.ts client/src/pages/services/catering-booking-closeout-state.test.ts
       - name: Remaining unit suites restored to CI, batch 4 of 17
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test

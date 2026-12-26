@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { SpoonRating } from "@/components/SpoonRating";
 import { RecipeReviews } from "@/components/RecipeReviews";
 import { Clock, ExternalLink, Users } from "lucide-react";
+import { RecipeIngredientLookup } from "./RecipeIngredientLookup";
 import type { RecipeItem } from "../lib/recipeList.types";
 import { extractInstructions, getImage, getSourceLabel, getSourceUrl } from "../lib/recipeDisplay";
 import { PolicyImg } from "@/components/ui/policy-img";
@@ -50,6 +51,7 @@ export function RecipeModal({ r, isOpen, onClose }: { r: RecipeItem | null; isOp
               </Badge>
             ))}
           </div>
+          <RecipeIngredientLookup source={r.source} ingredients={r.ingredients} />
           {fullInstructions && (
             <div className="mb-4">
               <h3 className="font-semibold mb-2">Instructions:</h3>

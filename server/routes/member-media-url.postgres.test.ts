@@ -27,6 +27,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
+import { buildDeclaredCompetitionTables } from "../test-support/competition-tables";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const R2_BASE = "https://media.chefsire.test";
@@ -322,7 +323,31 @@ if (!PG_URL) {
           probe: () => rows(`SELECT recording_url FROM cook_together_sessions WHERE id = $1`, session.id) };
       },
     },
+    "POST /api/competitions/:id/submit finalDishPhotoUrl": {
+      async setup() {
+        await competitionTables();
+        const host = await member("comphost");
+        const me = await member("competitor");
+        const comp = await insert("competitions", { creator_id: host, title: "Pasta night", status: "live", is_private: false });
+        await insert("competition_participants", { competition_id: comp.id, user_id: host, role: "host" });
+        // An entry already holding an upload, so a refused resubmission that overwrote it would show in the probe.
+        await insert("competition_participants", {
+          competition_id: comp.id, user_id: me, role: "competitor", dish_title: "Draft", final_dish_photo_url: "/uploads/earlier-draft.png",
+        });
+        return { as: me, method: "POST", path: `/api/competitions/${comp.id}/submit`, ok: [200],
+          body: (url) => ({ dishTitle: "Carbonara", finalDishPhotoUrl: url }),
+          probe: () => rows(
+            `SELECT user_id, role, dish_title, dish_description, final_dish_photo_url, updated_at FROM competition_participants
+              WHERE competition_id = $1 ORDER BY user_id`, comp.id) };
+      },
+    },
   };
+
+  /** The two competition tables in their declared (and production's) shape: see test-support/competition-tables.ts. */
+  let competitionTablesBuilt: Promise<void> | undefined;
+  function competitionTables() {
+    return (competitionTablesBuilt ??= buildDeclaredCompetitionTables(local));
+  }
 
   for (const [name, c] of Object.entries(CASES)) {
     test(name, async () => {
@@ -356,21 +381,18 @@ if (!PG_URL) {
     });
   }
 
-  // POST /api/competitions/:id/submit: the production-shaped `competitions` table (server/drizzle/0002) has no `creator_id`,
-  // which the route's Drizzle table selects, so the route cannot be driven over HTTP on this database. Its body schema is
-  // the whole of the check, so the schema is exercised directly.
-  test("POST /api/competitions/:id/submit finalDishPhotoUrl (body schema)", async () => {
-    const { submitCompetitionEntryBody } = await import("../lib/competition-requests");
-    for (const outside of OUTSIDE) {
-      const parsed = submitCompetitionEntryBody.safeParse({ dishTitle: "Carbonara", finalDishPhotoUrl: outside });
-      assert.equal(parsed.success, false, outside);
-      assert.match(JSON.stringify(parsed.error?.issues), /uploaded to ChefSire/, outside);
+  // A cleared dish photo is accepted and stored as null over HTTP, so the refusal above is not "every photo value fails".
+  test("POST /api/competitions/:id/submit accepts a cleared dish photo", async () => {
+    for (const cleared of [null, ""]) {
+      // A fresh participant each time, holding an upload, so each value must clear a photo that is really there.
+      const g = await CASES["POST /api/competitions/:id/submit finalDishPhotoUrl"].setup();
+      const [held] = (await local.query(`SELECT final_dish_photo_url FROM competition_participants WHERE user_id = $1`, [g.as])).rows;
+      assert.ok(held?.final_dish_photo_url, `fixture for ${String(cleared)} holds no photo to clear`);
+      const res = await call(g.method, g.path, g.as, { dishTitle: "Carbonara", finalDishPhotoUrl: cleared });
+      assert.equal(res.status, 200, `${String(cleared)}: ${res.status} ${res.text}`);
+      const [row] = (await local.query(`SELECT final_dish_photo_url FROM competition_participants WHERE user_id = $1`, [g.as])).rows;
+      assert.equal(row.final_dish_photo_url, null, `${String(cleared)} did not clear the stored photo`);
     }
-    for (const upload of ["/uploads/dish.png", `${R2_BASE}/posts/dish.png`]) {
-      const parsed = submitCompetitionEntryBody.safeParse({ dishTitle: "Carbonara", finalDishPhotoUrl: upload });
-      assert.equal(parsed.success && parsed.data.finalDishPhotoUrl, upload);
-    }
-    for (const cleared of [null, undefined, ""]) assert.equal(submitCompetitionEntryBody.safeParse({ finalDishPhotoUrl: cleared }).success, true, String(cleared));
   });
 
   // The post and bite routes persist an inline (`data:`) image to storage. An outside link in the same body must be refused

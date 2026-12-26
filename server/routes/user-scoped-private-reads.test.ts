@@ -48,8 +48,10 @@ if (!PG_URL) {
   };
   await local.query(`
     DROP TABLE IF EXISTS users, pantry_items, posts, recipes, recipe_saves, stores, user_drink_stats, custom_drinks, drink_saves,
-      clubs, club_memberships, cook_together_sessions, cook_together_participants CASCADE;
+      clubs, club_memberships, follows, cook_together_sessions, cook_together_participants CASCADE;
     ${ddl(schema.clubs, "clubs")};
+    -- Pantry matches apply the post visibility rule (approved followers of a private account), which reads follows; production has it.
+    ${ddl(schema.follows, "follows")};
     ${ddl(schema.clubMemberships, "club_memberships")};
     ${ddl(schema.users, "users", ", UNIQUE (username), UNIQUE (email)")};
     ${ddl(schema.pantryItems, "pantry_items")};
@@ -91,7 +93,7 @@ if (!PG_URL) {
   test.beforeEach(async () => {
     resourceIds.A.clear();
     resourceIds.B.clear();
-    await local.query(`TRUNCATE users, pantry_items, posts, recipes, recipe_saves, stores, user_drink_stats, custom_drinks, drink_saves, clubs, club_memberships, cook_together_sessions, cook_together_participants`);
+    await local.query(`TRUNCATE users, pantry_items, posts, recipes, recipe_saves, stores, user_drink_stats, custom_drinks, drink_saves, clubs, club_memberships, follows, cook_together_sessions, cook_together_participants`);
     for (const [key, name] of [["A", "alice"], ["B", "bob"]] as const) {
       ids[key] = (await local.query(
         `INSERT INTO users (username, email, display_name, password, subscription_tier, monthly_revenue, google_id)

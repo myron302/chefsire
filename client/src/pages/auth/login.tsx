@@ -28,6 +28,7 @@ export default function LoginPage() {
   const destination = authEntryDestination(window.location.search);
   const googleLoginUrl = authEntryLink("/api/auth/google", window.location.search);
   const signupUrl = authEntryLink("/signup", window.location.search);
+  const verifyEmailUrl = authEntryLink("/verify-email", window.location.search);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -164,7 +165,11 @@ export default function LoginPage() {
                 </p>
                 {/* Signup asks for no password: it is chosen on the emailed link, so a new member has none until they open it. */}
                 <p className="mt-1 text-right text-xs text-blue-200">
-                  Just joined? Open the link we emailed you to choose your password first.
+                  Just joined? Open the link we emailed you to choose your password first.{" "}
+                  {/* The way back to a lost or expired link: the verify page asks for the address when this tab has none. */}
+                  <a href={verifyEmailUrl} className="text-blue-300 hover:text-blue-200 underline" data-testid="link-resend-verification">
+                    Need a new link?
+                  </a>
                 </p>
               </div>
             </div>
