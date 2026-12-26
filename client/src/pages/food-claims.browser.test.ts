@@ -495,11 +495,15 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
  * - The therapeutic focus selectors and badges ("Liver Support", "Immune", …) are removed, not relabelled; tea type, category,
  *   intensity, caffeine, calories and sort stay. The "Duration" rows (a number of days or weeks, or "Medical supervision required")
  *   and "Start Cleanse" are gone, because they read as a course of treatment.
+ * - GPT's exact-head review of #1959 (2026-12-26 18:38 UTC, `pullrequestreview-6516393423`; `…KhTCFm`): the "Best Time" rows go too
+ *   (juice browse, juice Featured, tea browse), because values such as "when feeling run down", "during stress" and "(empty stomach)"
+ *   are not taste or preparation, and the Moderate Reset card no longer says "once a week" or "Weekly". The stored `bestTime` field is
+ *   unchanged. The check reads visible text and attributes, on every tab, so a restored row, value or frequency is red wherever it lands.
  * - Exact keys only: an unknown name passes through, and a canonical record from any other page, or a member's own recipe, is not renamed.
  */
 const RENAMED = DETOX_RENAMED_STORED_NAMES.map((stored) => ({ stored, shown: detoxDisplayName(stored) }));
 const FOCUS_LABELS = /^(All Detox Types|All Focus Areas|Deep Cleanse|Liver Support|Liver|Digestive|Immune Support|Immune|Beauty Detox|Stress Support|Metabolic|Relaxation|Anti-inflammatory|Energy|Antioxidant)$/;
-const TREATMENT_COPY = /\bDuration\b|Start Cleanse|Featured Cleanse|Medical supervision required|\b\d+\s*-\s*\d+\s*(days|weeks)\b/;
+const TREATMENT_COPY = /\bDuration\b|Start Cleanse|Featured Cleanse|Medical supervision required|\b\d+\s*-\s*\d+\s*(days|weeks)\b|\bBest Time\b|once a week|\bWeekly\b|feeling run down|during stress|\(empty stomach\)/i;
 
 test("C6a: the display map is exact-key, total over the 20 approved names, and leaves every identity alone", async () => {
   assert.equal(RENAMED.length, 20, "eleven juice and tea names from 15:4x plus GPT's nine from 17:37");
@@ -616,6 +620,10 @@ test("C6a: the display map is exact-key, total over the 20 approved names, and l
       await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<img alt=\"Liver Flush Tonic\" id=\"c6-probe\">')");
       assert.ok((await body()).includes("Liver Flush Tonic"), "a stored name in an alt attribute is seen");
       await page.evaluate("document.getElementById('c6-probe').remove()");
+      // And a treatment-like Best Time value that is only in an attribute.
+      await page.evaluate("document.body.insertAdjacentHTML('beforeend', '<span title=\"Morning or when feeling run down\" id=\"c6-probe-time\"></span>')");
+      assert.match(await body(), TREATMENT_COPY, "a Best Time value in a title attribute is seen");
+      await page.evaluate("document.getElementById('c6-probe-time').remove()");
 
       // Old links: every renamed record's page opens and shows its display name.
       for (const { stored, shown } of RENAMED) {

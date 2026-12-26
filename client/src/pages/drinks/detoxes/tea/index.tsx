@@ -634,14 +634,7 @@ export default function DetoxTeasPage() {
                         </div>
                       </div>
 
-                      {/* Best time to drink. No duration: a number of days or weeks reads as a course of treatment (GPT, #1536, 2026-12-26 17:37 UTC). */}
-                      <div className="space-y-2 mb-3 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Best Time:</span>
-                          <span className="font-medium">{tea.bestTime}</span>
-                        </div>
-                      </div>
-
+                      {/* No Best Time or Duration row: values such as "when feeling run down" or "empty stomach", and a number of days or weeks, read as a course of treatment (GPT, #1959 review, 2026-12-26 18:38 UTC). The stored field is unchanged. */}
                       {/* Benefits Tags */}
                       <div className="flex flex-wrap gap-1 mb-4">
                         {tea.benefits.slice(0, 3).map((benefit, index) => (
