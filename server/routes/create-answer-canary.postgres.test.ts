@@ -45,6 +45,10 @@ import { testAuthHeader } from "../test-support/auth-test-env";
 import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
+// No create here may reach OpenAI: a developer's or runner's key would make this suite spend money and depend on a network answer
+// (Codex and Greptile on #1982). Every OpenAI caller reads the key when it is called, so clearing it before the app is imported (below)
+// puts them all on their built-in fallbacks. K5 checks that the AI routes still answered, from that fallback.
+delete process.env.OPENAI_API_KEY;
 
 type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
 /** A call made through the real routes while preparing a create's state; it must succeed, or preparing failed. */
@@ -447,6 +451,8 @@ if (!PG_URL) {
   });
 
   test("K5 every no-row POST succeeds with its body and answers what it was asked", () => {
+    // Held to the fallback, so no call here reached OpenAI (Codex and Greptile on #1982).
+    assert.equal(process.env.OPENAI_API_KEY, undefined, "an OpenAI key is set: these calls could reach OpenAI");
     const wrong = [...noRowResults].filter(([, r]) => r.status < 200 || r.status > 299 || !r.answered)
       .map(([route, r]) => `${route} -> ${r.status} answered=${r.answered}: ${r.text}`);
     assert.deepEqual(wrong, []);
