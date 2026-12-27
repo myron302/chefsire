@@ -267,35 +267,38 @@ router.post("/check", requireAuth, async (req, res) => {
         LIMIT 1
       `);
       const alreadyNotified = notified.rows.length > 0;
-      if (userStats) {
-        const entry = JSON.stringify([{ id: achievement.id, name: achievement.name, earnedAt: new Date().toISOString() }]);
-        const marker = JSON.stringify([{ id: achievement.id }]);
-        const xp = alreadyNotified ? 0 : achievement.xpReward;
-        const recorded = await db.execute(sql`
-          UPDATE user_drink_stats
-          SET achievements = COALESCE(achievements, '[]'::jsonb) || ${entry}::jsonb,
-              total_points = COALESCE(total_points, 0) + ${xp}::int
-          WHERE user_id = ${userId} AND NOT (COALESCE(achievements, '[]'::jsonb) @> ${marker}::jsonb)
-          RETURNING id
-        `);
-        if (recorded.rows.length === 0 || alreadyNotified) continue;
-      } else if (alreadyNotified) {
-        continue;
-      }
-
-      newlyUnlocked.push(achievement);
-      await db.insert(notifications).values({
-        userId,
-        type: "achievement",
-        title: `Achievement Unlocked: ${achievement.name}! ${achievement.icon}`,
-        message: `${achievement.description} (+${achievement.xpReward} XP)`,
-        linkUrl: "/leaderboard",
-        metadata: {
-          achievementId: achievement.id,
-          xpReward: achievement.xpReward,
-        },
-        priority: "high",
+      if (!userStats && alreadyNotified) continue;
+      // The award and its notification commit together (Codex and Greptile on #2012): if the notification cannot be written, the
+      // award is not recorded either, so the next check pays and notifies it, once.
+      const unlocked = await db.transaction(async (tx: typeof db) => {
+        if (userStats) {
+          const entry = JSON.stringify([{ id: achievement.id, name: achievement.name, earnedAt: new Date().toISOString() }]);
+          const marker = JSON.stringify([{ id: achievement.id }]);
+          const xp = alreadyNotified ? 0 : achievement.xpReward;
+          const recorded = await tx.execute(sql`
+            UPDATE user_drink_stats
+            SET achievements = COALESCE(achievements, '[]'::jsonb) || ${entry}::jsonb,
+                total_points = COALESCE(total_points, 0) + ${xp}::int
+            WHERE user_id = ${userId} AND NOT (COALESCE(achievements, '[]'::jsonb) @> ${marker}::jsonb)
+            RETURNING id
+          `);
+          if (recorded.rows.length === 0 || alreadyNotified) return false;
+        }
+        await tx.insert(notifications).values({
+          userId,
+          type: "achievement",
+          title: `Achievement Unlocked: ${achievement.name}! ${achievement.icon}`,
+          message: `${achievement.description} (+${achievement.xpReward} XP)`,
+          linkUrl: "/leaderboard",
+          metadata: {
+            achievementId: achievement.id,
+            xpReward: achievement.xpReward,
+          },
+          priority: "high",
+        });
+        return true;
       });
+      if (unlocked) newlyUnlocked.push(achievement);
     }
 
     return res.json({

@@ -13,7 +13,9 @@
  *   A2 after "Clear all", through the real route, a check awards no points and no new notification;
  *   A3 five checks at once award each achievement exactly once;
  *   A4 an award made before this change (its notification, but no entry in `achievements`) is recorded without paying it again;
- *   A5 a member with no stats row is notified once and is given no stats row and no points, as before.
+ *   A5 a member with no stats row is notified once and is given no stats row and no points, as before;
+ *   A6 if the notification cannot be written, the award is not recorded or paid either, and the next check pays and notifies it once
+ *      (Codex and Greptile on #2012: the award committed before its notification, so a failed insert lost the notification for good).
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -133,5 +135,36 @@ if (!PG_URL) {
     assert.equal((await check(m)).count, 0);
     assert.equal(await notices(m, "social_butterfly"), 1);
     assert.equal(await points(m), null, "a stats row was created");
+  });
+
+  test("A6 a failed notification leaves the award unrecorded and unpaid; the next check pays and notifies it once", async () => {
+    const m = await member(150);
+    // One-shot failure of this member's achievement notification, inside the database, so the route sees a real insert error.
+    await local.query(`CREATE TABLE IF NOT EXISTS a6_fail_once (user_id text PRIMARY KEY)`);
+    await local.query(`CREATE OR REPLACE FUNCTION a6_fail_once() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.type = 'achievement' AND EXISTS (SELECT 1 FROM a6_fail_once WHERE user_id = NEW.user_id) THEN
+          RAISE EXCEPTION 'a6: notification refused';
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await local.query(`DROP TRIGGER IF EXISTS a6_fail_once ON notifications`);
+    await local.query(`CREATE TRIGGER a6_fail_once BEFORE INSERT ON notifications FOR EACH ROW EXECUTE FUNCTION a6_fail_once()`);
+    await local.query(`INSERT INTO a6_fail_once (user_id) VALUES ($1)`, [m]);
+    try {
+      const failed = await call("POST", "/api/achievements/check", m);
+      assert.equal(failed.status, 500, failed.text);
+      assert.equal(await points(m), 150, "the award was paid although its notification failed");
+      const entry = (await local.query(`SELECT achievements FROM user_drink_stats WHERE user_id = $1`, [m])).rows[0].achievements;
+      assert.deepEqual(entry ?? [], [], "the award was recorded although its notification failed");
+      await local.query(`DELETE FROM a6_fail_once WHERE user_id = $1`, [m]);
+      assert.deepEqual((await check(m)).newlyUnlocked.map((a) => a.id), ["first_steps"]);
+      assert.equal(await points(m), 200);
+      assert.equal(await notices(m, "first_steps"), 1);
+      assert.equal((await check(m)).count, 0);
+      assert.equal(await points(m), 200);
+    } finally {
+      await local.query(`DROP TRIGGER IF EXISTS a6_fail_once ON notifications`);
+    }
   });
 }
