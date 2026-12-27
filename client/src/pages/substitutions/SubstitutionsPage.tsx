@@ -135,10 +135,12 @@ function validCookLinkTerm(value: string): boolean {
 
 function CopyCookLink({ term, filtered }: { term: string; filtered: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const url = "/substitutions?" + new URLSearchParams({ q: term });
+  const href = "/substitutions?" + new URLSearchParams({ q: term });
   async function copy() {
     try {
-      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
+      const url = new URL("/substitutions", window.location.origin);
+      url.searchParams.set("q", term);
+      await navigator.clipboard.writeText(url.href);
       setState("copied");
     } catch {
       setState("failed");
@@ -152,7 +154,7 @@ function CopyCookLink({ term, filtered }: { term: string; filtered: boolean }) {
       {state === "copied" ? "Search link copied." : state === "failed" ? "Couldn’t copy the search link." : ""}
       {state !== "idle" && filtered && " Dietary filters aren’t included."}
     </span>
-    {state === "failed" && <a className={quiet + " underline"} href={url}>Open ingredient link</a>}
+    {state === "failed" && <a className={quiet + " underline"} href={href}>Open ingredient link</a>}
   </div>;
 }
 

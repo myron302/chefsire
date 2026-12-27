@@ -132,11 +132,12 @@ if (!built) console.log("# dist/public/index.html is missing (run `npm run build
 const builtTest = built ? test : test.skip;
 
 /** Serves the built client with SPA fallback, as client/public/.htaccess does; the API answers as it would to a stranger. */
-function serveDist(api: (pathname: string) => unknown = () => undefined): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+function serveDist(api: (pathname: string, query: URLSearchParams) => unknown = () => undefined): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
-    const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+    const requestUrl = new URL(req.url ?? "/", "http://localhost");
+    const pathname = decodeURIComponent(requestUrl.pathname);
     if (pathname.startsWith("/api/")) {
-      const body = api(pathname);
+      const body = api(pathname, requestUrl.searchParams);
       if (body === undefined) res.writeHead(401, { "content-type": "application/json" }).end("{}");
       else res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
       return;
@@ -167,6 +168,15 @@ const SHARED_WEEK = {
   nutritionHighlights: { plannedMealsCount: 0, totalCalories: 0, totalProtein: 0, avgCaloriesPerPlannedDay: 0, avgProteinPerPlannedDay: 0 },
 };
 const DESTINATIONS: Record<string, { open: string; shows: RegExp; api?: Record<string, unknown> }> = {
+  "/substitutions": {
+    open: "/substitutions?q=Cr%C3%A8me+fra%C3%AEche", shows: /Swaps for Crème fraîche/,
+    api: { "/api/substitutions?q=Cr%C3%A8me+fra%C3%AEche": {
+      ingredient: "Crème fraîche",
+      direct: [{ id: "creme-fixture", ingredient: "Crème fraîche", text: "Sour cream",
+        components: [], method: null, ratio: null, context: null, dietTags: [], allergenFlags: [], provenance: [] }],
+      related: [], suggestion: null, supportedDietTags: [],
+    } },
+  },
   "/nutrition/campaigns": { open: "/nutrition/campaigns", shows: /Browse by nutrition goal/ },
   "/drinks/recipe/sample-1": { open: "/drinks/recipe/classic-cold-brew", shows: /Classic Cold Brew/ },
   "/meal-planner/shared/sample-1": {
@@ -191,7 +201,8 @@ builtTest("L2: every share address the client builds opens the content it names 
 
   const apis = Object.assign({}, ...Object.values(DESTINATIONS).map((d) => d.api ?? {}));
   const { chromium } = await import("playwright");
-  const site = await serveDist((pathname) => apis[pathname]);
+  const site = await serveDist((pathname, query) =>
+    pathname === "/api/substitutions" ? apis[pathname + "?" + new URLSearchParams({ q: query.get("q") ?? "" })] : apis[pathname]);
   const browser = await chromium.launch();
   /** Loads an address fresh and says what is wrong with it, or "" when it opened the expected content in place. */
   const problem = async (open: string, shows: RegExp): Promise<string> => {
@@ -204,7 +215,9 @@ builtTest("L2: every share address the client builds opens the content it names 
       await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), shows.source, { timeout: 10_000 }).catch(() => {});
       const text = await page.locator("body").innerText();
       if (/404 Page Not Found/.test(text)) return "renders NotFound";
-      if (new URL(page.url()).pathname !== open) return `redirects to ${new URL(page.url()).pathname}`;
+      const actual = new URL(page.url());
+      const expected = new URL(open, site.baseUrl);
+      if (actual.pathname !== expected.pathname || actual.search !== expected.search) return `redirects to ${actual.pathname}${actual.search}`;
       if (!shows.test(text)) return `does not show ${shows}`;
       return "";
     } finally {
