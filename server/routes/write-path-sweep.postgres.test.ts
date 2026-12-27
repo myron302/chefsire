@@ -123,6 +123,9 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   // The family meal profile create is paused (GPT, #1967, 2026-12-26 21:38 UTC): it linked any member's family member, which the list joined.
   // A deliberate 503 with FAMILY_MEAL_PROFILE_CREATE_PAUSED (family-meal-profile-privacy); delete when it resumes.
   "POST /api/meal-planner/family-profiles": { status: 503, why: "family meal profile create paused: it linked another member's family member" },
+  // The streak check-in is paused (2026-12-27, `…KhTAw6`): it read and wrote a column that does not exist, so each repeated call reset the
+  // streak to 1 and added 12 leaderboard points. A deliberate 503 with STREAK_CHECKIN_PAUSED (streak-checkin S1); delete when it resumes.
+  "POST /api/streaks/checkin": { status: 503, why: "streak check-in paused: repeated calls added leaderboard points without limit" },
   // The four competition writes (start, end, complete, submit) were here until 2026-12-27: this database had 0002's competitions, not
   // production's. The shared builder now makes production's (`…KhTBgx`), and they answer an unknown id with 404, as they do live.
   // The three household writes (sync, resolve-duplicates, DELETE members/:userId) were here until 2026-12-27: Drizzle said joined_at where
