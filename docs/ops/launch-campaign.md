@@ -727,7 +727,7 @@ This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator s
 2. ~~GPT's production read~~ and ~~the streak column~~: both answered at 18:38. There is nothing to reconcile, and the check-in stays paused.
 3. GPT's post-deploy evidence for #2008, then the next slot.
 4. The quest-progress and event-complete races: **claimed by `…KhTAvj` at 18:35.**
-5. **#2015 (test-only, stacked on #2011):** `marketplace/products` and the three `export/*` routes in the canary (NOT_YET 84 → 80). K5's `answered` now also sees text. Three mutations, each red. **Retarget it to `main` after #2011 merges** (`gh api -X PATCH repos/myron302/chefsire/pulls/2015 -f base=main`), then it needs CI, Codex at that head, and GPT's word.
+5. **#2015 (test-only, stacked on #2011):** `marketplace/products` and the three `export/*` routes in the canary (NOT_YET 84 → 80). K5's `answered` now also sees text. Greptile's two P2s are fixed: the Instacart and CSV answers are compared whole. Seven mutations, each red. **Retarget it to `main` after #2011 merges** (`gh api -X PATCH repos/myron302/chefsire/pulls/2015 -f base=main`), then it needs CI, Codex at that head, and GPT's word.
 
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, on #2011 and on #2012, and neither adds an error.
 
