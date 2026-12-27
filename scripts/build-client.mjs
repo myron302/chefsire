@@ -38,6 +38,12 @@ export function buildClientAtomically({ distDir, build, log = () => {} }) {
   const staging = path.join(distDir, ".public-next");
   const previous = path.join(distDir, ".public-prev");
 
+  // A run that died between its two renames left no live directory and the last good build in .public-prev: put that
+  // back before anything else, so a failure below cannot leave the site with nothing.
+  if (!existsSync(live) && existsSync(previous)) {
+    renameSync(previous, live);
+    log(`[build-client] restored the previous build into ${live} (an earlier run was interrupted mid-swap)`);
+  }
   // Leftovers from an interrupted earlier run. Neither is served: both sit outside the web root.
   rmSync(staging, { recursive: true, force: true });
   rmSync(previous, { recursive: true, force: true });

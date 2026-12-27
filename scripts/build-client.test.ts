@@ -164,6 +164,15 @@ test("C4: leftovers of an interrupted run are cleared, and a first build (no liv
   fs.rmSync(distDir, { recursive: true, force: true });
 });
 
+test("C4b: a run that died between its two renames is recovered: the previous build goes back live before the next build, even if that build fails", () => {
+  const distDir = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-"));
+  writeBuild(path.join(distDir, ".public-prev"), "lastgood"); // dist/public itself is missing
+  assert.throws(() => buildClientAtomically({ distDir, build: () => false }), /client build failed/);
+  assert.match(liveIndex(distDir), /SHELL lastgood/);
+  assert.ok(!fs.existsSync(path.join(distDir, ".public-prev")));
+  fs.rmSync(distDir, { recursive: true, force: true });
+});
+
 test("C5: `npm run build:client` is this script, and `npm run build` still runs it", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   assert.equal(pkg.scripts["build:client"], "node scripts/build-client.mjs");
