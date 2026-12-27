@@ -13,6 +13,7 @@
  *      or touched, so neither a refusal nor a 2xx that wrote nothing can pass the scan (Codex and Greptile, #1928);
  *   K2 the answer carries no password hash (anyone's, the caller's own included), no member phone but the caller's, and no email but
  *      the caller's, to the member who made it;
+ *   K5 (since 2026-12-27) every POST in NO_ROW, which writes no row, succeeds with its body and answers what it was asked; K2 scans it;
  *   K3 the ledger is exact: every parameterless POST the live router serves is either in CREATES or in NOT_YET, and NOT_YET holds no
  *      route that is gone, so the list can only shrink.
  *
@@ -44,6 +45,10 @@ import { testAuthHeader } from "../test-support/auth-test-env";
 import { enumerateMethod, type Layer } from "../test-support/live-route-walk";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
+// No create here may reach OpenAI: a developer's or runner's key would make this suite spend money and depend on a network answer
+// (Codex and Greptile on #1982). Every OpenAI caller reads the key when it is called, so clearing it before the app is imported (below)
+// puts them all on their built-in fallbacks. K5 checks that the AI routes still answered, from that fallback.
+delete process.env.OPENAI_API_KEY;
 
 type Fixture = { other: string; otherPost: string; otherComment: string; otherRecipe: string; caller: string; callerPost: string };
 /** A call made through the real routes while preparing a create's state; it must succeed, or preparing failed. */
@@ -282,6 +287,19 @@ const PAUSED: Record<string, { code: string; body: () => Record<string, unknown>
     unwritten: "SELECT count(*) FROM family_meal_profiles" },
 };
 
+/**
+ * POSTs that write no row, called with a body that succeeds (2026-12-27, `…KhTBgx`; the record's Next item 3 from `…KhTBPn`). K1 cannot
+ * hold them, because there is no row to find. K5 holds them instead: each answers 2xx with the shape it was asked for, so a refusal
+ * cannot pass for an answer, and K2 scans that answer like any other. Read in the code on 2026-12-27: both build their answer from the
+ * body and a fixed table, or from OpenAI's text when a key is set, and neither queries the database.
+ */
+const NO_ROW: Record<string, { body: () => Record<string, unknown>; answered: (json: any) => boolean }> = {
+  "/api/meal-planner/ai/nutrition-lookup": { body: () => ({ mealName: "eggs and toast", servingSize: "1 plate" }),
+    answered: (j) => Number.isFinite(j?.calories) && j.calories > 0 && typeof j?.servingSize === "string" },
+  "/api/meal-planner/ai/recipe-suggestions": { body: () => ({ mealType: "dinner", calorieGoal: 2000, dietaryPreferences: ["canary"], count: 2 }),
+    answered: (j) => Array.isArray(j?.recipes) && j.recipes.length > 0 && j.recipes.every((r: any) => typeof r?.name === "string" && r.name) },
+};
+
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
 
 if (!PG_URL) {
@@ -338,6 +356,7 @@ if (!PG_URL) {
 
   const results = new Map<string, { status: number; text: string; named: boolean; rows: number; leaks: string[] }>();
   const pausedResults = new Map<string, { status: number; code: string; rows: number; text: string; leaks: string[] }>();
+  const noRowResults = new Map<string, { status: number; answered: boolean; text: string; leaks: string[] }>();
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -381,6 +400,17 @@ if (!PG_URL) {
       const rows = Number((await local.query(paused.unwritten)).rows[0].count);
       pausedResults.set(route, { status: r.status, code, rows, text: text.replace(/\s+/g, " ").slice(0, 300), leaks: await canary.scan(text, caller) });
     }
+    for (const [route, call] of Object.entries(NO_ROW)) {
+      const caller = await member("canary-norow");
+      const r = await fetch(base() + route, {
+        method: "POST", headers: { ...testAuthHeader(caller), "content-type": "application/json" }, body: JSON.stringify(call.body()),
+        redirect: "manual", signal: AbortSignal.timeout(15_000),
+      });
+      const text = await r.text();
+      let json: unknown = null;
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      noRowResults.set(route, { status: r.status, answered: call.answered(json), text: text.replace(/\s+/g, " ").slice(0, 300), leaks: await canary.scan(text, caller) });
+    }
   });
 
   test.after(async () => {
@@ -397,17 +427,20 @@ if (!PG_URL) {
   });
 
   test("K2 no create's answer carries a password hash, or another member's phone or email, to the member who made it", () => {
-    const leaks = [...results, ...pausedResults].flatMap(([route, r]) => r.leaks.map((what) => `${route}: ${what}`));
+    const leaks = [...results, ...pausedResults, ...noRowResults].flatMap(([route, r]) => r.leaks.map((what) => `${route}: ${what}`));
     assert.deepEqual(leaks, []);
+    // Every call was scanned: a map that silently came up short would scan nothing.
+    assert.equal(results.size + pausedResults.size + noRowResults.size, Object.keys(CREATES).length + Object.keys(PAUSED).length + Object.keys(NO_ROW).length);
   });
 
   test("K3 every parameterless POST is called here or listed in NOT_YET, and NOT_YET lists nothing that is gone", () => {
     assert.ok(parameterless.length >= 144, `only ${parameterless.length} parameterless POST paths -- the walk stopped seeing routers`);
-    const covered = new Set([...Object.keys(CREATES), ...Object.keys(BLOCKED), ...Object.keys(PAUSED), ...NOT_YET]);
+    const covered = new Set([...Object.keys(CREATES), ...Object.keys(BLOCKED), ...Object.keys(PAUSED), ...Object.keys(NO_ROW), ...NOT_YET]);
     assert.deepEqual(parameterless.filter((p) => !covered.has(p)), [], "a new parameterless POST: add it to CREATES with a valid body, or to NOT_YET");
     assert.deepEqual([...covered].filter((p) => !parameterless.includes(p)), [], "listed but no longer served: remove it");
-    assert.deepEqual(NOT_YET.filter((p) => p in CREATES || p in BLOCKED || p in PAUSED), [], "in two lists");
+    assert.deepEqual(NOT_YET.filter((p) => p in CREATES || p in BLOCKED || p in PAUSED || p in NO_ROW), [], "in two lists");
     assert.deepEqual(Object.keys(PAUSED).filter((p) => p in CREATES || p in BLOCKED), [], "paused and also a create");
+    assert.deepEqual(Object.keys(NO_ROW).filter((p) => p in CREATES || p in BLOCKED || p in PAUSED), [], "no-row and also in another list");
   });
 
   test("K4 every paused create refuses with its code and writes nothing", () => {
@@ -415,5 +448,14 @@ if (!PG_URL) {
       .map(([route, r]) => `${route} -> ${r.status} code=${r.code} rows=${r.rows}: ${r.text}`);
     assert.deepEqual(wrong, []);
     assert.equal(pausedResults.size, Object.keys(PAUSED).length);
+  });
+
+  test("K5 every no-row POST succeeds with its body and answers what it was asked", () => {
+    // Held to the fallback, so no call here reached OpenAI (Codex and Greptile on #1982).
+    assert.equal(process.env.OPENAI_API_KEY, undefined, "an OpenAI key is set: these calls could reach OpenAI");
+    const wrong = [...noRowResults].filter(([, r]) => r.status < 200 || r.status > 299 || !r.answered)
+      .map(([route, r]) => `${route} -> ${r.status} answered=${r.answered}: ${r.text}`);
+    assert.deepEqual(wrong, []);
+    assert.equal(noRowResults.size, Object.keys(NO_ROW).length);
   });
 }

@@ -31,8 +31,6 @@
  "/api/export/instacart-links",
  "/api/export/text",
  "/api/marketplace/products",
- "/api/meal-planner/ai/nutrition-lookup",
- "/api/meal-planner/ai/recipe-suggestions",
  "/api/meal-plans",
  "/api/nutrition/log",
  "/api/nutrition/subscription/cancel",
