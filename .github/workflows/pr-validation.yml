@@ -210,6 +210,9 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs server/lib/htaccess-routing.apache.test.ts
       - name: Verify auth entry and unavailable social sign-in
         run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts client/src/lib/chunkLoadError.test.ts client/src/lib/dmError.test.ts server/lib/oauth-log-privacy.test.ts
+      # It answered anyone the OpenAI key's first 7 characters, NODE_ENV and the server's directory until 2026-12-27.
+      - name: The public AI debug-status route says only whether the key is loaded
+        run: node server/scripts/run-ci-batch.mjs server/routes/meal-nutrition-ai-debug-status.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
