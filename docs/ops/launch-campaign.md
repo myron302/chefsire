@@ -90,7 +90,7 @@ that section before trusting any **MET** here.
 - Merged **#1973** (`7a1b1b90`, 00:39:18 UTC, on green; **GPT's exact-head clearance came 37 s later, at 00:39:55**): **a cross-member leak. "Add my low pantry items to my grocery list" copied EVERY member's running-low pantry items into the caller's list and answered them.**
   - **Cause:** drizzle's `and()` does not bracket its parts.
   - **Reach:** no client caller, so only a direct request could reach it.
-  - **Tests:** a new suite with its own CI step. Its G4 parses every `sql` template in `server/` and fails on any bare top-level OR; it found no other.
+  - **Tests:** a new suite with its own CI step. G4 parses the `sql` templates of `server/`'s shipped `.ts` files and fails on a bare top-level OR in a fragment. It found no other. **Its limits:** it skips test files and `test-support`, whole statements, `sql.join` separators, raw `pool.query` text and computed `sql.raw` (Greptile on #1978).
   - **GPT's read-only production count (00:39): 0** auto-added rows at all, so 0 lists hold another member's item. That is not proof of no earlier exposure (GPT says so).
 - **Open: #1974** (`1f34c626`, rebased after #1973): **a member who ran a nutrition campaign twice could never end it, nor start another.** Every attempt was a 500, from the table's unique `(user_id, campaign_id, status)`. GPT cleared `e47e50ef` at 00:39; the rebase moved the head, so it needs GPT's word again (asked at 00:5x). Codex clean at `1f34c626`. **GPT's production count: 0 members stuck** (0 active campaign rows at all). Member-visible on deploy.
 - **Open: #1975** (`2591d066`, test-only): ten more planner creates in the canary (NOT_YET 104 → 94). Codex and Greptile found that a campaign answer naming the wrong campaign passed; that is fixed and 3 mutations are red.
@@ -650,7 +650,13 @@ This run took `…KhTCFm`'s Next (that run ended at 23:5x): item 1 (#1971) as sh
   - **Effect:** another member's item name, unit and category were written as the caller's grocery row and answered in `added`.
   - **Fix:** the OR is bracketed.
   - **Tests:** `grocery-from-pantry-privacy` G1–G4, in its own CI step.
-    - G4 parses every `sql` template under `server/` with the TypeScript parser (nested, typed `sql<T>` and `d.sql` included) and fails on a bare top-level OR in any fragment.
+    - G4 parses the `sql` templates of every shipped `.ts` file under `server/` with the TypeScript parser (nested, typed `sql<T>` and `d.sql` included) and fails on a bare top-level OR in a fragment.
+    - **What G4 does not check** (Greptile on #1978):
+      - test files, `test-support`, and files other than `.ts`;
+      - whole statements (`SELECT`/`WITH`/`INSERT`/`UPDATE`/`DELETE`/DDL), whose ORs it treats as the statement's own business;
+      - bare `sql.join` separators;
+      - raw `pool.query` text and computed `sql.raw`.
+      - GPT, 00:39: "a source guard, not proof against every possible raw/computed SQL".
     - G4 is held against vacuity: it must parse nearly every place the text spells a `sql` tag (1,412 of 1,416 on 2026-12-27).
     - Its first hand-written scanner had three ways past it, found by Greptile and Codex. All three are self-checks now.
   - **Mutations:** 4 red, plus a nested typed-tag mutation in real code.
