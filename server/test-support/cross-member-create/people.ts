@@ -67,11 +67,13 @@ const mod: CaseModule = {
       const probe = rows(`SELECT row_to_json(i) AS invite,
           (SELECT json_agg(m ORDER BY m.user_id) FROM pantry_household_members m WHERE m.household_id = i.household_id) AS members
         FROM pantry_household_invites i WHERE i.id = $1`, i);
-      return { id: i, probe };
+      return { id: i, household: h, probe };
     };
-    /** The inviter owns the household the invite is to: GET /api/pantry/household answers them as its owner, and a stranger household:null. */
-    const inviterHolds = { relation: "the invite's inviter (the household's owner)", get: "/api/pantry/household",
-      shows: { what: "the household, with the inviter as its owner", test: (b: any) => b?.household?.ownerId === U.creator && b?.userRole === "owner" } };
+    /** The inviter owns THIS invite's household: GET /api/pantry/household answers them with it, as its owner, and a stranger household:null.
+     * Tied to the seeded household's id, so another household of the creator's (an earlier case's) cannot stand in (Greptile on #1983). */
+    const inviterHolds = (household: string) => ({ relation: "the invite's inviter (the household's owner)", get: "/api/pantry/household",
+      shows: { what: "this invite's household, with the inviter as its owner",
+        test: (b: any) => b?.household?.id === household && b?.household?.ownerId === U.creator && b?.userRole === "owner" } });
     /** A pending follow request from `from` to U.owner -- and ONLY a request: an earlier module's case can leave `from` already following
      * U.owner (drinks-commerce's follower cases do), and a requester who already follows is not the relation the attempts below name. */
     const followRequest = async (from: string) => {
@@ -176,7 +178,7 @@ const mod: CaseModule = {
         const i = await invite();
         return { url: `/api/pantry/household/invites/${i.id}/decline`, body: {}, probe: i.probe, attempts: other(404, [
           { as: "creator", status: 404, why: "the INVITER may not answer for the invitee",
-            holds: inviterHolds },
+            holds: inviterHolds(i.household) },
           { as: "other", body: { userId: U.owner, invitedUserId: U.owner }, status: 404, why: "ids in the body are not read" },
         ]) };
       } },
@@ -185,7 +187,7 @@ const mod: CaseModule = {
       "POST /api/pantry/household/invites/:inviteId/accept": { seed: async () => {
         const i = await invite();
         return { url: `/api/pantry/household/invites/${i.id}/accept`, body: {}, probe: i.probe, attempts: other(404, [
-          { as: "creator", status: 404, why: "the INVITER may not accept for the invitee", holds: inviterHolds },
+          { as: "creator", status: 404, why: "the INVITER may not accept for the invitee", holds: inviterHolds(i.household) },
           { as: "other", body: { userId: U.owner, invitedUserId: U.owner }, status: 404, why: "ids in the body are not read" },
         ]) };
       } },
