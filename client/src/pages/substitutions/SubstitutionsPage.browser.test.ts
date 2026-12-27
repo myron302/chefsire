@@ -69,7 +69,43 @@ test("Cook opens valid ingredient deep links without changing ordinary or malfor
       await page.getByRole("heading", { name: "Swaps for Miso" }).waitFor();
       assert.equal(await input.inputValue(), "Miso");
       assert.equal(new URL(page.url()).searchParams.get("q"), "Egg & milk");
+      await page.evaluate(() => {
+        const copies: string[] = [];
+        document.documentElement.dataset.copies = JSON.stringify(copies);
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { async writeText(value: string) {
+            if (document.documentElement.dataset.denyCopy === "true") throw new Error("Clipboard blocked");
+            copies.push(value);
+            document.documentElement.dataset.copies = JSON.stringify(copies);
+          } },
+        });
+      });
+      await input.fill("Crème fraîche & milk");
+      await page.getByRole("heading", { name: "Swaps for Crème fraîche & milk" }).waitFor();
+      await page.getByRole("checkbox", { name: "Vegan" }).check();
+      const copy = page.getByRole("button", { name: "Copy search link" });
+      assert.equal(await page.locator("html").getAttribute("data-copies"), "[]");
+      await copy.focus();
+      await page.keyboard.press("Enter");
+      await page.getByText("Search link copied. Dietary filters aren’t included.").waitFor();
+      assert.equal(await copy.evaluate((el) => el === document.activeElement), true);
+      const [copied] = JSON.parse((await page.locator("html").getAttribute("data-copies"))!);
+      const url = new URL(copied);
+      assert.equal(url.pathname, "/substitutions");
+      assert.deepEqual([...url.searchParams], [["q", "Crème fraîche & milk"]]);
+      assert.equal(new URL(page.url()).searchParams.get("q"), "Egg & milk");
+      await input.fill("Buttermilk");
+      await page.getByRole("heading", { name: "Swaps for Buttermilk" }).waitFor();
+      assert.equal(await page.getByText("Search link copied.", { exact: false }).count(), 0);
+      await page.evaluate(() => { document.documentElement.dataset.denyCopy = "true"; });
+      await copy.click();
+      await page.getByText("Couldn’t copy the search link.", { exact: false }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Open ingredient link" }).getAttribute("href"), "/substitutions?q=Buttermilk");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.goto(copied);
+      await page.getByRole("heading", { name: "Swaps for Crème fraîche & milk" }).waitFor();
+      assert.equal(await page.getByRole("checkbox", { name: "Vegan" }).isChecked(), false);
     } finally {
       await page.close();
     }
