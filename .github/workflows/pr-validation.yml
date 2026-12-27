@@ -774,11 +774,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/nutrition-campaign-repeat.postgres.test.ts
-      # A quest step and an event claim read the row, then paid with no condition: concurrent calls each paid, and a partial quest step erased its reward (2026-12-27).
-      - name: Quests and seasonal events -- each pays its XP once under concurrent calls, a multi-step quest pays its full reward, and a failed notification pays nothing
+      # A quest step read the row, then paid with no condition: concurrent calls each paid, a partial step erased the reward, and a member with no stats row was paid nothing (2026-12-27).
+      - name: Quests -- each pays its XP once, to the member, under concurrent calls and any increment, and a day's quests are assigned once
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
-        run: node server/scripts/run-ci-batch.mjs server/routes/quest-event-pay-once.postgres.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/quest-pay-once.postgres.test.ts
       # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
       - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
         env:

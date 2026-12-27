@@ -1,16 +1,17 @@
 /**
- * A daily quest and a seasonal event each pay their XP once (2026-12-27, `…KhTAvj`).
+ * A daily quest pays its XP once, to the member, and a day's quests are assigned once (2026-12-27, `…KhTAvj`).
  *
- * Why this exists. `POST /api/quests/:questId/progress` and `POST /api/events/:eventId/complete` both add XP to
- * `user_drink_stats.total_points`, which the drinks leaderboard ranks by. Both read a row, decided in JavaScript whether it was
- * already paid, then updated it and paid with no condition on the update. Measured here on `main` at 04868cd7:
- *   - several completing calls to a quest at once each found it `active`, and each paid its XP and sent a notification;
- *   - several `complete` calls to an event at once each found `reward_claimed = false`, and each paid 50 XP or more;
- *   - a quest's first partial step wrote `xp_earned = 0` ("xpEarned: isComplete ? progress.xpEarned : 0"), so a quest whose target
- *     is above 1 paid nothing when it completed, and its card showed "+0 XP" from the first step on;
- *   - `increment` was any JSON value: a string was concatenated ("0" + "2" = "02"), and zero or a negative number was accepted.
- * Each claim is now one guarded UPDATE (`… AND status IS DISTINCT FROM 'completed'`, `… AND reward_claimed IS NOT TRUE`) whose
- * RETURNING decides whether to pay, in one transaction with the payment and the notification.
+ * Why this exists. `POST /api/quests/:questId/progress` adds a quest's XP to `user_drink_stats.total_points`, which the drinks
+ * leaderboard ranks by. Measured here on `main` at 04868cd7:
+ *   - it read the row, decided in JavaScript whether it was complete, then updated and paid with no condition, so completing calls
+ *     at once each paid its XP and sent a notification;
+ *   - a quest's first partial step wrote `xp_earned = 0`, so a quest whose target is above 1 paid nothing when it completed;
+ *   - `increment` was any JSON value: a string was concatenated ("0" + "2" = "02"), and zero or a negative number was accepted;
+ *   - the payment was an UPDATE of the stats row, so a member with no stats row (30 of production's 99 quest rows, GPT's read) was
+ *     told "you earned N XP" and paid nothing;
+ *   - two first visits to `GET /api/quests/daily` at once both found no quests for today and both assigned them.
+ * The step is now one guarded UPDATE whose RETURNING decides whether to pay, in bigint and never past the target, in one transaction
+ * with an upsert of the stats row and the notification; and the day's assignment holds a per-member lock and looks again first.
  *
  *   Q1 five completing calls, each made to read the quest as active before any claims it, pay its XP exactly once, with one notification;
  *   Q2 a quest with a target of 3 completes on its third step and pays its full reward, and its card keeps that reward meanwhile;
@@ -18,11 +19,13 @@
  *   Q4 a completed quest answers alreadyCompleted and pays nothing more;
  *   Q5 if the notification cannot be written, the quest is not completed or paid, and the next call completes and pays it once;
  *   Q6 two simultaneous partial steps both count, and three simultaneous steps that cross the target pay once;
- *   E1 five `complete` calls, each made to read the reward as unclaimed before any claims it, pay exactly once, with one notification;
- *   E2 a second `complete` is refused with 400 and pays nothing;
- *   E3 if the notification cannot be written, the reward is not claimed or paid, and the next call claims and pays it once.
+ *   Q7 increments at and past 2^31 (to 2^53 - 1), and a sum past 2^31, complete the quest at its target and pay once: never a 500;
+ *   Q8 a member with no stats row is paid into a new one; if the notification fails, no stats row is made and nothing completes;
+ *   Q9 five first visits to the day's quests at once, each made to look before any assigns, assign one day's quests once.
  *
- * NOT decided here: whether the client should report quest steps and event scores at all. That is a product question (GPT and Myron).
+ * Seasonal events are NOT here: production has no `seasonal_events`, `event_participants` or `event_leaderboard` table (GPT's
+ * read-only check, 14:40 ET), so that slice is held out of #2016. NOT decided here either: whether the client should report quest
+ * steps at all, which is a product question (GPT and Myron).
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
 import "../test-support/auth-test-env";
@@ -37,13 +40,13 @@ import { testAuthHeader } from "../test-support/auth-test-env";
 const PG_URL = process.env.CS_TEST_PG_URL;
 
 if (!PG_URL) {
-  test("quest and event pay once (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
+  test("quest pay once (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
 } else {
   const { cloneProductionShapedDatabase } = await import("../test-support/production-shaped-database");
-  const scratch = await cloneProductionShapedDatabase(PG_URL, "quest_event_once");
+  const scratch = await cloneProductionShapedDatabase(PG_URL, "quest_pay_once");
   const local = new pg.Pool({ ...scratch.config, max: 8 });
   local.on("error", () => undefined);
-  process.env.DATABASE_URL ||= "postgres://u:p@quest-event-once.invalid/none";
+  process.env.DATABASE_URL ||= "postgres://u:p@quest-pay-once.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
@@ -61,12 +64,13 @@ if (!PG_URL) {
     try { json = JSON.parse(text); } catch { /* not JSON */ }
     return { status: r.status, text, json };
   };
-  const member = async () => {
+  const member = async (withStats = true) => {
     const id = `qe-${randomUUID().slice(0, 12)}`;
     await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $1::text, $1::text || '@test.invalid', $1::text)`, [id]);
-    await local.query(`INSERT INTO user_drink_stats (user_id, total_points) VALUES ($1, 1000)`, [id]);
+    if (withStats) await local.query(`INSERT INTO user_drink_stats (user_id, total_points) VALUES ($1, 1000)`, [id]);
     return id;
   };
+  const statsRows = async (id: string) => Number((await local.query(`SELECT count(*) FROM user_drink_stats WHERE user_id = $1`, [id])).rows[0].count);
   const points = async (id: string) => Number((await local.query(`SELECT total_points FROM user_drink_stats WHERE user_id = $1`, [id])).rows[0].total_points);
   const notices = async (id: string, type: string) => Number((await local.query(
     `SELECT count(*) FROM notifications WHERE user_id = $1 AND type = $2`, [id, type])).rows[0].count);
@@ -84,17 +88,6 @@ if (!PG_URL) {
     return { questId: q, progressId: p };
   };
   const progressRow = async (id: string) => (await local.query(`SELECT current_progress, status, xp_earned, completed_at FROM quest_progress WHERE id = $1`, [id])).rows[0];
-
-  /** An active seasonal event `m` has joined. No leaderboard row, so the reward is the 50 XP participant tier. */
-  const joinedEvent = async (m: string) => {
-    const slug = `qe-event-${randomUUID().slice(0, 12)}`;
-    const e = (await local.query(
-      `INSERT INTO seasonal_events (slug, title, description, event_type, start_date, end_date) VALUES ($1, $1, 'test', 'challenge', now() - interval '1 day', now() + interval '1 day') RETURNING id`,
-      [slug])).rows[0].id as string;
-    await local.query(`INSERT INTO event_participants (event_id, user_id, score) VALUES ($1, $2, 10)`, [e, m]);
-    return e;
-  };
-  const claimed = async (e: string, m: string) => (await local.query(`SELECT reward_claimed FROM event_participants WHERE event_id = $1 AND user_id = $2`, [e, m])).rows[0].reward_claimed;
 
   /** Make every notification insert of `type` for `m` fail inside the database until the returned function is called. */
   const failNotices = async (m: string, type: string) => {
@@ -119,33 +112,40 @@ if (!PG_URL) {
    * waiting on that lock is it released. So each request has read the row as unclaimed before any of them claims it: an unguarded
    * claim then pays n times, every run, and a guarded one pays once.
    */
-  const raceOn = async <T>(table: "quest_progress" | "event_participants", id: string, n: number, start: () => Promise<T>) => {
+  const raceOn = <T>(_table: "quest_progress", id: string, n: number, start: () => Promise<T>) =>
+    raceWhileHeld(`SELECT 1 FROM quest_progress WHERE id = $1 FOR UPDATE`, [id], n, start);
+  /** `hold` runs in the holder's open transaction; it must let the requests' reads through and make their writes wait. */
+  const raceWhileHeld = async <T>(hold: string, params: unknown[], n: number, start: () => Promise<T>) => {
+    // Its own connections: every pooled one may be taken by a waiting request.
     const holder = new pg.Client(scratch.config);
+    const watcher = new pg.Client(scratch.config);
     await holder.connect();
+    await watcher.connect();
     try {
       await holder.query("BEGIN");
-      await holder.query(`SELECT 1 FROM ${table} WHERE id = $1 FOR UPDATE`, [id]);
+      await holder.query(hold, params);
       const holderPid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
       const calls = Array.from({ length: n }, () => start());
       const deadline = Date.now() + 10_000;
       let waiting = 0;
       while (Date.now() < deadline) {
-        waiting = Number((await local.query(
-          // The first waiter is blocked by the holder; later ones queue behind the first waiter's tuple lock, so count them all.
-          `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> $1 AND wait_event_type = 'Lock' AND query ~* '^\\s*update'`,
+        waiting = Number((await watcher.query(
+          // The first waiter is blocked by the holder; later ones queue behind it (a tuple lock, or the member's advisory lock), so
+          // count every request waiting on a lock in this database.
+          `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> $1 AND wait_event_type = 'Lock'`,
           [holderPid])).rows[0].count);
         if (waiting >= n) break;
         await new Promise((r) => setTimeout(r, 20));
       }
-      assert.equal(waiting, n, `only ${waiting} of ${n} requests reached the claim while the row was held`);
+      assert.equal(waiting, n, `only ${waiting} of ${n} requests were waiting while the lock was held`);
       await holder.query("COMMIT");
       return await Promise.all(calls);
     } finally {
       await holder.query("ROLLBACK").catch(() => undefined);
       await holder.end();
+      await watcher.end();
     }
   };
-  const eventRowId = async (e: string, m: string) => (await local.query(`SELECT id FROM event_participants WHERE event_id = $1 AND user_id = $2`, [e, m])).rows[0].id as string;
 
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
@@ -264,49 +264,69 @@ if (!PG_URL) {
     assert.equal(await notices(m, "quest_complete"), 1);
   });
 
-  test("E1 five complete calls that all read the reward as unclaimed before any claims it pay exactly once", async () => {
-    const m = await member();
-    const e = await joinedEvent(m);
-    const answers = await raceOn("event_participants", await eventRowId(e, m), 5, () => call(`/api/events/${e}/complete`, m));
-    assert.equal(answers.filter((a) => a.status === 200).length, 1, JSON.stringify(answers.map((a) => [a.status, a.json])));
-    for (const a of answers.filter((x) => x.status !== 200)) {
-      assert.equal(a.status, 400, a.text);
-      assert.equal(a.json.error, "Reward already claimed");
+  test("Q7 increments at and past 2^31, and a sum past 2^31, complete the quest at its target and pay once (GPT on #2016)", async () => {
+    for (const increment of [2147483647, 2147483648, Number.MAX_SAFE_INTEGER]) {
+      const m = await member();
+      const { questId, progressId } = await quest(m, 5, 20);
+      const a = await call(`/api/quests/${questId}/progress`, m, { increment });
+      assert.equal(a.status, 200, `increment ${increment}: ${a.text}`);
+      assert.equal(a.json.completed, true, a.text);
+      const row = await progressRow(progressId);
+      assert.equal(row.current_progress, 5, `increment ${increment} took progress past the target`);
+      assert.equal(row.status, "completed");
+      assert.equal(await points(m), 1020);
+      assert.equal((await call(`/api/quests/${questId}/progress`, m, { increment })).json.alreadyCompleted, true);
+      assert.equal(await points(m), 1020);
     }
-    assert.equal(await points(m), 1050, "an event reward was paid more than once");
-    assert.equal(await notices(m, "event_complete"), 1);
-    assert.equal(await claimed(e, m), true);
+    // A sum past 2^31: one step short of the largest integer target.
+    const m = await member();
+    const { questId, progressId } = await quest(m, 2147483647, 20);
+    await local.query(`UPDATE quest_progress SET current_progress = 2147483646 WHERE id = $1`, [progressId]);
+    const a = await call(`/api/quests/${questId}/progress`, m, { increment: 5 });
+    assert.equal(a.status, 200, a.text);
+    assert.equal(a.json.completed, true);
+    assert.equal((await progressRow(progressId)).current_progress, 2147483647);
+    assert.equal(await points(m), 1020);
   });
 
-  test("E2 a second complete is refused with 400 and pays nothing", async () => {
-    const m = await member();
-    const e = await joinedEvent(m);
-    const first = await call(`/api/events/${e}/complete`, m);
-    assert.equal(first.status, 200, first.text);
-    assert.equal(first.json.xpAwarded, 50);
-    const second = await call(`/api/events/${e}/complete`, m);
-    assert.equal(second.status, 400, second.text);
-    assert.equal(second.json.error, "Reward already claimed");
-    assert.equal(await points(m), 1050);
-    assert.equal(await notices(m, "event_complete"), 1);
-  });
+  test("Q8 a member with no stats row is paid into a new one; if the notification fails, no row is made and nothing completes", async () => {
+    const m = await member(false);
+    const { questId } = await quest(m, 1, 40);
+    const a = await call(`/api/quests/${questId}/progress`, m);
+    assert.equal(a.status, 200, a.text);
+    assert.equal(a.json.xpEarned, 40);
+    assert.equal(await statsRows(m), 1, "the member was told they earned XP and has no stats row to hold it");
+    assert.equal(await points(m), 40);
+    assert.equal(await notices(m, "quest_complete"), 1);
 
-  test("E3 if the notification cannot be written, the reward is not claimed or paid; the next call claims and pays it once", async () => {
-    const m = await member();
-    const e = await joinedEvent(m);
-    const restore = await failNotices(m, "event_complete");
+    const n = await member(false);
+    const q2 = await quest(n, 1, 40);
+    const restore = await failNotices(n, "quest_complete");
     try {
-      const failed = await call(`/api/events/${e}/complete`, m);
-      assert.equal(failed.status, 500, failed.text);
-      assert.equal(await claimed(e, m), false, "the reward was marked claimed although its notification failed");
-      assert.equal(await points(m), 1000, "the reward was paid although its notification failed");
+      assert.equal((await call(`/api/quests/${q2.questId}/progress`, n)).status, 500);
+      assert.equal(await statsRows(n), 0, "a stats row was made although the notification failed");
+      assert.equal((await progressRow(q2.progressId)).status, "active");
     } finally {
       await restore();
     }
-    const retry = await call(`/api/events/${e}/complete`, m);
-    assert.equal(retry.status, 200, retry.text);
-    assert.equal(await points(m), 1050);
-    assert.equal(await notices(m, "event_complete"), 1);
-    assert.equal(await claimed(e, m), true);
+    assert.equal((await call(`/api/quests/${q2.questId}/progress`, n)).json.completed, true);
+    assert.equal(await points(n), 40);
+    assert.equal(await notices(n, "quest_complete"), 1);
+  });
+
+  test("Q9 five first visits to the day's quests, each made to look before any assigns, assign one day's quests once (GPT on #2016)", async () => {
+    for (let i = 0; i < 3; i++) {
+      await local.query(`INSERT INTO daily_quests (slug, title, description, quest_type) VALUES ($1, $1, 'test', 'make_drink')`, [`qe-daily-${randomUUID().slice(0, 12)}`]);
+    }
+    const m = await member();
+    const answers = await raceWhileHeld(`LOCK TABLE quest_progress IN SHARE MODE`, [], 5, async () => {
+      const r = await fetch(base() + "/api/quests/daily", { headers: testAuthHeader(m), signal: AbortSignal.timeout(15_000) });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    });
+    for (const a of answers) assert.equal(a.status, 200, JSON.stringify(a.json));
+    const assigned = Number((await local.query(`SELECT count(*) FROM quest_progress WHERE user_id = $1`, [m])).rows[0].count);
+    assert.equal(assigned, 3, `five first visits assigned ${assigned} quests for one day`);
+    for (const a of answers) assert.equal(a.json.quests.length, 3, JSON.stringify(a.json));
+    assert.equal(await notices(m, "daily_quests"), 1);
   });
 }

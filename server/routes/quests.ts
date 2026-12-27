@@ -45,9 +45,18 @@ router.get("/daily", requireAuth, async (req, res) => {
         )
       );
 
-    // If no quests for today, assign some
+    // If no quests for today, assign some. Two first visits at once both saw none and both assigned, so a member could hold six
+    // quests for one day (GPT on #2016). The assignment now holds a per-member lock and looks again before it writes.
     if (userQuests.length === 0) {
-      await assignDailyQuests(userId);
+      await db.transaction(async (tx: typeof db) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"daily-quests:" + userId}, 0))`);
+        const [already] = await tx
+          .select({ id: questProgress.id })
+          .from(questProgress)
+          .where(and(eq(questProgress.userId, userId), gte(questProgress.date, today)))
+          .limit(1);
+        if (!already) await assignDailyQuests(userId, tx);
+      });
       // Re-fetch after assignment
       const newUserQuests = await db
         .select({
@@ -119,9 +128,11 @@ router.post("/:questId/progress", requireAuth, async (req, res) => {
       const [updated] = await tx
         .update(questProgress)
         .set({
-          currentProgress: sql`COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int`,
-          status: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int >= ${questProgress.targetProgress} THEN 'completed' ELSE 'active' END`,
-          completedAt: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int >= ${questProgress.targetProgress} THEN now() ELSE NULL END`,
+          // In bigint, and never past the target, so an increment as large as 2^53 or a sum past 2^31 is a step, not a 500
+          // (GPT on #2016).
+          currentProgress: sql`LEAST(COALESCE(${questProgress.currentProgress}, 0)::bigint + ${increment}::bigint, GREATEST(${questProgress.targetProgress}, COALESCE(${questProgress.currentProgress}, 0))::bigint)::int`,
+          status: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0)::bigint + ${increment}::bigint >= ${questProgress.targetProgress} THEN 'completed' ELSE 'active' END`,
+          completedAt: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0)::bigint + ${increment}::bigint >= ${questProgress.targetProgress} THEN now() ELSE NULL END`,
         })
         .where(and(eq(questProgress.id, progress.id), sql`${questProgress.status} IS DISTINCT FROM 'completed'`))
         .returning();
@@ -130,14 +141,15 @@ router.post("/:questId/progress", requireAuth, async (req, res) => {
       const isComplete = updated.status === "completed";
       const xp = isComplete ? Math.max(0, Number(updated.xpEarned ?? 0)) : 0;
 
+      // An upsert on the unique user_id: a member with no stats row was told "you earned N XP" and was paid nothing (GPT on #2016).
       if (xp > 0) {
         await tx
-          .update(userDrinkStats)
-          .set({
-            totalPoints: sql`COALESCE(${userDrinkStats.totalPoints}, 0) + ${xp}::int`,
-            updatedAt: new Date(),
-          })
-          .where(eq(userDrinkStats.userId, userId));
+          .insert(userDrinkStats)
+          .values({ userId, totalPoints: xp })
+          .onConflictDoUpdate({
+            target: userDrinkStats.userId,
+            set: { totalPoints: sql`COALESCE(${userDrinkStats.totalPoints}, 0) + ${xp}::int`, updatedAt: new Date() },
+          });
       }
 
       if (isComplete) {
@@ -192,7 +204,7 @@ router.post("/create", requireAuth, requireAdmin, async (req, res) => {
 });
 
 // Helper function to assign daily quests to a user
-async function assignDailyQuests(userId: string) {
+async function assignDailyQuests(userId: string, exec: typeof db = db) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -201,7 +213,7 @@ async function assignDailyQuests(userId: string) {
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
   // Get all active quests that match today's pattern
-  const availableQuests = await db
+  const availableQuests = await exec
     .select()
     .from(dailyQuests)
     .where(eq(dailyQuests.isActive, true));
@@ -232,10 +244,10 @@ async function assignDailyQuests(userId: string) {
   }));
 
   if (progressEntries.length > 0) {
-    await db.insert(questProgress).values(progressEntries);
+    await exec.insert(questProgress).values(progressEntries);
 
     // Create notification for daily quests
-    await db.insert(notifications).values({
+    await exec.insert(notifications).values({
       userId,
       type: "daily_quests",
       title: "New Daily Quests Available! 🎯",
