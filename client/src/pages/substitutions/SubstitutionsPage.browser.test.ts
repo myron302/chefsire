@@ -704,6 +704,7 @@ test("recipe dialog keeps keyboard focus and opens Cook without forwarding recip
       assert.equal(await query.inputValue(), "");
       assert.deepEqual(lookupRequests, []);
       assert.equal(await dialog.getByText("Mix the fixture ingredients.").isVisible(), true);
+      await cook.close();
       await page.bringToFront();
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
       await dialog.waitFor({ state: "hidden" });
@@ -713,6 +714,9 @@ test("recipe dialog keeps keyboard focus and opens Cook without forwarding recip
       await second.click();
       const external = page.getByRole("dialog", { name: "External cake", exact: true });
       await external.waitFor();
+      const externalTitle = external.getByRole("heading", { name: "External cake", exact: true });
+      await page.waitForFunction(() => document.activeElement?.textContent === "External cake");
+      assert.equal(await externalTitle.evaluate((el) => el === document.activeElement), true);
       assert.equal(await external.getByRole("link", { name: /Find ingredient substitutions/ }).count(), 0);
       await page.keyboard.press("Escape");
       await external.waitFor({ state: "hidden" });
