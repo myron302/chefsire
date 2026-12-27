@@ -29,138 +29,24 @@
 import "../test-support/auth-test-env";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import http from "node:http";
-import https from "node:https";
-import net from "node:net";
-import tls from "node:tls";
+import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
-import { testAuthHeader, TEST_JWT_SECRET } from "../test-support/auth-test-env";
+import { testAuthHeader } from "../test-support/auth-test-env";
+import { installEnvCanaries, KNOWN_SECRET_NAMES, publicByDesign, refuseOutbound, secretNamesInSource } from "../test-support/env-secret-canaries";
 // Imported before the app: it records mount paths as routers register.
 import { enumerateGets, hasPattern } from "../test-support/live-route-walk";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
-const ROOT = join(import.meta.dirname, "..", "..");
 
-/**
- * Every variable read in shipped `server/` and `shared/` source whose name marks it as a secret. Three read shapes: `process.env.NAME` /
- * `process.env["NAME"]`; an alias `env.NAME` (jwt-config.ts reads SESSION_SECRET so); and a helper given the name, `somethingEnv("NAME")`
- * (square.ts reads SQUARE_WEBHOOK_SIGNATURE_KEY so). A fresh agent found the last two missed by the first shape alone (#1992).
- */
-function secretNamesInSource(): string[] {
-  const names = new Set<string>();
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir)) {
-      if (entry === "node_modules" || entry === "test-support") continue;
-      const path = join(dir, entry);
-      if (statSync(path).isDirectory()) { walk(path); continue; }
-      if (!/\.(ts|tsx|mjs|js)$/.test(entry) || /\.test\.|\.spec\./.test(entry)) continue;
-      const text = readFileSync(path, "utf8");
-      for (const m of text.matchAll(/process\.env(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
-      for (const m of text.matchAll(/\benv(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
-      for (const m of text.matchAll(/\b\w*[Ee]nv\(\s*["']([A-Z][A-Z0-9_]*)["']/g)) names.add(m[1]);
-      // A computed read, `process.env[SOME_CONST]` (secret-box.ts names its keys so): every all-caps string literal in that file counts,
-      // since the constant's value is the name (Greptile, #1992). Over-collecting only gives an unread variable a canary.
-      if (/process\.env\[\s*[A-Za-z_]/.test(text)) for (const m of text.matchAll(/["']([A-Z][A-Z0-9_]{3,})["']/g)) names.add(m[1]);
-    }
-  };
-  walk(join(ROOT, "server"));
-  walk(join(ROOT, "shared"));
-  return [...names].filter((n) => /(KEY|SECRET|TOKEN|PASS(WORD)?)(_|$)/.test(n)).sort();
-}
-
-// Read for E0 (a variable named here but no longer read is harmless; one read but missing here is the failure).
-const KNOWN = ["OPENAI_API_KEY", "GOOGLE_MAPS_API_KEY", "GOOGLE_MAPS_BROWSER_KEY", "SQUARE_ACCESS_TOKEN", "SQUARE_APPLICATION_SECRET",
-  "R2_SECRET_ACCESS_KEY", "MAIL_PASS", "STAFF_SECRET_KEY", "GOOGLE_CLIENT_SECRET", "JWT_SECRET", "SESSION_SECRET",
-  "SQUARE_WEBHOOK_SIGNATURE_KEY"];
-const NAMES = [...new Set([...secretNamesInSource(), ...KNOWN])].sort();
-
-// Each canary is 28 random characters of its own (upper, lower, digits), so no 6-character window is likely shared between two variables, or with
-// anything else an answer is likely to hold. What this misses is a route that transforms the value (a hash, a length).
+// The canaries and the outbound refusal live in test-support/env-secret-canaries.ts, shared with param-get-sweep-member's P3. Both are
+// installed here, before the app is imported below, so module-level reads see the canaries.
+const KNOWN = KNOWN_SECRET_NAMES;
+const canaries = installEnvCanaries();
+const { canary: CANARY, scanned: SCANNED, piecesIn } = canaries;
+const { outbound, setRoute, originalFetch } = refuseOutbound("env-secret sweep");
 const TAG = randomUUID().replace(/-/g, "").slice(0, 10);
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-const randomCanary = () => Array.from(randomBytes(28), (b) => ALPHABET[b % ALPHABET.length]).join("");
-const CANARY: Record<string, string> = {};
-for (const name of NAMES) CANARY[name] = randomCanary();
-// The token signer keeps its value: auth-test-env has already resolved it, and the test's own tokens must verify. It is scanned for under
-// the value the server REALLY signs with (getJwtConfig().secret), not process.env.JWT_SECRET, which CI leaves unset so the server runs on
-// the development fallback (a fresh agent's mutation answering the signer passed when only the variable was scanned, #1992).
-const SCANNED: Record<string, string> = { ...CANARY };
-SCANNED.JWT_SECRET = TEST_JWT_SECRET;
-delete CANARY.JWT_SECRET;
-for (const [name, value] of Object.entries(CANARY)) process.env[name] = value;
-// DATABASE_URL is not secret-named but carries the database password. The app's pool is redirected to the scratch clone below, so the
-// variable itself can hold a canary password on a host that does not resolve.
-const DB_PASSWORD = randomCanary();
-SCANNED["DATABASE_URL (password)"] = DB_PASSWORD;
-process.env.DATABASE_URL = `postgres://env_sweep:${DB_PASSWORD}@env-secret.invalid:5432/none`;
-
-// Six characters: #1981's route answered SEVEN of the OpenAI key, and an 8-character window let that mutation pass (measured). Six random
-// characters of a 57-letter alphabet is about 3e10 possibilities, so a chance match in an answer is not a practical worry.
-const WINDOW = 6;
-function piecesIn(text: string): string[] {
-  const found = new Set<string>();
-  for (const [name, value] of Object.entries(SCANNED)) {
-    if (value.length < WINDOW) continue;
-    for (let i = 0; i + WINDOW <= value.length; i++) if (text.includes(value.slice(i, i + WINDOW))) { found.add(name); break; }
-    // The whole value base64- or base64url-encoded (a fresh agent's mutation, #1992). A piece of an encoded value is not looked for.
-    const b64 = Buffer.from(value).toString("base64").replace(/=+$/, "");
-    if (text.includes(b64) || text.includes(Buffer.from(value).toString("base64url"))) found.add(name);
-  }
-  return [...found].sort();
-}
-
-// Outbound refusal, installed before the app loads. Loopback only; everything else gets an error before a socket opens.
-const outbound: string[] = [];
-let currentRoute = "(boot)";
-const isLoopback = (host: string | null | undefined) => !host || host === "127.0.0.1" || host === "localhost" || host === "::1";
-function hostOf(args: unknown[]): string | null {
-  const [first, second] = args as [unknown, unknown];
-  // An options object after a URL overrides the URL's host (a fresh agent's case, #1992), so it is read first.
-  const options = (second && typeof second === "object" && typeof second !== "function" ? second : first && typeof first === "object" && !(first instanceof URL) ? first : undefined) as { hostname?: string; host?: string } | undefined;
-  const fromOptions = options?.hostname || options?.host?.split(":")[0];
-  if (fromOptions) return fromOptions;
-  if (typeof first === "string") { try { return new URL(first).hostname; } catch { return null; } }
-  if (first instanceof URL) return first.hostname;
-  return null;
-}
-for (const mod of [http, https] as const) {
-  for (const method of ["request", "get"] as const) {
-    const original = (mod as any)[method].bind(mod);
-    (mod as any)[method] = (...args: unknown[]) => {
-      const host = hostOf(args);
-      if (isLoopback(host)) return original(...args);
-      outbound.push(`${currentRoute} -> ${host}`);
-      throw new Error(`env-secret sweep: outbound request to ${host} refused`);
-    };
-  }
-}
-// Raw sockets too (SMTP through nodemailer, for one). Patched at net.Socket.prototype.connect, which net.connect, tls.connect and pg's
-// `new net.Socket().connect(port, host)` all go through: a fresh agent reached a non-loopback listener with a bare Socket when only
-// net.connect was patched (#1992). pg only ever connects to 127.0.0.1 here.
-const originalSocketConnect = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function (this: net.Socket, ...args: any[]) {
-  const [first, second] = args;
-  let host: string | null = null;
-  if (Array.isArray(first)) host = first[0]?.host ?? null; // internal normalized form: [options, callback]
-  else if (first && typeof first === "object") host = first.path ? null : (first.host ?? null);
-  else if (typeof first === "number" || (typeof first === "string" && /^\d+$/.test(first))) host = typeof second === "string" ? second : null;
-  if (isLoopback(host)) return (originalSocketConnect as any).apply(this, args);
-  outbound.push(`${currentRoute} -> ${host} (socket)`);
-  throw new Error(`env-secret sweep: outbound socket to ${host} refused`);
-} as any;
-const originalFetch = globalThis.fetch;
-globalThis.fetch = (async (input: any, init?: any) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
-  const host = (() => { try { return new URL(url).hostname; } catch { return null; } })();
-  if (isLoopback(host)) return originalFetch(input, init);
-  outbound.push(`${currentRoute} -> ${host}`);
-  throw new TypeError(`env-secret sweep: outbound fetch to ${host} refused`);
-}) as typeof fetch;
 
 if (!PG_URL) {
   test("environment-secret GET sweep (skipped: CS_TEST_PG_URL not set)", { skip: true }, () => {});
@@ -192,7 +78,7 @@ if (!PG_URL) {
   });
 
   async function get(path: string, as: string | null) {
-    currentRoute = path;
+    setRoute(path);
     try {
       const res = await originalFetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       const headers = [...res.headers.entries()].map(([k, v]) => `${k}: ${v}`).join("\n");
@@ -200,29 +86,12 @@ if (!PG_URL) {
     } catch (error) {
       return { status: 0, text: String(error), headers: "" };
     } finally {
-      currentRoute = "(between requests)";
+      setRoute("(between requests)");
     }
   }
 
-  /*
-   * Public by design, and nothing else. Each is a value the provider itself publishes to the browser:
-   *   - maps-script exists to hand the browser GOOGLE_MAPS_BROWSER_KEY (E1 requires it to);
-   *   - TikTok's TIKTOK_CLIENT_KEY is its OAuth client id. Passport puts it in the authorize URL it redirects the browser to (the start
-   *     route, and the callback when it arrives without a code). It is allowed ONLY in a Location header that points at tiktok.com, and
-   *     never in a body. The client SECRET has no such exception.
-   */
-  const TIKTOK_ROUTES = new Set(["/api/auth/tiktok", "/api/auth/tiktok/callback"]);
-  function allowed(route: string, name: string, r: { text: string; headers: string }): boolean {
-    if (route === "/api/google/maps-script" && name === "GOOGLE_MAPS_BROWSER_KEY") return true;
-    if (TIKTOK_ROUTES.has(route) && name === "TIKTOK_CLIENT_KEY") {
-      if (piecesIn(r.text).includes(name)) return false;
-      const location = /^location: (.*)$/m.exec(r.headers)?.[1] ?? "";
-      const host = (() => { try { return new URL(location).hostname; } catch { return ""; } })();
-      const others = r.headers.split("\n").filter((line) => !line.startsWith("location: ")).join("\n");
-      return /(^|\.)tiktok\.com$/.test(host) && !piecesIn(others).includes(name);
-    }
-    return false;
-  }
+  // The two public-by-design carriers (maps-script's browser key, TikTok's client id in a tiktok.com redirect): test-support/env-secret-canaries.ts.
+  const allowed = (route: string, name: string, r: { text: string; headers: string }) => publicByDesign(canaries, route, name, r);
 
   test("E0 every secret-named variable the server reads has a canary", () => {
     const read = secretNamesInSource();
