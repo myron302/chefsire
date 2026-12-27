@@ -144,20 +144,8 @@ export function WeddingPlanningVendorFilters({
           )}
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Select defaultValue="featured">
-            <SelectTrigger className="w-full sm:w-40 text-xs md:text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="featured">Featured</SelectItem>
-              <SelectItem value="rating">Highest Rated</SelectItem>
-              <SelectItem value="price-low">Price: Low to High</SelectItem>
-              <SelectItem value="price-high">Price: High to Low</SelectItem>
-              <SelectItem value="availability">Available First</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        {/* A sort control was here ("Featured", "Highest Rated", "Price", "Available First"). It had no handler, so it sorted nothing; it is
+            removed rather than left to look like it works (GPT, #1536 2026-12-27 04:39 UTC). rating-claims.browser.test.ts R1 holds it out. */}
       </div>
     </>
   );
