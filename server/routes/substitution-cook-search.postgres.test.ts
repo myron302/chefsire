@@ -3060,6 +3060,12 @@ test("Cook literal aliases: exact labels, qualifiers, diet and legacy remain dis
     ["fenugreek seeds", "fenugreek seed", "toasted fenugreek seeds"],
     ["porcini mushrooms", "porcini", "dried porcini mushrooms"],
     ["enoki mushrooms", "enoki mushroom", "pickled enoki mushrooms"],
+    ["yoghurt", "yogurt", "frozen yoghurt"],
+    ["plain yoghurt", "plain yogurt", "dairy-free plain yoghurt"],
+    ["greek yoghurt", "greek yogurt", "sweetened greek yoghurt"],
+    ["corn meal", "cornmeal", "self-rising corn meal"],
+    ["chick peas", "chickpea", "canned chick peas"],
+    ["icing sugars", "icing sugar", "coloured icing sugars"],
   ].entries()) {
     const ownerId = "reviewed-literal-alias-owner-" + i;
     const exactId = ownerId + "-exact";
