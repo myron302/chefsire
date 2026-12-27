@@ -44,7 +44,7 @@ export default function RecipesListPage() {
   // authority, written at once by setItemsNow and appendFreshPage, never overwritten from a render's (possibly older) `items`.
   const itemsRef = React.useRef<RecipeItem[]>([]);
   const setItemsNow = (list: RecipeItem[]) => { itemsRef.current = list; setItems(list); };
-  const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = React.useState<{ recipe: RecipeItem; returnFocus: HTMLButtonElement | null } | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
   // `hasMore` and `offset` are also kept in refs, set at the moment they are decided. `loadMore` runs from an observer built in an
   // earlier render, and a stale copy of either let it ask again after the end (or repeat a page's offset) when the observer fired
@@ -355,7 +355,7 @@ export default function RecipesListPage() {
         err={err}
         items={items}
         view={view}
-        onCardClick={setSelectedRecipe}
+        onCardClick={(recipe, returnFocus) => setSelectedRecipe({ recipe, returnFocus })}
       />
 
       {/* Sentinel for infinite scroll */}
@@ -373,7 +373,7 @@ export default function RecipesListPage() {
         <div className="text-center py-8 text-muted-foreground">No more recipes to load</div>
       ) : null}
 
-      <RecipeModal r={selectedRecipe} isOpen={!!selectedRecipe} onClose={() => setSelectedRecipe(null)} />
+      <RecipeModal r={selectedRecipe?.recipe ?? null} returnFocus={selectedRecipe?.returnFocus ?? null} isOpen={!!selectedRecipe} onClose={() => setSelectedRecipe(null)} />
     </div>
   );
 }

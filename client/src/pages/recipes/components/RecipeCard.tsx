@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +9,9 @@ import { getImage, getInstructionPreview, getSourceLabel } from "../lib/recipeDi
 import { PolicyImg } from "@/components/ui/policy-img";
 import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
-export function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (recipe: RecipeItem) => void }) {
+export function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (recipe: RecipeItem, returnFocus: HTMLButtonElement | null) => void }) {
+  const detailsButton = useRef<HTMLButtonElement>(null);
+  const openRecipe = () => onCardClick(r, detailsButton.current);
   const img = getImage(r);
   const preview = getInstructionPreview(r);
   const ImageEl = img ? (
@@ -19,18 +22,18 @@ export function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (re
       alt={r.title}
       className="w-full h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
       loading="lazy"
-      onClick={() => onCardClick(r)}
+      onClick={openRecipe}
     />
   ) : (
     <div
       className="w-full h-48 bg-muted flex items-center justify-center text-muted-foreground cursor-pointer hover:bg-gray-100 transition-colors"
-      onClick={() => onCardClick(r)}
+      onClick={openRecipe}
     >
       No image
     </div>
   );
   const TitleEl = (
-    <h3 className="font-semibold leading-snug line-clamp-2 cursor-pointer hover:underline" onClick={() => onCardClick(r)}>
+    <h3 className="font-semibold leading-snug line-clamp-2 cursor-pointer hover:underline" onClick={openRecipe}>
       {r.title}
     </h3>
   );
@@ -68,7 +71,7 @@ export function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (re
         </div>
         {preview && <p className="text-sm text-muted-foreground mt-2 line-clamp-4">{preview}</p>}
         <div className="pt-1">
-          <Button variant="outline" size="sm" onClick={() => onCardClick(r)} className="w-full">
+          <Button ref={detailsButton} variant="outline" size="sm" onClick={openRecipe} className="w-full">
             View Full Recipe
           </Button>
         </div>

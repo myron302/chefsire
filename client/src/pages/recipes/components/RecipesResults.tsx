@@ -15,7 +15,7 @@ export function RecipesResults({
   err: string | null;
   items: RecipeItem[];
   view: "grid" | "list";
-  onCardClick: (recipe: RecipeItem) => void;
+  onCardClick: (recipe: RecipeItem, returnFocus: HTMLButtonElement | null) => void;
 }) {
   if (loading && items.length === 0) {
     return (
