@@ -16,11 +16,32 @@ function sendJson(res: any, code: number, body: any) {
 // -------------------------
 // DIAGNOSTICS
 // -------------------------
+/*
+ * The key the BROWSER gets, for the Maps JavaScript API. Read per request, like the diagnostics below.
+ *
+ * Until 2026-12-27 `/maps-script` handed every visitor GOOGLE_MAPS_API_KEY itself, which is also the key this file's server-side calls
+ * use (Places search and details, geocoding, photos, static maps). Server-side calls send no browser referrer, so that key cannot be
+ * restricted to chefsire.com pages, and anyone who fetched `/maps-script` could run billed Places and Geocoding requests on it.
+ *
+ * GOOGLE_MAPS_BROWSER_KEY is a second key meant to be restricted in Google Cloud to chefsire.com referrers and the Maps JavaScript
+ * API. When it is set, `/maps-script` serves it and never the server key. When it is not, `/maps-script` still serves the server key,
+ * exactly as before, so the maps keep working until the browser key exists (making it is Myron's step in Google Cloud). Whether to
+ * stop serving the server key without a browser key is a decision recorded in docs/ops/launch-campaign.md, not made here.
+ */
+function serverKey(): string {
+  return process.env.GOOGLE_MAPS_API_KEY ?? "";
+}
+function browserKey(): string {
+  return (process.env.GOOGLE_MAPS_BROWSER_KEY ?? "").trim();
+}
+
+// Public, and linked from BiteMap's search-failure notice: it says whether each key is set and nothing about either key itself. Until
+// 2026-12-27 it also answered the server key's length.
 googleRouter.get("/diagnostics", (_req, res) => {
   return sendJson(res, 200, {
     ok: true,
-    hasKey: Boolean(GOOGLE_KEY),
-    keyLen: GOOGLE_KEY ? GOOGLE_KEY.length : 0,
+    hasKey: Boolean(serverKey()),
+    hasBrowserKey: Boolean(browserKey()),
     note:
       "If hasKey=false, set GOOGLE_MAPS_API_KEY in Plesk → Node.js → Environment Variables, then Restart App.",
   });
@@ -30,12 +51,13 @@ googleRouter.get("/diagnostics", (_req, res) => {
 // MAPS SCRIPT
 // -------------------------
 googleRouter.get("/maps-script", (_req, res) => {
-  if (!GOOGLE_KEY) {
+  const key = browserKey() || serverKey();
+  if (!key) {
     return res.status(500).send("GOOGLE_MAPS_API_KEY not configured");
   }
   res.set("Content-Type", "text/plain");
   res.set("Cache-Control", "private, max-age=3600");
-  return res.send(GOOGLE_KEY);
+  return res.send(key);
 });
 
 // -------------------------
