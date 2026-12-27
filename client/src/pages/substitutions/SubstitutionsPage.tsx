@@ -172,6 +172,7 @@ export default function SubstitutionsPage() {
   const [pageError, setPageError] = useState<"changed" | "retry" | null>(null);
   const [focusSwapId, setFocusSwapId] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const dietFilters = useRef<HTMLFieldSetElement>(null);
   const term = query.trim();
 
   useEffect(() => {
@@ -350,7 +351,7 @@ export default function SubstitutionsPage() {
             {STARTERS.map((item) => <button type="button" key={item} className={pill} onClick={() => run(item)}>{item}</button>)}
           </div>
           {availableDietTags.length > 0 && (
-            <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <fieldset ref={dietFilters} className="space-y-2 rounded-lg border border-slate-200 p-3">
               <legend className="px-1 text-sm font-semibold">Filter by dietary tags</legend>
               <div className="flex flex-wrap gap-3">
                 {availableDietTags.map((tag) => <label key={tag} className="flex min-h-10 items-center gap-2 text-sm">
@@ -359,7 +360,11 @@ export default function SubstitutionsPage() {
                   {DIET_NAMES[tag] ?? tag}
                 </label>)}
               </div>
-              {diet.length > 0 && <button type="button" className={quiet} onClick={() => setDiet([])}>Clear dietary filters</button>}
+              {diet.length > 0 && <button type="button" className={quiet} onClick={(event) => {
+              // Clearing removes this button, so keep keyboard focus in the filter group.
+              if (event.detail === 0) dietFilters.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+              setDiet([]);
+            }}>Clear dietary filters</button>}
               <p className="text-sm text-slate-600">Dietary tags cover only a small part of the catalog. They aren’t allergy screening. Check product labels; an unlisted warning does not mean allergen-free.</p>
             </fieldset>
           )}

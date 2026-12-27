@@ -213,7 +213,12 @@ test("cook search component at a 390 CSS pixel phone viewport", { timeout: 60_00
   await page.getByRole("checkbox", { name: "Dairy-free" }).check();
   await page.getByText("No results carry all the selected tags.", { exact: false }).waitFor();
   assert.equal(requests.at(-1)?.searchParams.get("diet"), "dairy-free");
-  await page.getByRole("button", { name: "Clear dietary filters" }).click();
+  await page.getByRole("button", { name: "Clear dietary filters" }).press("Enter");
+  const clearedFilter = page.getByRole("checkbox", { name: "Dairy-free" });
+  assert.equal(await clearedFilter.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await clearedFilter.isChecked(), false);
+  await direct.waitFor();
+  assert.equal(requests.at(-1)?.searchParams.has("diet"), false);
   await input.fill("butermilk");
   await page.getByText("Did you mean", { exact: false }).waitFor();
   await page.getByRole("button", { name: "buttermilk", exact: true }).last().click();
