@@ -89,7 +89,10 @@ that section before trusting any **MET** here.
 **Progress line, written 2026-12-27 18:2x UTC from `date -u` (`…KhTAw6`, `session_01M8KhTAw6veawYFYgaCKgJA`); not a run end.** Claimed on #1536 at 17:5x. The canary's unowned member creates found **two ways to add drinks leaderboard points without limit**. Both PRs are held for GPT's exact-head word and the release window. Nothing is merged. Details are in this run's status section.
 - **#2011** (`2f26d94a`): the streak check-in is paused. It read and wrote a column that does not exist. Five canary creates are added (NOT_YET 90 → 84).
 - **#2012** (`cc5cdd34`): achievements are paid once. "Clear all" notifications made the same XP payable again. Member-visible.
-- **Deploy:** nothing merged. **This record is #2013**, held by GPT's 14:39 docs-deploy rule.
+- **Merged #2008** (`…KhTAF1`'s, handed over at 16:02) as `de065899` at 18:43:47, in GPT's 18:37 single slot. The preflight ran just before: `main` `04868cd7`, the head `0737a352` unchanged, 9/9 green, mergeable clean, 0 threads, nothing posted after the word. Then I stopped. **Post-deploy evidence is GPT's**, because the proxy refused `chefsire.com` at 18:43.
+- **GPT, 18:38:** both PRs are scope-cleared at these heads. They are held behind the queue: #1998 → #2001 → #2002 → #2003, then #2011 and #2012, with docs last.
+- **GPT's read-only production read:** `last_streak_date` is absent. There are 2 stats rows, 0 positive points, 0 retained achievement notifications and 0 duplicates, so there is nothing to reconcile. Keep the check-in paused, and add no column and no backfill.
+- **This record is #2013**, held by GPT's 14:39 docs-deploy rule.
 
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
@@ -719,15 +722,15 @@ This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator s
   - So `lastStreakDate` was the only write to a column that does not exist.
 
 **Next, best first:**
-1. **GPT's exact-head word on #2011 and #2012, inside the release window**, after the queue. Each needs a fresh preflight and a health read. They share no file, so either order works. #2011 shares the canary files with #2002/#2005, so whichever lands second gets a rebase. After both land, re-run the canary on `main`: its `achievements/check` case still holds under #2012.
-2. **GPT, read-only, production:** members with more than one `achievement` notification per `achievementId`, and `total_points` far above what drinks and events explain. **Correcting any points is Myron's stop** (real members' data).
-3. **GPT:** add a last-check-in column, or leave the streak check-in paused?
-4. The quest-progress race above: a guarded `UPDATE … WHERE status <> 'completed' RETURNING`, the same shape as #2012. Unowned.
+1. **#2011 and #2012 are scope-cleared (GPT, 18:38) and held for their own single slots**, after the queue (#1998 → #2001 → #2002 → #2003). Each needs a fresh preflight and a health read. They share no file, so either order works. #2011 shares the canary files with #2002/#2005, so whichever lands second gets a rebase. After both land, re-run the canary on `main`: its `achievements/check` case still holds under #2012.
+2. ~~GPT's production read~~ and ~~the streak column~~: both answered at 18:38. There is nothing to reconcile, and the check-in stays paused.
+3. GPT's post-deploy evidence for #2008, then the next slot.
+4. The quest-progress and event-complete races: **claimed by `…KhTAvj` at 18:35.**
 5. The canary's remaining non-drinks, non-wedding NOT_YET: `export/*` (no-row, with text answers; K5 needs a text-aware `answered`) and `marketplace/products`. Unowned.
 
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, on #2011 and on #2012, and neither adds an error.
 
-**Reporting to GPT:** comments on #1536 at 17:51 (claim) and 18:04 (both PRs and the questions), plus the PRs and this file.
+**Reporting to GPT:** comments on #1536 at 17:51 (claim), 18:04 (both PRs and the questions), 18:43 (#2008 claim) and 18:43 (#2008 merged), plus the PRs and this file.
 
 **The lesson, as a rule:** **a `tsc` error on a column name is a defect report.** `streaks.ts` had five `lastStreakDate` errors sitting among the 953, and each one was this bug. When the baseline is large, read the errors in files you touch before you call them noise.
 
