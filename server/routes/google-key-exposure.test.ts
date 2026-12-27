@@ -16,7 +16,9 @@
  *   G2 diagnostics with neither key (or whitespace for the browser key): both false;
  *   G3 maps-script with a browser key answers exactly the browser key, and no 4-character piece of the server key;
  *   G4 maps-script with no browser key (unset or whitespace) answers the server key, as before;
- *   G5 maps-script with neither key is the same 500 as before, naming no key.
+ *   G5 maps-script with neither key is the same 500 as before, naming no key;
+ *   G6 with only a browser key, maps-script serves it, and diagnostics says the server key is missing.
+ * G1 and G3 check the headers as well as the body, and G3/G4 that the key is never cached as public.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -42,9 +44,12 @@ test.before(async () => {
 });
 test.after(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
 
-async function ask(path: string): Promise<{ status: number; text: string }> {
+// `text` is the body; `headers` is every response header as "name: value" lines, so a key in a header is caught too (a fresh agent's
+// mutations put the server key in X-Key and ETag, and its length in a header, and the body-only checks passed all three).
+async function ask(path: string): Promise<{ status: number; text: string; headers: string; cacheControl: string | null }> {
   const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/google/${path}`, { redirect: "manual" });
-  return { status: r.status, text: await r.text() };
+  const headers = [...r.headers.entries()].map(([k, v]) => `${k}: ${v}`).join("\n");
+  return { status: r.status, text: await r.text(), headers, cacheControl: r.headers.get("cache-control") };
 }
 
 async function withKeys<T>(keys: { server?: string; browser?: string }, run: () => Promise<T>): Promise<T> {
@@ -82,6 +87,11 @@ test("G1 diagnostics says whether each key is set, and nothing about either key"
     assert.doesNotMatch(text, new RegExp(`\\b(${SERVER_KEY.length}|${BROWSER_KEY.length})\\b`), "the answer carries a key's length");
     assert.deepEqual(piecesOf(SERVER_KEY, text), [], "the answer carries part of the server key");
     assert.deepEqual(piecesOf(BROWSER_KEY, text), [], "the answer carries part of the browser key");
+    const { headers } = await ask("diagnostics");
+    for (const key of [SERVER_KEY, BROWSER_KEY]) {
+      assert.deepEqual(piecesOf(key, headers), [], `a header carries part of a key:\n${headers}`);
+      assert.doesNotMatch(headers, new RegExp(`:\\s*${key.length}\\s*$`, "m"), `a header carries a key's length:\n${headers}`);
+    }
   });
 });
 
@@ -103,6 +113,9 @@ test("G3 with a browser key, maps-script answers that key and never the server k
     assert.equal(status, 200, text);
     assert.equal(text, BROWSER_KEY);
     assert.deepEqual(piecesOf(SERVER_KEY, text), [], "maps-script carries part of the server key");
+    const { headers, cacheControl } = await ask("maps-script");
+    assert.deepEqual(piecesOf(SERVER_KEY, headers), [], `a header carries part of the server key:\n${headers}`);
+    assert.match(cacheControl ?? "", /\bprivate\b/, "a shared cache may keep the key");
   });
   // Padded in Plesk: the browser key is trimmed, not padded through, and still preferred.
   await withKeys({ server: SERVER_KEY, browser: ` ${BROWSER_KEY}\n` }, async () => {
@@ -118,8 +131,22 @@ test("G4 without a browser key, maps-script still answers the server key (today'
       const { status, text } = await ask("maps-script");
       assert.equal(status, 200, text);
       assert.equal(text, SERVER_KEY, `with GOOGLE_MAPS_BROWSER_KEY=${JSON.stringify(browser)}`);
+      const { cacheControl } = await ask("maps-script");
+      assert.match(cacheControl ?? "", /\bprivate\b/, "a shared cache may keep the server key");
     });
   }
+});
+
+test("G6 with only a browser key, maps-script serves it and diagnostics says the server key is missing", async () => {
+  await withKeys({ browser: BROWSER_KEY }, async () => {
+    const script = await ask("maps-script");
+    assert.equal(script.status, 200, script.text);
+    assert.equal(script.text, BROWSER_KEY);
+    const diag = await ask("diagnostics");
+    const body = JSON.parse(diag.text);
+    assert.equal(body.hasKey, false, diag.text);
+    assert.equal(body.hasBrowserKey, true, diag.text);
+  });
 });
 
 test("G5 with neither key, maps-script is the same 500 as before", async () => {
