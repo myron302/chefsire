@@ -30,6 +30,7 @@
  * And (2026-12-27, `…KhTBPn`) ten more meal-planner writes: settings, week entry and share metadata, events, the three campaign writes,
  * the two pantry-to-grocery writes, the recommendation generator, the week generator (on the caller's own trial) and assistant-apply. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
  * repeated campaign got stuck (#1974); neither shows here, because each caller is fresh and alone.
+ * And (2026-12-27, `…KhTAdu`) eight wedding planner writes (WEDDING below), the quote request among them; K6 holds where its mail went.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -221,6 +222,59 @@ const MEAL_PLANNER: Record<string, Create> = {
     body: () => ({}), names: (_f, j) => String(j?.added?.find((i: any) => i?.ingredientName === "Canary yeast")?.id ?? "") },
 };
 
+/**
+ * The wedding planner's member-owned writes (2026-12-27, `…KhTAdu`). Five are Premium or Elite only, so the caller starts their own
+ * cardless trial through the real route first (`wedding/subscription/trial`, itself a create here). Each answers what it saved. The
+ * quote request is the one that touches another member: the other member's vendor listing is submitted through the real route, with
+ * a business address of its own, and then published under that member; the answer names the vendor, so a listing serializer that let
+ * `email`, or a join to its owner's `users` row, through would carry the business address or the owner's email and canary. Delivery is stubbed
+ * (below), so no mail is sent; the stub records that the vendor's address was handed to it.
+ */
+/** The business address the quote's listing was given, so K6 can hold the delivery to exactly that one (Greptile on #2002). */
+const quoteListing = { email: "", owner: "" };
+const weddingTrial = (tier: "premium" | "elite") => async (f: Fixture, call: Call) => {
+  await call(f.caller, "/api/wedding/subscription/trial", { tier });
+  return "";
+};
+const WEDDING: Record<string, Create> = {
+  "/api/wedding/subscription/trial": { persisted: "SELECT count(*) FROM wedding_intro_trials WHERE user_id = $1 AND tier = 'premium' AND revoked_at IS NULL AND expires_at > now()",
+    body: () => ({ tier: "premium" }), names: () => '"currentTier":"premium"' },
+  "/api/wedding/budget-settings": { persisted: "SELECT count(*) FROM wedding_budget_settings WHERE user_id = $1 AND budget_min = 12001 AND budget_max = 23002 AND guest_count = 87 AND allocations = '{\"canary\":40}'::jsonb",
+    body: () => ({ budgetMin: 12001, budgetMax: 23002, guestCount: 87, allocations: { canary: 40 } }), names: () => '"budgetMax":23002' },
+  "/api/wedding/planning-tasks": { persisted: "SELECT count(*) FROM wedding_planning_tasks WHERE user_id = $1 AND tasks @> '[{\"id\":\"canary-task\",\"label\":\"Book canary florist\"}]'::jsonb",
+    body: () => ({ tasks: [{ id: "canary-task", label: "Book canary florist", completed: false }] }), names: () => '"canary-task"' },
+  "/api/wedding/calendar-events": { persisted: "SELECT count(*) FROM wedding_calendar_events WHERE id::text = $7 AND user_id = $1 AND title = 'Canary tasting' AND event_date = '2027-03-14'",
+    prepare: weddingTrial("premium"),
+    body: () => ({ eventDate: "2027-03-14", eventTime: "15:30", title: "Canary tasting", type: "vendor" }), names: (_f, j) => String(j?.event?.id ?? "") },
+  "/api/wedding/event-details": { persisted: "SELECT count(*) FROM wedding_event_details WHERE user_id = $1 AND partner1_name = 'Canary A' AND ceremony_location = 'Canary Hall'",
+    prepare: weddingTrial("premium"),
+    body: () => ({ details: { partner1Name: "Canary A", partner2Name: "Canary B", ceremonyDate: "2027-06-05", ceremonyLocation: "Canary Hall", useSameLocation: true } }),
+    names: () => '"ceremonyLocation":"Canary Hall"' },
+  "/api/wedding/registry-links": { persisted: "SELECT count(*) FROM wedding_registry_links WHERE user_id = $1 AND registry_links @> '[{\"name\":\"Canary registry\"}]'::jsonb",
+    prepare: weddingTrial("premium"),
+    body: () => ({ registryLinks: [{ id: 1, name: "Canary registry", url: "https://registry.example/canary", icon: "🎁" }] }), names: () => '"Canary registry"' },
+  "/api/wedding/insights": { persisted: "SELECT count(*) FROM wedding_planning_insights WHERE user_id = $1 AND tips @> '[{\"id\":\"canary-tip\"}]'::jsonb AND actions @> '[{\"id\":\"canary-act\"}]'::jsonb",
+    prepare: weddingTrial("elite"),
+    body: () => ({ tips: [{ id: "canary-tip", title: "Canary tip", detail: "d" }], actions: [{ id: "canary-act", label: "Canary action" }] }), names: () => '"canary-tip"' },
+  "/api/wedding/vendor-quotes": { persisted: "SELECT count(*) FROM wedding_vendor_quotes WHERE id::text = $7 AND user_id = $1 AND vendor_id::text = $8 AND vendor_name = 'Other Canary Cakes'",
+    prepare: async (f, call, fixture) => {
+      // A business address of its own, not the owner's account email, so a delivery that joined `users` and mailed the owner is told
+      // apart (Codex on #2002). It is still `@test.invalid`, so K2 flags it in any answer, as it flags the owner's own address.
+      quoteListing.email = `${f.other}-business@test.invalid`;
+      quoteListing.owner = `${f.other}@test.invalid`;
+      const listing = await call(f.other, "/api/wedding/vendor-listings", {
+        businessName: "Other Canary Cakes", category: "bakery", city: "Hartford", state: "CT", email: quoteListing.email, agree: true });
+      const id = String(listing?.listing?.id ?? "");
+      assert.ok(id, `the other member's listing was not made: ${JSON.stringify(listing)}`);
+      // Published, and owned by the other member. The submission route does not record its signed-in submitter (it never reads the
+      // session; `vendor-listings` stays in NOT_YET until that is fixed), so the owner is set here, as a claimed listing has it.
+      await fixture("UPDATE wedding_vendor_listings SET status = 'published', user_id = $2 WHERE id = $1::int AND user_id IS NULL", [id, f.other]);
+      return id;
+    },
+    body: (_f, x) => ({ vendorId: Number(x), weddingDate: "2027-06-05", guestCount: 80, message: "Canary quote" }),
+    names: (_f, j, x) => (String(j?.quote?.vendorId ?? "") === x && j?.delivered === true ? String(j?.quote?.id ?? "") : "") },
+};
+
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
 const CREATES: Record<string, Create> = {
   "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
@@ -257,6 +311,7 @@ const CREATES: Record<string, Create> = {
   ...ALLERGIES,
   ...ADAPTIVE_PLANNER,
   ...MEAL_PLANNER,
+  ...WEDDING,
 };
 
 /**
@@ -321,6 +376,10 @@ if (!PG_URL) {
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
   const { default: app } = await import("../app");
+  // The quote request's delivery: recorded, never mailed. The vendor's address must be the one handed over (WEDDING above).
+  const quoteMail: Array<{ vendorTo?: string }> = [];
+  const { quoteDelivery } = await import("./wedding-vendor-quotes");
+  quoteDelivery.send = async (params) => { quoteMail.push(params); };
   let server: Server;
   const base = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const stack = (app as unknown as { _router: { stack: Layer[] } })._router.stack;
@@ -450,5 +509,15 @@ if (!PG_URL) {
       .map(([route, r]) => `${route} -> ${r.status} answered=${r.answered}: ${r.text}`);
     assert.deepEqual(wrong, []);
     assert.equal(noRowResults.size, Object.keys(NO_ROW).length);
+  });
+
+  test("K6 the quote request went to the vendor's own listed address, and only there", () => {
+    // K1 already holds `delivered: true`; this holds where it went, so a stub that was never called cannot be how it passed.
+    assert.equal(results.get("/api/wedding/vendor-quotes")?.status, 200);
+    assert.equal(quoteMail.length, 1, `quote deliveries: ${JSON.stringify(quoteMail)}`);
+    // Exactly the listing's own address: every fixture member's address has the same shape, so a pattern would pass a wrong one.
+    assert.ok(quoteListing.email, "the quote's listing was never prepared");
+    assert.equal(quoteMail[0].vendorTo, quoteListing.email);
+    assert.notEqual(quoteListing.email, quoteListing.owner, "the listing's address must differ from its owner's, or K6 cannot tell them apart");
   });
 }

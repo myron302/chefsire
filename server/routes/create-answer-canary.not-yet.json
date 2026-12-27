@@ -69,12 +69,6 @@
  "/api/upload/marketplace-digital",
  "/api/vendors/subscription/cancel",
  "/api/vendors/subscription/change",
- "/api/wedding/budget-settings",
- "/api/wedding/calendar-events",
- "/api/wedding/event-details",
- "/api/wedding/insights",
- "/api/wedding/planning-tasks",
- "/api/wedding/registry-links",
  "/api/wedding/rsvp",
  "/api/wedding/send-invitations",
  "/api/wedding/subscription/cancel",
@@ -84,9 +78,7 @@
  "/api/wedding/subscription/sandbox/payment-method",
  "/api/wedding/subscription/sandbox/payment-method/reconcile",
  "/api/wedding/subscription/sandbox/submit",
- "/api/wedding/subscription/trial",
  "/api/wedding/subscription/webhooks/square",
  "/api/wedding/vendor-listings",
- "/api/wedding/vendor-listings/claims/verify",
- "/api/wedding/vendor-quotes"
+ "/api/wedding/vendor-listings/claims/verify"
 ]

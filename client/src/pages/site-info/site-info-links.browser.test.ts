@@ -125,12 +125,22 @@ browserTest("signup, verify-email and home link to Terms, Privacy, About and Con
         hasTouch: viewport.isMobile,
       });
       const page = await context.newPage();
+      // Signup is React.lazy and the footer is not, so the footer's text satisfies waitForApp before the form exists. On 2026-12-20 a
+      // docs-only PR failed here ("the signup agreement must link to /terms and /privacy", found none) because the links were read in that
+      // gap. Every signup chunk is held back a little, so a wait that does not wait for the form fails every run instead of one in many.
+      let heldSignupChunks = 0;
+      await page.route(/\/assets\/signup-[^/]*\.js$/, async (route) => { heldSignupChunks += 1; await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); });
 
       // 1. Every start page offers all four, visibly and inside the page's width.
       for (const start of START_PAGES) {
         await page.goto(`${served.baseUrl}${start}`, { waitUntil: "load", timeout: 60_000 });
         await waitForApp(page);
         await page.waitForSelector("footer[data-site-footer]", { timeout: 30_000 }).catch(() => undefined);
+        // The agreement is the signup form's own, not the footer's: wait for the form before reading it (see the route above).
+        if (start === "/signup") {
+          await page.waitForSelector("label[for='terms'] a[href='/terms']", { timeout: 60_000 });
+          assert.ok(heldSignupChunks > 0, `${viewport.name}: the signup chunk was never held, so the slow path above is not being tested (was it renamed?)`);
+        }
         const links = await destinationLinks(page, viewport.width);
         for (const destination of Object.keys(DESTINATIONS)) {
           const usable = links.filter((link) => link.path === destination && link.visible && link.inside);

@@ -26,6 +26,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
+import { installEnvCanaries, publicByDesign, refuseOutbound } from "../test-support/env-secret-canaries";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -40,6 +41,11 @@ if (!PG_URL) {
   const local = new pg.Pool({ ...scratch.config, max: 8 });
   local.on("error", () => undefined);
 
+  // P3's environment canaries (test-support/env-secret-canaries.ts, shared with env-secret-get-sweep): every secret-named variable gets a
+  // canary and DATABASE_URL a canary password, before the app loads; every connection off this machine is refused. Greptile on #1992:
+  // these populated calls reach branches the env sweep's not-found calls never do.
+  const env = installEnvCanaries();
+  const network = refuseOutbound("param sweep");
   process.env.DATABASE_URL ||= "postgres://u:p@param-sweep.invalid/none";
   // Booking files are written to private storage by the app's own upload route; a throw-away root, outside every public directory,
   // set before the app (and so private-storage.ts, which fixes its root at import) is loaded.
@@ -237,11 +243,15 @@ if (!PG_URL) {
   });
 
   async function get(path: string, as: string | null) {
+    network.setRoute(path);
     try {
-      const res = await fetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(15_000) });
-      return { status: res.status, text: await res.text() };
+      const res = await network.originalFetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      const headers = [...res.headers.entries()].map(([k, v]) => `${k}: ${v}`).join("\n");
+      return { status: res.status, text: await res.text(), headers };
     } catch (error) {
-      return { status: 0, text: String(error) };
+      return { status: 0, text: String(error), headers: "" };
+    } finally {
+      network.setRoute("(between requests)");
     }
   }
 
@@ -319,7 +329,11 @@ if (!PG_URL) {
     "/api/substitutions/:ingredient": { url: () => `/api/substitutions/butter`, why: "this fixture has no substitution rows, so it answers 200 with no items: nothing of the member's to show. It used to answer 500 here because substitutions.ts built its own pool; it now uses db/index's (substitutions-pool-idle-drop.postgres.test.ts covers it with data)" },
     "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
-    "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, shows: () => "missing_key", why: "GOOGLE_MAPS_API_KEY unset: refused BEFORE any network call, so the answer cannot depend on whether Google is reachable (it did, in CI, until #1584)" },
+    // Until 2026-12-27 this answered "missing_key", because no key was set here. P3's canaries now give GOOGLE_MAPS_API_KEY a value, and every
+    // connection off this machine is refused (test-support/env-secret-canaries.ts), so the route reaches its Google call and reports the
+    // failure -- still independent of whether Google is reachable, which was this entry's point (#1584). The keyless refusal is held by
+    // google-proxy-guard P4 (#1993): 500 and no outbound request.
+    "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, shows: () => "google_details_failed", why: "Google is refused here: the route's own failure answer, with no Google request completed" },
     // A 500 here until 2026-12-27: the database had 0002's competitions, not production's (GPT's column read, 03:39 UTC). Now it is production's.
     "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, shows: () => "Fixture competition" },
     // Catering's provider-level reads: no suite called them over HTTP (Codex, #1584), so they are called here. The member is the provider.
@@ -638,19 +652,25 @@ if (!PG_URL) {
   // A joined `users` row is the whole record: password hash, email, phone, provider ids. #1904's run found GET /api/remixes and
   // /api/remixes/recipe/:id handing every remixer's hash, email and phone to anonymous callers. This holds the line for every GET the app
   // serves -- the parameterised ones above, on populated rows, and every parameterless one -- for each kind of caller.
-  test("P3 no GET answer carries a stored password hash, a phone number, or another member's email, to anyone", { timeout: 15 * 60_000 }, async () => {
+  test("P3 no GET answer carries a stored password hash, a phone number, another member's email, or any part of a server secret, to anyone", { timeout: 15 * 60_000 }, async () => {
     const people = [member, other, f.stranger];
     const phones = people.map((_, index) => `555${String(9000 + index)}`);
     const parameterless = [...new Set(snapshot.gets.filter((p) => !p.includes(":") && !hasPattern(p)))].sort();
     const leaks: string[] = [];
     let calls = 0;
     let withFixture = 0;
+    let controlSeen = 0;
     const check = async (route: string, url: string, as: string | null) => {
       const r = await get(url, as);
       calls += 1;
       if (people.some((id) => r.text.includes(id))) withFixture += 1;
       const who = as ?? "anonymous";
       if (r.text.includes(PASSWORD_CANARY)) leaks.push(`${route} as ${who}: a password hash`);
+      // Any piece of a server secret, in the body or a header, except the two values published to the browser on purpose (publicByDesign).
+      for (const name of env.piecesIn(`${r.headers}\n${r.text}`)) {
+        if (route === "/api/google/maps-script" && name === "GOOGLE_MAPS_BROWSER_KEY") controlSeen += 1;
+        if (!publicByDesign(env, route, name, r)) leaks.push(`${route} as ${who}: part of ${name}`);
+      }
       for (const [index, id] of people.entries()) {
         if (r.text.includes(phones[index])) leaks.push(`${route} as ${who}: ${id === as ? "their own" : `${id}'s`} phone`);
         if (id !== as && r.text.includes(`${id}@test.invalid`)) leaks.push(`${route} as ${who}: ${id}'s email`);
@@ -666,11 +686,14 @@ if (!PG_URL) {
     }
     for (const [route, call] of Object.entries(ROUTES)) for (const as of [member, other, f.stranger, null]) await check(route, call.url(), as);
     for (const path of parameterless) for (const as of [member, null]) await check(path, path, as);
-    console.log(`[param-sweep P3] ${calls} calls, ${withFixture} carried a fixture member's id; ${leaks.length} leaks`);
+    console.log(`[param-sweep P3] ${calls} calls, ${withFixture} carried a fixture member's id; ${leaks.length} leaks; ${network.outbound.length} outbound attempts refused`);
+    for (const line of [...new Set(network.outbound)].slice(0, 20)) console.log(`[param-sweep P3] refused: ${line}`);
     // Measured 2026-12-25 on main at 303c1997, before the fix: 21 leaks from three routes -- /api/remixes, /api/remixes/recipe/:recipeId and
     // /api/recipes/trending -- each giving a hash, an email and a phone to anonymous callers and other members alike.
     assert.deepEqual(leaks, []);
     // Not vacuous: the answers really did carry these members (their posts, comments, remixes, profiles).
     assert.ok(withFixture >= 100, `only ${withFixture} answers named a fixture member -- the check is looking at almost nothing`);
+    // The environment scan's control: maps-script hands out the browser key's canary, so the canaries reached the app and the scan finds them.
+    assert.equal(controlSeen, 2, "maps-script's browser-key canary was not found for the member and anonymous calls: the environment scan is blind");
   });
 }
