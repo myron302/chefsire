@@ -260,13 +260,14 @@ export default function VendorListingPage() {
       if (!res.ok) {
         setSubmitProblem(res.status === 400
           ? "We couldn't accept these details. Please check each field and try again."
-          : "We couldn't submit your listing right now. Nothing was sent; please try again in a few minutes.");
+          : "We couldn't submit your listing right now. Please try again in a few minutes.");
         return;
       }
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      setSubmitProblem("We couldn't reach ChefSire. Check your connection and try again; nothing was sent.");
+      // The connection can drop after the listing was stored, so this cannot promise that nothing arrived (Greptile on #2003).
+      setSubmitProblem("We couldn't confirm that ChefSire received your listing. Check your connection, then try again; if it did arrive, we'll only need one.");
     } finally {
       setSubmitting(false);
     }

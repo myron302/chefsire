@@ -15,6 +15,7 @@
  *      - every request sent is exactly `vendorListingRequestBody` of the form, so the body is the one the server suite proves accepted.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,7 +23,13 @@ import { vendorListingRequestBody, type VendorListingForm } from "../../../../sh
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const ORIGIN = "https://chefsire.test";
-const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script src="/app.js"></script></body></html>`;
+// The width check needs the real stylesheet: unstyled, the page's grids and spacing never apply (Greptile on #2003, as on #1899). So
+// this loads the BUILT client's CSS, as CI builds it before this step, and is skipped (which run-ci-batch fails) when there is none.
+const ASSETS = path.join(ROOT, "dist", "public", "assets");
+const CSS = fs.existsSync(ASSETS) ? fs.readdirSync(ASSETS).filter((f) => f.endsWith(".css")).map((f) => fs.readFileSync(path.join(ASSETS, f), "utf8")).join("\n") : "";
+if (!CSS) console.log("# dist/public/assets has no stylesheet (run `npm run build` first) -- S1 skipped");
+const browserTest = CSS ? test : test.skip;
+const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script src="/app.js"></script></body></html>`;
 const SUCCESS = /you're on the list!/i;
 
 async function bundle(entry: string) {
@@ -37,7 +44,7 @@ async function bundle(entry: string) {
   return built.outputFiles[0].text;
 }
 
-test("S1: the vendor application shows success only on a stored answer, and sends the body the server accepts, at 390 and 1280 px", async () => {
+browserTest("S1: the vendor application shows success only on a stored answer, and sends the body the server accepts, at 390 and 1280 px", async () => {
   const script = await bundle(`
     import React from "react";
     import { createRoot } from "react-dom/client";
@@ -56,6 +63,7 @@ test("S1: the vendor application shows success only on a stored answer, and send
         const req = route.request();
         const url = new URL(req.url());
         if (url.pathname === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+        if (url.pathname === "/app.css") return route.fulfill({ contentType: "text/css", body: CSS });
         if (url.pathname === "/api/wedding/vendor-listings" && req.method() === "POST") {
           sent.push(JSON.parse(req.postData() ?? "null"));
           if (answer === "abort") return route.abort("failed");
@@ -75,6 +83,8 @@ test("S1: the vendor application shows success only on a stored answer, and send
         agreeToTerms: true,
       };
       await page.getByPlaceholder("e.g., Bella Vista Catering").waitFor({ timeout: 15_000 });
+      const styled = await page.evaluate(`getComputedStyle(document.querySelector("#listing-form")).marginBottom`);
+      assert.notEqual(styled, "0px", `${where}: the built stylesheet is applied`);
       await page.getByPlaceholder("e.g., Bella Vista Catering").fill(form.businessName);
       await page.getByPlaceholder("hello@yourbusiness.com").fill(form.email);
       await page.getByPlaceholder("(555) 000-0000").fill(form.phone);
@@ -105,7 +115,7 @@ test("S1: the vendor application shows success only on a stored answer, and send
       await page.getByRole("button", { name: /next: choose plan/i }).click();
       assert.equal(await page.locator("#vendor-terms").isChecked(), true, `${where}: the terms stay ticked`);
 
-      for (const [kind, words] of [["400", /couldn't accept these details/i], ["500", /couldn't submit your listing right now/i], ["abort", /couldn't reach chefsire/i]] as const) {
+      for (const [kind, words] of [["400", /couldn't accept these details/i], ["500", /couldn't submit your listing right now/i], ["abort", /couldn't confirm that chefsire received/i]] as const) {
         answer = kind;
         const before = sent.length;
         await submit.click();
@@ -114,6 +124,15 @@ test("S1: the vendor application shows success only on a stored answer, and send
         assert.equal(await success.count(), 0, `${where}: no success screen after a ${kind}`);
         assert.equal(await problem.getAttribute("role"), "alert", `${where}: the ${kind} message is announced`);
         assert.equal(await submit.isEnabled(), true, `${where}: the button works again after a ${kind}`);
+        // The message's words are on screen, and the page does not scroll sideways while it shows.
+        const fit = await page.evaluate(`(() => {
+          const el = document.querySelector('[data-testid="text-vendor-listing-problem"]');
+          const range = document.createRange(); range.selectNodeContents(el);
+          const rects = [...range.getClientRects()];
+          return { viewport: window.innerWidth, scroll: document.documentElement.scrollWidth,
+            left: Math.min(...rects.map((x) => x.left)), right: Math.max(...rects.map((x) => x.right)) };
+        })()`) as { viewport: number; scroll: number; left: number; right: number };
+        assert.ok(fit.left >= 0 && fit.right <= fit.viewport && fit.scroll <= fit.viewport, `${where}: the ${kind} message runs off screen (${JSON.stringify(fit)})`);
       }
 
       answer = "ok";
@@ -127,7 +146,7 @@ test("S1: the vendor application shows success only on a stored answer, and send
       assert.deepEqual(expected, { plan: "featured", agree: true, businessName: "Canary Blooms", email: "hello@blooms.example", category: "florist", city: "Hartford", state: "CT", minPrice: 1500 });
       for (const [i, body] of sent.entries()) assert.deepEqual(body, expected, `${where}: request ${i + 1} is the builder's body`);
       const layout = await page.evaluate(`({ viewport: window.innerWidth, scroll: document.documentElement.scrollWidth })`) as { viewport: number; scroll: number };
-      assert.ok(layout.scroll <= layout.viewport + 1, `${where}: the page scrolls sideways (${layout.scroll} > ${layout.viewport})`);
+      assert.ok(layout.scroll <= layout.viewport, `${where}: the page scrolls sideways (${layout.scroll} > ${layout.viewport})`);
       await page.close();
     }
   } finally {
