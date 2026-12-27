@@ -5,7 +5,7 @@ import {
   Building2, CheckCircle2, ArrowRight, ArrowLeft, X, Plus,
   Star, Users, CalendarCheck, BarChart3, BadgeCheck, CreditCard,
   Globe, Phone, Mail, Camera, Music, Flower, ChefHat, MapPin,
-  Heart, Sparkles, Shield, TrendingUp, Zap, Info, MessageSquare,
+  Heart, Sparkles, Shield, Zap, Info, MessageSquare,
   Clock, DollarSign, Megaphone, Award,
 } from "lucide-react";
 
@@ -19,13 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 
 // ─── Data ───────────────────────────────────────────────────────────────────
-
-const STATS = [
-  { icon: Users, value: "12,400+", label: "Couples planning weddings", color: "text-pink-400" },
-  { icon: CalendarCheck, value: "3,200+", label: "Bookings made last year", color: "text-purple-400" },
-  { icon: BarChart3, value: "$2.1M+", label: "Revenue generated for vendors", color: "text-amber-400" },
-  { icon: Star, value: "4.9 ★", label: "Average vendor rating", color: "text-emerald-400" },
-];
 
 const PLANS = [
   {
@@ -115,36 +108,6 @@ const PLANS = [
 ] as const;
 
 type PlanId = typeof PLANS[number]["id"];
-
-const TESTIMONIALS = [
-  {
-    name: "Maria Santos",
-    business: "Floral Dreams by Maria",
-    category: "Florist",
-    avatar: "MS",
-    color: "from-pink-500 to-rose-400",
-    quote: "I went from 2 bookings a month to 11 within 90 days of upgrading to Featured. The booking calendar alone paid for itself in the first week.",
-    stats: "5× more inquiries",
-  },
-  {
-    name: "James & Kevin Tran",
-    business: "Horizon Photography",
-    category: "Photography",
-    avatar: "HP",
-    color: "from-purple-500 to-indigo-400",
-    quote: "Couples come in already knowing our style and price range — so every call converts. We booked 8 weddings in January, our biggest month ever.",
-    stats: "8 weddings in Jan",
-  },
-  {
-    name: "Chef Antoine Dupont",
-    business: "Maison Dupont Catering",
-    category: "Catering",
-    avatar: "MD",
-    color: "from-amber-500 to-orange-400",
-    quote: "The AI lead scoring tells me which couples are ready to book vs. just browsing. I focus my energy on the hot leads and close 3× more deals.",
-    stats: "3× close rate",
-  },
-];
 
 const HOW_IT_WORKS = [
   {
@@ -348,7 +311,7 @@ export default function VendorListingPage() {
         <div className="pointer-events-none absolute -top-40 -right-40 h-96 w-96 rounded-full bg-pink-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-purple-500/20 blur-3xl" />
 
-        <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+        <div className="relative">
           <div className="space-y-6">
             <Badge className="bg-pink-500/80 text-white px-3 py-1 w-fit">
               <Megaphone className="h-3 w-3 mr-1.5" />
@@ -359,7 +322,7 @@ export default function VendorListingPage() {
               <span className="block text-pink-300 mt-1">business with us.</span>
             </h1>
             <p className="text-slate-300 text-base md:text-lg max-w-md">
-              Reach thousands of couples actively planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
+              Reach couples who are planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
             </p>
             <Button
               size="lg"
@@ -372,15 +335,6 @@ export default function VendorListingPage() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            {STATS.map(({ icon: Icon, value, label, color }) => (
-              <div key={label} className="rounded-2xl bg-white/10 backdrop-blur-sm border border-white/10 p-5">
-                <Icon className={`h-5 w-5 mb-2 ${color}`} />
-                <p className={`text-2xl font-bold ${color}`}>{value}</p>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{label}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -480,37 +434,6 @@ export default function VendorListingPage() {
           <p className="text-xs text-muted-foreground mt-3">
             Booking fees apply only to payments collected through our platform. Cash, check, or direct wire payments are not subject to fees. Upgrading your plan reduces your per-booking fee — so higher-volume vendors often save more than the monthly plan cost.
           </p>
-        </div>
-      </section>
-
-      {/* ── Testimonials ── */}
-      <section className="mb-14">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-bold">Vendors love it</h2>
-          <p className="text-muted-foreground mt-2">Real results from real businesses on our platform</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map(({ name, business, category, avatar, color, quote, stats }) => (
-            <Card key={name} className="border-0 shadow-lg">
-              <CardContent className="p-6 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className={`h-11 w-11 rounded-full bg-gradient-to-br ${color} flex items-center justify-center text-white font-bold text-sm flex-shrink-0`}>
-                    {avatar}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{business}</p>
-                  </div>
-                  <Badge variant="secondary" className="ml-auto text-[10px] flex-shrink-0">{category}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground italic leading-relaxed">"{quote}"</p>
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-emerald-500" />
-                  <span className="text-sm font-semibold text-emerald-600">{stats}</span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
         </div>
       </section>
 

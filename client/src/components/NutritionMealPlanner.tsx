@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Calendar, Plus, Target, TrendingUp, Clock, ChefHat, Star, Lock, Crown,
+  Calendar, Plus, Target, TrendingUp, Clock, ChefHat, Lock, Crown,
   ShoppingCart, CheckCircle, BarChart3, Download, Filter, Save,
   AlertCircle, Package, Utensils, CalendarDays, Zap, ListChecks, Settings, Camera,
   DollarSign, Sparkles, Flame, Scale, Droplets, Ruler, Users, Globe, Copy, Share2,
@@ -2543,32 +2543,6 @@ const NutritionMealPlanner = () => {
               </CardContent>
             </Card>
           </div>
-
-          <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-200">
-            <CardHeader className="text-center">
-              <CardTitle className="text-2xl">Still Not Sure?</CardTitle>
-              <CardDescription className="text-base">See what our users are saying</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Testimonial
-                  name="Sarah M."
-                  text="Game changer for meal prep! Saved me hours every week."
-                  rating={5}
-                />
-                <Testimonial
-                  name="Mike R."
-                  text="Hit my protein goals consistently for the first time ever."
-                  rating={5}
-                />
-                <Testimonial
-                  name="Jessica L."
-                  text="The grocery list feature alone is worth the subscription."
-                  rating={5}
-                />
-              </div>
-            </CardContent>
-          </Card>
         </div>
       </div>
     );
@@ -4137,17 +4111,5 @@ const InsightCard = ({ icon, title, description, trend }: { icon: React.ReactNod
     </div>
   );
 };
-
-const Testimonial = ({ name, text, rating }: { name: string; text: string; rating: number }) => (
-  <div className="bg-white p-4 rounded-lg border border-purple-200">
-    <div className="flex gap-1 mb-2">
-      {[...Array(rating)].map((_, i) => (
-        <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-      ))}
-    </div>
-    <p className="text-sm text-gray-700 mb-2">"{text}"</p>
-    <p className="text-xs font-medium text-gray-900">- {name}</p>
-  </div>
-);
 
 export default NutritionMealPlanner;
