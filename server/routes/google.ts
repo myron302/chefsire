@@ -23,8 +23,8 @@ function sendJson(res: any, code: number, body: any) {
  * use (Places search and details, geocoding, photos, static maps). Server-side calls send no browser referrer, so that key cannot be
  * restricted to chefsire.com pages, and anyone who fetched `/maps-script` could run billed Places and Geocoding requests on it.
  *
- * GOOGLE_MAPS_BROWSER_KEY is a second key meant to be restricted in Google Cloud to chefsire.com referrers and the Maps JavaScript
- * API. When it is set, `/maps-script` serves it and never the server key. When it is not, `/maps-script` still serves the server key,
+ * GOOGLE_MAPS_BROWSER_KEY is a second key meant to be restricted in Google Cloud to chefsire.com referrers. Its API list needs the Maps
+ * JavaScript API, Places API and Geocoding API, because pages call PlacesService, Autocomplete and Geocoder from the browser with it. When it is set, `/maps-script` serves it and never the server key. When it is not, `/maps-script` still serves the server key,
  * exactly as before, so the maps keep working until the browser key exists (making it is Myron's step in Google Cloud). Whether to
  * stop serving the server key without a browser key is a decision recorded in docs/ops/launch-campaign.md, not made here.
  */
