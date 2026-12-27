@@ -743,6 +743,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/family-meal-profile-privacy.postgres.test.ts
+      # drizzle's and() does not parenthesise its parts: `user_id = caller AND qty <= n OR running_low` copied every member's low items.
+      - name: Grocery list from pantry -- adds only the caller's own low items, never another member's, and no sql template has a bare top-level OR
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/grocery-from-pantry-privacy.postgres.test.ts
       # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
       - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
         env:
