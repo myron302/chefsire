@@ -488,3 +488,17 @@ test("reviewed noodle phrases recover the same form without broad stemming", () 
     assert.equal(cookIngredientFallback(untouched), untouched);
   }
 });
+
+test("Cook spellings preserve ingredient qualifiers and only map reviewed inputs", () => {
+  for (const [input, owner, qualified] of [
+    ["yoghurt", "yogurt", "frozen yoghurt"],
+    ["plain yoghurt", "plain yogurt", "dairy-free plain yoghurt"],
+    ["greek yoghurt", "greek yogurt", "sweetened greek yoghurt"],
+    ["corn meal", "cornmeal", "self-rising corn meal"],
+    ["chick peas", "chickpea", "canned chick peas"],
+    ["icing sugars", "icing sugar", "coloured icing sugars"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(input.toUpperCase())), owner, input);
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(qualified)), qualified);
+  }
+});

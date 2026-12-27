@@ -26,6 +26,12 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["yoghurt", "yogurt"],
+  ["plain yoghurt", "plain yogurt"],
+  ["greek yoghurt", "greek yogurt"],
+  ["corn meal", "cornmeal"],
+  ["chick peas", "chickpea"],
+  ["icing sugars", "icing sugar"],
   // Qualified wording variants: keep the preparation or flour type exact.
   ["thyme (fresh)", "fresh thyme"],
   ["thyme (dried)", "dried thyme"],
