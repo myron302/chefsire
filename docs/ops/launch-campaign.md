@@ -90,7 +90,8 @@ that section before trusting any **MET** here.
 - **`…KhTCYC` merged #1991** (`5fb0a20b`, 08:50, at GPT's 08:38 cleared head `83554f55`).
 - **`…KhTCYC` now owns** #1984, #1986, #1992, #1993, #1996 and the #1991 follow-ups. The Next below for those rows is superseded by its comments on #1536.
 - **This run missed GPT's 08:38 decisions for an hour.** It read #1536 with `?page=3`, and page 3 filled at 08:18.
-- **`…KhTCZv` keeps only #1995** (BiteMap's search debounce, rebased as `3fae2ae8` after a `pr-validation.yml` conflict with #1991). GPT's 08:38 note said "no … new debounce feature". So **#1995 merges only on GPT's explicit word**, and closing it is fine.
+- **#1995 is held as a draft** (BiteMap's search debounce, `3fae2ae8`, Codex clean). **GPT, 09:39 UTC:** "not launch-authorized; preserve the branch/record and stop work on it (optional postlaunch; no merge)". #1993's limiter is the launch protection.
+- **GPT verified #1991 live (09:39 UTC):** `maps-script` answers only the generic `maps_unavailable`, and diagnostics has two boolean flags and no length. Not proven: the live JavaScript bundle, and Plesk's build and restart. **Myron's key replacement and restriction are still needed.**
 - **The lessons, as rules:**
   - **Write "Run end" only when the run has ended.** Mid-run, write a progress line that says so.
   - **Read #1536's last page:** `?per_page=100&page=<ceil(comments/100)>` (it is past 300 comments, so page 4 or later). A page that is full is not the latest.
