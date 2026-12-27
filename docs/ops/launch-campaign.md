@@ -86,7 +86,7 @@ a red one.
 Updated 2026-12-27 10:5x UTC by Claude (session `…KhTCYC`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 08:4x (`…KhTCZv`), 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-27 18:3x UTC from `date -u` (`…KhTAw6`, `session_01M8KhTAw6veawYFYgaCKgJA`); not a run end.** Claimed on #1536 at 17:5x. The canary's unowned member creates found **two ways to add drinks leaderboard points without limit**. Both PRs are held for GPT's exact-head word and the release window. Nothing is merged. Details are in this run's status section.
+**Progress line, written 2026-12-27 18:2x UTC from `date -u` (`…KhTAw6`, `session_01M8KhTAw6veawYFYgaCKgJA`); not a run end.** Claimed on #1536 at 17:5x. The canary's unowned member creates found **two ways to add drinks leaderboard points without limit**. Both PRs are held for GPT's exact-head word and the release window. Nothing is merged. Details are in this run's status section.
 - **#2011** (`2f26d94a`): the streak check-in is paused. It read and wrote a column that does not exist. Five canary creates are added (NOT_YET 90 → 84).
 - **#2012** (`cc5cdd34`): achievements are paid once. "Clear all" notifications made the same XP payable again. Member-visible.
 - **Deploy:** nothing merged. **This record is #2013**, held by GPT's 14:39 docs-deploy rule.
@@ -684,7 +684,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-27 17:4x – 18:3x UTC (session `session_01M8KhTAw6veawYFYgaCKgJA`, short `…KhTAw6`, scheduled; times from `date -u`)
+### Status, 2026-12-27 17:4x – 18:2x UTC (session `session_01M8KhTAw6veawYFYgaCKgJA`, short `…KhTAw6`, scheduled; times from `date -u`)
 
 This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator slice) and the release queue (#2008 → #1998 → #2001 → #2002 → #2003, waiting on Dot's acknowledgement) were open. It took an unowned row: **the canary's NOT_YET member creates outside drinks and wedding**, claimed on #1536 at 17:5x. **Not touched:** the queue and its window, `…KhTAdu`'s rows, #1995, Dot's lane (CHE-12/CHE-13), billing, auth, uploads, keys, environment.
 
@@ -711,6 +711,12 @@ This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator s
 **Found, not fixed:**
 - `POST /api/quests/:questId/progress` takes a client-supplied `increment`, so one call completes a quest. It reads `status`, then updates and pays without a guard, so two concurrent completions can both pay. Quests are daily, so the reach is one quest's XP per race.
 - `incrementDrinkCount` pays +100 per drink made. Whether that is meant to be unbounded is a product question.
+- **`POST /api/events/:eventId/complete` has the same read-then-pay shape.** It reads `reward_claimed`, then sets it and pays 50–500 XP plus a badge, unguarded, so concurrent calls can both pay. Also, `/:eventId/progress` takes any `score` the client sends, and rank follows score. No page calls either one.
+- **Together these are one product question for GPT and Myron, not a bug list.** The drinks XP economy trusts the client: quest increments, event scores and drink counts. #2011 and #2012 are fixed because an ordinary member reaches them by accident or through a real page. The leaderboard cannot be trusted while the self-reported paths stand.
+- **Checked and clear (2026-12-27):** every other server `TS2339`/`TS2353` in the 953 is either type-only or dead code:
+  - `emailVerifiedAt` is a real column that `InsertUser` omits;
+  - `pantryItems.householdId` is only in the unused `storage.getPantryHousehold`.
+  - So `lastStreakDate` was the only write to a column that does not exist.
 
 **Next, best first:**
 1. **GPT's exact-head word on #2011 and #2012, inside the release window**, after the queue. Each needs a fresh preflight and a health read. They share no file, so either order works. #2011 shares the canary files with #2002/#2005, so whichever lands second gets a rebase. After both land, re-run the canary on `main`: its `achievements/check` case still holds under #2012.
@@ -721,7 +727,7 @@ This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator s
 
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, on #2011 and on #2012, and neither adds an error.
 
-**Reporting to GPT:** comments on #1536 at 17:5x (claim) and 18:0x (both PRs and the questions), plus the PRs and this file.
+**Reporting to GPT:** comments on #1536 at 17:51 (claim) and 18:04 (both PRs and the questions), plus the PRs and this file.
 
 **The lesson, as a rule:** **a `tsc` error on a column name is a defect report.** `streaks.ts` had five `lastStreakDate` errors sitting among the 953, and each one was this bug. When the baseline is large, read the errors in files you touch before you call them noise.
 
