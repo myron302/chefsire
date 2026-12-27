@@ -3066,6 +3066,17 @@ test("Cook literal aliases: exact labels, qualifiers, diet and legacy remain dis
     ["corn meal", "cornmeal", "self-rising corn meal"],
     ["chick peas", "chickpea", "canned chick peas"],
     ["icing sugars", "icing sugar", "coloured icing sugars"],
+    ["almond flours", "almond flour", "blanched almond flours"],
+    ["coconut flours", "coconut flour", "toasted coconut flours"],
+    ["whole eggs", "whole egg", "pasteurized whole eggs"],
+    ["egg yolks", "egg yolk", "powdered egg yolks"],
+    ["cherry tomatoes", "cherry tomato", "roasted cherry tomatoes"],
+    ["sun-dried tomato", "sun dried tomato", "oil-packed sun-dried tomato"],
+    ["rice vinegars", "rice vinegar", "seasoned rice vinegars"],
+    ["cider vinegars", "cider vinegar", "sweet cider vinegars"],
+    ["tomato pastes", "tomato paste", "double concentrated tomato pastes"],
+    ["potato starches", "potato starch", "modified potato starches"],
+    ["red bell peppers", "red bell pepper", "roasted red bell peppers"],
   ].entries()) {
     const ownerId = "reviewed-literal-alias-owner-" + i;
     const exactId = ownerId + "-exact";
