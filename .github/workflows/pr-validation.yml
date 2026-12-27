@@ -216,6 +216,9 @@ jobs:
       # Until 2026-12-27 diagnostics answered the Maps key's length, and maps-script could only ever serve the server-side key.
       - name: The public Google key routes never serve the server key, fail closed without a browser key, and the maps say so plainly
         run: node server/scripts/run-ci-batch.mjs server/routes/google-key-exposure.test.ts client/src/pages/maps-unavailable.test.ts
+      # BiteMap's four Google proxies are public and billed per call; until 2026-12-27 nothing limited them, and two called Google keyless.
+      - name: BiteMap's Google proxies stay open to guests within a per-IP budget, and a refused call never reaches Google
+        run: node server/scripts/run-ci-batch.mjs server/routes/google-proxy-guard.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through

@@ -181,6 +181,9 @@ if (!PG_URL) {
     // maps-script was a 500 here ("GOOGLE_MAPS_API_KEY unset") until 2026-12-27: it now serves only a separate browser key and refuses
     // with a generic 503 without one (#1991, GPT's fail-closed decision; google-key-exposure G4/G5).
     "/api/google/maps-script": { status: 503, why: "no browser Maps key: fails closed, never serves the server key" },
+    // Photo and static map called Google with `key=` when no key was set, until 2026-12-27; they now refuse first (google-proxy-guard P4).
+    "/api/google/photo": { status: 503, why: "GOOGLE_MAPS_API_KEY unset: refuses before any Google request" },
+    "/api/google/staticmap": { status: 503, why: "GOOGLE_MAPS_API_KEY unset: refuses before any Google request" },
     "/api/payouts/connect-square": { status: 503, why: "Square not configured" },
     "/api/payments/square-config": { status: 503, why: "Square application or location id not configured; no stand-in ids since #1826 (2026-12-20)" },
     "/api/payouts/pending-balance": { status: 503, why: "no verified transfer provider (PAYOUT_ELIGIBILITY_UNVERIFIABLE)" },

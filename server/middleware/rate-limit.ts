@@ -191,3 +191,32 @@ export const collectionPromoValidationLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many promo code attempts. Please try again shortly." },
 });
+
+/*
+ * BiteMap's Google proxies (/api/google/search, /:placeId/details, /photo, /staticmap). Each call is a billed Google request on the
+ * server key, and they are open to guests on purpose (BiteMap is signed-out discovery), so until 2026-12-27 anyone could spend on that
+ * key through them without limit. Per IP, generous enough for a person: the search box searches on every keystroke (each a search plus
+ * a geocode), and a results page loads up to 60 photos. GPT's scope (#1536, 2026-12-27 07:38 UTC): a throttle with the existing limiter,
+ * guest discovery preserved, no sign-in gate.
+ *
+ * Keyed on `req.ip`, which under the default TRUST_PROXY (one hop) is the X-Forwarded-For entry the nearest proxy appended, so a client
+ * cannot choose it; IPv6 is grouped per /56 (google-proxy-guard P5/P6). Limits: the store is in memory, so each Node process counts on
+ * its own and a restart resets it; and a caller spread over many addresses is not bounded in total. These are per-client ceilings, not
+ * a spend cap: Google Cloud's own quotas on the key are what bound the total.
+ */
+export const GOOGLE_SEARCH_LIMIT_PER_15_MIN = 150;
+export const GOOGLE_IMAGE_LIMIT_PER_15_MIN = 600;
+export const googleSearchLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: GOOGLE_SEARCH_LIMIT_PER_15_MIN,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "rate_limited", message: "Too many map searches. Please try again in a few minutes." },
+});
+export const googleImageLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: GOOGLE_IMAGE_LIMIT_PER_15_MIN,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "rate_limited", message: "Too many map images. Please try again in a few minutes." },
+});
