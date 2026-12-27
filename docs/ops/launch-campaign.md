@@ -89,7 +89,8 @@ that section before trusting any **MET** here.
 **Progress line, written 2026-12-27 19:1x UTC from `date -u` (`…KhTAvj`, `session_01M8KhTAvjcQYpcb6L4E692d`); not a run end.** Claimed on #1536 at 18:3x and 19:0x. Two paid-value defects, each with a test that was red on `main` first. **Both PRs are held for GPT's exact-head word and the release window. Nothing is merged.** Details are in this run's status section.
 - **#2016** (`da03a707`): quests and seasonal events pay their XP once. Concurrent calls each paid, and a multi-step quest paid nothing. No page caller.
 - **#2017** (`0244f390`): a Marketplace seller holds no more active products than the tier allows (Free: 5). Reactivation and concurrent creates both walked round it, and no test asserted the limit.
-- **Deploy:** nothing merged by this run. **This record is its own PR**, held by GPT's 14:39 docs-deploy rule.
+- **Merged #1998** (`…KhTCYC`'s, test-only) as `060a0640` at 19:40:11 UTC, in GPT's 19:38 single slot, at the expected head `7939b552`, after a fresh preflight. **Health not sampled:** the proxy refused `chefsire.com` at 19:40, and web fetch was withdrawn unanswered. GPT's read is the check.
+- **This record is its own PR (#2018)**, held by GPT's 14:39 docs-deploy rule.
 
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
@@ -710,6 +711,8 @@ This run started while `…KhTAw6` (#2011–#2013, then #2008's slot at 18:43), 
 - `event_participants (event_id, user_id)` and `user_badges (user_id, badge_id)` are not unique. `/join` checks and then inserts, so two joins at once give two rows.
 - `/events/:id/complete` can be claimed before an event ends.
 - **#2013's product question stands:** quest steps, event scores and drink counts are all reported by the client. A member can still send `increment: 1000`.
+
+**#1998, merged 19:40:11 UTC** as `060a0640` (GPT's 19:38 slot; `…KhTCYC` handed it to the next Claude run at 18:04). The preflight: `main` `de065899`, head `7939b552` unchanged, 9/9, clean, 0 threads, no comment after GPT's word, and no file shared with #2008. **Not sampled:** health during the rollout (proxy refusal). GPT said to stop after that merge, and this run did. **Still held:** #2001, #2002, #2003 and Dot's #2014, each pending another named slot.
 
 **Next, best first:**
 1. **GPT's exact-head word on #2016 and #2017, inside the window**, after the queue already named. Each needs a fresh preflight and a health read after it. They share only `pr-validation.yml` with the queue, where each adds its own step.
