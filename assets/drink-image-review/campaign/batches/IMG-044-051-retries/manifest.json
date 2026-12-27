@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "batch": "IMG-044-051-retries",
+  "owner_publication_approval": "pending",
+  "integration": "review_only",
+  "paid_api_requests": 0,
+  "accepted_count": 10,
+  "generated_count": 10,
+  "recipe_source_commit": "2f7b396cebfef7c73f6b13d737d2105d0857161d",
+  "generation_plan": "assets/drink-image-review/campaign/generation-plan.json",
+  "quality_rules": "assets/drink-image-review/campaign/next-ten-review-plan.json",
+  "previous_review_pr": 1712,
+  "duplicate_review": {
+    "exact_hash_collisions": 0,
+    "historical_perceptual_hash_count": 46,
+    "difference_hash_comparisons": 505,
+    "threshold": 8,
+    "flags": []
+  },
+  "images": [
+    {
+      "id": "IMG-044",
+      "subject": "Egg Protein",
+      "destination": "client/public/images/drinks/protein-shakes/egg-protein.webp",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/egg.ts",
+        "sha256": "54ecddb6071ec2ede31d53221a9b45032a34dae4f4d2713498ce990ec19c2d76",
+        "recipe": "Classic Egg White Power"
+      },
+      "review": "Classic Egg White Power. Oat-beige textured shake in a plain capped shaker, with banana, oats and cinnamon beside it. All three props are in the source recipe.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "eccd5da706556a2e0d2551091a1ef1432db1751e890d23ea8d7fb446bf5cc82d",
+        "source_direction": "A pale oat-beige egg-white protein smoothie made with banana, rolled oats, almond milk, and cinnamon in a matte unbranded clear sports shaker. A few rolled oats and half a banana beside it, no raw eggs, no topping. Morning sidelight on cool slate.",
+        "submitted_prompt_sha256": "797681d0943dc36886addd51077303dc6e57e00c77c0b822abfc44186c3112de",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "b6dcf27246055dd471c6072a1d76672ee372420e38777bc419f2d64babe5b6f8"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-044.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 146026,
+        "sha256": "c3b1c60678a7209739c7451c8b8f6f5952c4c9f063aaf46eec2538dda4f3bd5d",
+        "dhash": "b3d36d0f0f296c37"
+      }
+    },
+    {
+      "id": "IMG-045",
+      "subject": "Plant-Based",
+      "destination": "client/public/images/drinks/protein-shakes/plant-based.webp",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/plant-based.ts",
+        "sha256": "23eca675c918c8b38acfe8e4a80ab49c248431f015f3e335c8cca5ef9e3ac5c5",
+        "recipe": "Pea Power Green Machine"
+      },
+      "review": "Pea Power Green Machine. Light green shake in a plain gray-lidded shaker with pea powder and spinach as source-matched props.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "a5515b3cd5e5c3d070addfcbda7e6d9d01a5740b891c56a4fc96454fc75ed459",
+        "source_direction": "A pale spring-green pea-protein shake with spinach, banana, almond milk, vanilla and mint, in a clear unbranded sports shaker with a simple pale-gray lid. A small ceramic spoon of plain pea protein and a few baby spinach leaves off to the side. Smooth bare surface, no garnish. Soft light on pale ash wood.",
+        "submitted_prompt_sha256": "e4267ac04de27f8070fa25a6937121503a9f9bb0c9e17d8928ed850f2ec2dc96",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "a5e6b29c882ef77f93670b50e65d42babcc7e3f65b2254f9bb49e14fd87ceb24"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-045.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 124194,
+        "sha256": "9a6d5ee91eb0b0a1dc426f40e00347c7733cb73085dea986f1aa32360594acbc",
+        "dhash": "1032363252c2b092"
+      }
+    },
+    {
+      "id": "IMG-046",
+      "subject": "Whey Protein",
+      "destination": "client/public/images/drinks/protein-shakes/whey-protein.webp",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/whey.ts",
+        "sha256": "3b4539d9a985bb34ef1b34bef0a1b17c7ab2352ceec01b3ed6f3cd46308f9740",
+        "recipe": "Classic Vanilla Post-Workout"
+      },
+      "review": "Classic Vanilla Post-Workout. Pale, lightly aerated vanilla whey in a tall glass with a plain metal scoop of powder and no topping.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "d1f1c64e138db638e5f01a5541dc7ec1e638369cf2af1eb62af4e3dd59c32c06",
+        "source_direction": "A light off-white vanilla whey isolate shake blended with unsweetened almond milk, vanilla extract, and ice, in a tall clear straight-sided glass on cool blue-gray concrete. A small plain stainless measuring scoop with white whey powder beside the glass. No toppings, beans, pods, fruit, cream or syrup; ample breathing room.",
+        "submitted_prompt_sha256": "36367927457f40fe8e12af72fae79a47e38bf48d6360966f486b26e971c0fae4",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "f8bf50e5011012a9dd1bf2107e6917a17a3564faf59722097df4c7010c0fe725"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-046.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 178186,
+        "sha256": "b5c299f5f86fe45b39838ca4e4e2098df14d4e13c10f6ceef58a912c782e605c",
+        "dhash": "6ccdcf4f9f6f6ebc"
+      }
+    },
+    {
+      "id": "IMG-047",
+      "subject": "Berry Smoothies",
+      "destination": "client/public/images/drinks/smoothies/berry-smoothies.webp",
+      "source": {
+        "path": "client/src/data/drinks/smoothies/berry.ts",
+        "sha256": "4d9764843e1f2d5e9fa0801157e64d28838d676ec44987101fe1153e18f2311e",
+        "recipe": "Blueberry Bliss"
+      },
+      "review": "Blueberry Bliss. Deep purple smoothie in a rounded tumbler with blueberries and cashews beside it and a bare top.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "2dee3db1f2c8e1b1bc32174be29ef7d2275532928e9a315bb737dffefb932aa9",
+        "source_direction": "Deep blueberry-purple smoothie made with blueberries, coconut milk, cashews, chia and ice. Serve in a stemless rounded tumbler with a clean unadorned surface, a few loose blueberries and a plain pinch bowl of cashews on the table. Moody slate-blue setting, no other fruit or leaves.",
+        "submitted_prompt_sha256": "4e0b257dd9cd56179f4909044bebaba74364a6e4d82f9f145df68b862e7ef2f0",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "905b48dfd3d4e1b4610d14576294e6eff2963a8b0c3410af0a6b8e73c62ea2de"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-047.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 201102,
+        "sha256": "676f6919a4d1a11be7866c700e8a95d5a4b2cdd7c2855403a6c6ca36dd393e18",
+        "dhash": "0dce1e7959d9de6f"
+      }
+    },
+    {
+      "id": "IMG-048",
+      "subject": "Breakfast Smoothies",
+      "destination": "client/public/images/drinks/smoothies/breakfast-smoothies.webp",
+      "source": {
+        "path": "client/src/pages/drinks/data/smoothies.ts",
+        "sha256": "1b07fff8a6d21159beffed41fa6179be6614cdc6be1ac76ae90e8e442b45ff4e",
+        "recipe": "Power Morning Fuel"
+      },
+      "review": "Power Morning Fuel. Mauve breakfast smoothie in a handled glass with steel-cut oats and banana on the counter and no added topping.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "2cde65964463c89a68facbb42e0810005315c43dd3852b411146e6c92ff5cb32",
+        "source_direction": "Thick light mauve breakfast smoothie with steel-cut oats, Greek yogurt, banana, berries, almond butter and chia. Serve in a wide clear breakfast tumbler with a handle, bare top. Show a small bowl of steel-cut oats and an unpeeled banana to the side, no extra garnish, warm early window light.",
+        "submitted_prompt_sha256": "970c9a90e0191a577424929034821c79376aa628062bb94eea75793dcb534bcb",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "cf404e133230c884d8d0f5056d6b871db9c81e026506e8f790bb2c2e11ce2f2e"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-048.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 176474,
+        "sha256": "b384f4e2ca636b67a8df8da09002159dba4dd44b82b0dee8af42a6423839332b",
+        "dhash": "0106a3b574b2b284"
+      }
+    },
+    {
+      "id": "IMG-049",
+      "subject": "Dessert Smoothies",
+      "destination": "client/public/images/drinks/smoothies/dessert-smoothies.webp",
+      "source": {
+        "path": "client/src/pages/drinks/data/smoothies.ts",
+        "sha256": "1b07fff8a6d21159beffed41fa6179be6614cdc6be1ac76ae90e8e442b45ff4e",
+        "recipe": "Chocolate Brownie Bliss"
+      },
+      "review": "Chocolate Brownie Bliss. Thick cocoa-brown smoothie in a fluted fountain glass with dates and cocoa beside it and no extra dessert toppings.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "86b5140602b37078e018b2d86a5a87a638b51cb19e91668155b5c72415804ba7",
+        "source_direction": "An indulgent dark cocoa-brown dessert smoothie from blended cocoa, banana, Greek yogurt, almond butter, dates and vanilla. One tall fluted glass with a completely plain smooth surface; two dates and a plain bowl of cocoa on the side. Dark warm wood. No brownie pieces, syrup, cream, chocolate shavings or garnish.",
+        "submitted_prompt_sha256": "6f31316efbb7f6a409fe41a5c62aa689bd1dfb64f45e22dd55f738e28ee74400",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "831065bc48092c0b332eb6b5db4874b66b8e32e82f8c6d18425558e7b6518158"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-049.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 155228,
+        "sha256": "5be4c1c7b610631e14b33a7d765c94db6a6b3a99e340c6bfe067533edd452966",
+        "dhash": "4c4ca42625090c0c"
+      }
+    },
+    {
+      "id": "IMG-050",
+      "subject": "Detox Smoothies",
+      "destination": "client/public/images/drinks/smoothies/detox-smoothies.webp",
+      "source": {
+        "path": "client/src/data/drinks/smoothies/detox.ts",
+        "sha256": "656631987714c88196fa61ccb826e4409aaddabb20761a5f04cde8e911c4ceba",
+        "recipe": "Golden Turmeric Smoothie"
+      },
+      "review": "Golden Turmeric Smoothie. Golden mango-and-turmeric color, low clear tumbler, only mango and turmeric props, with a bare top.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "8f6be696f225788709c62de7b09763eb9fafc4e969513bd35c004730a70c1091",
+        "source_direction": "One golden-yellow smoothie blended from mango, banana, turmeric, cinnamon, coconut milk and ice. Serve in a low wide clear tumbler with a bare top; a few mango cubes and a tiny ceramic dish of ground turmeric on the table. Pale blue ceramic and bright window light. No extra fruit, leaves or health claims.",
+        "submitted_prompt_sha256": "e79d27690011474b884a8e31a07a9999fdad559c19c9fa01e97b821f4ad596e3",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "96326e2e6b3fa2739d54c7b7f252f84821dde9b195043da9e508a92aa3ee6e14"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-050.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 130570,
+        "sha256": "31ecb2fd4f910b355553fbae2caac7b9a724dfbee193d26f2b80c5e69656b2c0",
+        "dhash": "ebcc7362e6a2d0c3"
+      }
+    },
+    {
+      "id": "IMG-051",
+      "subject": "Green Superfood",
+      "destination": "client/public/images/drinks/smoothies/green-superfood.webp",
+      "source": {
+        "path": "client/src/pages/drinks/data/smoothies.ts",
+        "sha256": "1b07fff8a6d21159beffed41fa6179be6614cdc6be1ac76ae90e8e442b45ff4e",
+        "recipe": "Ultimate Green Goddess"
+      },
+      "review": "Ultimate Green Goddess. Leafy-green blend in a footed clear glass. Kale, cucumber and mint are in the recipe and remain off the glass.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "4b000cc89915f8318df6606362bc987e3dc9977c83273d4a90a4382723726f9f",
+        "source_direction": "One dark leafy-green smoothie blended from spinach, kale, green apple, cucumber, spirulina, lemon juice, coconut water and mint, in a footed clear glass. Flat bare top with no garnish. A cucumber cross-section and kale on the table, a restrained forest-green setting with clean sidelight. No protein powder or other fruit.",
+        "submitted_prompt_sha256": "ad0765c74fa1292ab06f15cbfdd630890128cd0b632695afb7704969988763f4",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "74a8a4a13e3e156b2593b91a5cebf6378472847116eb44cfa4dc2323e715d4cf"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-051.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 147066,
+        "sha256": "505610532d6f625efbe487396da3b3db8af74a54f306da34ac402b28a83df13d",
+        "dhash": "cfdf5f5e582a6e4f"
+      }
+    },
+    {
+      "id": "IMG-037",
+      "subject": "Lattes & Cappuccinos",
+      "destination": "client/public/images/drinks/caffeinated/lattes-and-cappuccinos.webp",
+      "source": {
+        "path": "client/src/data/drinks/caffeinated/lattes.ts",
+        "sha256": "da7cb7627275f703120be01e9040c8f5e896e95b8590ec3d4afe78ad5522743b",
+        "recipe": "Classic Latte and Cappuccino"
+      },
+      "review": "Retry accepted. The foreground latte shows milk rosetta art. The background cappuccino has plain milk foam with no powdered topping.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "67557aa860858b97bab362a283365d2436fe70350ab8f5dd39f677c17db6168f",
+        "source_direction": "Recipe correction: in the softly blurred background, the cappuccino has white milk foam with absolutely no cocoa, cinnamon, powder, sprinkles, or dusting. The foreground rosetta uses milk microfoam only. Both cups have completely bare foam aside from the latte art.",
+        "submitted_prompt_sha256": "36abbfd6076531722bb1e753b54ee81c1964b5b831c71f4c578456b3f759236f",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "4cc374f5ab4ad72b7729254fa62a0db8fb9527cf5ab8547771d1ea6ebe716c5d"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-037.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 174564,
+        "sha256": "881b5227412d3825e425971f965fd46fbf23f1c01e77b7c3a5be4b8f391df534",
+        "dhash": "39254c4c45c182c2"
+      }
+    },
+    {
+      "id": "IMG-043",
+      "subject": "Collagen",
+      "destination": "client/public/images/drinks/protein-shakes/collagen.webp",
+      "source": {
+        "path": "client/src/data/drinks/protein-shakes/collagen.ts",
+        "sha256": "1e340f1a073a2b0c0f564b0c4b543c0059cc586dce79133b1c4751058d908588",
+        "recipe": "Beauty Boost Berry"
+      },
+      "review": "Retry accepted. Smooth berry-pink drink in a straight tumbler, frozen mixed berries and pale collagen powder beside it. The top is bare and there is no mint.",
+      "status": "accepted_for_review",
+      "generation": {
+        "provider": "OpenAI ChatGPT image generation",
+        "model": null,
+        "date": "2026-12-13",
+        "request_count": 1,
+        "saved_prompt_sha256": "8085795df806462ab468b83dc8a0fbeff9bc81caae26c6d2ab0b4b3d0cc2be97",
+        "source_direction": "Recipe correction: keep the shake top entirely bare and smooth, with no mint, leaves, flowers, herb garnish, or berries on the glass. Show only the loose hulled berries and bowl of powder on the side. No mint anywhere.",
+        "submitted_prompt_sha256": "8e1cea5798454c552dae2a2020d39d14b179af2be048b7f2451e64ea9c5c769d",
+        "original_format": "PNG",
+        "original_dimensions": [
+          1536,
+          1024
+        ],
+        "original_sha256": "776ab132677ec09735b7a0bbe6239451036eb75e7ca9cc02b743a9f5b700edad"
+      },
+      "output": {
+        "filename": "assets/drink-image-review/campaign/batches/IMG-044-051-retries/IMG-043.webp",
+        "format": "WEBP",
+        "dimensions": [
+          1536,
+          1024
+        ],
+        "size_bytes": 168852,
+        "sha256": "c3a51939eedf96a750b74a181b7461c7adda8d38bd0e15782b0fa4228a40cae6",
+        "dhash": "262b59d979dbc64b"
+      }
+    }
+  ]
+}
