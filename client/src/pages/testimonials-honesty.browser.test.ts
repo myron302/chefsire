@@ -79,6 +79,12 @@ const REMOVED = [
   /qualified couples/i,
   /premium vendors get priority processing/i,
   /will respond within/i,
+  // GPT's 04:39 UTC note and Greptile on #1987: two form tips with invented results, a deposit promise beside "payments are not available
+  // yet", and a paid-plan guarantee while billing is switched off.
+  /2× more clicks/i,
+  /3× more quote requests/i,
+  /deposits collected automatically/i,
+  /money-back guarantee/i,
 ];
 
 // The shape of a hard-coded testimonial, whatever its names.
