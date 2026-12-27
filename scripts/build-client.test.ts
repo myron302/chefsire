@@ -18,7 +18,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { spawn } from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -26,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { sendSpaShell } from "../server/lib/spa-shell";
 // @ts-expect-error -- a plain .mjs module with no type declarations
-import { buildClientAtomically, LOCK_NAME, REQUIRED_FILES } from "./build-client.mjs";
+import { buildClientAtomically, REQUIRED_FILES } from "./build-client.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
@@ -181,13 +180,20 @@ for (const name of REQUIRED_FILES as string[]) {
   });
 }
 
-test("C4: leftovers of an interrupted run are cleared, and a first build (no live directory yet) works", () => {
+/** The pid of a process that has exited: a run directory named after it belongs to a build that is gone. */
+async function deadPid() {
+  const p = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((r) => p.on("exit", r));
+  return p.pid as number;
+}
+
+test("C4: leftovers of a run that is gone are cleared, and a first build (no live directory yet) works", async () => {
   const distDir = scratchDist();
-  writeBuild(path.join(distDir, ".public-next"), "stale");
-  writeBuild(path.join(distDir, ".public-prev"), "stale");
+  const gone = await deadPid();
+  writeBuild(path.join(distDir, `.public-next-${gone}-1`), "stale");
+  writeBuild(path.join(distDir, `.public-prev-${gone}-1`), "stale");
   buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) });
   assert.match(liveIndex(distDir), /SHELL new/);
-  assert.ok(!fs.existsSync(path.join(distDir, "public", "assets", "index-stale.js")), "the stale staging build was not swapped in");
   assert.deepEqual(fs.readdirSync(distDir), ["public"]);
   fs.rmSync(path.join(distDir, "public"), { recursive: true });
   buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "first"), true) });
@@ -195,12 +201,15 @@ test("C4: leftovers of an interrupted run are cleared, and a first build (no liv
   fs.rmSync(distDir, { recursive: true, force: true });
 });
 
-test("C4b: a run that died between its two renames is recovered: the previous build goes back live before the next build, even if that build fails", () => {
+test("C4b: a run that died between its two renames is recovered: its backup goes back live before the next build, even if that build fails", async () => {
   const distDir = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-"));
-  writeBuild(path.join(distDir, ".public-prev"), "lastgood"); // dist/public itself is missing
+  const gone = await deadPid();
+  writeBuild(path.join(distDir, `.public-prev-${gone}-1`), "older");
+  fs.utimesSync(path.join(distDir, `.public-prev-${gone}-1`), new Date(1000), new Date(1000));
+  writeBuild(path.join(distDir, `.public-prev-${gone}-2`), "lastgood"); // dist/public itself is missing
   assert.throws(() => buildClientAtomically({ distDir, build: () => false }), /client build failed/);
-  assert.match(liveIndex(distDir), /SHELL lastgood/);
-  assert.ok(!fs.existsSync(path.join(distDir, ".public-prev")));
+  assert.match(liveIndex(distDir), /SHELL lastgood/, "the newest backup is the one restored");
+  assert.deepEqual(fs.readdirSync(distDir), ["public"]);
   fs.rmSync(distDir, { recursive: true, force: true });
 });
 
@@ -210,72 +219,47 @@ test("C5: `npm run build:client` is this script, and `npm run build` still runs 
   assert.match(pkg.scripts.build, /npm run build:client/);
 });
 
-/** A real process that is still running, holding `lockDir` as build-client's lock does. */
-function holdLock(lockDir: string) {
-  const p = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
-  fs.mkdirSync(lockDir);
-  fs.writeFileSync(path.join(lockDir, "pid"), String(p.pid));
-  return p;
+/** A real process that is still running, standing in for another build in progress. */
+function otherBuild() {
+  return spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
 }
 
-test("L1: a second build while another holds the lock is refused, and touches neither the live site nor the first build's work", () => {
+test("L1: a build that is still running keeps its staging and backup: a concurrent build neither deletes nor restores them", () => {
   const distDir = scratchDist();
-  const holder = holdLock(path.join(distDir, LOCK_NAME));
-  writeBuild(path.join(distDir, ".public-next"), "first-build-in-progress");
+  const other = otherBuild();
+  const theirNext = path.join(distDir, `.public-next-${other.pid}-1`);
+  const theirPrev = path.join(distDir, `.public-prev-${other.pid}-1`);
+  writeBuild(theirNext, "theirs-in-progress");
+  writeBuild(theirPrev, "theirs-backup");
   try {
-    assert.throws(() => buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "second"), true) }), /another client build \(pid \d+\)/);
-    assert.match(liveIndex(distDir), /SHELL old/);
-    assert.match(fs.readFileSync(path.join(distDir, ".public-next", "index.html"), "utf8"), /first-build-in-progress/);
+    buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "mine"), true) });
+    assert.match(liveIndex(distDir), /SHELL mine/);
+    assert.match(fs.readFileSync(path.join(theirNext, "index.html"), "utf8"), /theirs-in-progress/);
+    assert.match(fs.readFileSync(path.join(theirPrev, "index.html"), "utf8"), /theirs-backup/);
+    // With the live directory missing (they are mid-swap), their backup is theirs to put back, not ours.
+    fs.rmSync(path.join(distDir, "public"), { recursive: true });
+    buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "mine-again"), true) });
+    assert.match(liveIndex(distDir), /SHELL mine-again/);
+    assert.ok(fs.existsSync(theirPrev));
   } finally {
-    holder.kill();
+    other.kill();
     fs.rmSync(distDir, { recursive: true, force: true });
   }
 });
 
-test("L2: a lock left by a build that was killed is taken over, so a crash cannot block every later deploy", async () => {
+test("L2: two real builds at once both finish with a complete build live, and nothing is left behind", async () => {
   const distDir = scratchDist();
-  const dead = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
-  await new Promise((r) => dead.on("exit", r));
-  fs.mkdirSync(path.join(distDir, LOCK_NAME));
-  fs.writeFileSync(path.join(distDir, LOCK_NAME, "pid"), String(dead.pid));
-  buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) });
-  assert.match(liveIndex(distDir), /SHELL new/);
-  assert.deepEqual(fs.readdirSync(distDir), ["public"], "the lock is released");
-  fs.rmSync(distDir, { recursive: true, force: true });
-});
-
-test("L3: taking over a dead build's lock never deletes a lock another build has just taken", async () => {
-  const distDir = scratchDist();
-  const dead = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
-  await new Promise((r) => dead.on("exit", r));
-  const lock = path.join(distDir, LOCK_NAME);
-  const pidFile = path.join(lock, "pid");
-  fs.mkdirSync(lock);
-  fs.writeFileSync(pidFile, String(dead.pid));
-  // The race: this build reads the dead pid, and before it moves the lock aside another build has replaced it with its
-  // own. Simulated by rewriting the pid file right after this build's first read of it. The script imports node:fs by
-  // name, so the patch is published to ESM importers with syncBuiltinESMExports.
-  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
-  const realRead = fs.readFileSync;
-  let reads = 0;
-  const patched = function (this: unknown, ...args: unknown[]) {
-    const out = (realRead as (...a: unknown[]) => unknown).apply(this, args);
-    if (String(args[0]) === pidFile && ++reads === 1) fs.writeFileSync(pidFile, String(holder.pid));
-    return out;
-  };
-  const setRead = (fn: unknown) => {
-    (fs as unknown as { readFileSync: unknown }).readFileSync = fn;
-    syncBuiltinESMExports();
-  };
-  setRead(patched);
-  try {
-    assert.throws(() => buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) }), /took over .* first/);
-    assert.equal(reads >= 1, true, "the race was not exercised");
-    assert.equal(realRead(pidFile, "utf8"), String(holder.pid), "the other build's lock is still in place");
-    assert.match(liveIndex(distDir), /SHELL old/);
-  } finally {
-    setRead(realRead);
-    holder.kill();
-    fs.rmSync(distDir, { recursive: true, force: true });
-  }
+  const signalA = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-signal-"));
+  const signalB = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-signal-"));
+  // No one probes, so release both handshakes up front; the two writers then overlap freely.
+  fs.writeFileSync(path.join(signalA, "probed"), "");
+  fs.writeFileSync(path.join(signalB, "probed"), "");
+  const [a, b] = await Promise.all([runChildBuild(distDir, signalA, "swap"), runChildBuild(distDir, signalB, "swap")]);
+  // Each swap is two renames; if both builds reach them in the same instant, one rename finds the other's build already
+  // live and that run exits 1 without touching it. The site is complete either way, which is what this holds.
+  assert.ok([a, b].includes(0) && [a, b].every((code) => code === 0 || code === 1), `exit codes ${a}, ${b}`);
+  for (const name of REQUIRED_FILES as string[]) assert.ok(fs.existsSync(path.join(distDir, "public", name)), `${name} is live`);
+  assert.equal(fs.readdirSync(path.join(distDir, "public", "assets")).length, 200, "one whole build is live, not a mixture");
+  assert.deepEqual(fs.readdirSync(distDir), ["public"]);
+  for (const d of [distDir, signalA, signalB]) fs.rmSync(d, { recursive: true, force: true });
 });

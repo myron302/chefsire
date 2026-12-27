@@ -12,7 +12,7 @@
 // candidate for the brief 500s recorded after every merge to main on 2026-12-27 (05:20, 06:20, 08:50 ET); Plesk's
 // logs decide whether it is the only one.
 //
-// After this change the live directory is never emptied. The new build is written to dist/.public-next (not under the
+// After this change the live directory is never emptied. The new build is written to dist/.public-next-<pid>-<time> (not under the
 // web root, so nothing serves it half-written), checked for the files the app and Apache need, and only then swapped
 // in. The only gap left is between two rename() calls on the same filesystem. A build that fails leaves the live site
 // exactly as it was; before, a build that failed during its write left the site empty until someone rebuilt it.
@@ -21,7 +21,7 @@
 // 404 for its old chunk names, as server/app.ts intends), and anything placed in dist/public by hand is still
 // replaced on every build, as emptyOutDir already did.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,20 +29,21 @@ import { fileURLToPath } from "node:url";
 export const REQUIRED_FILES = ["index.html", "ops.html", ".htaccess"];
 
 /**
- * Build into `<dist>/.public-next`, verify it, then swap it into `<dist>/public`.
+ * Build into `<dist>/.public-next-<pid>-<time>`, verify it, then swap it into `<dist>/public`.
  * `build(stagingDir)` must write a complete client build into `stagingDir` and return true on success.
  * Returns { swapped: true } or throws; on any throw the live directory has not been touched.
+ *
+ * Concurrency (Greptile and Codex on #2008): every run names its own staging and backup directories after its pid, so
+ * two builds at once (a manual build during a deploy, two deploys close together) never delete each other's work. There
+ * is no lock to be left behind by a killed build and block later deploys. Each swap renames whatever is live at that
+ * moment aside and its own build in; the last swap wins, and every swap leaves a complete build live.
+ * A leftover is removed only when the pid in its name is no longer running. The failure mode of a reused pid is a
+ * leftover kept for one more run, never a deletion.
  */
-export function buildClientAtomically({ distDir, build, log = () => {} }) {
-  const release = acquireBuildLock(distDir);
-  try {
-    return buildAndSwap({ distDir, build, log });
-  } finally {
-    release();
-  }
-}
+const RUN_DIR = /^\.public-(next|prev)-(\d+)-\d+$/;
 
 function pidIsAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -51,87 +52,65 @@ function pidIsAlive(pid) {
   }
 }
 
-/**
- * One build at a time per dist directory: a second build (say, a manual one during a deploy) would otherwise treat the
- * first one's staging and backup directories as leftovers and delete them. The lock is a directory (mkdir is atomic)
- * holding the owner's pid. A lock whose pid is no longer running -- a build that was killed -- is taken over, so a
- * crash can never block every later deploy. A lock with no pid yet is a build that is just starting, unless it is
- * over a minute old.
- */
-export const LOCK_NAME = ".build-client.lock";
-function acquireBuildLock(distDir) {
-  mkdirSync(distDir, { recursive: true });
-  const lock = path.join(distDir, LOCK_NAME);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      mkdirSync(lock);
-      writeFileSync(path.join(lock, "pid"), String(process.pid));
-      return () => rmSync(lock, { recursive: true, force: true });
-    } catch (error) {
-      if (error?.code !== "EEXIST") throw error;
-      let pid = NaN;
-      try {
-        pid = Number(readFileSync(path.join(lock, "pid"), "utf8"));
-      } catch {}
-      const starting = !Number.isInteger(pid) && Date.now() - statSync(lock).mtimeMs < 60_000;
-      if (starting || (Number.isInteger(pid) && pidIsAlive(pid))) {
-        throw new Error(`another client build (${Number.isInteger(pid) ? `pid ${pid}` : "starting"}) holds ${lock}; dist/public was left unchanged`);
-      }
-      // Its owner is gone. Take it over by renaming it aside, then check that what was moved is still that dead owner's
-      // lock: another build may have taken it over first and made a fresh one, which must be put back, not deleted.
-      const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
-      try {
-        renameSync(lock, aside);
-      } catch (renameError) {
-        if (renameError?.code === "ENOENT") continue; // someone else moved it first; try mkdir again
-        throw renameError;
-      }
-      let movedPid = NaN;
-      try {
-        movedPid = Number(readFileSync(path.join(aside, "pid"), "utf8"));
-      } catch {}
-      if (movedPid !== pid && !(Number.isNaN(movedPid) && Number.isNaN(pid))) {
-        try {
-          renameSync(aside, lock);
-        } catch {}
-        throw new Error(`another client build took over ${lock} first; dist/public was left unchanged`);
-      }
-      rmSync(aside, { recursive: true, force: true });
-    }
-  }
-  throw new Error(`could not take ${lock}; dist/public was left unchanged`);
+/** Run directories in `distDir` whose owner is gone, newest first. */
+function abandonedRunDirs(distDir) {
+  return readdirSync(distDir)
+    .map((name) => ({ name, match: RUN_DIR.exec(name) }))
+    .filter(({ match }) => match && Number(match[2]) !== process.pid && !pidIsAlive(Number(match[2])))
+    .map(({ name, match }) => ({ name, kind: match[1], full: path.join(distDir, name), mtime: statSync(path.join(distDir, name)).mtimeMs }))
+    .sort((x, y) => y.mtime - x.mtime);
 }
 
-function buildAndSwap({ distDir, build, log }) {
+export function buildClientAtomically({ distDir, build, log = () => {} }) {
+  mkdirSync(distDir, { recursive: true });
   const live = path.join(distDir, "public");
-  const staging = path.join(distDir, ".public-next");
-  const previous = path.join(distDir, ".public-prev");
+  const stamp = `${process.pid}-${Date.now()}`;
+  const staging = path.join(distDir, `.public-next-${stamp}`);
+  const previous = path.join(distDir, `.public-prev-${stamp}`);
 
-  // A run that died between its two renames left no live directory and the last good build in .public-prev: put that
-  // back before anything else, so a failure below cannot leave the site with nothing.
-  if (!existsSync(live) && existsSync(previous)) {
-    renameSync(previous, live);
-    log(`[build-client] restored the previous build into ${live} (an earlier run was interrupted mid-swap)`);
+  // A run that died between its two renames left no live directory and the last good build in its backup: put the
+  // newest such backup back before anything else, so a failure below cannot leave the site with nothing. A backup of a
+  // build that is still running is that build's to put back, so it is left alone.
+  if (!existsSync(live)) {
+    const backup = abandonedRunDirs(distDir).find((d) => d.kind === "prev");
+    if (backup) {
+      try {
+        renameSync(backup.full, live);
+        log(`[build-client] restored the previous build into ${live} (an earlier run was interrupted mid-swap)`);
+      } catch (error) {
+        if (!["ENOTEMPTY", "EEXIST", "ENOENT"].includes(error?.code)) throw error; // another run restored or swapped first
+      }
+    }
   }
-  // Leftovers from an interrupted earlier run. Neither is served: both sit outside the web root.
-  rmSync(staging, { recursive: true, force: true });
-  rmSync(previous, { recursive: true, force: true });
+  // Leftovers of runs that are gone. None is served: all sit outside the web root.
+  for (const d of abandonedRunDirs(distDir)) rmSync(d.full, { recursive: true, force: true });
 
-  if (!build(staging)) throw new Error("client build failed; dist/public was left unchanged");
-
-  const missing = REQUIRED_FILES.filter((name) => !existsSync(path.join(staging, name)) || !statSync(path.join(staging, name)).isFile());
-  if (missing.length) {
+  try {
+    if (!build(staging)) throw new Error("client build failed; dist/public was left unchanged");
+    const missing = REQUIRED_FILES.filter((name) => !existsSync(path.join(staging, name)) || !statSync(path.join(staging, name)).isFile());
+    if (missing.length) throw new Error(`client build is missing ${missing.join(", ")}; dist/public was left unchanged`);
+  } catch (error) {
     rmSync(staging, { recursive: true, force: true });
-    throw new Error(`client build is missing ${missing.join(", ")}; dist/public was left unchanged`);
+    throw error;
   }
 
   // The swap. Between these two calls dist/public does not exist; nothing else is done between them.
-  const hadLive = existsSync(live);
-  if (hadLive) renameSync(live, previous);
+  let hadLive = true;
+  try {
+    renameSync(live, previous);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    hadLive = false; // a first build, or another run is mid-swap: either way there is nothing of ours to back up
+  }
   try {
     renameSync(staging, live);
   } catch (error) {
-    if (hadLive) renameSync(previous, live); // put the old build back rather than leave no site at all
+    if (hadLive) {
+      try {
+        renameSync(previous, live); // put the old build back rather than leave no site at all
+      } catch {}
+    }
+    rmSync(staging, { recursive: true, force: true });
     throw error;
   }
   log(`[build-client] swapped the new build into ${live}`);
