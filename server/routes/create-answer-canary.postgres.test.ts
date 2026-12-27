@@ -226,12 +226,12 @@ const MEAL_PLANNER: Record<string, Create> = {
  * The wedding planner's member-owned writes (2026-12-27, `…KhTAdu`). Five are Premium or Elite only, so the caller starts their own
  * cardless trial through the real route first (`wedding/subscription/trial`, itself a create here). Each answers what it saved. The
  * quote request is the one that touches another member: the other member's vendor listing is submitted through the real route, with
- * the other member's own email as the business address, and then published; the answer names the vendor, so a listing serializer
- * that let `email`, or a join to its owner's `users` row, through would carry the other member's email or canary. Delivery is stubbed
+ * a business address of its own, and then published under that member; the answer names the vendor, so a listing serializer that let
+ * `email`, or a join to its owner's `users` row, through would carry the business address or the owner's email and canary. Delivery is stubbed
  * (below), so no mail is sent; the stub records that the vendor's address was handed to it.
  */
 /** The business address the quote's listing was given, so K6 can hold the delivery to exactly that one (Greptile on #2002). */
-const quoteListing = { email: "" };
+const quoteListing = { email: "", owner: "" };
 const weddingTrial = (tier: "premium" | "elite") => async (f: Fixture, call: Call) => {
   await call(f.caller, "/api/wedding/subscription/trial", { tier });
   return "";
@@ -258,7 +258,10 @@ const WEDDING: Record<string, Create> = {
     body: () => ({ tips: [{ id: "canary-tip", title: "Canary tip", detail: "d" }], actions: [{ id: "canary-act", label: "Canary action" }] }), names: () => '"canary-tip"' },
   "/api/wedding/vendor-quotes": { persisted: "SELECT count(*) FROM wedding_vendor_quotes WHERE id::text = $7 AND user_id = $1 AND vendor_id::text = $8 AND vendor_name = 'Other Canary Cakes'",
     prepare: async (f, call, fixture) => {
-      quoteListing.email = `${f.other}@test.invalid`;
+      // A business address of its own, not the owner's account email, so a delivery that joined `users` and mailed the owner is told
+      // apart (Codex on #2002). It is still `@test.invalid`, so K2 flags it in any answer, as it flags the owner's own address.
+      quoteListing.email = `${f.other}-business@test.invalid`;
+      quoteListing.owner = `${f.other}@test.invalid`;
       const listing = await call(f.other, "/api/wedding/vendor-listings", {
         businessName: "Other Canary Cakes", category: "bakery", city: "Hartford", state: "CT", email: quoteListing.email, agree: true });
       const id = String(listing?.listing?.id ?? "");
@@ -515,5 +518,6 @@ if (!PG_URL) {
     // Exactly the listing's own address: every fixture member's address has the same shape, so a pattern would pass a wrong one.
     assert.ok(quoteListing.email, "the quote's listing was never prepared");
     assert.equal(quoteMail[0].vendorTo, quoteListing.email);
+    assert.notEqual(quoteListing.email, quoteListing.owner, "the listing's address must differ from its owner's, or K6 cannot tell them apart");
   });
 }
