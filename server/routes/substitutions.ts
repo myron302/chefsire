@@ -680,6 +680,14 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
     ? { ...p, direct: p.direct.map(row => ({ ...row, ingredient: displayLabel })) } : p;
 
   const relatedFilter = and(sql`NOT (${sameSource})`, directOrRelated, tagged);
+  const rankRelatedWords = relatedPaged && /^[a-z]{3,12}$/.test(query);
+  const relatedWords = [...new Set([query, group?.normalized])]
+    .filter((word): word is string => typeof word === "string" && /^[a-z]{3,12}$/.test(word));
+  // No user-supplied regex syntax reaches this branch. Rank the already bounded
+  // old candidate set without changing eligibility, cap membership, or direct search.
+  const relatedWordPattern = rankRelatedWords
+    ? new RegExp("(?:^|[^\\p{L}\\p{M}\\p{N}_])(?:" + relatedWords.join("|") + ")(?=$|[^\\p{L}\\p{M}\\p{N}_])", "iu")
+    : null;
   async function loadRelatedPage() {
     const digest = (rows: unknown[]) => cookPageDigest("related:" + query, diet, rows);
     let limit = relatedPaged
@@ -690,6 +698,20 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
       const capped = rows.length > COOK_RELATED_SOURCE_CAP;
       const distinct = dedupeCookRows(capped ? rows.slice(0, COOK_RELATED_SOURCE_CAP) : rows);
       const end = relatedOffset + COOK_SECTION_LIMIT;
+      if (relatedWordPattern) {
+        const priorityFor = (row: (typeof distinct)[number]) =>
+          relatedWordPattern.test(row.ingredient) || relatedWordPattern.test(row.text) ? 0 : 1;
+        const scores = new Map(distinct.map(row => [row.id, priorityFor(row)]));
+        const rankedCount = [...scores.values()].filter(priority => priority === 0).length;
+        // The ordered prefix is final once the old-order candidates already
+        // include enough whole matches plus lookahead. Otherwise read the full
+        // eligible window before allowing weaker rows into the prefix.
+        if (rows.length === limit && limit <= COOK_RELATED_SOURCE_CAP && rankedCount <= end) {
+          limit = COOK_RELATED_SOURCE_CAP + 1;
+          continue;
+        }
+        distinct.sort((a, b) => scores.get(a.id)! - scores.get(b.id)!);
+      }
       if (!relatedPaged || rows.length < limit || distinct.length > end || limit > COOK_RELATED_SOURCE_CAP) {
         if (relatedPreviousDigest && (distinct.length < relatedOffset || relatedPreviousDigest !== digest(distinct.slice(0, relatedOffset)))) return null;
         const nextCursor = relatedPaged && distinct.length > end ? `r.${end}.${digest(distinct.slice(0, end))}` : null;

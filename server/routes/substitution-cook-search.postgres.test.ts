@@ -3229,3 +3229,85 @@ test("Cook hides only exact reviewed bare catalog fragments", {
     }
   }
 });
+
+test("paged Cook promotes whole-word Related matches without changing eligible rows or older clients", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients (id, ingredient) VALUES ('rum','Rum'), ('related','Fixture source');
+    INSERT INTO substitutions (id, ingredient_id, text, diet_tags)
+      SELECT 'noise-' || n, 'related', 'A crumb item ' || lpad(n::text, 4, '0'), '["vegan"]'::jsonb
+      FROM generate_series(1, 120) n;
+    INSERT INTO substitutions (id, ingredient_id, text, diet_tags) VALUES
+      ('direct','rum','Direct fixture','[]'),
+      ('strong-first','related','Z (Rum), aged','[]'),
+      ('strong-second','related','Z (Rum) distillate','["vegan"]'),
+      ('inside-number','related','M rum2 item','["vegan"]'),
+      ('inside-underscore','related','M x_rum item','["vegan"]'),
+      ('inside-accent','related','M érum item','["vegan"]'),
+      ('combined-after','related',U&'M rum\\0301 item','["vegan"]'),
+      ('combined-before','related',U&'M \\0301rum item','["vegan"]'),
+      ('unrelated-control','related','Ordinary sauce','["vegan"]');
+  `);
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findCookSwaps(drizzle(client) as unknown as Parameters<typeof findCookSwaps>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())));
+  const lookup = async (options: Record<string, string> = {}, expected = 200) => {
+    const params = new URLSearchParams({ q: "rum", view: "cook", directPages: "1", ...options });
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${params}`);
+    assert.equal(response.status, expected, await response.clone().text());
+    return response.json();
+  };
+  const legacy = await lookup();
+  const noise = Array.from({length:120}, (_,i) => "noise-" + (i+1));
+  const weak = [...noise, "inside-number", "inside-underscore", "inside-accent", "combined-after", "combined-before"];
+  assert.deepEqual(legacy.related.map((row: Row) => row.id), noise.slice(0,24));
+  for (const diet of ["", "vegan"]) {
+    const params = { relatedPages: "1", ...(diet ? { diet } : {}) };
+    const first = await lookup(params);
+    assert.deepEqual(first.direct, diet ? [] : legacy.direct);
+    assert.deepEqual(first.directPage, legacy.directPage);
+    const expectedFirst = diet ? ["strong-second"] : ["strong-first", "strong-second"];
+    const ids = first.related.map((row: Row) => row.id);
+    assert.deepEqual(ids.slice(0, expectedFirst.length).sort(), expectedFirst);
+    assert.deepEqual(ids.slice(expectedFirst.length), noise.slice(0, 24 - expectedFirst.length));
+    let next = first.relatedPage.nextCursor;
+    assert.match(next, /^r\./);
+    let pages = 1;
+    while (next) {
+      const continuation = await lookup({ ...params, relatedCursor: next });
+      assert.deepEqual(Object.keys(continuation).sort(), ["related", "relatedPage"]);
+      ids.push(...continuation.related.map((row: Row) => row.id));
+      next = continuation.relatedPage.nextCursor;
+      assert.equal(continuation.relatedPage.limited, false);
+      assert.ok(++pages <= 6);
+    }
+    assert.deepEqual(ids.slice().sort(), [...weak, ...expectedFirst].sort());
+    assert.deepEqual(ids.filter((id: string) => id.startsWith("noise-")), noise);
+    if (!diet) {
+      await client.query(`INSERT INTO substitutions(id, ingredient_id, text, ratio) VALUES ('new','related','Rum fixture','1:1')`);
+      const stale = await lookup({ ...params, relatedCursor: first.relatedPage.nextCursor }, 409);
+      assert.equal(stale.error, "Related matches changed. Restart the search.");
+      const refreshed = await lookup(params);
+      assert.equal(refreshed.related[0].id, "new");
+      await client.query("DELETE FROM substitutions WHERE id='new'");
+    }
+  }
+});
