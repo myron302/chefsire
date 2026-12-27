@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { sendSpaShell } from "../server/lib/spa-shell";
 // @ts-expect-error -- a plain .mjs module with no type declarations
-import { buildClientAtomically, REQUIRED_FILES } from "./build-client.mjs";
+import { buildClientAtomically, LOCK_NAME, REQUIRED_FILES } from "./build-client.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
@@ -39,15 +39,27 @@ function writeBuild(dir: string, stamp: string) {
   fs.writeFileSync(path.join(dir, "assets", `index-${stamp}.js`), `console.log(${JSON.stringify(stamp)})`);
 }
 
-/** A child process that rebuilds `distDir` with a slow writer, either through the script (swap) or in place (control). */
-function runChildBuild(distDir: string, mode: "swap" | "in-place"): Promise<number> {
+/**
+ * A child process that rebuilds `distDir` with a slow writer, either through the script (swap) or in place (control).
+ * Half way through writing it stops, creates `<signalDir>/mid`, and waits until the parent creates `<signalDir>/probed`,
+ * so the parent's mid-write probes land inside the write phase every time, however the two processes are scheduled.
+ */
+function runChildBuild(distDir: string, signalDir: string, mode: "swap" | "in-place"): Promise<number> {
   const child = `
     import fs from "node:fs"; import path from "node:path";
     const { buildClientAtomically } = await import(${JSON.stringify(scriptUrl)});
-    const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3);
+    const signalDir = ${JSON.stringify(signalDir)};
+    const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
     const slowWrite = (dir) => {
       fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
-      for (let i = 0; i < 400; i++) { fs.writeFileSync(path.join(dir, "assets", "chunk-" + i + ".js"), "x"); pause(); }
+      for (let i = 0; i < 200; i++) {
+        if (i === 100) {
+          fs.writeFileSync(path.join(signalDir, "mid"), "");
+          const until = Date.now() + 30000;
+          while (!fs.existsSync(path.join(signalDir, "probed"))) { if (Date.now() > until) process.exit(3); sleep(5); }
+        }
+        fs.writeFileSync(path.join(dir, "assets", "chunk-" + i + ".js"), "x"); sleep(2);
+      }
       fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>SHELL new</title>");
       fs.writeFileSync(path.join(dir, "ops.html"), "<!doctype html><title>OPS new</title>");
       fs.writeFileSync(path.join(dir, ".htaccess"), "# new\\n");
@@ -69,9 +81,13 @@ function runChildBuild(distDir: string, mode: "swap" | "in-place"): Promise<numb
   });
 }
 
-/** Serve `<distDir>/public` the way server/app.ts does, and probe `/recipes` until the child build finishes. */
+type Tally = Record<string, number>;
+const bump = (t: Tally, k: string) => (t[k] = (t[k] ?? 0) + 1);
+
+/** Serve `<distDir>/public` the way server/app.ts does, and probe `/recipes` mid-write and until the child finishes. */
 async function probeDuringBuild(mode: "swap" | "in-place") {
   const distDir = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-"));
+  const signalDir = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-signal-"));
   const live = path.join(distDir, "public");
   writeBuild(live, "old");
   const app = express();
@@ -83,40 +99,54 @@ async function probeDuringBuild(mode: "swap" | "in-place") {
   const server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const statuses = new Map<string, number>();
-  let done = false;
-  const build = runChildBuild(distDir, mode).finally(() => (done = true));
-  let requests = 0;
-  while (!done) {
+  const probe = async () => {
     const res = await fetch(`${base}/recipes`);
     const body = await res.text();
-    const key = res.status === 200 && /SHELL (old|new)/.test(body) ? "page" : String(res.status);
-    statuses.set(key, (statuses.get(key) ?? 0) + 1);
-    requests++;
+    return res.status === 200 && /SHELL (old|new)/.test(body) ? "page" : String(res.status);
+  };
+  const midWrite: Tally = {};
+  const whole: Tally = {};
+  let done = false;
+  const build = runChildBuild(distDir, signalDir, mode).finally(() => (done = true));
+  let signalled = false;
+  while (!done) {
+    if (!signalled && fs.existsSync(path.join(signalDir, "mid"))) {
+      for (let i = 0; i < 10; i++) bump(midWrite, await probe());
+      fs.writeFileSync(path.join(signalDir, "probed"), "");
+      signalled = true;
+      continue;
+    }
+    bump(whole, await probe());
   }
   const exit = await build;
-  const after = await (await fetch(`${base}/recipes`)).text();
+  const after = await probe();
+  const afterBody = await (await fetch(`${base}/recipes`)).text();
   server.close();
   const leftovers = fs.readdirSync(distDir).sort();
   fs.rmSync(distDir, { recursive: true, force: true });
-  return { exit, statuses: Object.fromEntries(statuses), requests, after, leftovers };
+  fs.rmSync(signalDir, { recursive: true, force: true });
+  return { exit, signalled, midWrite, whole, after, afterBody, leftovers };
 }
 
-test("C0 (control): an in-place rebuild is seen by the probe as a run of non-page answers", async () => {
+test("C0 (control): mid-write, an in-place rebuild is not the page; so the probe can see a gap", async () => {
   const r = await probeDuringBuild("in-place");
   assert.equal(r.exit, 0);
-  assert.ok(r.requests >= 20, `the probe made only ${r.requests} requests; it cannot judge the gap`);
-  const misses = r.requests - (r.statuses.page ?? 0);
-  assert.ok(misses > 0, `the probe saw no gap in an in-place rebuild (${JSON.stringify(r.statuses)}), so C1 proves nothing`);
+  assert.equal(r.signalled, true, "the child never reached the middle of its write phase");
+  assert.equal(r.midWrite.page ?? 0, 0, `the probe saw the page mid-write in an in-place rebuild (${JSON.stringify(r.midWrite)}), so C1 proves nothing`);
 });
 
-test("C1: every page request during a swapped build is the page, and the new build is live afterwards", async () => {
+test("C1: mid-write, a swapped build is still the page; no answer is ever a 500 or 404; the new build is live afterwards", async () => {
   const r = await probeDuringBuild("swap");
   assert.equal(r.exit, 0);
-  assert.ok(r.requests >= 20, `the probe made only ${r.requests} requests; it cannot judge the gap`);
-  assert.deepEqual(r.statuses, { page: r.requests }, `non-page answers during the build: ${JSON.stringify(r.statuses)}`);
-  assert.match(r.after, /SHELL new/);
-  assert.deepEqual(r.leftovers, ["public"], "no staging or previous directory is left behind");
+  assert.equal(r.signalled, true, "the child never reached the middle of its write phase");
+  assert.deepEqual(r.midWrite, { page: 10 }, `non-page answers inside the write phase: ${JSON.stringify(r.midWrite)}`);
+  // The instant between the two renames is the one gap this design leaves, and spa-shell answers it 503 + Retry-After.
+  // A probe may land in it, so 503 is allowed here and nowhere else; anything else is a defect.
+  const unexpected = Object.keys(r.whole).filter((k) => k !== "page" && k !== "503");
+  assert.deepEqual(unexpected, [], `answers during the build: ${JSON.stringify(r.whole)}`);
+  assert.equal(r.after, "page");
+  assert.match(r.afterBody, /SHELL new/);
+  assert.deepEqual(r.leftovers, ["public"], "no staging, previous or lock directory is left behind");
 });
 
 function scratchDist() {
@@ -177,4 +207,38 @@ test("C5: `npm run build:client` is this script, and `npm run build` still runs 
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   assert.equal(pkg.scripts["build:client"], "node scripts/build-client.mjs");
   assert.match(pkg.scripts.build, /npm run build:client/);
+});
+
+/** A real process that is still running, holding `lockDir` as build-client's lock does. */
+function holdLock(lockDir: string) {
+  const p = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+  fs.mkdirSync(lockDir);
+  fs.writeFileSync(path.join(lockDir, "pid"), String(p.pid));
+  return p;
+}
+
+test("L1: a second build while another holds the lock is refused, and touches neither the live site nor the first build's work", () => {
+  const distDir = scratchDist();
+  const holder = holdLock(path.join(distDir, LOCK_NAME));
+  writeBuild(path.join(distDir, ".public-next"), "first-build-in-progress");
+  try {
+    assert.throws(() => buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "second"), true) }), /another client build \(pid \d+\)/);
+    assert.match(liveIndex(distDir), /SHELL old/);
+    assert.match(fs.readFileSync(path.join(distDir, ".public-next", "index.html"), "utf8"), /first-build-in-progress/);
+  } finally {
+    holder.kill();
+    fs.rmSync(distDir, { recursive: true, force: true });
+  }
+});
+
+test("L2: a lock left by a build that was killed is taken over, so a crash cannot block every later deploy", async () => {
+  const distDir = scratchDist();
+  const dead = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((r) => dead.on("exit", r));
+  fs.mkdirSync(path.join(distDir, LOCK_NAME));
+  fs.writeFileSync(path.join(distDir, LOCK_NAME, "pid"), String(dead.pid));
+  buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) });
+  assert.match(liveIndex(distDir), /SHELL new/);
+  assert.deepEqual(fs.readdirSync(distDir), ["public"], "the lock is released");
+  fs.rmSync(distDir, { recursive: true, force: true });
 });

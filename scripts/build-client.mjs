@@ -21,7 +21,7 @@
 // 404 for its old chunk names, as server/app.ts intends), and anything placed in dist/public by hand is still
 // replaced on every build, as emptyOutDir already did.
 import { spawnSync } from "node:child_process";
-import { existsSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +34,56 @@ export const REQUIRED_FILES = ["index.html", "ops.html", ".htaccess"];
  * Returns { swapped: true } or throws; on any throw the live directory has not been touched.
  */
 export function buildClientAtomically({ distDir, build, log = () => {} }) {
+  const release = acquireBuildLock(distDir);
+  try {
+    return buildAndSwap({ distDir, build, log });
+  } finally {
+    release();
+  }
+}
+
+function pidIsAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM"; // exists, owned by someone else
+  }
+}
+
+/**
+ * One build at a time per dist directory: a second build (say, a manual one during a deploy) would otherwise treat the
+ * first one's staging and backup directories as leftovers and delete them. The lock is a directory (mkdir is atomic)
+ * holding the owner's pid. A lock whose pid is no longer running -- a build that was killed -- is taken over, so a
+ * crash can never block every later deploy. A lock with no pid yet is a build that is just starting, unless it is
+ * over a minute old.
+ */
+export const LOCK_NAME = ".build-client.lock";
+function acquireBuildLock(distDir) {
+  mkdirSync(distDir, { recursive: true });
+  const lock = path.join(distDir, LOCK_NAME);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      mkdirSync(lock);
+      writeFileSync(path.join(lock, "pid"), String(process.pid));
+      return () => rmSync(lock, { recursive: true, force: true });
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      let pid = NaN;
+      try {
+        pid = Number(readFileSync(path.join(lock, "pid"), "utf8"));
+      } catch {}
+      const starting = !Number.isInteger(pid) && Date.now() - statSync(lock).mtimeMs < 60_000;
+      if (starting || (Number.isInteger(pid) && pidIsAlive(pid))) {
+        throw new Error(`another client build (${Number.isInteger(pid) ? `pid ${pid}` : "starting"}) holds ${lock}; dist/public was left unchanged`);
+      }
+      rmSync(lock, { recursive: true, force: true }); // its owner is gone
+    }
+  }
+  throw new Error(`could not take ${lock}; dist/public was left unchanged`);
+}
+
+function buildAndSwap({ distDir, build, log }) {
   const live = path.join(distDir, "public");
   const staging = path.join(distDir, ".public-next");
   const previous = path.join(distDir, ".public-prev");
