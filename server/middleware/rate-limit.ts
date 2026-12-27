@@ -198,6 +198,11 @@ export const collectionPromoValidationLimiter = rateLimit({
  * key through them without limit. Per IP, generous enough for a person: the search box searches on every keystroke (each a search plus
  * a geocode), and a results page loads up to 60 photos. GPT's scope (#1536, 2026-12-27 07:38 UTC): a throttle with the existing limiter,
  * guest discovery preserved, no sign-in gate.
+ *
+ * Keyed on `req.ip`, which under the default TRUST_PROXY (one hop) is the X-Forwarded-For entry the nearest proxy appended, so a client
+ * cannot choose it; IPv6 is grouped per /56 (google-proxy-guard P5/P6). Limits: the store is in memory, so each Node process counts on
+ * its own and a restart resets it; and a caller spread over many addresses is not bounded in total. These are per-client ceilings, not
+ * a spend cap: Google Cloud's own quotas on the key are what bound the total.
  */
 export const GOOGLE_SEARCH_LIMIT_PER_15_MIN = 150;
 export const GOOGLE_IMAGE_LIMIT_PER_15_MIN = 600;

@@ -10,7 +10,16 @@
  *   P1 a guest's search, details, photo and static map all reach Google (they are not gated behind sign-in);
  *   P2 search and details share a per-IP budget: past it, both answer 429 rate_limited and make NO outbound request;
  *   P3 photos and static maps have their own, larger budget, untouched by searches; past it, 429 and no outbound request;
- *   P4 with no key, all four refuse before any outbound request (photo and static map with 503; search and details keep their 500).
+ *   P4 with no key, all four refuse before any outbound request (photo and static map with 503; search and details keep their 500);
+ *   P5 under production's own trust setting (lib/proxy-trust's default, one hop), a client cannot escape its budget by putting other
+ *      addresses in X-Forwarded-For: the budget follows the entry the nearest proxy appended, and another client keeps its own;
+ *   P6 IPv6 clients are grouped by /56 (the limiter's default), so rotating addresses inside one allocation shares one budget, another
+ *      /56 has its own, and an IPv4-mapped IPv6 address shares its IPv4 address's budget.
+ *
+ * What these do NOT prove (GPT asked, #1536 08:38 UTC): that production's proxy chain is one hop. That is Plesk's configuration, not the
+ * repository's; if a second proxy sat in front, every visitor would share one budget, and if none appended X-Forwarded-For, the address
+ * would be the client's to choose. The login limiters already rely on the same `req.ip`. The budgets are in-memory and per process, and a
+ * caller spread over many addresses is not bounded in total: these are per-client ceilings, not a spend cap.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -42,6 +51,7 @@ for (const mod of [http, https] as const) {
 }
 
 const { default: realApp } = await import("../app");
+const { resolveTrustProxy } = await import("../lib/proxy-trust");
 const { GOOGLE_SEARCH_LIMIT_PER_15_MIN, GOOGLE_IMAGE_LIMIT_PER_15_MIN } = await import("../middleware/rate-limit");
 
 // `as`: a client address, through one trusted proxy hop as in production. The limiters are shared by every copy of the router (they
@@ -125,6 +135,76 @@ test("P4 with no key, every proxy refuses before any outbound request", async ()
       assert.equal(r.status, status, `${path}: ${r.text}`);
       assert.deepEqual(r.outbound, [], `${path} with no key still called out`);
     }
+  } finally {
+    await close();
+  }
+});
+
+// The real client is the entry the trusted proxy appended (the rightmost); everything before it is whatever the client sent.
+async function serveBehindProductionProxy(router: express.Router) {
+  const app = express();
+  app.set("trust proxy", resolveTrustProxy({}).setting); // the setting production runs with when TRUST_PROXY is unset
+  app.use("/api/google", router);
+  const server: Server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  const ask = async (path: string, forwardedFor: string) => {
+    const before = outbound.length;
+    const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/google/${path}`, { redirect: "manual", headers: { "x-forwarded-for": forwardedFor } });
+    const text = await r.text();
+    return { status: r.status, text, outbound: outbound.slice(before) };
+  };
+  return { ask, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+}
+
+test("P5 a client cannot leave its budget by adding addresses to X-Forwarded-For", async () => {
+  assert.equal(resolveTrustProxy({}).setting, 1, "production's default trust setting changed; re-check what req.ip means before trusting P5");
+  const { googleRouter } = await import(`./google.ts?spoof=${Date.now()}`);
+  const { ask, close } = await serveBehindProductionProxy(googleRouter);
+  const client = "203.0.113.50";
+  try {
+    // Every call claims a different origin in front of the proxy's entry. All of them are one client.
+    for (let i = 0; i < GOOGLE_SEARCH_LIMIT_PER_15_MIN; i++) {
+      const r = await ask(i % 2 ? DETAILS : SEARCH, `10.${i % 250}.${Math.floor(i / 250)}.7, 198.18.${i % 250}.1, ${client}`);
+      assert.notEqual(r.status, 429, `throttled early, at call ${i + 1}`);
+    }
+    const spoofed = await ask(SEARCH, `192.0.2.${Date.now() % 250}, ${client}`);
+    assert.equal(spoofed.status, 429, `a fresh spoofed entry escaped the budget: ${spoofed.status}`);
+    assert.deepEqual(spoofed.outbound, [], "a throttled spoofed call still called out");
+    const bare = await ask(SEARCH, client);
+    assert.equal(bare.status, 429, "the same client without the extra entries was not throttled");
+    // Another client, even one that names the spent client's address in front of its own, keeps its own budget.
+    const other = await ask(SEARCH, `${client}, 203.0.113.51`);
+    assert.notEqual(other.status, 429, "another client was throttled by the first client's spending");
+    assert.ok(other.outbound.includes("maps.googleapis.com"), "another client did not reach Google");
+  } finally {
+    await close();
+  }
+});
+
+test("P6 IPv6 clients share a budget per /56, and an IPv4-mapped address shares its IPv4 budget", async () => {
+  const { googleRouter } = await import(`./google.ts?ipv6=${Date.now()}`);
+  const { ask, close } = await serveBehindProductionProxy(googleRouter);
+  try {
+    // Every call from a different address inside 2001:db8:abcd:1200::/56.
+    for (let i = 0; i < GOOGLE_SEARCH_LIMIT_PER_15_MIN; i++) {
+      const r = await ask(SEARCH, `2001:db8:abcd:12${(i % 256).toString(16).padStart(2, "0")}:${(i + 1).toString(16)}::${(i % 7) + 1}`);
+      assert.notEqual(r.status, 429, `throttled early, at call ${i + 1}`);
+    }
+    const sameSlash56 = await ask(SEARCH, "2001:db8:abcd:12ff:ffff:ffff:ffff:fffe");
+    assert.equal(sameSlash56.status, 429, "a new address in the same /56 escaped the budget");
+    assert.deepEqual(sameSlash56.outbound, []);
+    const otherSlash56 = await ask(SEARCH, "2001:db8:abcd:1300::1");
+    assert.notEqual(otherSlash56.status, 429, "another /56 was throttled by the first one's spending");
+
+    // IPv4, then the same address written as IPv4-mapped IPv6.
+    const v4 = "203.0.113.60";
+    for (let i = 0; i < GOOGLE_SEARCH_LIMIT_PER_15_MIN; i++) {
+      const r = await ask(DETAILS, v4);
+      assert.notEqual(r.status, 429, `IPv4 throttled early, at call ${i + 1}`);
+    }
+    const mapped = await ask(DETAILS, `::ffff:${v4}`);
+    assert.equal(mapped.status, 429, "an IPv4-mapped address escaped its IPv4 budget");
+    assert.deepEqual(mapped.outbound, []);
   } finally {
     await close();
   }
