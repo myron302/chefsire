@@ -711,6 +711,7 @@ test("recipe dialog keeps keyboard focus and opens Cook without forwarding recip
       await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "View Full Recipe");
       assert.equal(await open.evaluate((el) => el === document.activeElement), true);
       const second = openers.nth(1);
+      await page.waitForFunction(() => document.body.style.pointerEvents !== "none");
       await second.click();
       const external = page.getByRole("dialog", { name: "External cake", exact: true });
       await external.waitFor();
@@ -718,7 +719,24 @@ test("recipe dialog keeps keyboard focus and opens Cook without forwarding recip
       await page.waitForFunction(() => document.activeElement?.textContent === "External cake");
       assert.equal(await externalTitle.evaluate((el) => el === document.activeElement), true);
       assert.equal(await external.getByRole("link", { name: /Find ingredient substitutions/ }).count(), 0);
-      await page.keyboard.press("Escape");
+      // Initial focus can precede registration of the dismissable layer.
+      // Wait for its modal pointer lock and the entry animation, then send one real key.
+      await page.waitForFunction(() => {
+        const layer = document.activeElement?.closest('[role="dialog"]');
+        return document.body.style.pointerEvents === "none"
+          && layer instanceof HTMLElement
+          && layer.style.pointerEvents === "auto"
+          && !layer.getAnimations().some((animation) => animation.playState === "running");
+      });
+      await page.evaluate(() => {
+        document.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape") return;
+          queueMicrotask(() => document.documentElement.dataset.recipeFixtureEscape = event.defaultPrevented ? "handled" : "unhandled");
+        }, { capture: true, once: true });
+      });
+      await externalTitle.press("Escape");
+      await page.waitForFunction(() => !!document.documentElement.dataset.recipeFixtureEscape, undefined, { timeout: 3000 });
+      assert.equal(await page.locator("html").getAttribute("data-recipe-fixture-escape"), "handled", width + "px external recipe Escape");
       await external.waitFor({ state: "hidden" });
       await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "View Full Recipe");
       assert.equal(await second.evaluate((el) => el === document.activeElement), true);
