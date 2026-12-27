@@ -79,6 +79,5 @@
  "/api/wedding/subscription/sandbox/payment-method/reconcile",
  "/api/wedding/subscription/sandbox/submit",
  "/api/wedding/subscription/webhooks/square",
- "/api/wedding/vendor-listings",
  "/api/wedding/vendor-listings/claims/verify"
 ]

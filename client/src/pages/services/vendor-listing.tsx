@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { storedPendingListing, vendorListingProblems, vendorListingRequestBody } from "@shared/wedding-vendor-listing";
 
 // ─── Data ───────────────────────────────────────────────────────────────────
 
@@ -201,6 +202,11 @@ const DEFAULT_FORM = {
   agreeToTerms: false,
 };
 
+// After an answer that neither confirms nor refuses (a dropped connection, a server error, a 2xx without a stored listing), the
+// application may already be stored, so this does not invite an immediate resend (GPT on #2003, 2026-12-27 13:39 UTC).
+const UNCONFIRMED =
+  "We couldn't confirm that your application was saved. Please don't send it again yet: wait a few minutes, then email vendors@chefsire.com with your business name and we'll check for you.";
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function VendorListingPage() {
@@ -211,14 +217,17 @@ export default function VendorListingPage() {
   const [selectedPlan, setSelectedPlan] = useState<PlanId>("featured");
   const [form, setForm] = useState(DEFAULT_FORM);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  // Why the last submit did not go through, shown beside the button; null when nothing is wrong.
+  const [submitProblem, setSubmitProblem] = useState<string | null>(null);
 
   const update = useCallback((field: string, value: string | boolean) => {
     setForm((p) => ({ ...p, [field]: value }));
   }, []);
 
   const goToStep2 = useCallback(() => {
-    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim()) {
-      toast({ title: "Required fields missing", description: "Please fill in business name, email, city, and category.", variant: "destructive" });
+    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim() || !form.state.trim()) {
+      toast({ title: "Required fields missing", description: "Please fill in business name, email, category, city, and state.", variant: "destructive" });
       return;
     }
     setStep(2);
@@ -230,28 +239,51 @@ export default function VendorListingPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // The page says the application was received only when the server answered that it stored it. It used to send the form as it
+  // stood (which the server refused every time) and to show "You're on the list!" whatever the answer was (2026-12-27).
   const submitListing = useCallback(async () => {
+    if (submitting) return;
     if (!form.agreeToTerms) {
       toast({ title: "Terms required", description: "Please agree to the listing terms to continue.", variant: "destructive" });
       return;
     }
+    const body = vendorListingRequestBody(form, selectedPlan);
+    const problems = vendorListingProblems(body);
+    if (problems.length) {
+      setSubmitProblem(`Please check: ${problems.join("; ")}.`);
+      return;
+    }
+    setSubmitting(true);
+    setSubmitProblem(null);
     try {
       const res = await fetch("/api/wedding/vendor-listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ ...form, plan: selectedPlan }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok && res.status !== 404 && res.status !== 501) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message || "Submission failed");
+      if (res.status === 400) {
+        // A refusal of the details: nothing was stored, so correcting and sending again is right.
+        setSubmitProblem("We couldn't accept these details. Please check each field and try again.");
+        return;
       }
+      // Success only on an affirmative answer: ok, a listing id, status pending. Any other answer, a 2xx included, may or may not
+      // have stored the application, so the vendor is not told to send it again (GPT on #2003).
+      let answer: unknown = null;
+      try { answer = await res.json(); } catch { answer = null; }
+      if (!res.ok || !storedPendingListing(answer)) {
+        setSubmitProblem(UNCONFIRMED);
+        return;
+      }
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      // Optimistic — show success even if API not wired yet
+      // The connection can drop after the listing was stored, so this cannot promise that nothing arrived (Greptile on #2003).
+      setSubmitProblem(UNCONFIRMED);
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [form, selectedPlan, toast]);
+  }, [form, selectedPlan, submitting, toast]);
 
   // ── Success screen ──
   if (submitted) {
@@ -260,24 +292,13 @@ export default function VendorListingPage() {
         <div className="h-20 w-20 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
           <CheckCircle2 className="h-11 w-11 text-emerald-600" />
         </div>
-        <h1 className="text-3xl font-bold">You're on the list!</h1>
-        <p className="text-muted-foreground max-w-sm mx-auto">
-          We received your application for <strong>{form.businessName || "your business"}</strong> on the <strong className="capitalize">{selectedPlan}</strong> plan. Our team will be in touch.
+        <h1 className="text-3xl font-bold">Application received</h1>
+        {/* What is true once the route stored it: a pending application, nothing more (GPT on #2003). The plan is a preference. */}
+        <p className="text-muted-foreground max-w-sm mx-auto" data-testid="text-vendor-listing-received">
+          We received your application for <strong>{form.businessName || "your business"}</strong>. It is pending review by the ChefSire team.
+          Nothing is published until it is reviewed. You chose the <strong className="capitalize">{selectedPlan}</strong> plan as a preference;
+          no payment or subscription has started.
         </p>
-        <div className="rounded-2xl bg-muted/60 p-6 text-left max-w-sm mx-auto space-y-3">
-          <p className="text-xs font-semibold text-muted-foreground tracking-wide">WHAT HAPPENS NEXT</p>
-          {[
-            "Listing reviewed by our team",
-            "Verification badge added to your profile",
-            "Profile goes live on the platform",
-            "You can start accepting quote requests",
-          ].map((s) => (
-            <div key={s} className="flex items-center gap-3 text-sm">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-              {s}
-            </div>
-          ))}
-        </div>
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <Link href="/services/wedding-planning">
             <Button variant="outline">
@@ -718,11 +739,16 @@ export default function VendorListingPage() {
                     size="lg"
                     className="bg-gradient-to-r from-pink-600 to-purple-600 text-white"
                     onClick={submitListing}
+                    disabled={submitting}
+                    data-testid="button-submit-vendor-listing"
                   >
                     <Building2 className="h-5 w-5 mr-2" />
-                    Submit Listing
+                    {submitting ? "Submitting…" : "Submit Listing"}
                   </Button>
                 </div>
+                {submitProblem && (
+                  <p role="alert" data-testid="text-vendor-listing-problem" className="text-sm text-red-600 break-words">{submitProblem}</p>
+                )}
               </div>
             )}
 
