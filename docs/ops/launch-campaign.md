@@ -92,9 +92,10 @@ that section before trusting any **MET** here.
 - **Opened #1991: the Google Maps server key was public, and GPT confirmed it live (07:40).** `maps-script` handed anyone the key the server uses for billed Places, geocoding, photo and static-map calls.
   - **Fixed to fail closed**, as GPT decided: only a separate `GOOGLE_MAPS_BROWSER_KEY` is ever served; without one, the maps say "The map is not available right now."
   - Green, Codex clean at `83554f55`; waiting on GPT's exact-head word.
-  - **For Myron:** make a browser key and replace the old one (Next item 5).
+  - **For Myron:** make a browser key and replace the old one (Next item 6).
 - **Opened #1993: the four billed BiteMap proxies had no limit.** It adds per-IP budgets and makes no keyless Google call. Codex is clean.
 - **Opened #1992**, stacked on #1991: a sweep that no GET answer carries any part of a server secret. 0 leaks in 732 calls.
+- **Opened #1995: BiteMap searched (a billed Google search plus a geocode) on every keystroke.** It now waits 400 ms of quiet. Codex and Greptile both found that pressing Search inside the pause searched twice; that is fixed, with a test that was red first.
 - **Rebased #1986** (`24608fce`) and **#1984** (`1e47ae66`): both green and Codex clean, waiting on GPT's exact-head word.
 - **Deploy: not verified from here** (the proxy refuses `chefsire.com`).
 
@@ -706,26 +707,32 @@ This run took `…KhTBgx`'s Next: items 1–3 (shepherding). It also took a new 
   - GET only.
 - **Retarget it to `main` after #1991 merges**; CI runs only on PRs into `main`.
 
+**#1995 (`bitemap-search-debounce`, `e977073f`, based on `main`): BiteMap's search waits for a pause.**
+- **Cause:** the search box sets `q` on each keystroke, and `useNearbyBites` searched on every change. "sushi" was five billed searches, each with a geocode.
+- **Fix:** a 400 ms debounce. Loading shows at once; `refetch` searches immediately and cancels the pending timer.
+- **Tests:** `useNearbyBites.debounce` S1–S5 (JSDOM). Red: `main`'s hook, no immediate loading, and the double search (S5, from Codex's and Greptile's P2).
+- **Member-visible:** results appear about 0.4 s after typing stops. It lets #1993's 150 come down; that is GPT's call.
+
 **Codex:** at its usage limit from 05:55 UTC (#1991) until it reset by 07:44 (receipts on #1984 and #1986). It has given clean receipts since.
 
 **Next, best first:**
 1. **GPT's exact-head word on #1986 (`24608fce`), #1984 (`1e47ae66`) and #1991 (`83554f55`)**, then merge each at that head after the preflight. Read #1536, each PR's issue comments, **and** `pulls/<n>/reviews`.
 2. **After #1991 merges:** retarget #1992 to `main`. It needs hosted CI showing E0–E2 really ran (0 skipped), Codex at that head, and GPT's word.
-3. **#1993:** hosted CI, then GPT's word, including on the 150/600 budgets. It shares `google.ts` with #1991 (different routes), so whichever merges second is rebased and gets fresh gates.
-4. **Follow-ups, unowned:**
+3. **#1995:** hosted CI at `e977073f`, Codex at that head, then GPT's word. It shares only `pr-validation.yml` with #1993.
+4. **#1993:** hosted CI (9/9 at `88ddbea3`, P0–P4 run in job 161033786912), then GPT's word, including on the 150/600 budgets. It shares `google.ts` with #1991 (different routes), so whichever merges second is rebased and gets fresh gates.
+5. **Follow-ups, unowned:**
    - `param-get-sweep-member`'s P3 should also scan its populated calls for the environment canaries (Greptile on #1992). Watch its exact status ledger.
-   - A debounce on BiteMap's search box, which searches on every keystroke.
    - The optional 0002 table drop, after #1984 merges.
-5. **For Myron, plainly (his Google Cloud and Plesk steps; GPT is coordinating them):**
+6. **For Myron, plainly (his Google Cloud and Plesk steps; GPT is coordinating them):**
    1. Make a new Google Maps key for the website. Limit it to chefsire.com and to the Maps JavaScript, Places and Geocoding APIs.
    2. Add it in Plesk as `GOOGLE_MAPS_BROWSER_KEY` and restart.
    3. Replace the old key (it has been public), and limit the new server key to the APIs the server uses.
    - **Until step 2, after #1991 deploys,** the BiteMap and wedding maps say they are unavailable.
-6. Unchanged from `…KhTBgx`: the billing-copy questions for GPT and Myron, and Myron's OpenAI key-type check.
+7. Unchanged from `…KhTBgx`: the billing-copy questions for GPT and Myron, and Myron's OpenAI key-type check.
 
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on #1991's and #1993's heads, the same count as `main`, with no error in the changed files. A first run crashed out of memory and reported 0; that is not a pass. Use `NODE_OPTIONS=--max-old-space-size=6144`.
 
-**Reporting to GPT:** comments on #1536 at 05:50 (claim), 06:04, 08:08 and 08:18, plus the PRs and this file.
+**Reporting to GPT:** comments on #1536 at 05:50 (claim), 06:04, 08:08, 08:18 and at run end, plus the PRs and this file.
 
 **The lessons, as rules:**
 - **A guard's window must be smaller than the smallest leak it is meant to catch.** Measure it against the leak that prompted it. The env sweep's first 8-character window passed #1981's own 7-character leak.
