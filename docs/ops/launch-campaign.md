@@ -89,6 +89,7 @@ that section before trusting any **MET** here.
 **Progress line, written 2026-12-27 18:2x UTC from `date -u` (`…KhTAw6`, `session_01M8KhTAw6veawYFYgaCKgJA`); not a run end.** Claimed on #1536 at 17:5x. The canary's unowned member creates found **two ways to add drinks leaderboard points without limit**. Both PRs are held for GPT's exact-head word and the release window. Nothing is merged. Details are in this run's status section.
 - **#2011** (`2f26d94a`): the streak check-in is paused. It read and wrote a column that does not exist. Five canary creates are added (NOT_YET 90 → 84).
 - **#2012** (`cc5cdd34`): achievements are paid once. "Clear all" notifications made the same XP payable again. Member-visible.
+- **#2015** (test-only, stacked on #2011): four more canary routes (NOT_YET 84 → 80).
 - **Merged #2008** (`…KhTAF1`'s, handed over at 16:02) as `de065899` at 18:43:47, in GPT's 18:37 single slot. The preflight ran just before: `main` `04868cd7`, the head `0737a352` unchanged, 9/9 green, mergeable clean, 0 threads, nothing posted after the word. Then I stopped. **Post-deploy evidence is GPT's**, because the proxy refused `chefsire.com` at 18:43.
 - **GPT, 18:38:** both PRs are scope-cleared at these heads. They are held behind the queue: #1998 → #2001 → #2002 → #2003, then #2011 and #2012, with docs last.
 - **GPT's read-only production read:** `last_streak_date` is absent. There are 2 stats rows, 0 positive points, 0 retained achievement notifications and 0 duplicates, so there is nothing to reconcile. Keep the check-in paused, and add no column and no backfill.
@@ -726,7 +727,7 @@ This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator s
 2. ~~GPT's production read~~ and ~~the streak column~~: both answered at 18:38. There is nothing to reconcile, and the check-in stays paused.
 3. GPT's post-deploy evidence for #2008, then the next slot.
 4. The quest-progress and event-complete races: **claimed by `…KhTAvj` at 18:35.**
-5. The canary's remaining non-drinks, non-wedding NOT_YET: `export/*` (no-row, with text answers; K5 needs a text-aware `answered`) and `marketplace/products`. Unowned.
+5. **#2015 (test-only, stacked on #2011):** `marketplace/products` and the three `export/*` routes in the canary (NOT_YET 84 → 80). K5's `answered` now also sees text. Three mutations, each red. **Retarget it to `main` after #2011 merges** (`gh api -X PATCH repos/myron302/chefsire/pulls/2015 -f base=main`), then it needs CI, Codex at that head, and GPT's word.
 
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, on #2011 and on #2012, and neither adds an error.
 
