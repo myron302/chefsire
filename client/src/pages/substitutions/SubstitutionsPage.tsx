@@ -375,7 +375,11 @@ export default function SubstitutionsPage() {
             term.length === 1 ? "Enter at least two characters." : ""}
         </div>
         {error && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-slate-900">
-          Couldn’t load swaps. <button type="button" className={quiet} onClick={() => setRetry((count) => count + 1)}>Try again</button>
+          Couldn’t load swaps. <button type="button" className={quiet} onClick={(event) => {
+            // Retry removes this button. Keep keyboard focus in the search flow.
+            if (event.detail === 0) search.current?.focus();
+            setRetry((count) => count + 1);
+          }}>Try again</button>
         </div>}
         {results?.suggestion && <p>Did you mean <button type="button" className={pill} onClick={() => run(results.suggestion!)}>{results.suggestion}</button>?</p>}
         {preservingSaltSearch && (
