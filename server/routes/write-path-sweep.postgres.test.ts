@@ -123,14 +123,13 @@ const KNOWN_5XX: Record<string, { status: number; why: string }> = {
   // The family meal profile create is paused (GPT, #1967, 2026-12-26 21:38 UTC): it linked any member's family member, which the list joined.
   // A deliberate 503 with FAMILY_MEAL_PROFILE_CREATE_PAUSED (family-meal-profile-privacy); delete when it resumes.
   "POST /api/meal-planner/family-profiles": { status: 503, why: "family meal profile create paused: it linked another member's family member" },
-  // OPEN SCHEMA QUESTIONS, both already in the record and both settled by one read-only query of production's columns.
+  // OPEN SCHEMA QUESTION, in the record and settled by one read-only query of production's columns.
   "POST /api/competitions/:id/start": { status: 500, why: "OPEN SCHEMA QUESTION: competitions' columns (creator_id); same as the GET sweeps' /api/competitions entries" },
   "POST /api/competitions/:id/end": { status: 500, why: "same" },
   "POST /api/competitions/:id/complete": { status: 500, why: "same" },
   "POST /api/competitions/:id/submit": { status: 500, why: "same" },
-  "POST /api/pantry/household/sync": { status: 500, why: "OPEN SCHEMA QUESTION: pantry_household_members has joined_at in Drizzle and (almost certainly) created_at in production; the route reads created_at" },
-  "POST /api/pantry/household/resolve-duplicates": { status: 500, why: "same" },
-  "DELETE /api/pantry/household/members/:userId": { status: 500, why: "same" },
+  // The three household writes (sync, resolve-duplicates, DELETE members/:userId) were here until 2026-12-27: Drizzle said joined_at where
+  // production has created_at. Drizzle is corrected (`…KhTBgx`), and they answer an empty body with 400, as they do live.
 };
 
 /**

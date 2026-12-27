@@ -317,12 +317,7 @@ if (!PG_URL) {
   // Production's competition tables, not 0002's (see test-support/competition-tables.ts); checked against the declaration first.
   const { buildDeclaredCompetitionTables } = await import("../test-support/competition-tables");
   await buildDeclaredCompetitionTables(local);
-  // Production's pantry_household_members (GPT's read-only catalogue read, 2026-12-26 06:39 UTC, on #1939) has exactly id, household_id,
-  // user_id, role and `created_at timestamptz DEFAULT now()`, and no `joined_at`. Drizzle declares `joined_at`, so on a database built
-  // from Drizzle every household route (household-utils orders by created_at) answers 500. This scratch copy gains production's
-  // `created_at`, in production's type; Drizzle's `joined_at` is left in place (an extra column, which no route reads). Only this suite's
-  // scratch copy changes.
-  await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now()`);
+  // pantry_household_members: this suite added production's `created_at` here until Drizzle declared it (2026-12-27, `…KhTBgx`).
   process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();

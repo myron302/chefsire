@@ -47,7 +47,10 @@ export const pantryHouseholdMembers = pgTable(
     householdId: varchar("household_id").references(() => pantryHouseholds.id, { onDelete: "cascade" }).notNull(),
     userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
     role: text("role").notNull().default("member"), // owner | admin | member
-    joinedAt: timestamp("joined_at").defaultNow(),
+    // Production's column, as GPT's read-only catalogue read on #1536 found it (2026-12-26 06:39 UTC): `created_at timestamptz DEFAULT
+    // now()`, and no `joined_at`. This said `joined_at` until 2026-12-27, so every database built from Drizzle lacked the column that
+    // pantry/household-utils.ts orders by, and every household route answered 500 there (never in production).
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
   },
   (t) => ({
     householdIdIdx: index("pantry_household_members_household_id_idx").on(t.householdId),

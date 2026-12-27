@@ -46,11 +46,6 @@ const tpl = (file: string, source: string) => rawSqlTemplatesIn(REPO, file, sour
  * statement with the same message cannot hide behind the first's entry (Codex on #1686).
  */
 const KNOWN: Record<string, { count: number; why: string }> = {
-  "server/routes/pantry/household-utils.ts :: column m.created_at does not exist": { count: 2, why:
-    "OPEN SCHEMA QUESTION (docs/ops/launch-campaign.md, the pantry_household_members row): Drizzle declares joined_at, so this " +
-    "database has joined_at; the runtime DDL (pantry/household-schema.ts) declares created_at, and production almost certainly has " +
-    "created_at (its two foreign keys are ON DELETE CASCADE, which only the created_at definitions declare). So the live route most " +
-    "likely works and Drizzle has drifted. Ends when the read-only information_schema query in the record is run and Drizzle corrected." },
   "server/lib/closure-media-candidates.ts :: relation \"closure_media_candidates\" does not exist": { count: 1, why:
     "UNAPPLIED closure draft: the table is in docs/ops/2026-11-10-account-closure-preparation.sql, which production does not have " +
     "and which needs Myron's approval (permanent account closure stop). The code is behind the closure hard switch." },
