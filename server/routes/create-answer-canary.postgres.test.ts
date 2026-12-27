@@ -230,6 +230,8 @@ const MEAL_PLANNER: Record<string, Create> = {
  * that let `email`, or a join to its owner's `users` row, through would carry the other member's email or canary. Delivery is stubbed
  * (below), so no mail is sent; the stub records that the vendor's address was handed to it.
  */
+/** The business address the quote's listing was given, so K6 can hold the delivery to exactly that one (Greptile on #2002). */
+const quoteListing = { email: "" };
 const weddingTrial = (tier: "premium" | "elite") => async (f: Fixture, call: Call) => {
   await call(f.caller, "/api/wedding/subscription/trial", { tier });
   return "";
@@ -256,8 +258,9 @@ const WEDDING: Record<string, Create> = {
     body: () => ({ tips: [{ id: "canary-tip", title: "Canary tip", detail: "d" }], actions: [{ id: "canary-act", label: "Canary action" }] }), names: () => '"canary-tip"' },
   "/api/wedding/vendor-quotes": { persisted: "SELECT count(*) FROM wedding_vendor_quotes WHERE id::text = $7 AND user_id = $1 AND vendor_id::text = $8 AND vendor_name = 'Other Canary Cakes'",
     prepare: async (f, call, fixture) => {
+      quoteListing.email = `${f.other}@test.invalid`;
       const listing = await call(f.other, "/api/wedding/vendor-listings", {
-        businessName: "Other Canary Cakes", category: "bakery", city: "Hartford", state: "CT", email: `${f.other}@test.invalid`, agree: true });
+        businessName: "Other Canary Cakes", category: "bakery", city: "Hartford", state: "CT", email: quoteListing.email, agree: true });
       const id = String(listing?.listing?.id ?? "");
       assert.ok(id, `the other member's listing was not made: ${JSON.stringify(listing)}`);
       // Published, and owned by the other member. The submission route does not record its signed-in submitter (it never reads the
@@ -509,6 +512,8 @@ if (!PG_URL) {
     // K1 already holds `delivered: true`; this holds where it went, so a stub that was never called cannot be how it passed.
     assert.equal(results.get("/api/wedding/vendor-quotes")?.status, 200);
     assert.equal(quoteMail.length, 1, `quote deliveries: ${JSON.stringify(quoteMail)}`);
-    assert.match(String(quoteMail[0].vendorTo), /^canary-other-[0-9a-f-]+@test\.invalid$/);
+    // Exactly the listing's own address: every fixture member's address has the same shape, so a pattern would pass a wrong one.
+    assert.ok(quoteListing.email, "the quote's listing was never prepared");
+    assert.equal(quoteMail[0].vendorTo, quoteListing.email);
   });
 }
