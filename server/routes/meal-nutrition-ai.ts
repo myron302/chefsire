@@ -7,16 +7,12 @@ import { requireAuth } from "../middleware";
 const router = Router();
 
 // ── Debug route — visit /api/meal-planner/ai/debug-status ────────────────────
-// Use this to confirm the key is loaded in production Plesk environment
+// Says only whether the key is loaded (the server's boot log says the same). It is public, so it must not answer any part of
+// the key, the environment or the server's directory: it used to answer the key's first 7 characters, NODE_ENV and cwd to
+// anyone who asked (2026-12-27, `…KhTBgx`). meal-nutrition-ai-debug-status.test.ts holds it to this.
 router.get("/ai/debug-status", (_req: Request, res: Response) => {
   const key = process.env.OPENAI_API_KEY;
-  res.json({
-    hasKey: !!key,
-    keyPrefix: key ? key.substring(0, 7) + "..." : "not set",
-    nodeEnv: process.env.NODE_ENV || "not set",
-    cwd: process.cwd(),
-    timestamp: new Date().toISOString(),
-  });
+  res.json({ hasKey: Boolean(key && key.trim() !== "") });
 });
 
 function getOpenAI(): OpenAI | null {
