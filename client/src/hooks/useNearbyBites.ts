@@ -74,6 +74,8 @@ type HookState<T> = { data: T | null; isLoading: boolean; error: any };
 const API_PREFIX = "/api";
 
 /** ---------- Main hook: Google-only nearby search ---------- */
+export const NEARBY_SEARCH_DEBOUNCE_MS = 400;
+
 export function useNearbyBites(opts: NearbyOpts) {
   const { q, near, ll, limit = 50 } = opts;
   const [state, setState] = useState<HookState<BaseItem[]>>({
@@ -140,9 +142,16 @@ export function useNearbyBites(opts: NearbyOpts) {
     }
   }, [q, near, ll, limit]);
 
+  // Debounced: the BiteMap search box changes `q` on every keystroke, and each search is a billed Google search plus a geocode on the
+  // server key (#1993 budgets them per IP). Until 2026-12-27 every keystroke sent one; now only a pause of NEARBY_SEARCH_DEBOUNCE_MS
+  // does. The list shows as loading at once, and `refetch` still searches immediately.
   useEffect(() => {
-    fetcher();
-    return () => abortRef.current?.abort();
+    setState((s) => ({ ...s, isLoading: true }));
+    const timer = setTimeout(() => { void fetcher(); }, NEARBY_SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [fetcher]);
 
   const refetch = useCallback(() => fetcher(), [fetcher]);
