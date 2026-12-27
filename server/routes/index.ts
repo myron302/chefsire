@@ -7,6 +7,7 @@ import bitesRouter from "./bites";
 import usersRouter from "./users";
 import mediaSourcesRouter from "./media-sources";
 import followsRouter from "./follows";
+import memberRelationsRouter from "./member-relations";
 import postsRouter from "./posts";
 import pantryRouter from "./pantry";
 import marketplaceRouter from "./marketplace";
@@ -214,6 +215,7 @@ r.use("/duets", duetsRouter);
 r.use("/events", eventsRouter);
 r.use("/cook-together", cookTogetherRouter);
 r.use("/follows", followsRouter);
+r.use("/relations", memberRelationsRouter);
 
 // 📊 Phase 3: Power User Features
 r.use("/analytics", analyticsRouter);

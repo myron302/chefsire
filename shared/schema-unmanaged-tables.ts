@@ -49,6 +49,8 @@ export const UNMANAGED_TABLES: Readonly<Record<string, UnmanagedTable>> = {
   ...group(["meal_plan_comments", "meal_plan_creator_profiles", "meal_plan_likes", "meal_plan_saves", "shared_week_comments", "shared_week_likes",
     "shared_week_saves"], "runtime_ddl", "server/drizzle/20260604_meal_planner_social_foundation.sql + server/routes/meal-social.ts"),
   duet_likes: entry("runtime_ddl", "server/routes/duets/schema.ts"),
+  member_blocks: entry("runtime_ddl", "server/lib/member-relations.ts"),
+  member_mutes: entry("runtime_ddl", "server/lib/member-relations.ts"),
   meal_plan_week_shares: entry("runtime_ddl", "server/routes/meal-planner-week/schema.ts"),
   meal_planner_analytics_events: entry("runtime_ddl", "server/migrations/20260624_meal_planner_analytics_events.sql + server/routes/meal-planner-events.ts"),
   pantry_household_invites: entry("runtime_ddl", "server/routes/pantry/household-schema.ts"),

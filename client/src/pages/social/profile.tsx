@@ -14,6 +14,7 @@ import PostCard from "@/components/post-card";
 import MediaCarousel from "@/components/posts/MediaCarousel";
 import { PolicyImg, PolicyVideo } from "@/components/ui/policy-img";
 import CommentsSection from "./CommentsSection";
+import MemberRelationMenu from "@/components/social/MemberRelationMenu";
 import {
   Image,
   ChefHat,
@@ -407,6 +408,9 @@ export default function Profile() {
                   <MessageCircle className="w-4 h-4 mr-2" />
                   Message
                 </Button>
+                {currentUser?.id && resolvedProfileUserId && (
+                  <MemberRelationMenu userId={resolvedProfileUserId} displayName={primaryName || "this member"} />
+                )}
               </div>
             )}
           </div>

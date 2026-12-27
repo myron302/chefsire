@@ -736,6 +736,11 @@ jobs:
           # Builds its own production-shaped database, like the sweeps above.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/bites-account-privacy.postgres.test.ts
+      - name: Blocking hides two members from each other everywhere and ends their follows; muting quiets the muter's feed only
+        env:
+          # Builds its own production-shaped database, like the sweeps above.
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/member-relations.postgres.test.ts
       - name: Every route the app registers is reached by a request for it -- no middleware or earlier route answers first
         env:
           # Builds its own production-shaped database; the staff portal routes are requested with a real staff session.

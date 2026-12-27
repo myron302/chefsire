@@ -154,6 +154,8 @@ if (!PG_URL) {
   const campaign = async (by: string) => (await insert("creator_campaigns", { creator_user_id: by, slug: `xdel-${randomUUID().slice(0, 10)}`, name: "Fixture campaign", visibility: "public", is_active: true })).id as string;
   const customDrink = async (by: string) => (await insert("custom_drinks", { user_id: by, name: "Fixture drink", category: "smoothies", ingredients: JSON.stringify([]), calories: 1, protein: 1, carbs: 1, fiber: 1, fat: 1, is_public: true })).id as string;
   const follow = (follower: string, following: string) => insert("follows", { follower_id: follower, following_id: following });
+  /** The block and mute tables are runtime DDL (lib/member-relations.ts): created by the app's own init before a fixture row goes in. */
+  const relationsReady = async () => (await import("../lib/member-relations")).memberRelationsInit.ensure();
   /** An execution/task row on the owner's booking, with a whole-second version the client would echo back. */
   const bookingRow = async (table: string, values: Record<string, unknown>) => insert(table, { booking_id: f.booking, created_by: U.owner, updated_at: nowMs(), ...values });
   const version = (row: Record<string, any>) => ({ expectedUpdatedAt: new Date(row.updated_at).toISOString() });
@@ -211,6 +213,15 @@ if (!PG_URL) {
     "/api/follows/:targetId": { seed: async () => {
       const target = U.creator; await follow(U.owner, target);
       return { url: `/api/follows/${target}`, probe: rows(`SELECT * FROM follows WHERE follower_id = $1 AND following_id = $2`, U.owner, target), attempts: other(200, [{ as: "creator", url: `/api/follows/${U.owner}`, status: 200, why: "the followed member unfollowing the follower removes their own (absent) follow, never the follower's", holds: { relation: "the member the owner follows", unproved: "who follows whom is answered 200 to everyone (GET /api/follows/status/:targetId, GET /api/posts/follows/:followerId/:followingId, follower lists): only the content differs, never the status" } }]) };
+    } },
+    // A block or mute is the CALLER's own row: another member's DELETE of the same target removes only theirs (absent), never the owner's.
+    "/api/relations/blocks/:userId": { seed: async () => {
+      const target = U.creator; await relationsReady(); await insert("member_blocks", { blocker_id: U.owner, blocked_id: target });
+      return { url: `/api/relations/blocks/${target}`, probe: rows(`SELECT * FROM member_blocks WHERE blocker_id = $1`, U.owner), attempts: other(200) };
+    } },
+    "/api/relations/mutes/:userId": { seed: async () => {
+      const target = U.creator; await relationsReady(); await insert("member_mutes", { muter_id: U.owner, muted_id: target });
+      return { url: `/api/relations/mutes/${target}`, probe: rows(`SELECT * FROM member_mutes WHERE muter_id = $1`, U.owner), attempts: other(200) };
     } },
     "/api/drinks/creators/:userId/follow": { seed: async () => {
       const target = U.creator; await follow(U.owner, target);

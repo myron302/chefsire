@@ -78,6 +78,7 @@ import {
 } from "@shared/schema";
 import { isProviderInRange, milesBetween, type Coordinates } from "./services/catering-geo";
 import { visiblePostsCondition } from "./lib/post-visibility";
+import { notMutedBy } from "./lib/member-relations";
 import { accountHidden } from "./lib/account-hidden-sql";
 import { recipeVisibleToViewer } from "./lib/recipe-visibility";
 import { serializePublicUser } from "./serializers/public-user";
@@ -773,7 +774,8 @@ export class DrizzleStorage implements IStorage {
       ? base.leftJoin(likes, and(eq(likes.postId, posts.id), eq(likes.userId, viewerId)))
       : base
     )
-      .where(visiblePostsCondition(viewerId))
+      // A muted member stays out of the viewer's feed and Explore (member-relations.ts); their profile still opens.
+      .where(and(visiblePostsCondition(viewerId), notMutedBy(viewerId, posts.userId)))
       .orderBy(desc(posts.createdAt))
       .offset(offset)
       .limit(limit);
@@ -842,7 +844,8 @@ export class DrizzleStorage implements IStorage {
       ? base.leftJoin(likes, and(eq(likes.postId, posts.id), eq(likes.userId, viewerId)))
       : base
     )
-      .where(visiblePostsCondition(viewerId))
+      // A muted member stays out of the viewer's feed and Explore (member-relations.ts); their profile still opens.
+      .where(and(visiblePostsCondition(viewerId), notMutedBy(viewerId, posts.userId)))
       .orderBy(desc(posts.createdAt))
       .offset(offset)
       .limit(limit);

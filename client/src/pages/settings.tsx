@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import BlockedAndMutedList from "@/components/social/BlockedAndMutedList";
 
 const FOOD_CATEGORIES = [
   "Italian",
@@ -3444,6 +3445,7 @@ export default function SettingsPage() {
                 </Button>
               </CardContent>
             </Card>
+            <BlockedAndMutedList />
           </TabsContent>
 
           {/* Notifications Tab */}

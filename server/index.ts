@@ -14,6 +14,7 @@ import { attachNotificationRealtime } from "./realtime/notificationSocket";
 import { initializeCronJobs } from "./cron";
 import { pool } from "./db/index";
 import { sweepStaleUploadsOnStartup } from "./services/upload-staging";
+import { startMemberRelations } from "./lib/member-relations";
 
 const HAS_PASSENGER_PORT = !!process.env.PORT;
 const PORT = Number(process.env.PORT || 3001);
@@ -51,6 +52,9 @@ const server = app.listen(PORT, HOST, () => {
   if (pool) {
     pool.query("SELECT 1").catch(() => {/* non-fatal */});
   }
+  // Blocking and muting: create their tables now, so the post visibility predicate can apply blocks from the first
+  // request rather than from the first block (lib/member-relations.ts, "Readiness"). Never holds the server up.
+  startMemberRelations();
   // Remove upload leftovers from a previous process that died mid-request. The per-request cleanup covers every
   // outcome a request can reach, but not a crash, an OOM kill or a deploy restart. It runs once, never on a
   // timer, and can never prevent startup: every failure is counted and logged rather than thrown.

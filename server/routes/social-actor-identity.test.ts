@@ -74,7 +74,7 @@ test("the posts router never derives an actor or a viewer from the request paylo
   for (const line of postsRoute.split("\n")) {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
     if (line.includes("req.params.userId")) {
-      assert.ok(/canViewUserContent|getUserPosts/.test(line), `params.userId used as identity: ${line}`);
+      assert.ok(/canViewUserContent|getUserPosts|isBlockedEitherWay\(viewerId, req\.params\.userId\)/.test(line), `params.userId used as identity: ${line}`);
     }
     if (line.includes("currentUserId")) {
       assert.ok(

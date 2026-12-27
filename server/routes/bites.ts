@@ -10,6 +10,7 @@ import { UnsupportedDataUriError, persistDataUri } from "../lib/data-uri";
 import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 import { accountHidden } from "../lib/account-hidden-sql";
 import { canViewUserContent, viewerIdFrom } from "../lib/post-visibility";
+import { notBlockedBetween, notMutedBy } from "../lib/member-relations";
 
 const r = Router();
 
@@ -34,6 +35,10 @@ function visibleBitesCondition(viewerId: string | null) {
     ),
     // The author always sees their own, as with posts' owner rule in canViewUserContent.
     or(eq(stories.userId, viewerId), authorNotHidden),
+    // A block either way hides each member's bites from the other; a mute keeps them out of the muter's bites row
+    // (lib/member-relations.ts). The row is a feed, so a mute applies here as it does to the post feed.
+    notBlockedBetween(viewerId, stories.userId),
+    notMutedBy(viewerId, stories.userId),
   );
 }
 
