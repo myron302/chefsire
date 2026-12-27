@@ -179,13 +179,12 @@ smokeTest("the built feed renders in its own sans-serif, resolves the brand colo
 
     // 4. The feed column is 470px wide (Myron's decision, 2026-12-27). Every post's picture and video is sized against
     //    it, so a layout change that quietly widens the column back out (it was 864px) re-opens caption line length
-    //    and vertical-video framing at once. Measured on the posts' own media, the widest thing a post lays out.
+    //    and vertical-video framing at once. Measured on the posts' own media, the widest thing a post lays out. Only an upper bound: a tall video is
+    //    legitimately narrower than its frame (Greptile, #2019), so a lower bound would fail a correct feed of portrait clips.
     if (ROUTE === "/feed") {
       const widest = Math.max(...inFeed.map((item) => item.width));
       assert.ok(widest <= FEED_COLUMN_PX + 1,
         `a feed post laid out media ${Math.round(widest)}px wide; the feed column is ${FEED_COLUMN_PX}px`);
-      assert.ok(widest >= FEED_COLUMN_PX - 40,
-        `the widest feed post media is only ${Math.round(widest)}px; the feed column should give posts close to ${FEED_COLUMN_PX}px`);
     }
   } finally {
     await browser?.close().catch(() => undefined);
