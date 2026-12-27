@@ -28,40 +28,34 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
+import ts from "typescript";
 import { testAuthHeader } from "../test-support/auth-test-env";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
-/** Each `sql` tagged template's text, with every `${...}` (nested templates included) replaced by X. */
-function sqlTemplates(source: string): { line: number; text: string }[] {
+/**
+ * Each drizzle `sql` tagged template's own text, with every `${...}` replaced by X, found by the TypeScript parser: so comments and
+ * strings inside a substitution, typed tags (`sql<boolean>`), `d.sql` and templates nested inside another template's substitution are
+ * all seen, each on its own (Greptile and Codex on #1973: a hand-written walker missed all three, and one stray apostrophe made it skip
+ * the rest of a file).
+ */
+function sqlTemplates(source: string, fileName = "probe.ts"): { line: number; text: string }[] {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const out: { line: number; text: string }[] = [];
-  const re = /\bsql`/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(source))) {
-    let i = m.index + 4;
-    let text = "";
-    while (i < source.length && source[i] !== "`") {
-      if (source[i] === "\\") { text += source.slice(i, i + 2); i += 2; continue; }
-      if (source[i] === "$" && source[i + 1] === "{") {
-        // Skip to the matching brace, stepping over nested templates and strings.
-        let depth = 1; i += 2;
-        while (i < source.length && depth > 0) {
-          const c = source[i];
-          if (c === "`") { i++; while (i < source.length && source[i] !== "`") i += source[i] === "\\" ? 2 : 1; }
-          else if (c === "'" || c === '"') { const q = c; i++; while (i < source.length && source[i] !== q) i += source[i] === "\\" ? 2 : 1; }
-          else if (c === "{") depth++;
-          else if (c === "}") depth--;
-          i++;
-        }
-        text += "X";
-        continue;
-      }
-      text += source[i++];
+  const isSqlTag = (tag: ts.Expression) =>
+    (ts.isIdentifier(tag) && tag.text === "sql") || (ts.isPropertyAccessExpression(tag) && tag.name.text === "sql");
+  const visit = (node: ts.Node) => {
+    if (ts.isTaggedTemplateExpression(node) && isSqlTag(node.tag)) {
+      const t = node.template;
+      const text = ts.isNoSubstitutionTemplateLiteral(t)
+        ? t.text
+        : t.head.text + t.templateSpans.map((span) => "X" + span.literal.text).join("");
+      out.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: text.replace(/\s+/g, " ").trim() });
     }
-    out.push({ line: source.slice(0, m.index).split("\n").length, text: text.replace(/\s+/g, " ").trim() });
-    re.lastIndex = i + 1;
-  }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
   return out;
 }
 
@@ -95,7 +89,12 @@ function serverSources(dir: string): string[] {
 test("G4 no sql template in server/ code has a top-level OR outside a full statement", () => {
   const files = serverSources(SERVER_DIR);
   assert.ok(files.length > 200, `only ${files.length} server files scanned -- the walk is broken`);
-  const found = files.flatMap((f) => sqlTemplates(readFileSync(f, "utf8"))
+  // Not vacuous: the parser must find (nearly) every place the text spells a sql tag. Measured 2026-12-27 on `main`: 1,412 parsed
+  // against 1,416 spelled; the few spelled ones the parser rightly skips sit in comments and strings.
+  const parsed = files.reduce((n, f) => n + sqlTemplates(readFileSync(f, "utf8"), f).length, 0);
+  const spelled = files.reduce((n, f) => n + (readFileSync(f, "utf8").match(/\bsql(<[^>]*>)?`/g)?.length ?? 0), 0);
+  assert.ok(parsed > 1000 && parsed >= spelled - 20, `parsed ${parsed} sql templates but the text spells ${spelled} -- the scan is not seeing the code`);
+  const found = files.flatMap((f) => sqlTemplates(readFileSync(f, "utf8"), f)
     .filter((t) => hasTopLevelOr(t.text))
     .map((t) => `${relative(SERVER_DIR, f)}:${t.line}: ${t.text.slice(0, 120)}`));
   assert.deepEqual(found, [], "parenthesise the OR: drizzle's and() does not, so it binds looser than the conditions beside it");
@@ -105,6 +104,13 @@ test("G4 no sql template in server/ code has a top-level OR outside a full state
   assert.equal(hasTopLevelOr(sqlTemplates("sql`SELECT 1 WHERE a OR b`")[0].text), false);
   assert.equal(hasTopLevelOr(sqlTemplates("sql` OR `")[0].text), false);
   assert.equal(hasTopLevelOr(sqlTemplates("sql`${a} = ${b} or ${c}`")[0].text), true);
+  // The three shapes the first, hand-written walker missed (#1973): a nested fragment, a typed tag, and a comment with an apostrophe
+  // inside a substitution before a bad template. Each must be found.
+  const bad = (src: string) => sqlTemplates(src).filter((t) => hasTopLevelOr(t.text)).length;
+  assert.equal(bad("sql`(${a}) AND ${sql`b OR c`}`"), 1, "a nested fragment");
+  assert.equal(bad("sql<boolean>`a OR b`"), 1, "a typed tag");
+  assert.equal(bad("sql`${ /* owner's column */ a}`; sql`b OR c`"), 1, "a comment with an apostrophe");
+  assert.equal(bad("d.sql`a OR b`"), 1, "a namespace import");
   assert.equal(hasTopLevelOr(sqlTemplates("sql`CASE WHEN ${x} THEN 'milk or lemon' ELSE ${y} END`")[0].text), false);
 });
 
