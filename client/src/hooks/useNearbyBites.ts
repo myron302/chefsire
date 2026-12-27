@@ -84,6 +84,12 @@ export function useNearbyBites(opts: NearbyOpts) {
     error: null,
   });
   const abortRef = useRef<AbortController | null>(null);
+  // The pending debounced search, so an explicit refetch can cancel it (else it searched twice and aborted the one asked for; #1995).
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPending = () => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = null;
+  };
 
   const fetcher = useCallback(async () => {
     abortRef.current?.abort();
@@ -147,14 +153,15 @@ export function useNearbyBites(opts: NearbyOpts) {
   // does. The list shows as loading at once, and `refetch` still searches immediately.
   useEffect(() => {
     setState((s) => ({ ...s, isLoading: true }));
-    const timer = setTimeout(() => { void fetcher(); }, NEARBY_SEARCH_DEBOUNCE_MS);
+    clearPending();
+    timerRef.current = setTimeout(() => { timerRef.current = null; void fetcher(); }, NEARBY_SEARCH_DEBOUNCE_MS);
     return () => {
-      clearTimeout(timer);
+      clearPending();
       abortRef.current?.abort();
     };
   }, [fetcher]);
 
-  const refetch = useCallback(() => fetcher(), [fetcher]);
+  const refetch = useCallback(() => { clearPending(); return fetcher(); }, [fetcher]);
   const data = useMemo(() => state.data ?? [], [state.data]);
 
   return { data, isLoading: state.isLoading, error: state.error, refetch };

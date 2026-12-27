@@ -10,7 +10,9 @@ import { JSDOM } from "jsdom";
  *   S1 typing "sushi" one letter at a time, faster than the pause, sends ONE search, for "sushi";
  *   S2 the first load still searches, once, and shows loading at once rather than an empty list;
  *   S3 refetch() searches immediately, without waiting;
- *   S4 a pause between two words sends one search for each.
+ *   S4 a pause between two words sends one search for each;
+ *   S5 pressing Search (refetch) while a typed search is still waiting sends ONE search, not that one and then the timer's
+ *      (Codex and Greptile on #1995: the timer also aborted the search the member asked for).
  */
 async function withHook(run: (ctx: { requests: string[]; setQ: (q: string) => Promise<void>; latest: () => any }) => Promise<void>) {
   const dom = new JSDOM('<div id="root"></div>', { url: "https://chefsire.test/bitemap" });
@@ -76,5 +78,19 @@ test("S4 a pause between two words sends one search for each", async () => {
     await setQ("pizza"); await wait(NEARBY_SEARCH_DEBOUNCE_MS + 150);
     await setQ("tacos"); await wait(NEARBY_SEARCH_DEBOUNCE_MS + 150);
     assert.deepEqual(requests, ["restaurant", "pizza", "tacos"]);
+  });
+});
+
+test("S5 Search pressed before the pause ends sends one search, and the timer does not send it again", async () => {
+  const { NEARBY_SEARCH_DEBOUNCE_MS } = await import("./useNearbyBites");
+  await withHook(async ({ requests, setQ, latest }) => {
+    await wait(NEARBY_SEARCH_DEBOUNCE_MS + 150);
+    await setQ("ramen");
+    await wait(50);
+    await act(async () => { await latest().refetch(); });
+    await wait(NEARBY_SEARCH_DEBOUNCE_MS + 150);
+    assert.deepEqual(requests, ["restaurant", "ramen"]);
+    assert.equal(latest().error, null);
+    assert.equal(latest().isLoading, false, "the requested search was aborted by the timer");
   });
 });
