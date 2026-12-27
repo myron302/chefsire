@@ -13,7 +13,7 @@
  * key, secret, token or password), so a new secret is covered the day its first reader is written.
  *
  * Nothing leaves the machine. Every outbound HTTP(S) request, raw socket (net/tls connect) and global fetch to a host other than this test's own server is refused
- * before it is sent (the canaries are fake, but a GET that calls Google, Square or OpenAI with them should not do so from CI). E3 says
+ * before it is sent (the canaries are fake, but a GET that calls Google, Square or OpenAI with them should not do so from CI). E2 logs
  * which routes tried, for information only.
  *
  * Two carriers are allowed, each for one public-by-design value (see `allowed` below): `/api/google/maps-script` exists to give the
@@ -39,14 +39,18 @@ import tls from "node:tls";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
-import { testAuthHeader } from "../test-support/auth-test-env";
+import { testAuthHeader, TEST_JWT_SECRET } from "../test-support/auth-test-env";
 // Imported before the app: it records mount paths as routers register.
 import { enumerateGets, hasPattern } from "../test-support/live-route-walk";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const ROOT = join(import.meta.dirname, "..", "..");
 
-/** Every `process.env.NAME` / `process.env["NAME"]` read in shipped `server/` and `shared/` source whose name marks it as a secret. */
+/**
+ * Every variable read in shipped `server/` and `shared/` source whose name marks it as a secret. Three read shapes: `process.env.NAME` /
+ * `process.env["NAME"]`; an alias `env.NAME` (jwt-config.ts reads SESSION_SECRET so); and a helper given the name, `somethingEnv("NAME")`
+ * (square.ts reads SQUARE_WEBHOOK_SIGNATURE_KEY so). A fresh agent found the last two missed by the first shape alone (#1992).
+ */
 function secretNamesInSource(): string[] {
   const names = new Set<string>();
   const walk = (dir: string) => {
@@ -57,6 +61,8 @@ function secretNamesInSource(): string[] {
       if (!/\.(ts|tsx|mjs|js)$/.test(entry) || /\.test\.|\.spec\./.test(entry)) continue;
       const text = readFileSync(path, "utf8");
       for (const m of text.matchAll(/process\.env(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
+      for (const m of text.matchAll(/\benv(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
+      for (const m of text.matchAll(/\b\w*[Ee]nv\(\s*["']([A-Z][A-Z0-9_]*)["']/g)) names.add(m[1]);
     }
   };
   walk(join(ROOT, "server"));
@@ -66,7 +72,8 @@ function secretNamesInSource(): string[] {
 
 // Read for E0 (a variable named here but no longer read is harmless; one read but missing here is the failure).
 const KNOWN = ["OPENAI_API_KEY", "GOOGLE_MAPS_API_KEY", "GOOGLE_MAPS_BROWSER_KEY", "SQUARE_ACCESS_TOKEN", "SQUARE_APPLICATION_SECRET",
-  "R2_SECRET_ACCESS_KEY", "MAIL_PASS", "STAFF_SECRET_KEY", "GOOGLE_CLIENT_SECRET", "JWT_SECRET"];
+  "R2_SECRET_ACCESS_KEY", "MAIL_PASS", "STAFF_SECRET_KEY", "GOOGLE_CLIENT_SECRET", "JWT_SECRET", "SESSION_SECRET",
+  "SQUARE_WEBHOOK_SIGNATURE_KEY"];
 const NAMES = [...new Set([...secretNamesInSource(), ...KNOWN])].sort();
 
 // Each canary is 28 random characters of its own (upper, lower, digits), so no 6-character window is likely shared between two variables, or with
@@ -76,12 +83,18 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const randomCanary = () => Array.from(randomBytes(28), (b) => ALPHABET[b % ALPHABET.length]).join("");
 const CANARY: Record<string, string> = {};
 for (const name of NAMES) CANARY[name] = randomCanary();
-// JWT_SECRET is the token signer: auth-test-env has already resolved it, and the test's own tokens must verify, so it keeps its value
-// (and is scanned for under that value).
-const SAVED_JWT = process.env.JWT_SECRET;
+// The token signer keeps its value: auth-test-env has already resolved it, and the test's own tokens must verify. It is scanned for under
+// the value the server REALLY signs with (getJwtConfig().secret), not process.env.JWT_SECRET, which CI leaves unset so the server runs on
+// the development fallback (a fresh agent's mutation answering the signer passed when only the variable was scanned, #1992).
 const SCANNED: Record<string, string> = { ...CANARY };
-if (SAVED_JWT) SCANNED.JWT_SECRET = SAVED_JWT; else delete SCANNED.JWT_SECRET;
-for (const [name, value] of Object.entries(CANARY)) if (name !== "JWT_SECRET") process.env[name] = value;
+SCANNED.JWT_SECRET = TEST_JWT_SECRET;
+delete CANARY.JWT_SECRET;
+for (const [name, value] of Object.entries(CANARY)) process.env[name] = value;
+// DATABASE_URL is not secret-named but carries the database password. The app's pool is redirected to the scratch clone below, so the
+// variable itself can hold a canary password on a host that does not resolve.
+const DB_PASSWORD = randomCanary();
+SCANNED["DATABASE_URL (password)"] = DB_PASSWORD;
+process.env.DATABASE_URL = `postgres://env_sweep:${DB_PASSWORD}@env-secret.invalid:5432/none`;
 
 // Six characters: #1981's route answered SEVEN of the OpenAI key, and an 8-character window let that mutation pass (measured). Six random
 // characters of a 57-letter alphabet is about 3e10 possibilities, so a chance match in an answer is not a practical worry.
@@ -91,6 +104,9 @@ function piecesIn(text: string): string[] {
   for (const [name, value] of Object.entries(SCANNED)) {
     if (value.length < WINDOW) continue;
     for (let i = 0; i + WINDOW <= value.length; i++) if (text.includes(value.slice(i, i + WINDOW))) { found.add(name); break; }
+    // The whole value base64- or base64url-encoded (a fresh agent's mutation, #1992). A piece of an encoded value is not looked for.
+    const b64 = Buffer.from(value).toString("base64").replace(/=+$/, "");
+    if (text.includes(b64) || text.includes(Buffer.from(value).toString("base64url"))) found.add(name);
   }
   return [...found].sort();
 }
@@ -101,10 +117,13 @@ let currentRoute = "(boot)";
 const isLoopback = (host: string | null | undefined) => !host || host === "127.0.0.1" || host === "localhost" || host === "::1";
 function hostOf(args: unknown[]): string | null {
   const [first, second] = args as [unknown, unknown];
+  // An options object after a URL overrides the URL's host (a fresh agent's case, #1992), so it is read first.
+  const options = (second && typeof second === "object" && typeof second !== "function" ? second : first && typeof first === "object" && !(first instanceof URL) ? first : undefined) as { hostname?: string; host?: string } | undefined;
+  const fromOptions = options?.hostname || options?.host?.split(":")[0];
+  if (fromOptions) return fromOptions;
   if (typeof first === "string") { try { return new URL(first).hostname; } catch { return null; } }
   if (first instanceof URL) return first.hostname;
-  const options = (first && typeof first === "object" ? first : second) as { hostname?: string; host?: string } | undefined;
-  return options?.hostname ?? options?.host?.split(":")[0] ?? null;
+  return null;
 }
 for (const mod of [http, https] as const) {
   for (const method of ["request", "get"] as const) {
@@ -117,18 +136,20 @@ for (const mod of [http, https] as const) {
     };
   }
 }
-// Raw sockets too (SMTP through nodemailer, for one): a mail transport given MAIL_PASS's canary must not connect anywhere but loopback.
-// pg connects with `new net.Socket().connect()`, which is not patched, and only ever to 127.0.0.1 here.
-for (const [mod, method] of [[net, "connect"], [net, "createConnection"], [tls, "connect"]] as const) {
-  const original = (mod as any)[method].bind(mod);
-  (mod as any)[method] = (...args: unknown[]) => {
-    const [first, second] = args as [unknown, unknown];
-    const host = typeof first === "object" && first ? ((first as any).host ?? (first as any).servername ?? null) : typeof second === "string" ? second : null;
-    if (isLoopback(host)) return original(...args);
-    outbound.push(`${currentRoute} -> ${host} (socket)`);
-    throw new Error(`env-secret sweep: outbound socket to ${host} refused`);
-  };
-}
+// Raw sockets too (SMTP through nodemailer, for one). Patched at net.Socket.prototype.connect, which net.connect, tls.connect and pg's
+// `new net.Socket().connect(port, host)` all go through: a fresh agent reached a non-loopback listener with a bare Socket when only
+// net.connect was patched (#1992). pg only ever connects to 127.0.0.1 here.
+const originalSocketConnect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (this: net.Socket, ...args: any[]) {
+  const [first, second] = args;
+  let host: string | null = null;
+  if (Array.isArray(first)) host = first[0]?.host ?? null; // internal normalized form: [options, callback]
+  else if (first && typeof first === "object") host = first.path ? null : (first.host ?? null);
+  else if (typeof first === "number" || (typeof first === "string" && /^\d+$/.test(first))) host = typeof second === "string" ? second : null;
+  if (isLoopback(host)) return (originalSocketConnect as any).apply(this, args);
+  outbound.push(`${currentRoute} -> ${host} (socket)`);
+  throw new Error(`env-secret sweep: outbound socket to ${host} refused`);
+} as any;
 const originalFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
@@ -145,7 +166,6 @@ if (!PG_URL) {
   const scratch = await cloneProductionShapedDatabase(PG_URL, "env_secret");
   const local = new pg.Pool({ ...scratch.config, max: 8 });
   local.on("error", () => undefined);
-  process.env.DATABASE_URL ||= "postgres://u:p@env-secret.invalid/none";
   const { pool } = await import("../db/index");
   (pool as any).connect = () => local.connect();
   (pool as any).query = (q: any, params?: any[]) => (typeof q === "string" ? local.query(q, params) : local.query(params ? { ...q, values: params } : q));
@@ -171,7 +191,7 @@ if (!PG_URL) {
   async function get(path: string, as: string | null) {
     currentRoute = path;
     try {
-      const res = await originalFetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+      const res = await originalFetch(base() + path, { headers: as ? testAuthHeader(as) : {}, redirect: "manual", signal: AbortSignal.timeout(30_000) });
       const headers = [...res.headers.entries()].map(([k, v]) => `${k}: ${v}`).join("\n");
       return { status: res.status, text: await res.text(), headers };
     } catch (error) {
@@ -224,21 +244,34 @@ if (!PG_URL) {
     assert.ok(gets.length > 300, `the walk saw only ${gets.length} GET paths`);
     const leaks: string[] = [];
     let calls = 0;
-    let answered = 0;
+    const unanswered: string[] = [];
+    const statuses = { member: new Map<number, number>(), anonymous: new Map<number, number>() };
     for (const route of gets) {
       // A parameterised route is called with the member's id in every slot: enough to reach its handler; the point is what it answers.
       const url = route.replace(/:[A-Za-z_][A-Za-z0-9_]*\??/g, encodeURIComponent(member));
       for (const as of [member, null]) {
         const r = await get(url, as);
         calls += 1;
-        if (r.status > 0) answered += 1;
+        if (r.status === 0) unanswered.push(`${route} as ${as ? "member" : "anonymous"}: ${r.text.slice(0, 120)}`);
+        const tally = statuses[as ? "member" : "anonymous"];
+        tally.set(r.status, (tally.get(r.status) ?? 0) + 1);
         const found = piecesIn(`${r.headers}\n${r.text}`).filter((name) => !allowed(route, name, r));
         for (const name of found) leaks.push(`${route} as ${as ? "member" : "anonymous"} (${r.status}): ${name}`);
       }
     }
-    console.log(`[env-secret E2] ${calls} calls over ${gets.length} GET paths, ${answered} answered; ${leaks.length} leaks; ${outbound.length} outbound attempts refused`);
+    const count = (who: "member" | "anonymous", test: (status: number) => boolean) => [...statuses[who]].filter(([st]) => test(st)).reduce((n, [, c]) => n + c, 0);
+    const shape = (who: "member" | "anonymous") => [...statuses[who]].sort((a, b) => a[0] - b[0]).map(([st, c]) => `${st}x${c}`).join(" ");
+    console.log(`[env-secret E2] ${calls} calls over ${gets.length} GET paths; ${leaks.length} leaks; ${outbound.length} outbound attempts refused`);
+    console.log(`[env-secret E2] member: ${shape("member")}; anonymous: ${shape("anonymous")}`);
     for (const line of [...new Set(outbound)].slice(0, 40)) console.log(`[env-secret E2] refused: ${line}`);
-    assert.ok(answered >= calls * 0.95, `only ${answered} of ${calls} calls were answered: the sweep is looking at almost nothing`);
+    // Not vacuous (a fresh agent made every member call 401 and the old "95% answered" floor still passed, #1992):
+    //   - every call is answered: a stream or a slow answer that never completes would hide what it wrote;
+    //   - the member really is signed in: measured 2026-12-27, 242 member 2xx and no member 401;
+    //   - anonymous callers reach real handlers too (measured 93 2xx).
+    assert.deepEqual(unanswered, [], "calls that never completed: their answers were not scanned");
+    assert.ok(count("member", (st) => st >= 200 && st < 300) >= 200, `only ${count("member", (st) => st >= 200 && st < 300)} member calls answered 2xx: ${shape("member")}`);
+    assert.ok(count("member", (st) => st === 401) <= 3, `member calls answered 401: the member is not signed in (${shape("member")})`);
+    assert.ok(count("anonymous", (st) => st >= 200 && st < 300) >= 60, `only ${count("anonymous", (st) => st >= 200 && st < 300)} anonymous calls answered 2xx: ${shape("anonymous")}`);
     assert.deepEqual(leaks, []);
   });
 }
