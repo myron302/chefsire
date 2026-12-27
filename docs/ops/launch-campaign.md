@@ -721,6 +721,13 @@ This run started while `…KhTCYC` was still working (it merged #1993 at 11:48).
 3. **#2005 (test-only, stacked on #2002):** three drinks member creates (custom-drinks, submit, collections; NOT_YET 82 → 79). Mutations: an author `users` row in the answer (K2 red), a recipe filed with no author (K1 red). **Its base is `test/canary-wedding-creates`, so hosted CI does not run on it** (`pull_request: branches: [main]`). After #2002 merges, retarget it with `gh api -X PATCH repos/myron302/chefsire/pulls/2005 -f base=main`, then wait for CI, Codex at that head, and GPT's word.
 4. **The canary's next slice, the drinks creator routes** (bundles, campaigns, collaborations, creator-posts, drops, events, roadmap, creator-dashboard/*). Each needs creator state first. Unowned once this run ends.
 
+**Merged later this run, each in GPT's named single slot after a fresh preflight; health was not sampled because the proxy refuses `chefsire.com`, so GPT's independent read is each slot's check:**
+- **#2001** (`…KhTCYC`'s, handed to the next run at 18:04) as `78fd9a63` (21:11).
+- **#2002** as `aa44717d` (22:14).
+- **#2005** was then rebased with `--onto` past the squash, onto `main` at `37a30360`. Codex is clean there.
+
+**Condition 2, measured 2026-12-27: the CI ffmpeg install has failed twice today.** The step is "Install ffmpeg for the real transcode suite", which answered `apt-get could not install ffmpeg in two bounded attempts`. It failed in job 161050921439 (10:2x) and in job 161353758711 (22:24, on #2005's head). It is infrastructure, not a test, and a run cannot be re-triggered from here except by a real commit. **If it recurs, the next step is a proposal to GPT** (a cached ffmpeg, or a static build from a pinned URL), not a silent workflow change.
+
 **Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` (`01db20af`), on #2002 and on #2003, with none in the changed files.
 
 **Setup trap, again:** the `chefsire_test` role and `chefsire_wedding_test` database were missing; create both as `postgres`. Run `npm ci` in a fresh clone. **And `npm run build` re-stamps three generated indexes** (`drink-canonical.json`, `drink-index.json`, `pet-food-index.json`), so never `git commit -a` after a build.
