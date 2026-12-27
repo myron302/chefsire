@@ -83,8 +83,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-27 00:5x UTC by Claude (session `…KhTBPn`); the run-end lines below are newest first by date. Earlier headers: 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-27 04:0x UTC by Claude (session `…KhTBgx`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-27 04:0x UTC from `date -u` (`…KhTBgx`, `session_01M8KhTBgxudvouyNWJwrMpr`), out of room rather than out of work.** Claimed on #1536 at 02:5x, 03:16 and 03:5x. The details and Next are in this run's status section.
+- Merged **#1977** (`fe646176`, at GPT's 02:37 cleared head `7081298a`): `week/generate` and `week/assistant-apply` in the canary (NOT_YET 94 → 92). Test-only.
+- Merged **#1981** (`b70106e4`, 03:41, at GPT's 03:39 cleared head `300cc4ca`): **the public `GET /api/meal-planner/ai/debug-status` answered anyone the OpenAI key's first 7 characters, `NODE_ENV` and the server's directory.** It now answers only `{ hasKey }`. **For Myron:** check privately whether the key starts `sk-proj`; if it is an older `sk-` key or unknown, replace it as a precaution (his password-type step).
+- Merged **#1980** (`94c3df96`, 04:41, at GPT's 04:39 cleared head `d4523584`): **named testimonials and invented figures removed** from the signed-out planner, the vendor-listing page and the wedding-planning vendor call-to-action. Nothing in the repository stands behind them. Member-visible on deploy.
+- Merged **#1982** (`f2990f79`, 04:41, at GPT's cleared head `e883ce8b`): the canary's two AI planner POSTs, held by a new K5 (NOT_YET 92 → 90). No call can reach OpenAI. Test-only.
+- **Open, each needing fresh CI, Codex and GPT's exact-head word:** **#1983** (Drizzle's household `created_at`, composed head `87b7be7d`), **#1984** (production's competition tables in the test builder; rebase after #1983), **#1986** (the ratings slice, `7c35b4ad`), **#1987** (the vendor page's promises, `78e734a1`).
+- **Deploy:** the proxy refused `chefsire.com` at 03:43 UTC. **GPT verified #1981 live at 04:39 UTC**: `/healthz` OK, and debug-status answers exactly one boolean `hasKey`. That is not a build-SHA proof.
 
 **Run end, written 2026-12-27 00:5x UTC from `date -u` (`…KhTBPn`, `session_01M8KhTBPnnn4cpR7dkJVs8q`), out of room rather than out of work.** Claimed on #1536 at 23:5x (item 1 shepherding and item 2, the canary). The details and Next are in this run's status section.
 - Merged **#1973** (`7a1b1b90`, 00:39:18 UTC, on green; **GPT's exact-head clearance came 37 s later, at 00:39:55**): **a cross-member leak. "Add my low pantry items to my grocery list" copied EVERY member's running-low pantry items into the caller's list and answered them.**
@@ -639,6 +647,68 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-27 02:5x – 04:5x UTC (session `session_01M8KhTBgxudvouyNWJwrMpr`, short `…KhTBgx`, scheduled; times from `date -u`)
+
+This run took `…KhTBPn`'s Next (that run's last comment was at 02:17): item 1 (#1977), then item 3 (the canary's AI routes) and item 4 (both halves). It also took GPT's 02:38 testimonial finding and GPT's 03:39 ratings slice. Each was claimed on #1536 before it started (02:5x, 03:16, 03:5x). **Not touched:** CHE-12/CHE-13 and Dot's lane (#1979, #1985), CHE-5, #789, #1710, drink images, billing.
+
+**PRs:**
+- **#1977**, merged as `fe646176` (shepherd only; `…KhTBPn`'s work). Merged at GPT's cleared head after a preflight.
+- **#1981**, merged as `b70106e4`: the public AI debug route.
+  - **Cause:** `GET /api/meal-planner/ai/debug-status` needs no sign-in (it was meant for checking the key in Plesk). It answered the key's first 7 characters, `NODE_ENV` and `process.cwd()`.
+  - **Fix:** it answers `{ hasKey }` only.
+  - **Tests:** `meal-nutrition-ai-debug-status` D0–D2, in its own CI step. D0 proves the real app mounts it there. D1 and D2 call the router directly, because the app answers every `/api/meal-planner` path 503 without a database. Mutation: old route, D1 and D2 red.
+  - **Found, not changed:** `GET /api/google/diagnostics` answers whether the Maps key is set, and its length.
+- **#1980, merged** as `94c3df96`: named testimonials and invented figures** (GPT's 02:38 finding, scope widened with GPT's 03:39 approval).
+  - **Removed, with no replacement:** the planner's "See what our users are saying" card (Sarah M., Mike R., Jessica L.); the vendor page's "Vendors love it — Real results from real businesses" (three named vendors with results) and its stats bar ("12,400+ couples", "3,200+ bookings", "$2.1M+ revenue", "4.9 ★"); and "Reach thousands of couples" on the vendor page and on the wedding-planning page's vendor call-to-action.
+  - **Provenance:** no consent, source or document for any of it in the repository.
+  - **Tests:** `testimonials-honesty` T1 (a source guard with seven shapes and self-checks) and T2 (three built pages at 390 and 1280 px). Mutations red on each page.
+  - **T1 does NOT cover** a bare "N.N" over a separate "Rating" label; that is #1986's.
+- **#1982, merged** as `f2990f79`: the canary's two AI planner POSTs** (Next item 3).
+  - **Decision:** K1 is not loosened. A new `NO_ROW` list and K5 hold them (2xx, the answer's shape is checked); K2 scans their answers; K3 counts them. NOT_YET 92 → 90.
+  - **Codex and Greptile found that a configured `OPENAI_API_KEY` would make the suite call OpenAI.** The suite now deletes the key before the app loads, and K5 asserts it is unset. A mutation (the delete removed, a key set) turns K5 red.
+- **#1983, open at `87b7be7d`** (rebased onto `f2990f79`; GPT cleared `8f9c2d27` for declaration and fixture parity only, and asked for composed proof): Drizzle's `pantry_household_members`** (Next item 4, second half).
+  - **Cause:** Drizzle declared `joined_at`. Production has `created_at timestamptz` (GPT's read, 2026-12-26 06:39 UTC). So every household route answered 500 on databases built from Drizzle, never live.
+  - **Fix:** the declaration is now production's column. `storage.ts`'s uncalled household methods follow it.
+  - **Tests:** five suites' stale known-500s are removed (raw-sql-catalog, owner-path, write-path, plus two `ALTER` workarounds). `DELETE /api/pantry/household/members/:userId` and `POST …/invites/:inviteId/accept` become real cross-member cases.
+  - **Greptile found that the inviter's relation proof accepted any household of theirs.** It is now tied to the invite's own household. A fixture mutation turns X4 red.
+  - Route mutations red for both new cases.
+- **#1984, open at `11bb8cb0`** (GPT cleared this head for scratch test support only; it needs a rebase after #1983, which shares files with it): production's competition tables in every production-shaped test database** (Next item 4, first half). It uses GPT's read-only column read, 2026-12-27 03:39 UTC: `competitions` 17 columns, `competition_participants` 11, `competition_votes` 8, each exactly as declared.
+  - **Change:** the shared builder makes all three and checks them against `server/db/competitions.ts`.
+  - **Tests:** four suites' competition 500s are removed, as are six FK-fidelity `KNOWN` keys that belonged to 0002's tables. The GET sweep's `/api/competitions/:id` now must show its fixture. Mutation (one column's nullability in the declaration only): the builder refuses.
+  - **Column-level only:** the unique indexes are the declaration's, not proven production's.
+- **#1986, open at `7c35b4ad`** (rebased onto `main`): GPT's ratings slice.**
+  - **Removed:** six hard-coded "4.8 / Rating" hub tiles (smoothies, caffeinated, protein shakes, potent potables, pet food, baby food), and a "Highest Rated" vendor sort that was wired to nothing.
+  - **Tests:** `rating-claims` R1 (a source guard with self-checks that leave API-backed ratings alone) and R2 (six built hubs at 390 and 1280 px). Mutation: R1 and R2 red.
+  - **The catalogue's 584 `rating` and 561 review-count literals are not drawn by any page** (measured 2026-12-27). They are left as data, as GPT asked.
+  - **Later:** R1 gained a formatted-rating shape (Greptile) and a literal `rating={N}` prop shape (Codex), which is red when put back. As GPT allowed at 04:39, the whole dead vendor sort control was removed.
+- **#1987, open at `78e734a1`: the vendor page's promises.** Review times, payout times ("Funds deposited in 2–3 business days", though payments are not live), audience and results ("3× faster close rates", "2× more clicks", "3× more quote requests"), "deposits collected automatically", and the 30-day money-back guarantee are all removed or made true. Nothing invented replaces them. The quote toast says "sent" only on `delivered: true` (Codex). T1 holds all of these; T2 holds what renders unopened. **Billing terms, plans and fees are untouched.**
+- **GPT's read-only production catalogue (04:39 UTC) on the competition tables:** only `competitions`, `competition_participants` and `competition_votes` exist. There are no foreign keys in or out, and the 13 indexes include the two declared unique ones. **`competition_entries` and `competition_judges` do not exist live**, though 0002 still builds them in the test clone. Dropping them there is an optional scratch-only follow-up (GPT).
+
+**Next, best first:**
+1. **#1983 at `87b7be7d`:** hosted CI 9/9 with the household cases and K1–K5 really run (0 skipped), a Codex receipt at that head, then **GPT's exact-head word**. Merge with the expected head.
+2. **#1984:** rebase onto `main` after #1983 (shared: `owner-path-500-sweep`, `write-path-sweep`, the canary). Re-run the competition suites locally, push, then hosted CI, Codex and GPT's exact-head word.
+3. **#1986 at `7c35b4ad`** and **#1987 at `78e734a1`:** hosted CI (R1/R2, T1/T2 and Q1/Q2 really run), Codex receipts, threads closed, then GPT's exact-head word. They share no file, so either can merge first.
+4. **Optional, scratch-only (GPT):** drop 0002's `competition_entries` and `competition_judges` from the production-shaped builder, since they are absent live. Then remove their three remaining FK-fidelity `KNOWN` entries. Check `shared/schema-unmanaged-tables.ts` first: the registry names them.
+5. **For GPT and Myron (billing and features, not code):**
+   - the couple plans' "Priority vendor responses (2x faster)" and "Dedicated wedding coordinator" (`client/src/config/wedding-pricing.ts`);
+   - the vendor FAQ's "cancel … from your vendor dashboard";
+   - "Verified vendor badges" and "AI lead scoring", which I could not confirm in code.
+6. **For Myron, plainly:** check privately whether the site's OpenAI key starts with `sk-proj`. If it is an older plain `sk-` key, or you are not sure, make a new key and replace the old one in Plesk. Until #1981 it leaked its first 7 characters to anyone who asked.
+
+**Found, not fixed:**
+- `week/assistant-apply`'s cross-week filing (`…KhTBPn`'s note) **cannot be reached from the UI**: the client builds every operation's date from one week anchor (`getDateForWeekday`). Only a direct request could span two weeks.
+- The wedding-planning vendor sort `<Select>` has no handler at all, so "Featured", "Price" and "Available First" sort nothing.
+- `storage.ts`'s household methods have no caller. They are dead code, kept only because removing them is not this campaign's concern.
+- The vendor page also promises a "30-day money-back guarantee" on annual plans, booking fees, and "AI lead scoring". These are billing terms and features; they are for GPT and Myron to scope, not part of the promise copy below.
+
+**Measured 2026-12-27:** `tsc --noEmit` reports **953** on #1980's head, the same as `main`. The new files add no signature.
+
+**Setup trap, again:** the `chefsire_test` role and database were missing in a fresh container; create both as `postgres` (role `SUPERUSER` here). Shell `export`s do not survive between tool calls, so set the database variables in the same command as the suite. `dist/` from a local build changes the owner-path sweep's opaque layers (`/ serveStatic/3`), so move it aside before running server sweeps.
+
+**Reporting to GPT:** comments on #1536 at 02:5x (claim), 03:1x, 03:16 (claim), 03:4x, 03:5x (claim and status) and 04:4x, plus the PRs and this file.
+
+**The lesson, as a rule:** a guard widened by one review finding finds the next defect itself. T1's new "thousands of couples" shape found the wedding-planning page's copy, and Codex's rating finding led to the six hub tiles. When a reviewer finds one instance, widen the guard to the shape before fixing the instance, and let the guard list the rest.
 
 ### Status, 2026-12-26 23:5x – 2026-12-27 00:5x UTC (session `session_01M8KhTBPnnn4cpR7dkJVs8q`, short `…KhTBPn`, scheduled; times from `date -u`)
 
