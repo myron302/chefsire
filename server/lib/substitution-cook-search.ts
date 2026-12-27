@@ -32,6 +32,18 @@ const COOK_INPUT_ALIASES = new Map([
   ["corn meal", "cornmeal"],
   ["chick peas", "chickpea"],
   ["icing sugars", "icing sugar"],
+  // Exact plural and hyphen variants with a verified existing direct owner.
+  ["almond flours", "almond flour"],
+  ["coconut flours", "coconut flour"],
+  ["whole eggs", "whole egg"],
+  ["egg yolks", "egg yolk"],
+  ["cherry tomatoes", "cherry tomato"],
+  ["sun-dried tomato", "sun dried tomato"],
+  ["rice vinegars", "rice vinegar"],
+  ["cider vinegars", "cider vinegar"],
+  ["tomato pastes", "tomato paste"],
+  ["potato starches", "potato starch"],
+  ["red bell peppers", "red bell pepper"],
   // Qualified wording variants: keep the preparation or flour type exact.
   ["thyme (fresh)", "fresh thyme"],
   ["thyme (dried)", "dried thyme"],
