@@ -12,12 +12,13 @@
  * Each claim is now one guarded UPDATE (`… AND status IS DISTINCT FROM 'completed'`, `… AND reward_claimed IS NOT TRUE`) whose
  * RETURNING decides whether to pay, in one transaction with the payment and the notification.
  *
- *   Q1 eight completing calls at once (five quests) pay a quest's XP exactly once, with one notification;
+ *   Q1 five completing calls, each made to read the quest as active before any claims it, pay its XP exactly once, with one notification;
  *   Q2 a quest with a target of 3 completes on its third step and pays its full reward, and its card keeps that reward meanwhile;
  *   Q3 an increment that is not a positive whole number is refused with 400, and nothing is written;
  *   Q4 a completed quest answers alreadyCompleted and pays nothing more;
  *   Q5 if the notification cannot be written, the quest is not completed or paid, and the next call completes and pays it once;
- *   E1 eight `complete` calls at once (five events) pay an event's reward exactly once, with one notification;
+ *   Q6 two simultaneous partial steps both count, and three simultaneous steps that cross the target pay once;
+ *   E1 five `complete` calls, each made to read the reward as unclaimed before any claims it, pay exactly once, with one notification;
  *   E2 a second `complete` is refused with 400 and pays nothing;
  *   E3 if the notification cannot be written, the reward is not claimed or paid, and the next call claims and pays it once.
  *
@@ -112,6 +113,40 @@ if (!PG_URL) {
     };
   };
 
+  /**
+   * The interleaving the race needs, forced instead of hoped for (Codex on #2016). A separate connection locks the row FOR UPDATE, so
+   * every request's eligibility read (a plain SELECT) still goes through and every claim UPDATE waits. Only once `n` requests are seen
+   * waiting on that lock is it released. So each request has read the row as unclaimed before any of them claims it: an unguarded
+   * claim then pays n times, every run, and a guarded one pays once.
+   */
+  const raceOn = async <T>(table: "quest_progress" | "event_participants", id: string, n: number, start: () => Promise<T>) => {
+    const holder = new pg.Client(scratch.config);
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query(`SELECT 1 FROM ${table} WHERE id = $1 FOR UPDATE`, [id]);
+      const holderPid = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+      const calls = Array.from({ length: n }, () => start());
+      const deadline = Date.now() + 10_000;
+      let waiting = 0;
+      while (Date.now() < deadline) {
+        waiting = Number((await local.query(
+          // The first waiter is blocked by the holder; later ones queue behind the first waiter's tuple lock, so count them all.
+          `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> $1 AND wait_event_type = 'Lock' AND query ~* '^\\s*update'`,
+          [holderPid])).rows[0].count);
+        if (waiting >= n) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      assert.equal(waiting, n, `only ${waiting} of ${n} requests reached the claim while the row was held`);
+      await holder.query("COMMIT");
+      return await Promise.all(calls);
+    } finally {
+      await holder.query("ROLLBACK").catch(() => undefined);
+      await holder.end();
+    }
+  };
+  const eventRowId = async (e: string, m: string) => (await local.query(`SELECT id FROM event_participants WHERE event_id = $1 AND user_id = $2`, [e, m])).rows[0].id as string;
+
   test.before(async () => {
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", () => resolve()));
@@ -123,19 +158,38 @@ if (!PG_URL) {
     await scratch.drop();
   });
 
-  test("Q1 eight completing calls at once pay a quest's XP exactly once, with one notification (five quests)", async () => {
-    for (let round = 0; round < 5; round++) {
-      const m = await member();
-      const { questId, progressId } = await quest(m, 1, 75);
-      const answers = await Promise.all(Array.from({ length: 8 }, () => call(`/api/quests/${questId}/progress`, m)));
-      for (const a of answers) assert.equal(a.status, 200, a.text);
-      assert.equal(answers.filter((a) => a.json.completed === true).length, 1, `round ${round}: ${JSON.stringify(answers.map((a) => a.json.completed))}`);
-      assert.equal(await points(m), 1075, `round ${round}: a quest was paid more than once`);
-      assert.equal(await notices(m, "quest_complete"), 1);
-      const row = await progressRow(progressId);
-      assert.equal(row.status, "completed");
-      assert.equal(row.xp_earned, 75);
-    }
+  test("Q1 five completing calls that all read the quest as active before any claims it pay its XP exactly once", async () => {
+    const m = await member();
+    const { questId, progressId } = await quest(m, 1, 75);
+    const answers = await raceOn("quest_progress", progressId, 5, () => call(`/api/quests/${questId}/progress`, m));
+    for (const a of answers) assert.equal(a.status, 200, a.text);
+    assert.equal(answers.filter((a) => a.json.completed === true).length, 1, JSON.stringify(answers.map((a) => a.json)));
+    assert.equal(answers.filter((a) => a.json.alreadyCompleted === true).length, 4, JSON.stringify(answers.map((a) => a.json)));
+    assert.equal(await points(m), 1075, "a quest was paid more than once");
+    assert.equal(await notices(m, "quest_complete"), 1);
+    const row = await progressRow(progressId);
+    assert.equal(row.status, "completed");
+    assert.equal(row.current_progress, 1);
+    assert.equal(row.xp_earned, 75);
+  });
+
+  test("Q6 simultaneous partial steps all count, and simultaneous steps that cross the target pay once (Greptile on #2016)", async () => {
+    const m = await member();
+    const { questId, progressId } = await quest(m, 3, 90);
+    const partial = await raceOn("quest_progress", progressId, 2, () => call(`/api/quests/${questId}/progress`, m));
+    for (const a of partial) assert.equal(a.status, 200, a.text);
+    let row = await progressRow(progressId);
+    assert.equal(row.current_progress, 2, "a simultaneous step was lost");
+    assert.equal(row.status, "active");
+    assert.equal(await points(m), 1000);
+    const crossing = await raceOn("quest_progress", progressId, 3, () => call(`/api/quests/${questId}/progress`, m));
+    for (const a of crossing) assert.equal(a.status, 200, a.text);
+    assert.equal(crossing.filter((a) => a.json.completed === true).length, 1, JSON.stringify(crossing.map((a) => a.json)));
+    row = await progressRow(progressId);
+    assert.equal(row.status, "completed");
+    assert.equal(row.current_progress, 3);
+    assert.equal(await points(m), 1090, "steps crossing the target paid more than once");
+    assert.equal(await notices(m, "quest_complete"), 1);
   });
 
   test("Q2 a quest with a target of 3 completes on its third step and pays its full reward", async () => {
@@ -210,17 +264,18 @@ if (!PG_URL) {
     assert.equal(await notices(m, "quest_complete"), 1);
   });
 
-  test("E1 eight complete calls at once pay an event's reward exactly once, with one notification (five events)", async () => {
-    for (let round = 0; round < 5; round++) {
-      const m = await member();
-      const e = await joinedEvent(m);
-      const answers = await Promise.all(Array.from({ length: 8 }, () => call(`/api/events/${e}/complete`, m)));
-      assert.equal(answers.filter((a) => a.status === 200).length, 1, `round ${round}: ${JSON.stringify(answers.map((a) => a.status))}`);
-      for (const a of answers.filter((x) => x.status !== 200)) assert.equal(a.status, 400, a.text);
-      assert.equal(await points(m), 1050, `round ${round}: an event reward was paid more than once`);
-      assert.equal(await notices(m, "event_complete"), 1);
-      assert.equal(await claimed(e, m), true);
+  test("E1 five complete calls that all read the reward as unclaimed before any claims it pay exactly once", async () => {
+    const m = await member();
+    const e = await joinedEvent(m);
+    const answers = await raceOn("event_participants", await eventRowId(e, m), 5, () => call(`/api/events/${e}/complete`, m));
+    assert.equal(answers.filter((a) => a.status === 200).length, 1, JSON.stringify(answers.map((a) => [a.status, a.json])));
+    for (const a of answers.filter((x) => x.status !== 200)) {
+      assert.equal(a.status, 400, a.text);
+      assert.equal(a.json.error, "Reward already claimed");
     }
+    assert.equal(await points(m), 1050, "an event reward was paid more than once");
+    assert.equal(await notices(m, "event_complete"), 1);
+    assert.equal(await claimed(e, m), true);
   });
 
   test("E2 a second complete is refused with 400 and pays nothing", async () => {
