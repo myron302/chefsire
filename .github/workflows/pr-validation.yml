@@ -611,6 +611,12 @@ jobs:
           # Builds its own production-shaped database (test-support/production-shaped-database.ts), like the owner-path sweep.
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/param-get-sweep-member.postgres.test.ts
+      # Two public routes answered parts of server secrets (#1981's OpenAI key prefix, #1991's Maps key). Every secret-named variable the
+      # server reads holds a random canary, every GET is called as a member and anonymously, and no answer may carry 6 characters of one.
+      - name: No GET answer, body or header, carries any part of a secret from the server's environment
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/env-secret-get-sweep.postgres.test.ts
       - name: Every write the app serves -- anonymous callers refused unless named public, and no empty body answered 5xx
         env:
           # Builds its own production-shaped database, like the two GET sweeps above.
