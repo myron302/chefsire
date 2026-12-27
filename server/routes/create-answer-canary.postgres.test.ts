@@ -189,9 +189,16 @@ const MEAL_PLANNER: Record<string, Create> = {
     body: () => ({ mealType: "dinner", targetDate: "2026-12-21" }), names: (f) => f.otherRecipe },
   // Premium only: the caller starts their own Nutrition trial through the real route first. The plan's entries join recipes, so the
   // other member's public recipe can be in the answer.
-  "/api/meal-planner/week/generate": { persisted: "SELECT count(*) FROM meal_plans p WHERE p.id = $7 AND p.user_id = $1 AND EXISTS (SELECT 1 FROM meal_plan_entries e WHERE e.meal_plan_id = p.id AND e.meal_type = 'dinner')",
-    prepare: async (f, call) => { await call(f.caller, `/api/nutrition/users/${f.caller}/trial`); return ""; },
-    body: () => ({ date: "2026-12-21", days: 1, mealTypes: ["dinner"], alsoCreateGroceryList: true }), names: (_f, j) => String(j?.plan?.id ?? "") },
+  // The other member's recipe is made the one eligible dinner (meal type, and calories within 200 of the 2000 goal for one meal), and the
+  // plan's dinner must be that recipe, so the answer really carries a joined recipe (Greptile on #1977: a placeholder dinner passed).
+  "/api/meal-planner/week/generate": { persisted: "SELECT count(*) FROM meal_plans p WHERE p.id = $7 AND p.user_id = $1 AND EXISTS (SELECT 1 FROM meal_plan_entries e WHERE e.meal_plan_id = p.id AND e.meal_type = 'dinner' AND e.recipe_id = $5)",
+    prepare: async (f, call, fixture) => {
+      await fixture("UPDATE recipes SET meal_type = 'dinner', calories = 2000 WHERE id = $1", [f.otherRecipe]);
+      await call(f.caller, `/api/nutrition/users/${f.caller}/trial`);
+      return "";
+    },
+    body: () => ({ date: "2026-12-21", days: 1, mealTypes: ["dinner"], alsoCreateGroceryList: true }),
+    names: (f, j) => (j?.entries?.some((e: any) => (e?.recipeId ?? e?.recipe?.id) === f.otherRecipe) ? String(j?.plan?.id ?? "") : "") },
   // The caller's grocery item is in their pantry: the check marks it.
   "/api/meal-planner/grocery-list/check-pantry": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $8 AND user_id = $1 AND is_pantry_item = true",
     prepare: async (f, call) => {
