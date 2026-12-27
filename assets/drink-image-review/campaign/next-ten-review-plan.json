@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "scope": "Original ChefSire photography, next ten slots only",
-  "approved_for_generation": false,
-  "generated_usable_assets": 0,
+  "approved_for_generation": true,
+  "generated_usable_assets": 8,
   "collages_rejected": 2,
   "quality_rules": [
     "one standalone photograph per file; no grids/collages",
     "subject must visibly match its named category",
-    "widescreen 16:9 or 1536x1024, crisp commercial food photography",
+    "landscape 1536x1024 or exact 3:2, crisp commercial food photography",
     "no logos, brand marks, labels, lettering or watermarks",
     "review before integration; do not mark manifest complete until validated"
   ],
@@ -17,24 +17,24 @@
       "subject": "Workout Drinks",
       "dest": "client/public/images/drinks/hub/workout-drinks.webp",
       "prompt": "A chilled electrolyte sports drink in a clear bottle alongside citrus, coconut water and athletic towel; no energy-drink brand.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "30abf39fde05e4c6a9a984fccbbd589f3840caf109a6893ae52433c9ee09ff58"
     },
     {
       "id": "IMG-035",
       "subject": "Cold Brew",
       "dest": "client/public/images/drinks/caffeinated/cold-brew.webp",
       "prompt": "A clear tumbler of deep brown cold brew coffee over ice; coffee beans and chilled carafe.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "ddcb03bb4865004feccff7f7d67fff2e8ce814f9b4946721ef6af7ad2e621ae2"
     },
     {
       "id": "IMG-036",
       "subject": "Espresso Drinks",
       "dest": "client/public/images/drinks/caffeinated/espresso-drinks.webp",
       "prompt": "Rich espresso in a small ceramic demitasse with realistic golden crema, dark roasted beans.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "269f86cc4270fa7285579f4d8f7aeb3c01374e74eb2d33df266fe95da62b338f"
     },
     {
       "id": "IMG-037",
@@ -49,40 +49,40 @@
       "subject": "Matcha",
       "dest": "client/public/images/drinks/caffeinated/matcha.webp",
       "prompt": "Vivid green matcha in ceramic bowl and glass iced matcha latte beside bamboo whisk.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "6c4f755dbc58868e27fd81b61f5bd26ff4177eed36fb8253ffb71ae8c130a3e1"
     },
     {
       "id": "IMG-039",
       "subject": "Specialty Coffee",
       "dest": "client/public/images/drinks/caffeinated/specialty-coffee.webp",
       "prompt": "Craft pour-over coffee in glass server with filter cone and coffee beans, specialty cafe backdrop.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "b93a8428e793f6461b0df8d31b6f63b8cd50efce754b9aa17ffa76846a592992"
     },
     {
       "id": "IMG-040",
       "subject": "Tea",
       "dest": "client/public/images/drinks/caffeinated/tea.webp",
       "prompt": "Amber brewed loose-leaf tea in glass pot and cup; fresh loose tea leaves and steam.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "9e7951a46901592fe5532d3e2fe35f0b779d73ffedab8905edcd3bfd106ef7dd"
     },
     {
       "id": "IMG-041",
       "subject": "Beef Protein",
       "dest": "client/public/images/drinks/protein-shakes/beef-protein.webp",
       "prompt": "Plain cocoa-colored beef-protein shake in a clear sports shaker, chocolate and neutral gym styling; no raw meat.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "378210a61eab6a2ccd1dad55736c42263f91d93765de72ef955f54938bcc9195"
     },
     {
       "id": "IMG-042",
       "subject": "Casein",
       "dest": "client/public/images/drinks/protein-shakes/casein.webp",
       "prompt": "Creamy vanilla casein protein shake in clear glass with vanilla pods and neutral evening wellness styling.",
-      "accepted": false,
-      "output_sha256": null
+      "accepted": true,
+      "output_sha256": "6071d032a1393a935d423ce008fbbe66a1b55907b1ccdb90c8a40c6a52a1a4ba"
     },
     {
       "id": "IMG-043",
@@ -92,5 +92,6 @@
       "accepted": false,
       "output_sha256": null
     }
-  ]
+  ],
+  "batch_review": "batches/IMG-034-043/manifest.json"
 }

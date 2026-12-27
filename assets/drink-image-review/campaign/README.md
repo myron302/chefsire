@@ -43,18 +43,13 @@ The 27 accepted WebPs were already optimized and remain byte-identical to the ha
 
 The 16 unused image properties had no direct consumers or helper call sites outside definitions and barrel exports. Their dynamic size helpers now use optional size records so a missing unused hero property still returns its existing appropriate category fallback. No new image was generated for these rows.
 
-## Remaining generation and cost blocker
+## Remaining image generation
 
-**October 27 follow-up:** The former proposed `gpt-image-1` default was retired and has been replaced by `gpt-image-2`. See [verified contract and published estimates](gpt-image-2-verification.md), [three-image setup instructions](account-setup.md), [five fallback reviews](generic-fallback-review.json), [24 SVG dependency reviews](svg-dependency-review.json), and [five held correction specifications](held-artwork-corrections.md). The existing manifest and all integrated/held raster bytes remain unchanged. The proposed test covers IMG-034/035/043 at high 1536×1024: $0.495 output-only, approximately $0.507 with the saved prompt-byte planning scenario, and a $0.75 reservation proposal. No authorization or generation has occurred.
+The owner withdrew the paid API budget proposal on December 13, 2026. Use the built-in ChatGPT image generator within the existing Plus allowance, with one standalone request per ID and about ten per batch. Stop when the allowance is reached. The October API setup and estimates are historical proposals.
 
+Use the saved prompts and exact destinations in `generation-plan.json`. Verify the current recipe or category source before accepting each image. The [first batch review](batches/IMG-034-043/manifest.json) records accepted WebPs, checksums, dimensions, source checks and rejected attempts. Keep artwork on review branches until the owner approves publication.
 
-There are **103 never-generated IDs, IMG-034–136**, starting with Workout Drinks and Cold Brew. Five earlier held slots may require corrected artwork, giving up to 108 additional one-image requests before further suitable reuse. `generation-plan.json` preserves their IDs, exact destinations and prompts. The first ten category concepts are source-verified; later recipe prompts require source verification and evidence before execution.
-
-No OpenAI API credential is configured and the enforced network policy omits `api.openai.com`. The built-in image tool is raster-capable but exposes no underlying model or billing information. The public guide now provides a verified output-cost estimate; account-applicable standard-rate confirmation remains pending. Do not confuse a published estimate with an invoice guarantee or assume the built-in tool is free.
-
-The executable pipeline and exact prerequisite steps are documented in `tools/drink-image-campaign/README.md`. The updated API configuration is `gpt-image-2`, high quality, 1536×1024 PNG with local WebP export; public support and cost estimates are documented, while account generation access and applicable standard-rate confirmation remain unverified. Actual charges need explicit user approval of a concrete verified budget before any request. No API key should be pasted into chat or committed. `budget.example.json` is deliberately unapproved.
-
-The pipeline preserves prompts, originals, usage and checksums; processes individual images sequentially in groups of ten; checks source hashes and approved ID scope; reserves budget before each request; and retains reservations for uncertain outcomes without automatic retries. The follow-up expands the mocked spending/contract tests to 22 passing tests; see `followup-verification.json`. It produces candidates outside production assets and does not pretend automated file validation is sufficient visual approval.
+Continue at IMG-044 and proceed in ascending order through IMG-136. Retry unsuccessful images in later batches. Complete the five [held corrections](held-artwork-corrections.md) last. The [generic fallback reviews](generic-fallback-review.json) and [SVG dependency reviews](svg-dependency-review.json) remain available.
 
 ## Verification
 
@@ -62,4 +57,4 @@ The pipeline preserves prompts, originals, usage and checksums; processes indivi
 
 The built preview passed 44 route/viewport checks at 375px and 1440px with no broken local images or page errors. Forced Gin-image failure loaded the local neutral fallback. Six changed canonical recipes and two Featured tabs passed at both widths; four representative full-image hero fits were confirmed at both widths after the crop fix. The broad check initially found Rum mobile horizontal overflow; final element inspection identified unchanged header navigation items, which this image campaign does not modify. Backend responses were mocked and remaining stock-image requests blocked, so these checks establish local image/layout behavior rather than backend or production functionality.
 
-Browser verification results and limitations are recorded separately in `verification.json` after checking the built local client. Local preview verification does not establish production deployment behavior. The PR remains a partial campaign review with provider/budget, five held slots, five generic fallback selections and 24 SVG investigations explicitly outstanding.
+Browser verification results and limitations are recorded separately in `verification.json` after checking the built local client. Local preview verification does not establish production deployment behavior. The PR remains a partial campaign review with remaining generation, five held slots, five generic fallback selections and 24 SVG investigations explicitly outstanding.
