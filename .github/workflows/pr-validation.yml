@@ -774,6 +774,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/nutrition-campaign-repeat.postgres.test.ts
+      # The product limit counted then inserted, and a PUT could reactivate any number of products: a free seller held any number of listings (2026-12-27).
+      - name: Marketplace -- a seller holds no more active products than their tier allows, through creates, reactivations and concurrent calls
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/marketplace-product-limit.postgres.test.ts
       # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
       - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
         env:

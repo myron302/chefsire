@@ -18,6 +18,9 @@ import { isSampleProduct } from "../../shared/marketplace-sample";
 import { isAccountHidden } from "../lib/account-status";
 import { hideServerError } from "../lib/server-error";
 import { memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
+import { withSellerProductSlot } from "../lib/marketplace-product-slot";
+import { products } from "../../shared/schema";
+import { eq } from "drizzle-orm";
 
 const r = Router();
 
@@ -42,6 +45,16 @@ const toPublicProduct = (viewerId?: string | null) => (product: any) => {
  * Marketplace CRUD + search + simple analytics
  */
 
+/** The 403 a seller at their tier's product limit is given, for a create or a reactivation. */
+const tierLimitAnswer = (tierName: string, tierInfo: { name: string; limits: { maxProducts: number } }, current: number) => ({
+  message: `Product limit reached. ${tierInfo.name} tier allows ${tierInfo.limits.maxProducts} products.`,
+  error: "tier_limit_reached",
+  currentTier: tierName,
+  limit: tierInfo.limits.maxProducts,
+  current,
+  upgradeMessage: "Upgrade your subscription to list more products"
+});
+
 // Create product
 r.post("/products", requireAuth, async (req, res) => {
   try {
@@ -56,22 +69,6 @@ r.post("/products", requireAuth, async (req, res) => {
     const tierName = effectiveMarketplaceTier(seller as any);
     const tierInfo = SUBSCRIPTION_TIERS[tierName as keyof typeof SUBSCRIPTION_TIERS];
 
-    // Check product limit - get existing products for all tiers
-    const existingProducts = tierInfo.limits.maxProducts !== -1
-      ? await storage.getUserProducts(sellerId, 0, tierInfo.limits.maxProducts + 1)
-      : [];
-
-    if (tierInfo.limits.maxProducts !== -1 && existingProducts.length >= tierInfo.limits.maxProducts) {
-      return res.status(403).json({
-        message: `Product limit reached. ${tierInfo.name} tier allows ${tierInfo.limits.maxProducts} products.`,
-        error: "tier_limit_reached",
-        currentTier: tierName,
-        limit: tierInfo.limits.maxProducts,
-        current: existingProducts.length,
-        upgradeMessage: "Upgrade your subscription to list more products"
-      });
-    }
-
     const body = createProductSchema.parse(req.body);
     // Product pictures must be ChefSire uploads (lib/member-media-url). The schema used to require an absolute URL,
     // which accepted any outside address and refused the relative `/uploads/...` the upload route returns without R2.
@@ -79,11 +76,13 @@ r.post("/products", requireAuth, async (req, res) => {
 
     const deliveryData = parseDeliveryMethods(body.deliveryMethods);
 
-    const product = await storage.createProduct({
-      ...body,
-      ...deliveryData,
-      sellerId
-    } as any);
+    // The tier's product limit: the count and the insert hold one per-seller slot (lib/marketplace-product-slot).
+    const slot = await withSellerProductSlot(sellerId, tierInfo.limits.maxProducts, async (tx) => {
+      const [created] = await tx.insert(products).values({ ...body, ...deliveryData, sellerId } as any).returning();
+      return created;
+    });
+    if (!slot.ok) return res.status(403).json(tierLimitAnswer(tierName, tierInfo, slot.current));
+    const product = slot.value;
 
     res.status(201).json({
       message: "Product created successfully",
@@ -92,7 +91,7 @@ r.post("/products", requireAuth, async (req, res) => {
         name: tierInfo.name,
         productsRemaining: tierInfo.limits.maxProducts === -1 ?
           "unlimited" :
-          tierInfo.limits.maxProducts - (existingProducts.length + 1)
+          tierInfo.limits.maxProducts - (slot.activeBefore + 1)
       }
     });
   } catch (e: any) {
@@ -174,7 +173,30 @@ r.put("/products/:id", requireAuth, async (req, res) => {
       ...deliveryData
     };
 
-    const product = await storage.updateProduct(req.params.id, updates);
+    // Moving a product from inactive to active adds one to the seller's active count, so it takes a slot like a create does
+    // (lib/marketplace-product-slot). Before 2026-12-27 it took none: deactivate, create, reactivate held any number of listings.
+    // Any other edit, including re-saving an active product as active, is never limited, so a seller above the limit (after a
+    // downgrade) can still edit what they have.
+    let product;
+    if (body.isActive === true) {
+      const seller = await storage.getUser(req.user!.id);
+      if (!seller) return res.status(404).json({ error: "User not found" });
+      const tierName = effectiveMarketplaceTier(seller as any);
+      const tierInfo = SUBSCRIPTION_TIERS[tierName as keyof typeof SUBSCRIPTION_TIERS];
+      const slot = await withSellerProductSlot(
+        req.user!.id,
+        tierInfo.limits.maxProducts,
+        async (tx) => (await tx.update(products).set(updates as any).where(eq(products.id, req.params.id)).returning())[0],
+        async (tx) => {
+          const [row] = await tx.select({ isActive: products.isActive }).from(products).where(eq(products.id, req.params.id)).limit(1);
+          return row?.isActive !== true;
+        },
+      );
+      if (!slot.ok) return res.status(403).json(tierLimitAnswer(tierName, tierInfo, slot.current));
+      product = slot.value;
+    } else {
+      product = await storage.updateProduct(req.params.id, updates);
+    }
     if (!product) return res.status(404).json({ error: "Product not found" });
     res.json({ message: "Product updated", product: addDeliveryMethods(product) });
   } catch (e: any) {
