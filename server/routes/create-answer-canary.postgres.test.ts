@@ -247,6 +247,10 @@ const MEMBER_MISC: Record<string, Create> = {
     prepare: async (f, _call, fixture) => { await asProvider(fixture, f.other); return ""; },
     body: (f) => ({ chefId: f.other, eventDate: daysAhead(30), timezoneOffsetMinutes: 0, guestCount: 12, message: "Canary inquiry" }),
     names: (_f, j) => String(j?.inquiry?.id ?? "") },
+  // A free seller's first listing. The answer is the seller's own product row, which must not carry the seller's `users` row.
+  "/api/marketplace/products": { persisted: "SELECT count(*) FROM products WHERE id = $7 AND seller_id = $1 AND name = 'Canary jam' AND price = 4.50",
+    body: () => ({ name: "Canary jam", description: "canary", price: "4.50", inventory: 3, localPickupEnabled: true, pickupLocation: "Canary market" }),
+    names: (_f, j) => String(j?.product?.id ?? "") },
 };
 
 const CREATES: Record<string, Create> = {
@@ -325,11 +329,17 @@ const PAUSED: Record<string, { code: string; body: () => Record<string, unknown>
  * cannot pass for an answer, and K2 scans that answer like any other. Read in the code on 2026-12-27: both build their answer from the
  * body and a fixed table, or from OpenAI's text when a key is set, and neither queries the database.
  */
-const NO_ROW: Record<string, { body: () => Record<string, unknown>; answered: (json: any) => boolean }> = {
+const NO_ROW: Record<string, { body: () => unknown; answered: (json: any, text: string) => boolean }> = {
   "/api/meal-planner/ai/nutrition-lookup": { body: () => ({ mealName: "eggs and toast", servingSize: "1 plate" }),
     answered: (j) => Number.isFinite(j?.calories) && j.calories > 0 && typeof j?.servingSize === "string" },
   "/api/meal-planner/ai/recipe-suggestions": { body: () => ({ mealType: "dinner", calorieGoal: 2000, dietaryPreferences: ["canary"], count: 2 }),
     answered: (j) => Array.isArray(j?.recipes) && j.recipes.length > 0 && j.recipes.every((r: any) => typeof r?.name === "string" && r.name) },
+  // The shopping-list exports (2026-12-27, `…KhTAw6`) build their answer from the body alone, two of them as text, not JSON.
+  "/api/export/instacart-links": { body: () => ({ items: [{ name: "Canary oats", quantity: 1, unit: "bag", brand: "Canary" }] }),
+    answered: (j) => JSON.stringify(j) === JSON.stringify([{ name: "Canary oats", url: "https://www.instacart.com/store/search?v=2&q=Canary%20Canary%20oats" }]) },
+  "/api/export/text": { body: () => [{ name: "Canary oats", quantity: 2, unit: "bag" }], answered: (_j, t) => t.trim() === "- Canary oats — 2 bag" },
+  "/api/export/csv": { body: () => ({ items: [{ name: "Canary \"oats\"", quantity: 2, unit: "bag" }, { name: "Canary salt", unit: "box", brand: "Canary" }] }),
+    answered: (_j, t) => t === 'name,quantity,unit,category,brand,upc\n"Canary ""oats""","2","bag","","",""\n"Canary salt","1","box","","Canary",""' },
 };
 
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
@@ -434,7 +444,7 @@ if (!PG_URL) {
       const text = await r.text();
       let json: unknown = null;
       try { json = JSON.parse(text); } catch { /* not JSON */ }
-      noRowResults.set(route, { status: r.status, answered: call.answered(json), text: text.replace(/\s+/g, " ").slice(0, 300), leaks: await canary.scan(text, caller) });
+      noRowResults.set(route, { status: r.status, answered: call.answered(json, text), text: text.replace(/\s+/g, " ").slice(0, 300), leaks: await canary.scan(text, caller) });
     }
   });
 
