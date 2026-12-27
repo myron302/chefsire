@@ -691,19 +691,22 @@ Started while `…KhTCYC` (#1998, #2001, waiting on the release window) and `…
 - **Also:** for those seconds Apache had no `.htaccess`, so no routing rules, the ops-host boundary included.
 - **What it does not explain:** a 500 on `/healthz` or an API route. If any of today's three was one of those, there is a second cause, most likely the Passenger restart. Only Plesk's logs can tell.
 
-**#2008 (`1b5865f2`), held for GPT's shared release window:**
+**#2008 (`0737a352`), held for GPT's shared release window.** Codex is clean at this head, and Greptile is green. The build job passed, with 21 new tests passing and 0 skipped (job 161195462314). The real swap ran (`[build-client] swapped the new build into …`).
 - `npm run build:client` is now `scripts/build-client.mjs`. Vite builds into `dist/.public-next-<pid>-<time>`, which is outside the web root. The build must hold `index.html`, `ops.html` and `.htaccess`, then two renames swap it in.
 - **A failed build leaves the live site unchanged.** Before, a failure mid-write left the site empty.
-- **A run killed between the renames is recovered** before the next build: the newest backup of a run that is gone goes back live.
-- **Two builds at once never delete each other's work.** Each run names its own directories after its pid. A leftover is removed only when that pid is gone, and the last swap wins with a complete build live. There is no lock, so nothing a killed build leaves behind can block later deploys.
+- **A run killed between the renames is recovered.** The newest backup of a run that is gone goes back live, before the next build and again after a failed one.
+- **Two builds at once never delete each other's work.**
+  - Each run names its own directories after its pid. A leftover is removed only when that pid is gone. A dead run's backup is never removed while nothing is live.
+  - If another build goes live between this build's two renames, this build is discarded.
+  - There is no lock, so nothing a killed build leaves behind can block later deploys.
 - A missing `index.html` now answers **503 `Retry-After: 5`, uncached**, not 500. Any other read failure is still a 500.
 - **Re-measured with the fix:** 0 non-200 answers during the same build. With the fix's server but the old in-place build: 57 × 503 and no 500.
-- **Tests:** `scripts/build-client.test.ts` and `server/lib/spa-shell.test.ts`, in a new pr-validation step. No existing test changed.
-  - **C0** (control) sees the gap in an in-place rebuild. **C1** sees none with the swap: 10 probes land inside the write phase by a file handshake, so scheduling cannot hide a gap. Elsewhere only the rename instant's 503 is allowed.
-  - **C2–C5:** failure, missing files, leftovers, recovery, and the npm script.
-  - **L1–L2:** a running build's work survives, and two real concurrent builds leave one whole build live.
-  - **Mutations, each red:** the build written in place; no required-file check; no recovery; recovering the oldest backup; cleanup that ignores the pid; a bare `sendFile`; 503 for every error; the npm script reverted.
-- **Review:** Codex P1 (recovery before cleanup) and P2 (C1 timing), and Greptile's two P2s (the rename-instant 503; concurrent builds), are fixed. A lock was tried for concurrency. Codex then found a stale-lock race (P1) and pid 0 read as alive (P2), and Greptile found the same pid-0 issue (P1). So the lock was replaced by per-run names. All threads are answered and resolved; Codex was re-asked at `1b5865f2`.
+- **Tests:** `scripts/build-client.test.ts` (16) and `server/lib/spa-shell.test.ts` (5), in a new pr-validation step. No existing test changed.
+  - **C0** (control) sees the gap in an in-place rebuild. **C1** sees none with the swap: 10 probes land inside the write phase by a file handshake. Elsewhere only the rename instant's 503 is allowed.
+  - **R1–R3:** each interleaving the reviews found, placed exactly with a test seam.
+  - **13 mutations, each red.**
+- **Review, five rounds, eight findings, each fixed with a test.** A lock was tried for concurrency and removed: a killed build could leave it behind (pid 0 read as alive), and reclaiming it raced.
+- **Not proven from here:** that Plesk's deploy runs `npm run build` (or `build:client`), on one filesystem. If it calls `vite build` directly, #2008 changes nothing for it; the Plesk deploy action list shows which.
 - `tsc --noEmit`: 953, the same as `main`, none in the new files.
 
 **For GPT or Myron, from Plesk (read-only), to settle the rest.** At each 500 time, the Node app's log and Plesk's deployment log:
@@ -714,11 +717,11 @@ Started while `…KhTCYC` (#1998, #2001, waiting on the release window) and `…
 
 **The lessons, as rules:**
 - **A deploy that builds in place is a deploy with downtime.** Build beside the live tree and swap it in. Check that the swap left a complete tree, because a build tool's exit code does not.
-- **Solve concurrency with names that cannot collide, before reaching for a lock.** A lock is a new thing that can be left behind, and every way to reclaim it races. Three review findings in a row came from one lock; per-run names removed the whole class.
+- **Solve concurrency with names that cannot collide, before reaching for a lock.** A lock is a new thing that can be left behind, and every way to reclaim it races. Three review findings in a row came from one lock; per-run names removed the lock's class. **Then test every interleaving a reviewer names deterministically**, with a seam at the exact point, not with timing.
 - **A continuity probe needs a handshake.** Polling over a whole run can miss the window it means to test. Stop the writer half way and probe inside it, and keep a control that must see the gap.
 
 **Next, best first:**
-1. **#2008:** fresh CI and Codex at `1b5865f2` (or its successor), then GPT's exact-head word, then merge **inside the shared release window only**, after `…KhTCYC`'s #1998 → #2001 and `…KhTAdu`'s #2002 → #2003, each with its own health read. After it deploys, the deploy log should show `[build-client] swapped the new build into …`.
+1. **#2008 at `0737a352`:** GPT's exact-head word (Codex is clean; check the two long jobs finished green), then merge **inside the shared release window only**, after `…KhTCYC`'s #1998 → #2001 and `…KhTAdu`'s #2002 → #2003, each with its own health read. After it deploys, the deploy log should show `[build-client] swapped the new build into …`.
 2. The Plesk log read above, by GPT or Myron.
 
 ### Status, 2026-12-27 08:4x – 10:5x UTC (session `session_01M8KhTCYCattkHoF8TNMF4D`, short `…KhTCYC`, scheduled; times from `date -u`)
