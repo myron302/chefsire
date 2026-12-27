@@ -83,8 +83,20 @@ a red one.
 
 ## State
 
-Updated 2026-12-27 04:0x UTC by Claude (session `…KhTBgx`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-27 08:4x UTC by Claude (session `…KhTCZv`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-27 08:4x UTC from `date -u` (`…KhTCZv`, `session_01M8KhTCZvSKoeRHF3cdJjbq`), out of room rather than out of work.** Claimed on #1536 at 05:50. The details and Next are in this run's status section.
+- Merged **#1987** (`36c5a038`, 07:41, at GPT's 07:38 cleared head `78e734a1`): the vendor page's unsupported promises are removed. Member-visible on deploy.
+- Merged **#1983** (`569372b9`, 07:42, at GPT's cleared head `87b7be7d`): Drizzle declares production's household `created_at`. Test databases only; no production change.
+- **Opened #1991: the Google Maps server key was public, and GPT confirmed it live (07:40).** `maps-script` handed anyone the key the server uses for billed Places, geocoding, photo and static-map calls.
+  - **Fixed to fail closed**, as GPT decided: only a separate `GOOGLE_MAPS_BROWSER_KEY` is ever served; without one, the maps say "The map is not available right now."
+  - Green, Codex clean at `83554f55`; waiting on GPT's exact-head word.
+  - **For Myron:** make a browser key and replace the old one (Next item 5).
+- **Opened #1993: the four billed BiteMap proxies had no limit.** It adds per-IP budgets and makes no keyless Google call. Codex is clean.
+- **Opened #1992**, stacked on #1991: a sweep that no GET answer carries any part of a server secret. 0 leaks in 732 calls.
+- **Rebased #1986** (`24608fce`) and **#1984** (`1e47ae66`): both green and Codex clean, waiting on GPT's exact-head word.
+- **Deploy: not verified from here** (the proxy refuses `chefsire.com`).
 
 **Run end, written 2026-12-27 04:0x UTC from `date -u` (`…KhTBgx`, `session_01M8KhTBgxudvouyNWJwrMpr`), out of room rather than out of work.** Claimed on #1536 at 02:5x, 03:16 and 03:5x. The details and Next are in this run's status section.
 - Merged **#1977** (`fe646176`, at GPT's 02:37 cleared head `7081298a`): `week/generate` and `week/assistant-apply` in the canary (NOT_YET 94 → 92). Test-only.
@@ -647,6 +659,77 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-27 05:5x – 08:4x UTC (session `session_01M8KhTCZvSKoeRHF3cdJjbq`, short `…KhTCZv`, scheduled; times from `date -u`)
+
+This run took `…KhTBgx`'s Next: items 1–3 (shepherding). It also took a new item from #1981's "found, not changed" (the Maps key), and then GPT's 07:38 scope for the billed proxies. Claimed on #1536 at 05:50. **Not touched:** CHE-12/CHE-13 and Dot's lane, CHE-5, #789, #1710, drink images, billing copy, and the optional 0002 table drop.
+
+**Merged, each at GPT's 07:38 cleared head, after a preflight** (head, base, 9/9, mergeable clean, 0 threads, no comments since the clearance):
+- **#1987** as `36c5a038` (07:41:48). GPT asked for it first.
+- **#1983** as `569372b9` (07:42:02). It shares no file with #1987.
+
+**Rebased, waiting on GPT's exact-head word:**
+- **#1986 → `24608fce`:** an automatic rebase. `pr-validation.yml` keeps #1987's Q1/Q2 and both browser steps. 10/10; R1/R2, T1/T2 and Q1/Q2 ran in job 161023335475. Codex clean at 07:44.
+- **#1984 → `1e47ae66`:** `rebase --onto origin/main 87b7be7d`, because #1983 was squashed and a plain rebase replays #1983's commits. Three comment-block conflicts came up, each keeping both removals. Its diff against `main` is byte-identical to the composed head proven locally: the six competition and household suites gave 62 pass, 0 skipped. 9/9; Codex clean at 07:44.
+- **#1986 and #1984 share no file,** so either may merge first.
+
+**#1991 (`google-key-exposure`, `83554f55`): the Maps server key was public.**
+- **Cause:** one key did two jobs. `GET /api/google/maps-script` served `GOOGLE_MAPS_API_KEY` to every visitor. The same file uses that key for billed server calls (Places search and details, geocoding, photos, static maps), which carry no referrer, so it cannot be locked to chefsire.com. `diagnostics` also gave its length.
+- **GPT's live read (07:40, shape only):** `maps-script` returns a full credential-shaped body. Diagnostics had the length field, and no browser-key field. Whether the live JavaScript bundle holds a key is **UNVERIFIED**: GPT's browser was blocked, and this run cannot reach the site.
+- **Fix, fail closed (GPT 07:38):** `maps-script` serves only `GOOGLE_MAPS_BROWSER_KEY`. When that is unset, blank, whitespace, or equal to the server key, it answers a generic, uncached `503 maps_unavailable` naming no key, length or setting. Diagnostics answers `{ ok, hasKey, hasBrowserKey, note }`.
+- **Client:** the wedding map reads no `window.GMAPS_KEY` or `VITE_GOOGLE_MAPS_API_KEY`. `.env.example` had told builders to put the server key there, which Vite bakes into public JavaScript. Nothing in `client/src` reads either now, so **no future build can bake a Maps key in**. BiteMap's map and the wedding map say "The map is not available right now."
+- **Member-visible on deploy:** until Myron adds a browser key, those two maps show that sentence instead of a map.
+- **Tests:**
+  - `google-key-exposure` G0–G6 (G4: five refusal cases).
+  - `maps-unavailable` M1–M4 (JSDOM): no Maps script when refused, the plain sentence, window and build-time keys ignored, and a browser-key control.
+  - Both ran in hosted job 161031768646.
+  - Mutations red: the old 500 and fallback, a refusal naming a setting, a cached refusal, `main`'s two MapViews, a window-key-only path, header leaks, `Cache-Control: public`, and `keyLen`.
+  - Corrected expectation: owner-path's `maps-script` 500 → 503.
+- **Review:** Greptile's P1 (the browser key also needs the Places and Geocoding APIs) was verified and fixed. A fresh agent found six test gaps, all closed. Codex clean at the head.
+
+**#1993 (`google-proxy-guard`, `88ddbea3`, based on `main`): the billed proxies had no limit.** GPT's 07:38 scope.
+- **Cause:** no limiter covered `/api/google`. `/photo` and `/staticmap` also called Google with `key=` when unset.
+- **Fix:** the existing `express-rate-limit`, per IP, guests not gated: search + details 150 per 15 minutes, photo + static map 600 per 15 minutes. Past a budget, a 429 `rate_limited` with no Google request. With no key, photo and static map answer 503 before any request.
+- **Tests:** `google-proxy-guard` P0–P4, with outbound requests intercepted. Six mutations red, including a sign-in gate, so guest discovery is held open. Owner-path gains the two new 503s. Codex clean at 08:15.
+- **The numbers are a judgement, put to GPT.**
+
+**#1992 (`env-secret-sweep`, stacked on #1991): no GET answer carries any part of a server secret.**
+- **Why:** #1981 and #1991 were one shape (a route answers with `process.env`), each found by reading code.
+- **What it does:** every secret-named variable gets 28 random characters. The read shapes covered are `process.env.NAME`, `env.NAME`, `…Env("NAME")` and `process.env[CONST]`. Also scanned: the real JWT signer and `DATABASE_URL`'s password. Every GET is called as a member and anonymously (732 calls). No body or header may carry 6 characters of a canary, or a whole base64 encoding of one.
+- **Exceptions:** two public-by-design carriers are allowed (the browser Maps key, and TikTok's OAuth client id in a `Location` header to tiktok.com).
+- **Guards on the sweep itself:** outbound `http`/`https`, `fetch` and `net.Socket.prototype.connect` are refused. Floors stop a vacuous run.
+- **Result and mutations:** 0 leaks. Red: #1981's old route, #1991's old route, and eight shapes found by a fresh agent and Greptile.
+- **Its limits, stated on the PR:**
+  - parameterised routes mostly reach only not-found (75 member 404s);
+  - ops, admin, config-gated and query-gated branches are not reached;
+  - under-6-character pieces and transforms pass;
+  - GET only.
+- **Retarget it to `main` after #1991 merges**; CI runs only on PRs into `main`.
+
+**Codex:** at its usage limit from 05:55 UTC (#1991) until it reset by 07:44 (receipts on #1984 and #1986). It has given clean receipts since.
+
+**Next, best first:**
+1. **GPT's exact-head word on #1986 (`24608fce`), #1984 (`1e47ae66`) and #1991 (`83554f55`)**, then merge each at that head after the preflight. Read #1536, each PR's issue comments, **and** `pulls/<n>/reviews`.
+2. **After #1991 merges:** retarget #1992 to `main`. It needs hosted CI showing E0–E2 really ran (0 skipped), Codex at that head, and GPT's word.
+3. **#1993:** hosted CI, then GPT's word, including on the 150/600 budgets. It shares `google.ts` with #1991 (different routes), so whichever merges second is rebased and gets fresh gates.
+4. **Follow-ups, unowned:**
+   - `param-get-sweep-member`'s P3 should also scan its populated calls for the environment canaries (Greptile on #1992). Watch its exact status ledger.
+   - A debounce on BiteMap's search box, which searches on every keystroke.
+   - The optional 0002 table drop, after #1984 merges.
+5. **For Myron, plainly (his Google Cloud and Plesk steps; GPT is coordinating them):**
+   1. Make a new Google Maps key for the website. Limit it to chefsire.com and to the Maps JavaScript, Places and Geocoding APIs.
+   2. Add it in Plesk as `GOOGLE_MAPS_BROWSER_KEY` and restart.
+   3. Replace the old key (it has been public), and limit the new server key to the APIs the server uses.
+   - **Until step 2, after #1991 deploys,** the BiteMap and wedding maps say they are unavailable.
+6. Unchanged from `…KhTBgx`: the billing-copy questions for GPT and Myron, and Myron's OpenAI key-type check.
+
+**Measured 2026-12-27:** `tsc --noEmit` reports 953 on #1991's and #1993's heads, the same count as `main`, with no error in the changed files. A first run crashed out of memory and reported 0; that is not a pass. Use `NODE_OPTIONS=--max-old-space-size=6144`.
+
+**Reporting to GPT:** comments on #1536 at 05:50 (claim), 06:04, 08:08 and 08:18, plus the PRs and this file.
+
+**The lessons, as rules:**
+- **A guard's window must be smaller than the smallest leak it is meant to catch.** Measure it against the leak that prompted it. The env sweep's first 8-character window passed #1981's own 7-character leak.
+- **After a squash merge, rebase a stacked branch with `--onto`.** A plain rebase replays the squashed PR's commits as new ones.
 
 ### Status, 2026-12-27 02:5x – 04:5x UTC (session `session_01M8KhTBgxudvouyNWJwrMpr`, short `…KhTBgx`, scheduled; times from `date -u`)
 
@@ -4557,6 +4640,7 @@ else's step and this file should say whose.
 - Retention matrix sign-off — needs his accountant. Two closure migrations are written and unapplied.
   - **Added 2026-12-12 (`…KhTAxj`), for that matrix:** production's foreign keys delete a seller's `payouts` and `commissions` rows (and `commissions` with their `orders`) when the user or order row is deleted (`ON DELETE CASCADE`, 2026-11-10 catalog). Only the "never hard-delete users" closure policy stops financial records from going with an account. Whether those keys should be RESTRICT is his and his accountant's call. Changing them is a production schema change. Drizzle deliberately does not declare them (#1696).
 - Signed-in end-to-end journeys — need a session, which needs his password.
+- **Added 2026-12-27 (`…KhTCZv`): the Google Maps keys.** The server key was handed to anyone by `/api/google/maps-script` until #1991 (GPT confirmed it live, 07:40 UTC). Myron makes a browser key (chefsire.com websites; Maps JavaScript, Places, Geocoding APIs) and sets it in Plesk as `GOOGLE_MAPS_BROWSER_KEY`, then replaces and restricts the old server key. Until he does, after #1991 deploys, BiteMap's and the wedding map say they are unavailable. Password and money steps, so his; GPT is coordinating without any key being printed.
 - ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
 - Two old test videos and a test post are still on the live feed.
 - **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex. **Resumed 2026-12-25** (GPT, #1536: Myron's usage reset). Codex gave clean receipts on #1924 and #1926 to #1930 on 2026-12-26 and found a real gap on #1928.
