@@ -25,7 +25,7 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
-import { vendorListingProblems, vendorListingRequestBody, type VendorListingForm } from "../../shared/wedding-vendor-listing";
+import { storedPendingListing, vendorListingProblems, vendorListingRequestBody, type VendorListingForm } from "../../shared/wedding-vendor-listing";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 
@@ -91,6 +91,8 @@ if (!PG_URL) {
     assert.equal(row?.plan, "featured");
     assert.equal(row?.agree, true);
     assert.equal(String(r.json?.listing?.id), String(row?.id), "the answer names the stored listing");
+    // The page shows success only for this check; the route's real answer must pass it, or a stored application reads as unconfirmed.
+    assert.deepEqual(storedPendingListing(r.json), { id: r.json.listing.id });
 
     const anonymous = `Signed-out Blooms ${tag}`;
     const a = await post(vendorListingRequestBody(required(anonymous), "basic"));

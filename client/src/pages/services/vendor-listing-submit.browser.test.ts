@@ -11,7 +11,10 @@
  *      - a refused field is named beside the button and nothing is sent;
  *      - a 400, a 500 and a dropped connection each come from exactly one request, show a message beside the button, show no success
  *        screen, and leave the button usable;
- *      - a 200 shows the success screen, after exactly one more request;
+ *      - so does every 2xx that does not say the listing was stored as pending: not JSON, `ok: false`, no id, another status (GPT on
+ *        #2003); after any answer but a 400 the message says not to resend yet and whom to ask, never "try again";
+ *      - an affirmative 200 shows the success screen after exactly one more request; it says "pending review" and that no payment or
+ *        subscription has started, and promises no badge, publication or quote requests;
  *      - every request sent is exactly `vendorListingRequestBody` of the form, so the body is the one the server suite proves accepted.
  */
 import assert from "node:assert/strict";
@@ -30,7 +33,9 @@ const CSS = fs.existsSync(ASSETS) ? fs.readdirSync(ASSETS).filter((f) => f.endsW
 if (!CSS) console.log("# dist/public/assets has no stylesheet (run `npm run build` first) -- S1 skipped");
 const browserTest = CSS ? test : test.skip;
 const PAGE = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="root"></div><script src="/app.js"></script></body></html>`;
-const SUCCESS = /you're on the list!/i;
+const SUCCESS = /application received/i;
+// Promises the success screen used to make that nothing behind it keeps (GPT on #2003): none may come back.
+const NOT_PROMISED = [/verification badge/i, /goes live/i, /accepting quote requests/i, /on the list/i, /our team will be in touch/i];
 
 async function bundle(entry: string) {
   const esbuild = await import("esbuild");
@@ -58,7 +63,8 @@ browserTest("S1: the vendor application shows success only on a stored answer, a
       const where = `${width}px`;
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const sent: unknown[] = [];
-      let answer: "400" | "500" | "abort" | "ok" = "400";
+      type Answer = "400" | "500" | "abort" | "ok" | "html" | "notOk" | "noId" | "published";
+      let answer: Answer = "400";
       await page.route("**/*", async (route) => {
         const req = route.request();
         const url = new URL(req.url());
@@ -69,6 +75,11 @@ browserTest("S1: the vendor application shows success only on a stored answer, a
           if (answer === "abort") return route.abort("failed");
           if (answer === "400") return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ ok: false, error: "bad" }) });
           if (answer === "500") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Server error" }) });
+          // 2xx answers that do not say the application was stored as pending (GPT on #2003): each is ambiguous, never success.
+          if (answer === "html") return route.fulfill({ contentType: "text/html", body: "<!doctype html><p>proxy page</p>" });
+          if (answer === "notOk") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: false, listing: { id: 7, status: "pending" } }) });
+          if (answer === "noId") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, listing: { id: null, status: "pending" } }) });
+          if (answer === "published") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, listing: { id: 7, status: "published" } }) });
           return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, listing: { id: 7, status: "pending" } }) });
         }
         if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
@@ -115,7 +126,9 @@ browserTest("S1: the vendor application shows success only on a stored answer, a
       await page.getByRole("button", { name: /next: choose plan/i }).click();
       assert.equal(await page.locator("#vendor-terms").isChecked(), true, `${where}: the terms stay ticked`);
 
-      for (const [kind, words] of [["400", /couldn't accept these details/i], ["500", /couldn't submit your listing right now/i], ["abort", /couldn't confirm that chefsire received/i]] as const) {
+      const UNCONFIRMED = /couldn't confirm that your application was saved/i;
+      for (const [kind, words] of [["400", /couldn't accept these details/i], ["500", UNCONFIRMED], ["abort", UNCONFIRMED], ["html", UNCONFIRMED],
+        ["notOk", UNCONFIRMED], ["noId", UNCONFIRMED], ["published", UNCONFIRMED]] as const) {
         answer = kind;
         const before = sent.length;
         await submit.click();
@@ -124,6 +137,13 @@ browserTest("S1: the vendor application shows success only on a stored answer, a
         assert.equal(await success.count(), 0, `${where}: no success screen after a ${kind}`);
         assert.equal(await problem.getAttribute("role"), "alert", `${where}: the ${kind} message is announced`);
         assert.equal(await submit.isEnabled(), true, `${where}: the button works again after a ${kind}`);
+        if (kind !== "400") {
+          // It may already be stored: the page must not invite an immediate resend, and must say how to find out.
+          const text = await problem.innerText();
+          assert.doesNotMatch(text, /try again/i, `${where}: a ${kind} answer invites a resend: ${text}`);
+          assert.match(text, /don't send it again yet/i, `${where}: a ${kind} answer says not to resend`);
+          assert.match(text, /vendors@chefsire\.com/, `${where}: a ${kind} answer says whom to ask`);
+        }
         // The message's words are on screen, and the page does not scroll sideways while it shows.
         const fit = await page.evaluate(`(() => {
           const el = document.querySelector('[data-testid="text-vendor-listing-problem"]');
@@ -140,6 +160,11 @@ browserTest("S1: the vendor application shows success only on a stored answer, a
       await submit.click();
       await success.waitFor({ timeout: 5_000 });
       assert.equal(sent.length, before + 1, `${where}: one request for the stored answer`);
+      const received = await page.locator('[data-testid="text-vendor-listing-received"]').innerText();
+      assert.match(received, /pending review/i, `${where}: the success screen says the application is pending review`);
+      assert.match(received, /no payment or subscription has started/i, `${where}: and that no plan has started`);
+      const screen = await page.locator("body").innerText();
+      for (const promise of NOT_PROMISED) assert.doesNotMatch(screen, promise, `${where}: the success screen still promises ${promise}`);
 
       // The default plan on the page is "featured". Every request carried exactly the builder's body for the corrected form.
       const expected = vendorListingRequestBody(form, "featured");

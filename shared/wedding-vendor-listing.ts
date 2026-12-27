@@ -89,3 +89,17 @@ export function vendorListingProblems(body: VendorListingRequest): string[] {
   const order = Object.values(FIELD_NAMES);
   return [...problems].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
+
+/**
+ * The listing the route says it stored, or null. The page shows its success screen only for this: an answer of `ok: true` with a
+ * listing id and status `pending`. Anything else that came back as a 2xx (not JSON, `ok: false`, no id, another status) is
+ * ambiguous, and the page says it could not confirm the application (GPT on #2003, 2026-12-27 13:39 UTC).
+ */
+export function storedPendingListing(answer: unknown): { id: number | string } | null {
+  if (!answer || typeof answer !== "object") return null;
+  const a = answer as { ok?: unknown; listing?: { id?: unknown; status?: unknown } | null };
+  if (a.ok !== true || !a.listing || typeof a.listing !== "object") return null;
+  const { id, status } = a.listing;
+  const validId = (typeof id === "number" && Number.isSafeInteger(id) && id > 0) || (typeof id === "string" && /^[1-9]\d*$/.test(id));
+  return validId && status === "pending" ? { id: id as number | string } : null;
+}
