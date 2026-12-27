@@ -216,6 +216,9 @@ jobs:
       # Until 2026-12-27 diagnostics answered the Maps key's length, and maps-script could only ever serve the server-side key.
       - name: The public Google key routes never serve the server key, fail closed without a browser key, and the maps say so plainly
         run: node server/scripts/run-ci-batch.mjs server/routes/google-key-exposure.test.ts client/src/pages/maps-unavailable.test.ts
+      # Each BiteMap search is a billed Google search plus a geocode; until 2026-12-27 the search box sent one per keystroke.
+      - name: BiteMap's search waits for a pause in typing, and refetch still searches at once
+        run: node server/scripts/run-ci-batch.mjs client/src/hooks/useNearbyBites.debounce.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
