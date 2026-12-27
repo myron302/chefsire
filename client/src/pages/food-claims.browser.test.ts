@@ -32,6 +32,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { DETOX_RENAMED_STORED_NAMES, detoxDisplayName, detoxRecordDisplayName } from "../data/drinks/detoxes/display-names";
+import { DETOX_INSTRUCTIONS_PROJECTED, detoxInstructionDisplay } from "../data/drinks/detoxes/instruction-display";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -423,7 +424,7 @@ const DETOX_PAGES: { route: string; expect: RegExp; absent: RegExp[]; views?: { 
     // No views: the three "Start N-Day Cleanse" buttons and their modals are removed (GPT, #1959 review, 18:38 UTC). C8 proves they are absent.
   },
   { route: "/drinks/detoxes/juice", expect: /Cucumber Watermelon Celery Juice/, absent: [/flush toxins/i, /Heavy metal chelation/i, /environmental toxins/i, /Toxin elimination/, /Immune boosting/, /Antiviral/],
-    views: [{ button: "Detox Types", expect: /Mild juices for everyday drinking/ }, { button: "Featured", expect: /Kale Cucumber Apple Juice/ }] },
+    views: [{ button: "Detox Types", expect: /Mild juices with light flavors/ }, { button: "Featured", expect: /Kale Cucumber Apple Juice/ }] },
   { route: "/drinks/detoxes/tea", expect: /Chamomile Lavender Tea/, absent: [/Fat burning/i, /Liver detoxification/, /sedative/i, /Anti-anxiety/],
     views: [{ button: "Tea Types", expect: /Catechin-rich green teas/ }, { button: "Featured", expect: /Chamomile Lavender Tea|Matcha Almond Milk Tea|Green Tea with Lemon and Honey/ }] },
   { route: "/drinks/detoxes/water", expect: /Lemon Ginger Detox/, absent: [/Metabolism Boost$/m, /Blood Sugar Balance/, /Immune Support$/m],
@@ -827,6 +828,104 @@ const C8_MEMBER = {
       const values = await page.locator("input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
       assert.ok(values.some((v) => v.startsWith("Grapefruit Beet Citrus Juice")), `the draft's default name: ${JSON.stringify(values)}`);
       assert.ok(!values.some((v) => v.includes("Liver Flush Tonic")), `a draft field holds the stored name: ${JSON.stringify(values)}`);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+/**
+ * C9 (GPT's 21:38 UTC follow-up on #1536, 2026-12-26; `…KhTCFm`): no timing, frequency or absorption copy that reads as a course of
+ * treatment, anywhere a member can read the detox drinks.
+ *
+ * - The water page's "Best Time" and "Duration" rows are gone (they were on every card). The stored fields are unchanged.
+ * - The juice page's Gentle card names no frequency ("everyday drinking", "Everyday"), only taste.
+ * - A juice's or tea's `specialInstructions` is shown through one exact-key projection: timing around meals, stress or sleep, "2-3 times
+ *   daily during cleanse" and "for maximum absorption" are not shown; a preparation step keeps its step and loses its claim; cautions
+ *   ("Consult a healthcare provider …", "Stain alert …") and every unlisted instruction pass through as stored.
+ *   "after meals" alone is not matched: "Soothing mint tea for after meals" is a description #1948's claims review kept (put to GPT).
+ *   Measured 2026-12-26 on `main` (`3d0ca4cb`): no page shows these instructions today. "Open Recipe" always goes to the canonical page,
+ *   whose steps are generic, so the pages' own RecipeKit cannot open. The projection is what keeps them out if that changes; C9a proves it.
+ */
+const TIMING_CLAIMS = /\bBest Time\b|\bDuration\b|\d+ hours? after meals|before main meals|during cleanse|stressful events|empty stomach|before bedtime|enzyme activity|fiber benefits|probiotic benefits|turmeric absorption|everyday drinking|\bEveryday\b/i;
+
+test("C9a: the instruction projection drops treatment timing and claims, keeps preparation and cautions, and passes the rest through", async () => {
+  const juice = await readFile(path.join(ROOT, "client/src/data/drinks/detoxes/juice.ts"), "utf8");
+  const tea = await readFile(path.join(ROOT, "client/src/data/drinks/detoxes/tea.ts"), "utf8");
+  const stored = [...(juice + tea).matchAll(/specialInstructions:\s*'([^']+)'/g)].map((m) => m[1]);
+  assert.equal(stored.length, 21, "twelve juice and nine tea instructions were read");
+  for (const key of DETOX_INSTRUCTIONS_PROJECTED) assert.ok(stored.includes(key), `"${key}" is a stored instruction (exact key)`);
+  for (const s of stored) {
+    const shown = detoxInstructionDisplay(s);
+    if (shown !== null) assert.doesNotMatch(shown, TIMING_CLAIMS, `"${s}" is shown as "${shown}"`);
+  }
+  // Preparation kept, claim gone.
+  assert.equal(detoxInstructionDisplay("Add kefir after juicing for probiotic benefits"), "Add kefir after juicing");
+  assert.equal(detoxInstructionDisplay("Add black pepper to enhance turmeric absorption"), "Add a pinch of black pepper");
+  // All four, so that no preparation step can be dropped to null unnoticed (Greptile on #1971).
+  assert.equal(detoxInstructionDisplay("Add chia seeds after juicing for fiber benefits"), "Add chia seeds after juicing");
+  assert.equal(detoxInstructionDisplay("Drink immediately after juicing for maximum enzyme activity"), "Drink immediately after juicing");
+  const steps = DETOX_INSTRUCTIONS_PROJECTED.filter((k) => detoxInstructionDisplay(k) !== null);
+  assert.equal(steps.length, 4, `four preparation steps are kept: ${steps.join(" | ")}`);
+  // Cautions and plain preparation pass through exactly.
+  for (const keep of ["Consult a healthcare provider before starting any cleanse", "Stain alert: beet juice can temporarily color urine", "Do not oversteep to avoid bitterness", "Best fresh; drink soon after juicing"]) {
+    assert.ok(stored.includes(keep), `"${keep}" is stored`);
+    assert.equal(detoxInstructionDisplay(keep), keep, `"${keep}" passes through`);
+  }
+  for (const other of ["", "Best consumed 2 hours after meals ", "constructor", "toString"]) {
+    assert.equal(detoxInstructionDisplay(other), other || null, `"${other}" passes through`);
+  }
+  assert.equal(detoxInstructionDisplay(undefined), null);
+  // Both pages build their RecipeKit steps through it, and nothing else renders the stored field.
+  for (const page of ["juice", "tea"]) {
+    const src = await readFile(path.join(ROOT, `client/src/pages/drinks/detoxes/${page}/index.tsx`), "utf8");
+    assert.match(src, new RegExp(`detoxInstructionDisplay\\(${page}\\.specialInstructions\\)`), `${page} projects its instructions`);
+    assert.doesNotMatch(src.replace(/detoxInstructionDisplay\([a-z]+\.specialInstructions\)/g, ""), /\.specialInstructions\b(?!\s*\?)/, `${page} renders specialInstructions directly`);
+  }
+});
+
+(built ? test : test.skip)("C9b: the built detox pages and their drinks' pages show no treatment timing, frequency or absorption copy", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  const canonical = JSON.parse(await readFile(path.join(ROOT, "client/src/generated/drink-canonical.json"), "utf8")).entries
+    .filter((e: { sourceRoute?: string }) => /^\/drinks\/detoxes\/(juice|tea|water)$/.test(e.sourceRoute ?? "")) as { slug: string; sourceRoute: string }[];
+  assert.ok(canonical.length >= 21, `the detox drinks' pages were read: ${canonical.length}`);
+  try {
+    for (const width of [320, 390, 1280]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      const body = async () => (await page.locator("body").innerText()) + "\n" + await page.evaluate(
+        "Array.from(document.querySelectorAll('[alt],[title],[aria-label],[placeholder]')).map((el) => ['alt', 'title', 'aria-label', 'placeholder'].map((a) => el.getAttribute(a) || '').join(' ')).join('\\n')",
+      );
+      for (const [route, ready, tabs] of [
+        ["/drinks/detoxes/water", "Lemon Ginger Detox", ["Water Types", "Featured"]],
+        ["/drinks/detoxes/juice", "Sunset Serenity Juice", ["Detox Types", "Featured"]],
+        ["/drinks/detoxes/tea", "Chamomile Lavender Tea", ["Tea Types", "Featured"]],
+      ] as const) {
+        await page.goto(`${site.baseUrl}${route}`);
+        await page.getByText(ready).first().waitFor({ timeout: 60_000 });
+        assert.doesNotMatch(await body(), TIMING_CLAIMS, `${route} at ${width}px`);
+        for (const tab of tabs) {
+          await page.getByRole("button", { name: tab }).first().click();
+          await page.waitForTimeout(300);
+          assert.doesNotMatch(await body(), TIMING_CLAIMS, `${route} "${tab}" at ${width}px`);
+        }
+      }
+      // The Gentle card still names its taste.
+      await page.goto(`${site.baseUrl}/drinks/detoxes/juice`);
+      await page.getByRole("button", { name: "Detox Types" }).first().click();
+      await page.getByText("Mild juices with light flavors").first().waitFor({ timeout: 30_000 });
+      if (width === 390) {
+        for (const { slug } of canonical) {
+          await page.goto(`${site.baseUrl}/drinks/recipe/${slug}`);
+          await page.locator("h1, h2").first().waitFor({ timeout: 30_000 });
+          await page.waitForTimeout(200);
+          assert.doesNotMatch(await body(), TIMING_CLAIMS, `/drinks/recipe/${slug}`);
+        }
+      }
       await context.close();
     }
   } finally {

@@ -631,17 +631,7 @@ export default function DetoxWatersPage() {
                         </div>
                       </div>
 
-                      {/* Duration and Time */}
-                      <div className="space-y-2 mb-3 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Best Time:</span>
-                          <span className="font-medium text-cyan-600">{water.bestTime}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Duration:</span>
-                          <span className="font-medium text-cyan-600">{water.duration}</span>
-                        </div>
-                      </div>
+                      {/* No Best Time or Duration row: a time to drink and a number of days read as a course of treatment (GPT, #1536, 2026-12-26 21:38 UTC). The stored fields are unchanged. */}
 
                       {/* Benefits Tags */}
                       <div className="flex flex-wrap gap-1 mb-4">

@@ -18,6 +18,7 @@ import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { detoxJuices } from '@/data/drinks/detoxes/juice';
 import { detoxDisplayName } from '@/data/drinks/detoxes/display-names';
+import { detoxInstructionDisplay } from '@/data/drinks/detoxes/instruction-display';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -66,12 +67,12 @@ const detoxTypes = [
   {
     id: 'gentle',
     name: 'Gentle Cleanse',
-    description: 'Mild juices for everyday drinking',
+    description: 'Mild juices with light flavors',
     icon: Leaf,
     intensity: 'Gentle',
     duration: 'Daily',
     color: 'text-green-600',
-    benefits: ['Everyday', 'Mild', 'Hydrating']
+    benefits: ['Mild', 'Hydrating']
   },
   {
     id: 'moderate',
@@ -152,7 +153,8 @@ export default function DetoxJuicesPage() {
           'Peel and prepare ingredients as needed',
           'Juice according to your juicer instructions',
           'Stir well and serve immediately',
-          ...(juice.specialInstructions ? [juice.specialInstructions] : [])
+          // Treatment-like timing, frequency and absorption claims are not shown; preparation and cautions are (GPT, #1536, 21:38 UTC).
+          ...(detoxInstructionDisplay(juice.specialInstructions) ? [detoxInstructionDisplay(juice.specialInstructions)!] : [])
         ]
       }
     }));
