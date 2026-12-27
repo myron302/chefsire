@@ -52,38 +52,58 @@ function pidIsAlive(pid) {
   }
 }
 
-/** Run directories in `distDir` whose owner is gone, newest first. */
+/** Run directories in `distDir` whose owner is gone, newest first. One that vanishes during the scan is skipped. */
 function abandonedRunDirs(distDir) {
-  return readdirSync(distDir)
-    .map((name) => ({ name, match: RUN_DIR.exec(name) }))
-    .filter(({ match }) => match && Number(match[2]) !== process.pid && !pidIsAlive(Number(match[2])))
-    .map(({ name, match }) => ({ name, kind: match[1], full: path.join(distDir, name), mtime: statSync(path.join(distDir, name)).mtimeMs }))
-    .sort((x, y) => y.mtime - x.mtime);
+  const found = [];
+  for (const name of readdirSync(distDir)) {
+    const match = RUN_DIR.exec(name);
+    if (!match || Number(match[2]) === process.pid || pidIsAlive(Number(match[2]))) continue;
+    const full = path.join(distDir, name);
+    try {
+      found.push({ name, kind: match[1], full, mtime: statSync(full).mtimeMs });
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error; // another build removed it first (Greptile on #2008)
+    }
+  }
+  return found.sort((x, y) => y.mtime - x.mtime);
 }
 
-export function buildClientAtomically({ distDir, build, log = () => {} }) {
+/**
+ * If no build is live, put back the newest backup of a run that is gone. A run that died between its two renames left
+ * exactly that. A backup of a build that is still running is that build's to put back, so it is left alone.
+ */
+function recoverLive(distDir, live, log) {
+  if (existsSync(live)) return;
+  const backup = abandonedRunDirs(distDir).find((d) => d.kind === "prev");
+  if (!backup) return;
+  try {
+    renameSync(backup.full, live);
+    log(`[build-client] restored the previous build into ${live} (an earlier run was interrupted mid-swap)`);
+  } catch (error) {
+    if (!["ENOTEMPTY", "EEXIST", "ENOENT"].includes(error?.code)) throw error; // another run restored or swapped first
+  }
+}
+
+/**
+ * Remove what runs that are gone left behind. A backup is removed only while a build is live: when none is, a backup
+ * may be the last complete build there is (Codex on #2008: a run that dies mid-swap after this run's recovery check).
+ */
+export function removeAbandoned(distDir, live) {
+  for (const d of abandonedRunDirs(distDir)) {
+    if (d.kind === "prev" && !existsSync(live)) continue;
+    rmSync(d.full, { recursive: true, force: true });
+  }
+}
+
+export function buildClientAtomically({ distDir, build, log = () => {}, betweenRenames = () => {} }) {
   mkdirSync(distDir, { recursive: true });
   const live = path.join(distDir, "public");
   const stamp = `${process.pid}-${Date.now()}`;
   const staging = path.join(distDir, `.public-next-${stamp}`);
   const previous = path.join(distDir, `.public-prev-${stamp}`);
 
-  // A run that died between its two renames left no live directory and the last good build in its backup: put the
-  // newest such backup back before anything else, so a failure below cannot leave the site with nothing. A backup of a
-  // build that is still running is that build's to put back, so it is left alone.
-  if (!existsSync(live)) {
-    const backup = abandonedRunDirs(distDir).find((d) => d.kind === "prev");
-    if (backup) {
-      try {
-        renameSync(backup.full, live);
-        log(`[build-client] restored the previous build into ${live} (an earlier run was interrupted mid-swap)`);
-      } catch (error) {
-        if (!["ENOTEMPTY", "EEXIST", "ENOENT"].includes(error?.code)) throw error; // another run restored or swapped first
-      }
-    }
-  }
-  // Leftovers of runs that are gone. None is served: all sit outside the web root.
-  for (const d of abandonedRunDirs(distDir)) rmSync(d.full, { recursive: true, force: true });
+  recoverLive(distDir, live, log);
+  removeAbandoned(distDir, live);
 
   try {
     if (!build(staging)) throw new Error("client build failed; dist/public was left unchanged");
@@ -91,6 +111,7 @@ export function buildClientAtomically({ distDir, build, log = () => {} }) {
     if (missing.length) throw new Error(`client build is missing ${missing.join(", ")}; dist/public was left unchanged`);
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });
+    recoverLive(distDir, live, log); // another run may have died mid-swap while this one was building
     throw error;
   }
 
@@ -102,19 +123,27 @@ export function buildClientAtomically({ distDir, build, log = () => {} }) {
     if (error?.code !== "ENOENT") throw error;
     hadLive = false; // a first build, or another run is mid-swap: either way there is nothing of ours to back up
   }
+  betweenRenames(); // a test seam: lets a test put another build's swap exactly here
   try {
     renameSync(staging, live);
   } catch (error) {
+    rmSync(staging, { recursive: true, force: true });
+    if (["ENOTEMPTY", "EEXIST"].includes(error?.code) && REQUIRED_FILES.every((name) => existsSync(path.join(live, name)))) {
+      // Another build went live in the instant between our renames. Its build is complete, so ours and our backup of
+      // the older one are both surplus.
+      rmSync(previous, { recursive: true, force: true });
+      throw new Error("another client build went live while this one was swapping; its build is live and this one was discarded");
+    }
     if (hadLive) {
       try {
         renameSync(previous, live); // put the old build back rather than leave no site at all
       } catch {}
     }
-    rmSync(staging, { recursive: true, force: true });
     throw error;
   }
   log(`[build-client] swapped the new build into ${live}`);
   rmSync(previous, { recursive: true, force: true });
+  removeAbandoned(distDir, live);
   return { swapped: true };
 }
 

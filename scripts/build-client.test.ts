@@ -18,6 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { spawn } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -25,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { sendSpaShell } from "../server/lib/spa-shell";
 // @ts-expect-error -- a plain .mjs module with no type declarations
-import { buildClientAtomically, REQUIRED_FILES } from "./build-client.mjs";
+import { buildClientAtomically, removeAbandoned, REQUIRED_FILES } from "./build-client.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
@@ -262,4 +263,78 @@ test("L2: two real builds at once both finish with a complete build live, and no
   assert.equal(fs.readdirSync(path.join(distDir, "public", "assets")).length, 200, "one whole build is live, not a mixture");
   assert.deepEqual(fs.readdirSync(distDir), ["public"]);
   for (const d of [distDir, signalA, signalB]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+// R1-R3 put another run's step at an exact point, so each interleaving the reviews found is tested every time.
+
+test("R1: another run that dies mid-swap while this build runs, and this build then fails: its backup goes back live", async () => {
+  const distDir = scratchDist();
+  const gone = await deadPid();
+  // Inside this build: the other run renames the live build aside and dies before installing its own.
+  const otherDies = (dir: string) => {
+    fs.mkdirSync(dir);
+    fs.renameSync(path.join(distDir, "public"), path.join(distDir, `.public-prev-${gone}-9`));
+    return false;
+  };
+  assert.throws(() => buildClientAtomically({ distDir, build: otherDies }), /client build failed/);
+  assert.match(liveIndex(distDir), /SHELL old/);
+  fs.rmSync(distDir, { recursive: true, force: true });
+});
+
+test("R1b: the same, but this build succeeds: it goes live, and the dead run's backup is then removed", async () => {
+  const distDir = scratchDist();
+  const gone = await deadPid();
+  const otherDies = (dir: string) => {
+    fs.renameSync(path.join(distDir, "public"), path.join(distDir, `.public-prev-${gone}-9`));
+    writeBuild(dir, "new");
+    return true;
+  };
+  buildClientAtomically({ distDir, build: otherDies });
+  assert.match(liveIndex(distDir), /SHELL new/);
+  assert.deepEqual(fs.readdirSync(distDir), ["public"]);
+  fs.rmSync(distDir, { recursive: true, force: true });
+});
+
+test("R1c: cleanup never removes a dead run's backup while no build is live (the run died after this one's recovery check)", async () => {
+  const distDir = fs.mkdtempSync(path.join(os.tmpdir(), "build-client-"));
+  const gone = await deadPid();
+  writeBuild(path.join(distDir, `.public-prev-${gone}-1`), "lastgood"); // dist/public is missing
+  writeBuild(path.join(distDir, `.public-next-${gone}-1`), "half");
+  removeAbandoned(distDir, path.join(distDir, "public"));
+  assert.deepEqual(fs.readdirSync(distDir), [`.public-prev-${gone}-1`], "the backup is kept; the dead staging is removed");
+  fs.rmSync(distDir, { recursive: true, force: true });
+});
+
+test("R2: a run directory that another build removes during the scan does not stop this build", async () => {
+  const distDir = scratchDist();
+  const gone = await deadPid();
+  const realReaddir = fs.readdirSync;
+  const ghost = `.public-next-${gone}-1`; // listed, but gone by the time it is examined
+  const setReaddir = (fn: unknown) => {
+    (fs as unknown as { readdirSync: unknown }).readdirSync = fn;
+    syncBuiltinESMExports();
+  };
+  setReaddir(function (this: unknown, ...args: unknown[]) {
+    const out = (realReaddir as (...a: unknown[]) => string[]).apply(this, args);
+    return String(args[0]) === distDir && args.length === 1 ? [...out, ghost] : out;
+  });
+  try {
+    buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) });
+    assert.match(liveIndex(distDir), /SHELL new/);
+  } finally {
+    setReaddir(realReaddir);
+    fs.rmSync(distDir, { recursive: true, force: true });
+  }
+});
+
+test("R3: another build that goes live between this one's two renames wins cleanly: its build is live, and nothing is left behind", () => {
+  const distDir = scratchDist();
+  const otherInstalls = () => writeBuild(path.join(distDir, "public"), "other");
+  assert.throws(
+    () => buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "mine"), true), betweenRenames: otherInstalls }),
+    /another client build went live while this one was swapping/,
+  );
+  assert.match(liveIndex(distDir), /SHELL other/);
+  assert.deepEqual(fs.readdirSync(distDir), ["public"]);
+  fs.rmSync(distDir, { recursive: true, force: true });
 });
