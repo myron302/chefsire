@@ -3,6 +3,7 @@ import { Router } from "express";
 import fetch from "node-fetch";
 import { outboundSignal, pipeUpstreamBody } from "../lib/outbound-timeout";
 import { parseCoordinates } from "../services/catering-geo";
+import { googleImageLimiter, googleSearchLimiter } from "../middleware/rate-limit";
 
 export const googleRouter = Router();
 
@@ -100,7 +101,7 @@ export async function serviceLocationCoordinates(location: string, geocode: type
 // -------------------------
 // SEARCH (Text or Nearby)
 // -------------------------
-googleRouter.get("/search", async (req, res) => {
+googleRouter.get("/search", googleSearchLimiter, async (req, res) => {
   try {
     if (!GOOGLE_KEY) {
       return sendJson(res, 500, { error: "missing_key", message: "GOOGLE_MAPS_API_KEY not visible" });
@@ -170,7 +171,7 @@ googleRouter.get("/search", async (req, res) => {
 // -------------------------
 // PLACE DETAILS
 // -------------------------
-googleRouter.get("/:placeId/details", async (req, res) => {
+googleRouter.get("/:placeId/details", googleSearchLimiter, async (req, res) => {
   try {
     // Same refusal as /search and /maps-script. Without it, an unset key sent the request to Google with `key=`, so the answer depended
     // on whether Google was reachable (500 offline, 502 REQUEST_DENIED online) -- found by the parameterised sweep (#1584).
@@ -229,8 +230,11 @@ googleRouter.get("/:placeId/details", async (req, res) => {
 // -------------------------
 // PHOTO & STATIC MAP
 // -------------------------
-googleRouter.get("/photo", async (req, res) => {
+// Without a key these used to call Google anyway, with `key=` (the same gap /search and /details closed in #1584). Now they refuse
+// before any request, like those two.
+googleRouter.get("/photo", googleImageLimiter, async (req, res) => {
   try {
+    if (!GOOGLE_KEY) return res.status(503).send("unavailable");
     const ref = (req.query.ref as string) || "";
     if (!ref) return res.status(400).send("Missing photo reference");
 
@@ -250,8 +254,9 @@ googleRouter.get("/photo", async (req, res) => {
   }
 });
 
-googleRouter.get("/staticmap", async (req, res) => {
+googleRouter.get("/staticmap", googleImageLimiter, async (req, res) => {
   try {
+    if (!GOOGLE_KEY) return res.status(503).send("unavailable");
     const center = (req.query.center as string) || "";
     const markers = (req.query.markers as string) || "";
     const zoom = String(Math.max(3, Math.min(19, Number(req.query.zoom) || 13)));
