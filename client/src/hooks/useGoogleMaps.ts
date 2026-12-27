@@ -21,7 +21,8 @@ function loadGoogleMapsAPI(): Promise<void> {
     // Fetch the API key from backend
     fetch('/api/google/maps-script')
       .then((res) => {
-        if (!res.ok) throw new Error('Failed to get Maps API key');
+        // A refusal (503 maps_unavailable, #1991) means there is no browser key: say so plainly, and never name a key or a setting.
+        if (!res.ok) throw new Error('The map is not available right now.');
         return res.text();
       })
       .then((apiKey) => {

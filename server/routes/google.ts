@@ -16,11 +16,34 @@ function sendJson(res: any, code: number, body: any) {
 // -------------------------
 // DIAGNOSTICS
 // -------------------------
+/*
+ * The key the BROWSER gets, for the Maps JavaScript API. Read per request, like the diagnostics below.
+ *
+ * Until 2026-12-27 `/maps-script` handed every visitor GOOGLE_MAPS_API_KEY itself, which is also the key this file's server-side calls
+ * use (Places search and details, geocoding, photos, static maps). Server-side calls send no browser referrer, so that key cannot be
+ * restricted to chefsire.com pages, and anyone who fetched `/maps-script` could run billed Places and Geocoding requests on it.
+ *
+ * GOOGLE_MAPS_BROWSER_KEY is a second key meant to be restricted in Google Cloud to chefsire.com referrers. Its API list needs the Maps
+ * JavaScript API, Places API and Geocoding API, because pages call PlacesService, Autocomplete and Geocoder from the browser with it.
+ *
+ * `/maps-script` serves the browser key and nothing else. It FAILS CLOSED (GPT's decision, #1536, 2026-12-27 07:38 UTC): with no browser
+ * key, a blank one, or one equal to the server key, it answers a generic 503 that names no key, length or setting, and the maps say they
+ * are unavailable. The server key is never a fallback. Making the browser key is Myron's step in Google Cloud and Plesk.
+ */
+function serverKey(): string {
+  return process.env.GOOGLE_MAPS_API_KEY ?? "";
+}
+function browserKey(): string {
+  return (process.env.GOOGLE_MAPS_BROWSER_KEY ?? "").trim();
+}
+
+// Public, and linked from BiteMap's search-failure notice: it says whether each key is set and nothing about either key itself. Until
+// 2026-12-27 it also answered the server key's length.
 googleRouter.get("/diagnostics", (_req, res) => {
   return sendJson(res, 200, {
     ok: true,
-    hasKey: Boolean(GOOGLE_KEY),
-    keyLen: GOOGLE_KEY ? GOOGLE_KEY.length : 0,
+    hasKey: Boolean(serverKey()),
+    hasBrowserKey: Boolean(browserKey()),
     note:
       "If hasKey=false, set GOOGLE_MAPS_API_KEY in Plesk → Node.js → Environment Variables, then Restart App.",
   });
@@ -29,13 +52,17 @@ googleRouter.get("/diagnostics", (_req, res) => {
 // -------------------------
 // MAPS SCRIPT
 // -------------------------
+export const MAPS_UNAVAILABLE = { error: "maps_unavailable", message: "The map is not available right now." } as const;
+
 googleRouter.get("/maps-script", (_req, res) => {
-  if (!GOOGLE_KEY) {
-    return res.status(500).send("GOOGLE_MAPS_API_KEY not configured");
+  const key = browserKey();
+  if (!key || key === serverKey().trim()) {
+    res.set("Cache-Control", "no-store");
+    return sendJson(res, 503, MAPS_UNAVAILABLE);
   }
   res.set("Content-Type", "text/plain");
   res.set("Cache-Control", "private, max-age=3600");
-  return res.send(GOOGLE_KEY);
+  return res.send(key);
 });
 
 // -------------------------

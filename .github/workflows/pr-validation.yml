@@ -213,6 +213,9 @@ jobs:
       # It answered anyone the OpenAI key's first 7 characters, NODE_ENV and the server's directory until 2026-12-27.
       - name: The public AI debug-status route says only whether the key is loaded
         run: node server/scripts/run-ci-batch.mjs server/routes/meal-nutrition-ai-debug-status.test.ts
+      # Until 2026-12-27 diagnostics answered the Maps key's length, and maps-script could only ever serve the server-side key.
+      - name: The public Google key routes never serve the server key, fail closed without a browser key, and the maps say so plainly
+        run: node server/scripts/run-ci-batch.mjs server/routes/google-key-exposure.test.ts client/src/pages/maps-unavailable.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
