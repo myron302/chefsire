@@ -18,7 +18,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { spawn } from "node:child_process";
-import * as fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -241,4 +242,40 @@ test("L2: a lock left by a build that was killed is taken over, so a crash canno
   assert.match(liveIndex(distDir), /SHELL new/);
   assert.deepEqual(fs.readdirSync(distDir), ["public"], "the lock is released");
   fs.rmSync(distDir, { recursive: true, force: true });
+});
+
+test("L3: taking over a dead build's lock never deletes a lock another build has just taken", async () => {
+  const distDir = scratchDist();
+  const dead = spawn(process.execPath, ["-e", ""], { stdio: "ignore" });
+  await new Promise((r) => dead.on("exit", r));
+  const lock = path.join(distDir, LOCK_NAME);
+  const pidFile = path.join(lock, "pid");
+  fs.mkdirSync(lock);
+  fs.writeFileSync(pidFile, String(dead.pid));
+  // The race: this build reads the dead pid, and before it moves the lock aside another build has replaced it with its
+  // own. Simulated by rewriting the pid file right after this build's first read of it. The script imports node:fs by
+  // name, so the patch is published to ESM importers with syncBuiltinESMExports.
+  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" });
+  const realRead = fs.readFileSync;
+  let reads = 0;
+  const patched = function (this: unknown, ...args: unknown[]) {
+    const out = (realRead as (...a: unknown[]) => unknown).apply(this, args);
+    if (String(args[0]) === pidFile && ++reads === 1) fs.writeFileSync(pidFile, String(holder.pid));
+    return out;
+  };
+  const setRead = (fn: unknown) => {
+    (fs as unknown as { readFileSync: unknown }).readFileSync = fn;
+    syncBuiltinESMExports();
+  };
+  setRead(patched);
+  try {
+    assert.throws(() => buildClientAtomically({ distDir, build: (dir: string) => (writeBuild(dir, "new"), true) }), /took over .* first/);
+    assert.equal(reads >= 1, true, "the race was not exercised");
+    assert.equal(realRead(pidFile, "utf8"), String(holder.pid), "the other build's lock is still in place");
+    assert.match(liveIndex(distDir), /SHELL old/);
+  } finally {
+    setRead(realRead);
+    holder.kill();
+    fs.rmSync(distDir, { recursive: true, force: true });
+  }
 });

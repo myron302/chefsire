@@ -77,7 +77,26 @@ function acquireBuildLock(distDir) {
       if (starting || (Number.isInteger(pid) && pidIsAlive(pid))) {
         throw new Error(`another client build (${Number.isInteger(pid) ? `pid ${pid}` : "starting"}) holds ${lock}; dist/public was left unchanged`);
       }
-      rmSync(lock, { recursive: true, force: true }); // its owner is gone
+      // Its owner is gone. Take it over by renaming it aside, then check that what was moved is still that dead owner's
+      // lock: another build may have taken it over first and made a fresh one, which must be put back, not deleted.
+      const aside = `${lock}.stale-${process.pid}-${Date.now()}`;
+      try {
+        renameSync(lock, aside);
+      } catch (renameError) {
+        if (renameError?.code === "ENOENT") continue; // someone else moved it first; try mkdir again
+        throw renameError;
+      }
+      let movedPid = NaN;
+      try {
+        movedPid = Number(readFileSync(path.join(aside, "pid"), "utf8"));
+      } catch {}
+      if (movedPid !== pid && !(Number.isNaN(movedPid) && Number.isNaN(pid))) {
+        try {
+          renameSync(aside, lock);
+        } catch {}
+        throw new Error(`another client build took over ${lock} first; dist/public was left unchanged`);
+      }
+      rmSync(aside, { recursive: true, force: true });
     }
   }
   throw new Error(`could not take ${lock}; dist/public was left unchanged`);
