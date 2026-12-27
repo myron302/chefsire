@@ -748,6 +748,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/grocery-from-pantry-privacy.postgres.test.ts
+      # (user_id, campaign_id, status) is unique, so ending a campaign run a second time hit the first run's completed row and 500'd for good.
+      - name: Nutrition campaigns -- a campaign run twice can still be ended and another started, and no other member's rows change
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/nutrition-campaign-repeat.postgres.test.ts
       # POST /household/invite turned any username or id into that member's email, and every household view listed members' emails.
       - name: Pantry household -- no invite, invite list, create, join, accept or household view carries another member's email, on the production-shaped schema
         env:
