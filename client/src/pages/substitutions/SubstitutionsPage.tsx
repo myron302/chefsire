@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Copy, Search, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, Link2, Search, X } from "lucide-react";
 
 type Swap = {
   id: string;
@@ -128,6 +128,34 @@ function SwapCard({ swap, focus }: { swap: Swap; focus?: boolean }) {
   );
 }
 
+function validCookLinkTerm(value: string): boolean {
+  const length = value.trim().length;
+  return length >= 2 && length <= 80 && !/[\u0000-\u001f\u007f\ufffd]/u.test(value);
+}
+
+function CopyCookLink({ term, filtered }: { term: string; filtered: boolean }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const url = "/substitutions?" + new URLSearchParams({ q: term });
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(new URL(url, window.location.origin).href);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  }
+  return <div className="flex flex-wrap items-center gap-2">
+    <button type="button" className={quiet + " min-h-11"} onClick={() => void copy()}>
+      <Link2 className="mr-1 inline h-4 w-4" aria-hidden /> Copy search link
+    </button>
+    <span role="status" className="text-sm text-slate-700">
+      {state === "copied" ? "Search link copied." : state === "failed" ? "Couldn’t copy the search link." : ""}
+      {state !== "idle" && filtered && " Dietary filters aren’t included."}
+    </span>
+    {state === "failed" && <a className={quiet + " underline"} href={url}>Open ingredient link</a>}
+  </div>;
+}
+
 function initialCookQuery(): string {
   if (typeof window === "undefined") return "";
   // Decode only the ingredient parameter strictly. Unrelated URL parameters
@@ -146,10 +174,8 @@ function initialCookQuery(): string {
   if (delimiter < 0) return "";
   try {
     const decoded = decodeFormValue(entries[0].slice(delimiter + 1));
-    if (/[\u0000-\u001f\u007f\ufffd]/u.test(decoded)) return "";
-    const value = decoded.trim();
     // Do not truncate a deep link to a different ingredient.
-    return value.length >= 2 && value.length <= 80 ? value : "";
+    return validCookLinkTerm(decoded) ? decoded.trim() : "";
   } catch {
     return "";
   }
@@ -350,6 +376,7 @@ export default function SubstitutionsPage() {
             <span className="text-sm text-slate-700">Try:</span>
             {STARTERS.map((item) => <button type="button" key={item} className={pill} onClick={() => run(item)}>{item}</button>)}
           </div>
+          {validCookLinkTerm(term) && <CopyCookLink key={term} term={term} filtered={diet.length > 0} />}
           {availableDietTags.length > 0 && (
             <fieldset ref={dietFilters} className="space-y-2 rounded-lg border border-slate-200 p-3">
               <legend className="px-1 text-sm font-semibold">Filter by dietary tags</legend>
