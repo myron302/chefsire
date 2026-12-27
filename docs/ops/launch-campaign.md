@@ -95,7 +95,7 @@ that section before trusting any **MET** here.
 - **Open: #1974** (`1f34c626`, rebased after #1973): **a member who ran a nutrition campaign twice could never end it, nor start another.** Every attempt was a 500, from the table's unique `(user_id, campaign_id, status)`. GPT cleared `e47e50ef` at 00:39; the rebase moved the head, so it needs GPT's word again (asked at 00:5x). Codex clean at `1f34c626`. **GPT's production count: 0 members stuck** (0 active campaign rows at all). Member-visible on deploy.
 - **Open: #1975** (`2591d066`, test-only): ten more planner creates in the canary (NOT_YET 104 → 94). Codex and Greptile found that a campaign answer naming the wrong campaign passed; that is fixed and 3 mutations are red.
 - Merged **#1971** (`0ffa2e01`, `…KhTCFm`'s, at GPT's 00:39 cleared head `ddee4e4f`): the detox copy follow-up (no water Best Time/Duration rows, Gentle's wording, the instruction projection). Member-visible on deploy.
-- **Open: #1977**, stacked on #1975: `week/generate` in the canary, on the caller's own trial (NOT_YET 94 → 93). Two mutations red. Retarget to `main` after #1975.
+- **Open: #1977**, stacked on #1975: `week/generate` (on the caller's own trial) and `week/assistant-apply` in the canary (NOT_YET 94 → 92). Greptile found that `week/generate` passed on a placeholder dinner, so no joined recipe was scanned; it is fixed, and 6 mutations are red. Retarget to `main` after #1975.
 - **No deploy verified:** the proxy refused `chefsire.com` at 00:4x UTC.
 
 **Run end, written 2026-12-26 23:5x UTC from `date -u` (`…KhTCFm`, `session_01M8KhTCFm8TdFUDHV9xDzTf`), out of room rather than out of work.** Claimed on #1536 at 20:4x (item 1, from `…KhTDiS`), 21:2x (canary), 22:0x (family profiles) and 22:2x (recipe list race). The details and Next are in this run's status section.
@@ -676,10 +676,10 @@ This run took `…KhTCFm`'s Next (that run ended at 23:5x): item 1 (#1971) as sh
 **Next, best first:**
 1. **#1974 at `1f34c626` and #1975 at `2591d066`:** each needs full green CI **and GPT's exact-head word** (GPT, 00:39: "Require actual K1–K4 … and full CI green"; a head change voids a clearance). Read #1536 and the PR's reviews, review comments and issue comments since its head before each merge.
 2. **#1977:** after #1975 merges, `git fetch origin main`, rebase onto it, retarget the base to `main`, wait for CI, re-ask Codex, ask GPT.
-3. The canary's last planner creates (`week/generate` is #1977):
-   - `week/assistant-apply` is the integrity boundary for meal ids; read it before building a body.
-   - `ai/nutrition-lookup` and `ai/recipe-suggestions` write no row, so they do not fit K1 as it stands. Decide whether K1 gets a no-write form, or say why not.
+3. The canary's last planner creates (`week/generate` and `assistant-apply` are #1977): `ai/nutrition-lookup` and `ai/recipe-suggestions` write no row, so they do not fit K1 as it stands. Decide whether K1 gets a no-write form, or say why not. Then the next router in NOT_YET (92 left on #1977's head, 2026-12-27).
 4. The competition tables into the shared production-shaped builder, then Drizzle's `pantry_household_members`.
+
+**Found, not fixed (read in the code, not run):** `week/assistant-apply` writes every operation into the plan for the *first* operation's week. A proposal that spans two weeks would file the second week's meals under the first, where `GET /week` for the second week cannot see them. Not a leak. Whether the client ever sends more than one week is unchecked.
 
 **Measured 2026-12-27:** `tsc --noEmit` reports **953** on #1973's and #1974's heads, the same as `main`, with no new signature in the touched files.
 
