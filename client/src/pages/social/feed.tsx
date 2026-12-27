@@ -336,7 +336,7 @@ export default function Feed() {
 
   if (postsLoading) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-6">
+      <div className="w-full max-w-[470px] mx-auto px-4 py-6 box-content">
         <div className="space-y-8">
           {[...Array(3)].map((_, i) => (
             <Card key={i} className="w-full animate-pulse">
@@ -359,7 +359,11 @@ export default function Feed() {
 
   return (
     <div className="flex max-w-7xl mx-auto">
-      <div className="flex-1 max-w-4xl px-4 py-6">
+      {/* The feed column is 470px, the width Instagram's feed uses, decided by Myron on 2026-12-27. Everything in a
+          post is sized against it: at the old 864px a caption ran to ~120 characters a line and a vertical video
+          could only fill a third of its card. box-content keeps the 470px for the posts themselves, padding outside. */}
+      <div className="flex-1 min-w-0 px-4 py-6">
+       <div className="w-full max-w-[470px] mx-auto">
         {/* Guests see welcome banner; logged-in users see bites row */}
         {isGuest ? <GuestBanner /> : <BitesRow />}
 
@@ -399,6 +403,7 @@ export default function Feed() {
             </Link>
           </div>
         )}
+       </div>
       </div>
 
       {/* Sidebar */}

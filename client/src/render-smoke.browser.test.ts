@@ -39,6 +39,8 @@ const DIST = path.join(ROOT, "dist", "public");
 const EXTERNAL = process.env.SMOKE_BASE_URL?.trim();
 /** The route whose rendering matters most, and the one the incident was reported on. */
 const ROUTE = process.env.SMOKE_ROUTE?.trim() || "/feed";
+/** The feed column width Myron chose on 2026-12-27, Instagram's. */
+const FEED_COLUMN_PX = 470;
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -174,6 +176,17 @@ smokeTest("the built feed renders in its own sans-serif, resolves the brand colo
     assert.deepEqual(collapsed, [],
       `${collapsed.length} visible media element(s) are laid out at zero size: `
       + collapsed.map((item) => `${item.tag} ${item.src.slice(-60)} ${item.width}x${item.height}`).join("; "));
+
+    // 4. The feed column is 470px wide (Myron's decision, 2026-12-27). Every post's picture and video is sized against
+    //    it, so a layout change that quietly widens the column back out (it was 864px) re-opens caption line length
+    //    and vertical-video framing at once. Measured on the posts' own media, the widest thing a post lays out.
+    if (ROUTE === "/feed") {
+      const widest = Math.max(...inFeed.map((item) => item.width));
+      assert.ok(widest <= FEED_COLUMN_PX + 1,
+        `a feed post laid out media ${Math.round(widest)}px wide; the feed column is ${FEED_COLUMN_PX}px`);
+      assert.ok(widest >= FEED_COLUMN_PX - 40,
+        `the widest feed post media is only ${Math.round(widest)}px; the feed column should give posts close to ${FEED_COLUMN_PX}px`);
+    }
   } finally {
     await browser?.close().catch(() => undefined);
     await served?.close();
