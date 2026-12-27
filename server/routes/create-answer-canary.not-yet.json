@@ -33,7 +33,6 @@
  "/api/marketplace/products",
  "/api/meal-planner/ai/nutrition-lookup",
  "/api/meal-planner/ai/recipe-suggestions",
- "/api/meal-planner/meal-recommendations/generate",
  "/api/meal-planner/week/assistant-apply",
  "/api/meal-planner/week/generate",
  "/api/meal-plans",

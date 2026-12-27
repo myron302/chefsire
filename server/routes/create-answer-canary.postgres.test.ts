@@ -26,8 +26,8 @@
  * each prepared through the real routes so that another member is in the household whose answer lists its members. And, since
  * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) three allergies creates and the five adaptive-planner ones; the fourth,
  * `product-allergens`, is PAUSED below and K4 proves its refusal.
- * And (2026-12-27, `…KhTBPn`) nine more meal-planner writes: settings, week entry and share metadata, events, the three campaign writes and
- * the two pantry-to-grocery writes. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
+ * And (2026-12-27, `…KhTBPn`) ten more meal-planner writes: settings, week entry and share metadata, events, the three campaign writes,
+ * the two pantry-to-grocery writes and the recommendation generator. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
  * repeated campaign got stuck (#1974); neither shows here, because each caller is fresh and alone.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
@@ -55,7 +55,7 @@ type Create = {
    */
   persisted: string;
   /** State the create needs first (a household to join, an item to sync), made through the real routes; returns one id or code. */
-  prepare?: (f: Fixture, call: Call) => Promise<string>;
+  prepare?: (f: Fixture, call: Call, fixture: (text: string, params?: unknown[]) => Promise<unknown>) => Promise<string>;
   body: (f: Fixture, x: string) => Record<string, unknown>; names: (f: Fixture, json: any, x: string) => string };
 
 /**
@@ -182,6 +182,10 @@ const MEAL_PLANNER: Record<string, Create> = {
   "/api/meal-planner/campaigns/active/complete": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-run' AND status = 'completed'",
     prepare: async (f, call) => { await call(f.caller, "/api/meal-planner/campaigns/active", { campaignId: "canary-run" }); return ""; },
     body: () => ({}), names: (_f, j) => String(j?.completedCampaign?.campaignId ?? "") },
+  // The other member's public recipe fits the caller's calorie goal (2000 / 4, +-200), so it is recommended and its row answered.
+  "/api/meal-planner/meal-recommendations/generate": { persisted: "SELECT count(*) FROM meal_recommendations WHERE user_id = $1 AND recipe_id = $5 AND meal_type = 'dinner'",
+    prepare: async (f, _call, fixture) => { await fixture("UPDATE recipes SET calories = 500 WHERE id = $1", [f.otherRecipe]); return ""; },
+    body: () => ({ mealType: "dinner", targetDate: "2026-12-21" }), names: (f) => f.otherRecipe },
   // The caller's grocery item is in their pantry: the check marks it.
   "/api/meal-planner/grocery-list/check-pantry": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $8 AND user_id = $1 AND is_pantry_item = true",
     prepare: async (f, call) => {
@@ -330,7 +334,7 @@ if (!PG_URL) {
       const caller = await member("canary-caller");
       const callerPost = await post(caller);
       const f: Fixture = { other, otherPost, otherComment, otherRecipe, caller, callerPost };
-      const x = create.prepare ? await create.prepare(f, prepCall) : "";
+      const x = create.prepare ? await create.prepare(f, prepCall, (text, params) => local.query(text, params as any[])) : "";
       let body = create.body(f, x);
       if (body.remixedRecipeId === "__CALLER_RECIPE__") body = { ...body, remixedRecipeId: await recipeOn(await post(caller), "Caller's remix") };
       const r = await fetch(base() + route, {
