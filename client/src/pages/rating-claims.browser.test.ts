@@ -8,13 +8,15 @@
  *    /drinks/protein-shakes "4.8", /drinks/potent-potables "4.9", /pet-food "4.9", /recipes/baby-food "4.9". Each tile is removed and its
  *    grid goes from three columns to two; nothing replaces it.
  *  - /services/wedding-planning offered a "Highest Rated" vendor sort. No vendor has a rating and the select has no handler, so it
- *    sorted nothing. The option is removed. (The select's other options are wired to nothing either; that is recorded, not changed here.)
+ *    sorted nothing. The whole control is removed (GPT allowed it, 04:39 UTC): none of its options sorted anything.
+ *  - Codex on #1986: a literal `rating={5}` prop (the planner's testimonials, removed by #1980) is caught too.
  *  - The drink catalogue's `rating: 4.8` / `reviews: 234` data (584 and 561 literals) is NOT rendered by any page: it rides into
  *    favourites and recently-viewed and is never drawn. It is left as data, as GPT asked. R1's third shape is what would catch a page
  *    that started drawing it.
  *
  * R1  no client source writes a rating into the page: no bare "N.N" text beside a "Rating" label (the split tile), no "Highest/Top Rated"
- *     option on the wedding vendor sort, and no page that renders a static catalogue's `.rating` or `.reviews` field as text. Real
+ *     option or handler-less sort control, no literal `rating={N}` prop, and no page that renders a static catalogue's `.rating` or
+ *     `.reviews` field as text. Real
  *     ratings computed from data (`{avg.toFixed(1)}`, `{product.rating}` from the API) are not matched;
  * R2  the built hub pages, in Chromium at 390 and 1280 px, draw their cards (their neighbouring "Prep Time" tile is there) and show no
  *     "Rating" tile and no bare rating line. Potent Potables is visited as someone past its 21+ gate. The wedding vendor sort is R1's
@@ -36,6 +38,12 @@ const SHAPES: Array<[string, RegExp]> = [
   ["a written-in rating over a 'Rating' label", />\s*[0-5]\.\d\s*<\/[a-z]+>[\s\S]{0,200}?>\s*(Avg\.?\s+|Average\s+)?Rating\s*</],
   // The wedding vendor sort's dead option.
   ["a 'Highest Rated' / 'Top Rated' vendor sort", /<SelectItem value="rating">\s*(Highest|Top) Rated\s*</],
+  // The wedding vendor sort itself, which had no handler (GPT allowed removing the whole dead control, 04:39 UTC): a sort Select with
+  // only a defaultValue, no value and no onValueChange, offering "Featured" first.
+  ["a sort control with no handler", /<Select defaultValue="featured">\s*<SelectTrigger/],
+  // A rating passed as a literal prop: `rating={5}`, `rating={4.8}` (Codex on #1986). The planner's three named testimonials did exactly
+  // this until #1980. A rating from data (`rating={review.rating}`) is an expression and is not matched.
+  ["a literal rating passed as a prop", /\brating=\{\s*[0-5](\.\d)?\s*\}/],
   // A static catalogue's rating or review count drawn as text: `{shake.rating}`, `{recipe.reviews} reviews`. The API-backed pages name
   // their objects differently (product, plan, review, store, v, rv, det, facts, collection), so they are not matched.
   // Formatted too: `{shake.rating.toFixed(1)}`, `{recipe.reviews.toLocaleString()}`, `{drink.rating ?? 0}` (Greptile on #1986).
@@ -86,6 +94,11 @@ test("R1 self-check: the shapes catch what was removed, and leave real ratings a
   assert.deepEqual(hit(`<span>{Number(plan.avgRating || 0).toFixed(1)}</span><span>Rating</span>`), []);
   // A number that is not a rating beside the word: "Calories 4.5" is not a tile with a Rating label.
   assert.deepEqual(hit(`<span className="text-sm font-bold">{category.avgCalories}</span><div>Calories</div>`), []);
+  assert.deepEqual(hit(`<Testimonial name="A" text="B" rating={5} />`), ["a literal rating passed as a prop"]);
+  assert.deepEqual(hit(`<Stars rating={4.8} />`), ["a literal rating passed as a prop"]);
+  assert.deepEqual(hit(`<Stars rating={review.rating} /><StarDisplay rating={parsed.rating} />`), []);
+  assert.deepEqual(hit(`<Select defaultValue="featured">\n  <SelectTrigger className="w-40">`), ["a sort control with no handler"]);
+  assert.deepEqual(hit(`<Select value={sort} onValueChange={setSort}>\n  <SelectTrigger>`), []);
   // Passing a rating into favourites is data, not drawing it.
   assert.deepEqual(hit(`const drinkData = { name: shake.name, rating: shake.rating };`), []);
 });
