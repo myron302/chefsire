@@ -11,11 +11,16 @@
  *  - 2026-12-19 16:36 UTC: `competitions.creator_id` varchar NOT NULL; `competition_participants.final_dish_photo_url` text nullable.
  *  - 2026-12-26 04:37 UTC (`information_schema.columns`, public.competitions): 17 columns, `creator_id` character varying NOT NULL.
  *    server/db/competitions.ts declares exactly 17; 0002's table has 8. So production's `competitions` is the declared one, not 0002's.
- * The other 16 column NAMES were not listed in that read, so this stays a fixture that suites opt into, not a correction in the shared
- * builder that would claim every column for every suite. Moving it there needs the full column list (one more read-only query).
+ *  - 2026-12-27 03:39 UTC (GPT's read-only `information_schema.columns` read of the competition tables, on #1536): every column of
+ *    `competitions` (17), `competition_participants` (11) and `competition_votes` (8), with type, nullability and default, exactly as
+ *    server/db/competitions.ts declares them; no `competition_entries` columns. That read is column-level only: it says nothing about
+ *    production's indexes or constraints, so the unique indexes below are the declaration's, which the upserts need.
+ * So since 2026-12-27 (`…KhTBgx`) the shared production-shaped builder runs this for every suite, not only the two that opted in.
  *
- * Replacing 0002's table drops the foreign keys 0002's competition_entries and competition_votes hold on it, in that scratch
- * database only. Nothing that uses this fixture reads those tables.
+ * Replacing 0002's `competitions` drops the foreign key 0002's competition_entries holds on it, in that scratch database only, and 0002's
+ * `competition_votes` (entry_id, user_id, vote_type) is replaced by production's (voter_id, participant_id and three scores). 0002's
+ * competition_entries and competition_judges are left as they are: nothing reads them, and the read above does not settle whether
+ * production has competition_judges.
  *
  * Moved out of member-media-url.postgres.test.ts (#1848, Codex's declaration check included) so create-answer-canary builds the same
  * tables with the same check.
@@ -23,7 +28,7 @@
 import assert from "node:assert/strict";
 import type pg from "pg";
 
-export async function buildDeclaredCompetitionTables(local: pg.Pool): Promise<void> {
+export async function buildDeclaredCompetitionTables(local: Pick<pg.Pool, "query">): Promise<void> {
   await local.query(`
     DROP TABLE IF EXISTS competitions CASCADE;
     CREATE TABLE competitions (
@@ -59,6 +64,18 @@ export async function buildDeclaredCompetitionTables(local: pg.Pool): Promise<vo
       updated_at timestamp NOT NULL DEFAULT now()
     );
     CREATE UNIQUE INDEX IF NOT EXISTS uniq_competition_user ON competition_participants (competition_id, user_id);
+    DROP TABLE IF EXISTS competition_votes CASCADE;
+    CREATE TABLE competition_votes (
+      id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+      competition_id varchar NOT NULL,
+      voter_id varchar NOT NULL,
+      participant_id varchar NOT NULL,
+      presentation integer NOT NULL,
+      creativity integer NOT NULL,
+      technique integer NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_vote_per_voter_participant ON competition_votes (competition_id, voter_id, participant_id);
   `);
   // The hand-written DDL above must be exactly the declaration, or this fixture has drifted from what the routes read and write, and
   // a 200 on it would be about a different table. Compared: each column's SQL type, nullability and default (the inserts omit `id`,
@@ -68,10 +85,10 @@ export async function buildDeclaredCompetitionTables(local: pg.Pool): Promise<vo
   const { getTableConfig, PgDialect } = await import("drizzle-orm/pg-core");
   const { is, SQL } = await import("drizzle-orm");
   const dialect = new PgDialect();
-  const { competitions, competitionParticipants } = await import("../db/competitions");
+  const { competitions, competitionParticipants, competitionVotes } = await import("../db/competitions");
   const udt: Record<string, string> = { varchar: "varchar", text: "text", integer: "int4", boolean: "bool", timestamp: "timestamp" };
   const bareDefault = (value: string | null) => (value == null ? "none" : value.replace(/::[a-z ]+$/i, "").replace(/^'(.*)'$/, "$1"));
-  for (const table of [competitions, competitionParticipants]) {
+  for (const table of [competitions, competitionParticipants, competitionVotes]) {
     const config = getTableConfig(table);
     const declared = config.columns.map((c) => {
       const def = c.default === undefined ? "none" : is(c.default, SQL) ? dialect.sqlToQuery(c.default).sql : String(c.default);

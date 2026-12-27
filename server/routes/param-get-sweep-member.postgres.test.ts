@@ -142,7 +142,8 @@ if (!PG_URL) {
     const familyMember = await insert("family_members", { user_id: member, name: "Fixture child" });
     f.familyMember = familyMember.id;
     await insert("allergen_profiles", { family_member_id: familyMember.id, allergen: "peanut", severity: "severe" });
-    const competition = await insert("competitions", { created_by: member, title: "Fixture competition", start_date: new Date(), end_date: new Date(Date.now() + 3600_000) });
+    // Production's shape (creator_id, not 0002's created_by/start_date): the shared builder makes it since 2026-12-27.
+    const competition = await insert("competitions", { creator_id: member, title: "Fixture competition" });
     f.competition = competition.id;
     await insert("catering_packages", { provider_id: member, title: "Fixture package", description: "x", category: "dinner", pricing_model: "per_person", starting_price: "25.00", minimum_guests: 10, active: true });
     await insert("catering_portfolio_items", { provider_id: member, image: "https://example.invalid/portfolio.jpg", title: "Fixture portfolio item", category: "dinner" });
@@ -319,7 +320,8 @@ if (!PG_URL) {
     "/api/allergies/profiles/:memberId": { url: () => `/api/allergies/profiles/${f.familyMember}`, shows: () => "peanut" },
     "/api/lookup/:barcode": { url: () => `/api/lookup/0000000000000`, why: "external barcode API, unreachable here; answers 200 null, so there is nothing of ours to show" },
     "/api/google/:placeId/details": { url: () => `/api/google/fixture-place/details`, expect: 500, shows: () => "missing_key", why: "GOOGLE_MAPS_API_KEY unset: refused BEFORE any network call, so the answer cannot depend on whether Google is reachable (it did, in CI, until #1584)" },
-    "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, expect: 500, why: "OPEN SCHEMA QUESTION: server/db/competitions.ts (is_private, ...) is never pushed and 0002 builds a different competitions; one read-only query of production settles it (record, and the owner-path sweep's /api/competitions/library)" },
+    // A 500 here until 2026-12-27: the database had 0002's competitions, not production's (GPT's column read, 03:39 UTC). Now it is production's.
+    "/api/competitions/:id": { url: () => `/api/competitions/${f.competition}`, shows: () => "Fixture competition" },
     // Catering's provider-level reads: no suite called them over HTTP (Codex, #1584), so they are called here. The member is the provider.
     "/api/catering/providers/:providerId": { url: () => `/api/catering/providers/${f.member}`, as: "other", shows: () => "Fixture catering bio" },
     "/api/catering/providers/:providerId/availability": { url: () => `/api/catering/providers/${f.member}/availability?date=${f.today}`, as: "other", why: "a policy verdict for a date; it carries nothing stored to show" },

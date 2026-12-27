@@ -191,7 +191,8 @@ if (!PG_URL) {
     // One read-only query each; see docs/ops/launch-campaign.md.
     // pantry_household_members was here until 2026-12-27 (`…KhTBgx`): Drizzle said joined_at, production has created_at (GPT's read, 2026-12-26
     // 06:39 UTC), so on this database GET /api/pantry/household 500ed. Drizzle is corrected, and the route answers here as it does live.
-    "/api/competitions/library": { status: 500, why: "competitions: server/db/competitions.ts (is_private, theme_name...) is not pushed, and 0002's SQL builds a different table" },
+    // competitions was here until 2026-12-27 (`…KhTBgx`): this database had 0002's table, not production's. The shared builder now makes
+    // production's (GPT's column read, 03:39 UTC; test-support/competition-tables.ts), and /api/competitions/library answers here as live.
   };
 
   // Every layer the walk cannot see into, classified. Measured 2026-12-04 from the live app; matched EXACTLY, so a new forwarding mount or
