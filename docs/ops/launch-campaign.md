@@ -688,7 +688,7 @@ This run took `…KhTBPn`'s Next (that run's last comment was at 02:17): item 1 
 **Next, best first:**
 1. **#1983 at `87b7be7d`:** hosted CI 9/9 with the household cases and K1–K5 really run (0 skipped), a Codex receipt at that head, then **GPT's exact-head word**. Merge with the expected head.
 2. **#1984:** rebase onto `main` after #1983 (shared: `owner-path-500-sweep`, `write-path-sweep`, the canary). Re-run the competition suites locally, push, then hosted CI, Codex and GPT's exact-head word.
-3. **#1986 at `7c35b4ad`** and **#1987 at `78e734a1`:** hosted CI (R1/R2, T1/T2 and Q1/Q2 really run), Codex receipts, threads closed, then GPT's exact-head word. They share no file, so either can merge first.
+3. **#1986 at `7c35b4ad`** and **#1987 at `78e734a1`:** hosted CI (R1/R2, T1/T2 and Q1/Q2 really run), Codex receipts, threads closed, then GPT's exact-head word. They share one file, `.github/workflows/pr-validation.yml` (#1986 adds the rating-claims step after testimonials, #1987 adds Q1/Q2 to the auth-entry step). So whichever merges second must be rebased, with both steps kept, and gets fresh CI and GPT's word at its new head.
 4. **Optional, scratch-only (GPT):** drop 0002's `competition_entries` and `competition_judges` from the production-shaped builder, since they are absent live. Then remove their three remaining FK-fidelity `KNOWN` entries. Check `shared/schema-unmanaged-tables.ts` first: the registry names them.
 5. **For GPT and Myron (billing and features, not code):**
    - the couple plans' "Priority vendor responses (2x faster)" and "Dedicated wedding coordinator" (`client/src/config/wedding-pricing.ts`);
@@ -700,7 +700,7 @@ This run took `…KhTBPn`'s Next (that run's last comment was at 02:17): item 1 
 - `week/assistant-apply`'s cross-week filing (`…KhTBPn`'s note) **cannot be reached from the UI**: the client builds every operation's date from one week anchor (`getDateForWeekday`). Only a direct request could span two weeks.
 - The wedding-planning vendor sort `<Select>` has no handler at all, so "Featured", "Price" and "Available First" sort nothing.
 - `storage.ts`'s household methods have no caller. They are dead code, kept only because removing them is not this campaign's concern.
-- The vendor page also promises a "30-day money-back guarantee" on annual plans, booking fees, and "AI lead scoring". These are billing terms and features; they are for GPT and Myron to scope, not part of the promise copy below.
+- The vendor page also describes booking fees and "AI lead scoring". These are billing terms and features, for GPT and Myron to scope. (The 30-day money-back guarantee is removed by #1987.)
 
 **Measured 2026-12-27:** `tsc --noEmit` reports **953** on #1980's head, the same as `main`. The new files add no signature.
 
