@@ -622,7 +622,7 @@ export default function CaffeinatedDrinksPage() {
                     </CardHeader>
 
                     <CardContent>
-                      <div className="grid grid-cols-3 gap-3 mb-4">
+                      <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="text-center">
                           <div className="flex items-center justify-center gap-1 mb-1">
                             <Flame className="h-4 w-4 text-orange-500" />
@@ -637,14 +637,6 @@ export default function CaffeinatedDrinksPage() {
                             <span className="text-sm font-bold">{category.avgTime}</span>
                           </div>
                           <div className="text-xs text-gray-500">Prep Time</div>
-                        </div>
-
-                        <div className="text-center">
-                          <div className="flex items-center justify-center gap-1 mb-1">
-                            <Trophy className="h-4 w-4 text-yellow-500" />
-                            <span className="text-sm font-bold">4.7</span>
-                          </div>
-                          <div className="text-xs text-gray-500">Rating</div>
                         </div>
                       </div>
 

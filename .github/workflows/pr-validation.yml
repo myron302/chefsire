@@ -240,6 +240,9 @@ jobs:
       # The planner and the vendor-listing page showed named testimonials and invented results with no provenance (GPT, 2026-12-26 21:36 ET).
       - name: No hard-coded testimonial, rating or platform figure in client source or on the built planner, vendor-listing and wedding-planning pages, at 390 and 1280 px
         run: node server/scripts/run-ci-batch.mjs client/src/pages/testimonials-honesty.browser.test.ts
+      # Six hub pages drew a hard-coded "4.8 / Rating" tile on every card (Codex on #1980; GPT's slice, 2026-12-27 03:39 UTC).
+      - name: No written-in rating in client source or on the built drink, pet-food and baby-food hubs, at 390 and 1280 px
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/rating-claims.browser.test.ts
       # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/lib/open-square-checkout.test.ts client/src/lib/open-square-checkout.browser.test.ts
