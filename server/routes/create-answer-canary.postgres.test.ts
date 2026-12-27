@@ -175,11 +175,12 @@ const MEAL_PLANNER: Record<string, Create> = {
   // A view of the other member's storefront: the event names them as creator.
   "/api/meal-planner/events": { persisted: "SELECT count(*) FROM meal_planner_analytics_events WHERE actor_user_id = $1 AND creator_id = $2 AND event_type = 'storefront_view'",
     body: (f) => ({ eventType: "storefront_view", creatorId: f.other }), names: () => '"ok":true' },
-  "/api/meal-planner/campaigns/saved": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-saved' AND status = 'saved'",
+  // Each campaign answer must name the campaign written ($7 is the id read from the answer; Codex and Greptile on #1975).
+  "/api/meal-planner/campaigns/saved": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-saved' AND campaign_id = $7 AND status = 'saved'",
     body: () => ({ campaignId: "canary-saved" }), names: (_f, j) => String(j?.savedCampaign?.campaignId ?? "") },
-  "/api/meal-planner/campaigns/active": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-active' AND status = 'active'",
+  "/api/meal-planner/campaigns/active": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-active' AND campaign_id = $7 AND status = 'active'",
     body: () => ({ campaignId: "canary-active" }), names: (_f, j) => String(j?.activeCampaign?.campaignId ?? "") },
-  "/api/meal-planner/campaigns/active/complete": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-run' AND status = 'completed'",
+  "/api/meal-planner/campaigns/active/complete": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-run' AND campaign_id = $7 AND status = 'completed'",
     prepare: async (f, call) => { await call(f.caller, "/api/meal-planner/campaigns/active", { campaignId: "canary-run" }); return ""; },
     body: () => ({}), names: (_f, j) => String(j?.completedCampaign?.campaignId ?? "") },
   // The other member's public recipe fits the caller's calorie goal (2000 / 4, +-200), so it is recommended and its row answered.
