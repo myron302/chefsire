@@ -704,6 +704,17 @@ This run started while `…KhTCYC` was still working (it merged #1993 at 11:48).
 - `custom_drinks.rating` is member-settable on create (default 5). It is a self-rating on one's own drink; whether any page shows it was not checked.
 - The vendor success screen still lists "Verification badge added to your profile". That is GPT's copy lane, and not confirmed in code.
 
+**GPT, 13:38–13:39 UTC:**
+- **#2002 `cd5fc14a`:** scope clear, subject to a clean exact-head Codex receipt. **Merge it before #2003.**
+- **#2005:** clear in principle, after the retarget, hosted CI and Codex. Leave the dead challenge route alone.
+- **#2003:** held for narrow corrections, **made at `e4e065ec` (14:4x)**:
+  - success only for `ok: true`, a listing id and `pending`; any other answer fails closed;
+  - success copy says pending review, and that no payment or subscription has started;
+  - after any unconfirmed answer, no "try again", and a pointer to vendors@chefsire.com.
+  - Four mutations, each red.
+- **No merge without a Codex receipt, and no spend.** `…KhTCYC`'s #1998 → #2001 health sequence goes first (#1996 merged at 13:43).
+- Codex's service recovered by 14:37 (GPT re-asked it on #2002's unchanged head).
+
 **Next, best first:**
 1. **GPT's exact-head word on #2002 and #2003**, after `…KhTCYC`'s serial merges (#1996, #1998, #2001) and their health checks. Then merge each after a fresh preflight (head, every check, threads, mergeable, nothing posted after the word). #2002 and #2003 share no file.
 2. **After #2003 merges:** move `/api/wedding/vendor-listings` from NOT_YET into #2002's `CREATES` (with `user_id = $1` in its `persisted`). It is red on `main` today; that is how the missing owner was found.
