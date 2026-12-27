@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/contexts/UserContext';
+import { quoteRequestToast } from '@/lib/quote-request-toast';
 
 type WeddingFetchResult = {
   data: any;
@@ -104,11 +105,9 @@ export function useRequestQuote() {
 
       return responseData;
     },
-    onSuccess: () => {
-      toast({
-        title: 'Quote Requested!',
-        description: 'The vendor will respond within 24 hours.'
-      });
+    onSuccess: (response) => {
+      // The endpoint answers 200 for a saved-but-not-emailed request too; only `delivered: true` may be called sent.
+      toast(quoteRequestToast(response));
       queryClient.invalidateQueries({ queryKey: ['quotes'] });
       queryClient.invalidateQueries({ queryKey: ['vendor-quotes'] });
     }

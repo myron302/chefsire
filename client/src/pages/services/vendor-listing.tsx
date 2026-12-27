@@ -121,7 +121,7 @@ const HOW_IT_WORKS = [
     step: 2,
     icon: BadgeCheck,
     title: "Get verified",
-    desc: "Our team reviews your listing within 24 hours, validates your credentials, and adds a verification badge to build couple trust.",
+    desc: "Our team reviews your listing before it goes live.",
     color: "from-purple-600 to-indigo-500",
   },
   {
@@ -135,7 +135,7 @@ const HOW_IT_WORKS = [
     step: 4,
     icon: CreditCard,
     title: "Get paid",
-    desc: "Secure payments collected through the platform. Funds deposited in 2–3 business days after each booking.",
+    desc: "Online payments are not available yet. When they are, payments for bookings will be collected through the platform.",
     color: "from-emerald-600 to-teal-500",
   },
 ];
@@ -162,15 +162,15 @@ const FAQS = [
   },
   {
     q: "When do I receive my funds?",
-    a: "Funds are deposited 2–3 business days after each booking is confirmed. Premium vendors get priority processing.",
+    a: "Online payments are not available yet. When they are, this page will say when funds arrive.",
   },
   {
     q: "Can I cancel or change my plan anytime?",
-    a: "Yes — you can upgrade, downgrade, or cancel monthly plans at any time from your vendor dashboard. Annual plans include a 30-day money-back guarantee.",
+    a: "Yes — you can upgrade, downgrade, or cancel monthly plans at any time from your vendor dashboard.",
   },
   {
     q: "How long does verification take?",
-    a: "Most listings are reviewed within 24 hours on business days. Premium vendors are prioritized and typically verified within 4 hours.",
+    a: "Every listing is reviewed by our team before it goes live.",
   },
   {
     q: "What happens after I submit my listing?",
@@ -262,12 +262,12 @@ export default function VendorListingPage() {
         </div>
         <h1 className="text-3xl font-bold">You're on the list!</h1>
         <p className="text-muted-foreground max-w-sm mx-auto">
-          We received your application for <strong>{form.businessName || "your business"}</strong> on the <strong className="capitalize">{selectedPlan}</strong> plan. Our team will reach out within 24 hours.
+          We received your application for <strong>{form.businessName || "your business"}</strong> on the <strong className="capitalize">{selectedPlan}</strong> plan. Our team will be in touch.
         </p>
         <div className="rounded-2xl bg-muted/60 p-6 text-left max-w-sm mx-auto space-y-3">
           <p className="text-xs font-semibold text-muted-foreground tracking-wide">WHAT HAPPENS NEXT</p>
           {[
-            "Listing reviewed within 24 hours",
+            "Listing reviewed by our team",
             "Verification badge added to your profile",
             "Profile goes live on the platform",
             "You can start accepting quote requests",
@@ -342,7 +342,7 @@ export default function VendorListingPage() {
       <section className="mb-14">
         <div className="text-center mb-8">
           <h2 className="text-2xl md:text-3xl font-bold">How it works</h2>
-          <p className="text-muted-foreground mt-2">Start receiving bookings in as little as 24 hours</p>
+          <p className="text-muted-foreground mt-2">From listing to bookings, in four steps</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {HOW_IT_WORKS.map(({ step: s, icon: Icon, title, desc, color }) => (
@@ -444,10 +444,10 @@ export default function VendorListingPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {[
-            { icon: Users, title: "Qualified couples", desc: "Every user is actively planning a wedding — not just browsing. You get serious inquiries.", color: "from-pink-600 to-rose-500" },
-            { icon: Shield, title: "Verified vendor badges", desc: "Our verification process builds couple confidence and increases your conversion rate.", color: "from-purple-600 to-indigo-500" },
-            { icon: CalendarCheck, title: "Built-in booking", desc: "Couples book directly through your calendar with deposits collected automatically.", color: "from-blue-600 to-cyan-500" },
-            { icon: MessageSquare, title: "Direct messaging", desc: "Respond to inquiries fast from your vendor inbox. Featured+ vendors see 3× faster close rates.", color: "from-emerald-600 to-teal-500" },
+            { icon: Users, title: "Reach couples", desc: "Couples planning their weddings can find your listing and send you inquiries.", color: "from-pink-600 to-rose-500" },
+            { icon: Shield, title: "Verified vendor badges", desc: "Our verification process builds couple confidence.", color: "from-purple-600 to-indigo-500" },
+            { icon: CalendarCheck, title: "Built-in booking", desc: "Couples book directly through your calendar.", color: "from-blue-600 to-cyan-500" },
+            { icon: MessageSquare, title: "Direct messaging", desc: "Respond to inquiries from your vendor inbox.", color: "from-emerald-600 to-teal-500" },
             { icon: BarChart3, title: "Real analytics", desc: "See profile views, quote request rates, and booking trends to grow smarter.", color: "from-amber-500 to-orange-500" },
             { icon: Zap, title: "AI lead scoring", desc: "Premium vendors get AI-ranked leads so you know who's ready to book vs. just shopping.", color: "from-violet-600 to-purple-500" },
           ].map(({ icon: Icon, title, desc, color }) => (
@@ -576,7 +576,7 @@ export default function VendorListingPage() {
                     value={form.description}
                     onChange={(e) => update("description", e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground mt-1">This appears on your public listing. Be specific — listings with detailed descriptions get 2× more clicks.</p>
+                  <p className="text-xs text-muted-foreground mt-1">This appears on your public listing. Be specific: couples read it to decide whether to contact you.</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -609,7 +609,7 @@ export default function VendorListingPage() {
                 <Alert>
                   <Info className="h-4 w-4 text-purple-600" />
                   <AlertDescription className="text-xs">
-                    Listings with a pricing range get <strong>3× more quote requests</strong> than those without pricing. Even a rough estimate helps couples decide to reach out.
+                    Even a rough estimate helps couples decide to reach out.
                   </AlertDescription>
                 </Alert>
 
