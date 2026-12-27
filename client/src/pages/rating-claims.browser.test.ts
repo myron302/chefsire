@@ -162,10 +162,14 @@ async function withSiteAndBrowser<B extends { close(): Promise<void> }>(
   }
 }
 
-/** True when nothing listens at the address any more. Probes an /api/ path, which serveDist answers without reading the build. */
+/**
+ * True when nothing listens at the address any more. Probes an /api/ path, which serveDist answers without reading the build. Each probe
+ * opens a NEW connection (`agent: false`): a keep-alive socket from an earlier probe could be reused after the close and answer ECONNRESET,
+ * which would read as "still listening" (Codex on #1986, reproduced on Node 24.15).
+ */
 function refused(baseUrl: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const req = http.get(`${baseUrl}/api/probe`, (res) => { res.resume(); resolve(false); });
+    const req = http.get(`${baseUrl}/api/probe`, { agent: false }, (res) => { res.resume(); resolve(false); });
     req.on("error", (error: NodeJS.ErrnoException) => resolve(error.code === "ECONNREFUSED"));
     req.setTimeout(5_000, () => { req.destroy(); resolve(false); });
   });
