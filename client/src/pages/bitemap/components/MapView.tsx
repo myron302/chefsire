@@ -21,7 +21,8 @@ function loadGoogleMapsAPI(): Promise<void> {
     // Fetch the API key from backend
     fetch("/api/google/maps-script")
       .then((res) => {
-        if (!res.ok) throw new Error("Failed to get Maps API key");
+        // A refusal (503 maps_unavailable, #1991) means there is no browser key: say so plainly, and never name a key or a setting.
+        if (!res.ok) throw new Error("The map is not available right now.");
         return res.text();
       })
       .then((apiKey) => {
@@ -87,7 +88,7 @@ export default function MapView({
 
         // Wait for google.maps to be available
         if (typeof google === "undefined" || !google.maps) {
-          throw new Error("Google Maps API not loaded");
+          throw new Error("The map is not available right now.");
         }
 
         setIsLoading(false);
@@ -149,7 +150,7 @@ export default function MapView({
       } catch (err: any) {
         if (mounted) {
           console.error("Map initialization error:", err);
-          setError(err.message || "Failed to load map");
+          setError("The map is not available right now.");
           setIsLoading(false);
         }
       }

@@ -176,9 +176,11 @@ if (!PG_URL) {
     // No credentials in a test environment. Production has them. (Arguably these should answer 503, not 500; a separate, small question.)
     "/api/auth/google": { status: 500, why: "Google OAuth strategy is only registered when GOOGLE_CLIENT_ID/SECRET are set" },
     "/api/auth/google/signup": { status: 500, why: "same strategy" },
-    "/api/google/maps-script": { status: 500, why: "GOOGLE_MAPS_API_KEY unset" },
     "/api/google/search": { status: 500, why: "GOOGLE_MAPS_API_KEY unset" },
     // Deliberate fail-closed answers while a payment provider is not configured. 503 is the correct answer for these.
+    // maps-script was a 500 here ("GOOGLE_MAPS_API_KEY unset") until 2026-12-27: it now serves only a separate browser key and refuses
+    // with a generic 503 without one (#1991, GPT's fail-closed decision; google-key-exposure G4/G5).
+    "/api/google/maps-script": { status: 503, why: "no browser Maps key: fails closed, never serves the server key" },
     "/api/payouts/connect-square": { status: 503, why: "Square not configured" },
     "/api/payments/square-config": { status: 503, why: "Square application or location id not configured; no stand-in ids since #1826 (2026-12-20)" },
     "/api/payouts/pending-balance": { status: 503, why: "no verified transfer provider (PAYOUT_ELIGIBILITY_UNVERIFIABLE)" },

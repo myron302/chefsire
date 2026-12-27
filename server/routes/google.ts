@@ -24,9 +24,11 @@ function sendJson(res: any, code: number, body: any) {
  * restricted to chefsire.com pages, and anyone who fetched `/maps-script` could run billed Places and Geocoding requests on it.
  *
  * GOOGLE_MAPS_BROWSER_KEY is a second key meant to be restricted in Google Cloud to chefsire.com referrers. Its API list needs the Maps
- * JavaScript API, Places API and Geocoding API, because pages call PlacesService, Autocomplete and Geocoder from the browser with it. When it is set, `/maps-script` serves it and never the server key. When it is not, `/maps-script` still serves the server key,
- * exactly as before, so the maps keep working until the browser key exists (making it is Myron's step in Google Cloud). Whether to
- * stop serving the server key without a browser key is a decision recorded in docs/ops/launch-campaign.md, not made here.
+ * JavaScript API, Places API and Geocoding API, because pages call PlacesService, Autocomplete and Geocoder from the browser with it.
+ *
+ * `/maps-script` serves the browser key and nothing else. It FAILS CLOSED (GPT's decision, #1536, 2026-12-27 07:38 UTC): with no browser
+ * key, a blank one, or one equal to the server key, it answers a generic 503 that names no key, length or setting, and the maps say they
+ * are unavailable. The server key is never a fallback. Making the browser key is Myron's step in Google Cloud and Plesk.
  */
 function serverKey(): string {
   return process.env.GOOGLE_MAPS_API_KEY ?? "";
@@ -50,10 +52,13 @@ googleRouter.get("/diagnostics", (_req, res) => {
 // -------------------------
 // MAPS SCRIPT
 // -------------------------
+export const MAPS_UNAVAILABLE = { error: "maps_unavailable", message: "The map is not available right now." } as const;
+
 googleRouter.get("/maps-script", (_req, res) => {
-  const key = browserKey() || serverKey();
-  if (!key) {
-    return res.status(500).send("GOOGLE_MAPS_API_KEY not configured");
+  const key = browserKey();
+  if (!key || key === serverKey().trim()) {
+    res.set("Cache-Control", "no-store");
+    return sendJson(res, 503, MAPS_UNAVAILABLE);
   }
   res.set("Content-Type", "text/plain");
   res.set("Cache-Control", "private, max-age=3600");

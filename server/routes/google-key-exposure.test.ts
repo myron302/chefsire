@@ -7,18 +7,18 @@
  *     server-side calls (Places search and details, geocoding, photos, static maps). Server-side calls carry no browser referrer, so
  *     the key cannot be restricted to chefsire.com pages, and anyone who fetched it could spend on it.
  *
- * Now the browser can be given its own key, GOOGLE_MAPS_BROWSER_KEY, which Myron restricts in Google Cloud. With it set, the server key
- * never leaves the server. Without it, `/maps-script` still serves the server key (G4), so the maps keep working until the browser key
- * exists; G4 records that fallback as today's behaviour, and is the line to change if the fallback is ever closed.
+ * Now the browser gets its own key, GOOGLE_MAPS_BROWSER_KEY, which Myron restricts in Google Cloud, and nothing else: without a usable
+ * one (unset, blank, or the server key itself), `/maps-script` fails closed with a generic 503 (GPT's decision, 2026-12-27 07:38 UTC).
  *
  *   G0 the real app serves both routes at /api/google/…;
  *   G1 diagnostics with both keys: exactly { ok, hasKey: true, hasBrowserKey: true, note }, no length, no 4-character piece of either key;
  *   G2 diagnostics with neither key (or whitespace for the browser key): both false;
  *   G3 maps-script with a browser key answers exactly the browser key, and no 4-character piece of the server key;
- *   G4 maps-script with no browser key (unset or whitespace) answers the server key, as before;
- *   G5 maps-script with neither key is the same 500 as before, naming no key;
+ *   G4 maps-script with no usable browser key (unset, empty, whitespace, or equal to the server key, padded or not) is a generic 503,
+ *      not cached, naming no key, length or setting;
+ *   G5 the same with neither key;
  *   G6 with only a browser key, maps-script serves it, and diagnostics says the server key is missing.
- * G1 and G3 check the headers as well as the body, and G3/G4 that the key is never cached as public.
+ * G1 and G3 check the headers as well as the body, G3 that the key is never cached as public, and G4/G5 that a refusal is never cached.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -125,15 +125,25 @@ test("G3 with a browser key, maps-script answers that key and never the server k
   });
 });
 
-test("G4 without a browser key, maps-script still answers the server key (today's fallback)", async () => {
-  for (const browser of [undefined, "", "   "]) {
-    await withKeys({ server: SERVER_KEY, browser }, async () => {
-      const { status, text } = await ask("maps-script");
-      assert.equal(status, 200, text);
-      assert.equal(text, SERVER_KEY, `with GOOGLE_MAPS_BROWSER_KEY=${JSON.stringify(browser)}`);
-      const { cacheControl } = await ask("maps-script");
-      assert.match(cacheControl ?? "", /\bprivate\b/, "a shared cache may keep the server key");
-    });
+// Fail closed (GPT, #1536, 2026-12-27 07:38 UTC): with no usable browser key, the server key is never served instead.
+function assertUnavailable(r: { status: number; text: string; headers: string; cacheControl: string | null }, label: string) {
+  assert.equal(r.status, 503, `${label}: ${r.text}`);
+  assert.deepEqual(JSON.parse(r.text), { error: "maps_unavailable", message: "The map is not available right now." }, label);
+  assert.match(r.cacheControl ?? "", /no-store/, `${label}: a refusal must not be cached`);
+  for (const key of [SERVER_KEY, BROWSER_KEY]) {
+    assert.deepEqual(piecesOf(key, `${r.headers}\n${r.text}`), [], `${label}: the refusal carries part of a key`);
+    assert.doesNotMatch(r.text, new RegExp(`\\b${key.length}\\b`), `${label}: the refusal carries a key's length`);
+  }
+  assert.doesNotMatch(r.text, /GOOGLE_|_API_KEY|_BROWSER_KEY|Plesk|process\.env|\.env\b/, `${label}: the refusal names a setting`);
+}
+
+test("G4 without a usable browser key, maps-script refuses and never serves the server key", async () => {
+  const cases: Array<[string, string | undefined]> = [
+    ["unset", undefined], ["empty", ""], ["whitespace", "   "],
+    ["the server key itself", SERVER_KEY], ["the server key, padded", `  ${SERVER_KEY}\n`],
+  ];
+  for (const [label, browser] of cases) {
+    await withKeys({ server: SERVER_KEY, browser }, async () => assertUnavailable(await ask("maps-script"), `browser key ${label}`));
   }
 });
 
@@ -149,10 +159,6 @@ test("G6 with only a browser key, maps-script serves it and diagnostics says the
   });
 });
 
-test("G5 with neither key, maps-script is the same 500 as before", async () => {
-  await withKeys({}, async () => {
-    const { status, text } = await ask("maps-script");
-    assert.equal(status, 500);
-    assert.equal(text, "GOOGLE_MAPS_API_KEY not configured");
-  });
+test("G5 with neither key, maps-script refuses the same way", async () => {
+  await withKeys({}, async () => assertUnavailable(await ask("maps-script"), "neither key"));
 });
