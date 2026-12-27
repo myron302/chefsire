@@ -5,7 +5,7 @@ import {
   Building2, CheckCircle2, ArrowRight, ArrowLeft, X, Plus,
   Star, Users, CalendarCheck, BarChart3, BadgeCheck, CreditCard,
   Globe, Phone, Mail, Camera, Music, Flower, ChefHat, MapPin,
-  Heart, Sparkles, Shield, TrendingUp, Zap, Info, MessageSquare,
+  Heart, Sparkles, Shield, Zap, Info, MessageSquare,
   Clock, DollarSign, Megaphone, Award,
 } from "lucide-react";
 
@@ -115,36 +115,6 @@ const PLANS = [
 ] as const;
 
 type PlanId = typeof PLANS[number]["id"];
-
-const TESTIMONIALS = [
-  {
-    name: "Maria Santos",
-    business: "Floral Dreams by Maria",
-    category: "Florist",
-    avatar: "MS",
-    color: "from-pink-500 to-rose-400",
-    quote: "I went from 2 bookings a month to 11 within 90 days of upgrading to Featured. The booking calendar alone paid for itself in the first week.",
-    stats: "5× more inquiries",
-  },
-  {
-    name: "James & Kevin Tran",
-    business: "Horizon Photography",
-    category: "Photography",
-    avatar: "HP",
-    color: "from-purple-500 to-indigo-400",
-    quote: "Couples come in already knowing our style and price range — so every call converts. We booked 8 weddings in January, our biggest month ever.",
-    stats: "8 weddings in Jan",
-  },
-  {
-    name: "Chef Antoine Dupont",
-    business: "Maison Dupont Catering",
-    category: "Catering",
-    avatar: "MD",
-    color: "from-amber-500 to-orange-400",
-    quote: "The AI lead scoring tells me which couples are ready to book vs. just browsing. I focus my energy on the hot leads and close 3× more deals.",
-    stats: "3× close rate",
-  },
-];
 
 const HOW_IT_WORKS = [
   {
@@ -480,37 +450,6 @@ export default function VendorListingPage() {
           <p className="text-xs text-muted-foreground mt-3">
             Booking fees apply only to payments collected through our platform. Cash, check, or direct wire payments are not subject to fees. Upgrading your plan reduces your per-booking fee — so higher-volume vendors often save more than the monthly plan cost.
           </p>
-        </div>
-      </section>
-
-      {/* ── Testimonials ── */}
-      <section className="mb-14">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-bold">Vendors love it</h2>
-          <p className="text-muted-foreground mt-2">Real results from real businesses on our platform</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map(({ name, business, category, avatar, color, quote, stats }) => (
-            <Card key={name} className="border-0 shadow-lg">
-              <CardContent className="p-6 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className={`h-11 w-11 rounded-full bg-gradient-to-br ${color} flex items-center justify-center text-white font-bold text-sm flex-shrink-0`}>
-                    {avatar}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{business}</p>
-                  </div>
-                  <Badge variant="secondary" className="ml-auto text-[10px] flex-shrink-0">{category}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground italic leading-relaxed">"{quote}"</p>
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-emerald-500" />
-                  <span className="text-sm font-semibold text-emerald-600">{stats}</span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
         </div>
       </section>
 

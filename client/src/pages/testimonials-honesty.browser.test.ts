@@ -1,0 +1,153 @@
+/**
+ * Named testimonials that nothing in the repository stands behind.
+ *
+ * GPT's signed-out planner smoke (#1536, 2026-12-26 21:36 ET) found `/meal-planner` (which redirects to `/nutrition`) showing
+ * "Still Not Sure? See what our users are saying" with three named, five-star quotes: "Sarah M.", "Mike R." and "Jessica L.". They
+ * were hard-coded in `NutritionMealPlanner.tsx`. No consent, source or provenance for any of them exists in the repository, the
+ * planner has never taken a paid subscriber, and one quote praised "the subscription", which cannot be bought. A search for the same
+ * shape found a second block on `/services/vendor-listing`: "Vendors love it — Real results from real businesses on our platform",
+ * three named vendors and businesses with invented results ("5× more inquiries", "8 weddings in Jan", "3× close rate"). Both are
+ * removed, with no replacement. If real members later give quotes with their consent, a page that shows them should read them from
+ * a record of that consent, not from source code, and this suite should then be changed to say so.
+ *
+ * T1  no client source hard-codes a testimonial: no `<Testimonial` element, no `TESTIMONIALS` list, no object literal carrying both a
+ *     `name` and a `quote` string, and none of the removed headings or names (a source guard, so a new page is covered too);
+ * T2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 390 and 1280 px, render their neighbouring
+ *     content (so the page really drew) and show none of the removed headings, names, quotes or invented results.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+// What was on the two pages, word for word. Each is matched case-insensitively in source and in rendered text.
+const REMOVED = [
+  /see what our users are saying/i,
+  /still not sure\?/i,
+  /sarah m\./i,
+  /mike r\./i,
+  /jessica l\./i,
+  /game changer for meal prep/i,
+  /worth the subscription/i,
+  /vendors love it/i,
+  /real results from real businesses/i,
+  /maria santos/i,
+  /floral dreams by maria/i,
+  /kevin tran/i,
+  /horizon photography/i,
+  /antoine dupont/i,
+  /maison dupont/i,
+  /5× more inquiries/i,
+  /8 weddings in jan/i,
+  /3× close rate/i,
+];
+
+// The shape of a hard-coded testimonial, whatever its names.
+const SHAPES: Array<[string, RegExp]> = [
+  ["a <Testimonial> element", /<Testimonial\b/],
+  ["a TESTIMONIALS list", /\bTESTIMONIALS\s*[=:]/],
+  ["a 'users/customers/vendors are saying' or '… love it' heading", /\b(users|members|customers|vendors|couples|chefs|cooks)\s+(are saying|say|love it|love us)\b/i],
+  // An object literal with a name string and a quote string within a few lines of each other.
+  ["an object with both a name and a quote string", /\bname\s*:\s*["'`][^"'`\n]+["'`]\s*,[^{}]{0,400}?\b(quote|testimonial|review)\s*:\s*["'`]/s],
+];
+
+async function sources(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...(await sources(full)));
+    else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("T1: no client source hard-codes a testimonial", async () => {
+  const files = await sources(path.join(ROOT, "client", "src"));
+  // Held against vacuity: the walk must reach the two pages that carried them, and a lot else.
+  assert.ok(files.length > 300, `walked only ${files.length} client source files`);
+  for (const must of ["client/src/components/NutritionMealPlanner.tsx", "client/src/pages/services/vendor-listing.tsx"]) {
+    assert.ok(files.includes(path.join(ROOT, must)), `${must} was not scanned`);
+  }
+  const found: string[] = [];
+  for (const file of files) {
+    const text = await readFile(file, "utf8");
+    const rel = path.relative(ROOT, file);
+    for (const re of REMOVED) if (re.test(text)) found.push(`${rel}: ${re}`);
+    for (const [what, re] of SHAPES) if (re.test(text)) found.push(`${rel}: ${what}`);
+  }
+  assert.deepEqual(found, [], "a hard-coded testimonial is back in client source");
+});
+
+test("T1 self-check: the shapes catch what was removed", () => {
+  const planner = `<Testimonial\n  name="Sarah M."\n  text="Game changer"\n  rating={5}\n/>`;
+  const vendor = `const TESTIMONIALS = [\n  {\n    name: "Maria Santos",\n    business: "Floral Dreams by Maria",\n    category: "Florist",\n    avatar: "MS",\n    color: "from-pink-500 to-rose-400",\n    quote: "I went from 2 bookings",\n  },\n];`;
+  const renamed = `const PRAISE = [{ name: "A. Person", business: "Somewhere", quote: "Loved it" }];`;
+  const heading = `<p>See what our members are saying</p>`;
+  const hit = (src: string) => SHAPES.filter(([, re]) => re.test(src)).map(([what]) => what);
+  assert.ok(hit(planner).includes("a <Testimonial> element"));
+  assert.ok(hit(vendor).includes("a TESTIMONIALS list"));
+  assert.ok(hit(vendor).includes("an object with both a name and a quote string"));
+  assert.ok(hit(renamed).includes("an object with both a name and a quote string"));
+  assert.ok(hit(heading).length > 0);
+  // Ordinary code is not caught: a named object with no quote, and the word "review" with no name beside it.
+  assert.deepEqual(hit(`const PLAN = { name: "Featured", price: 49 };`), []);
+  assert.deepEqual(hit(`const r = { rating: 5, review: "fine" };`), []);
+});
+
+const DIST = path.join(ROOT, "dist", "public");
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2", ".json": "application/json" };
+const built = fs.existsSync(path.join(DIST, "index.html"));
+if (!built) console.log("# dist/public/index.html is missing (run `npm run build` first) -- T2 skipped");
+
+/** Serves the built client with SPA fallback, as client/public/.htaccess does; every API call answers as it would to a stranger. */
+function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
+    if (pathname.startsWith("/api/")) { res.writeHead(401, { "content-type": "application/json" }).end("{}"); return; }
+    let file = path.join(DIST, pathname);
+    if (!path.resolve(file).startsWith(DIST)) { res.writeHead(403).end(); return; }
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
+    res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => {
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    resolve({ baseUrl: `http://127.0.0.1:${port}`, close: () => new Promise((done) => server.close(() => done())) });
+  }));
+}
+
+// `ready` is text that sits beside where the testimonials were, so a page that failed to draw cannot pass.
+const PAGES = [
+  { route: "/meal-planner", ready: /Grocery Lists/, alsoShows: [/Auto-generate shopping lists from your meal plan/] },
+  { route: "/services/vendor-listing", ready: /Why list with Chefsire\?/, alsoShows: [/Qualified couples/] },
+];
+
+(built ? test : test.skip)("T2: the built planner and vendor-listing pages show no testimonial, at 390 and 1280 px", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  try {
+    for (const width of [390, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      for (const p of PAGES) {
+        await page.goto(`${site.baseUrl}${p.route}`);
+        await page.waitForFunction((src) => new RegExp(src).test(document.body?.innerText ?? ""), p.ready.source, { timeout: 60_000 });
+        const text = await page.locator("body").innerText();
+        assert.doesNotMatch(text, /404 Page Not Found/, `${p.route} rendered`);
+        for (const want of p.alsoShows) assert.match(text, want, `${p.route} at ${width}px shows its neighbouring content`);
+        const shown = REMOVED.filter((re) => re.test(text)).map(String);
+        assert.deepEqual(shown, [], `${p.route} at ${width}px still shows a testimonial`);
+      }
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
