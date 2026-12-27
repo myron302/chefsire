@@ -574,3 +574,63 @@ test("successful Cook pagination keeps focus when the reader moves away", { time
     }
   }
 });
+
+test("retrying the first Cook request restores keyboard focus without moving touch focus", { timeout: 60_000 }, async (t) => {
+  const path = "/_cook-first-retry-test";
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4519, strictPort: true },
+    plugins: [{
+      name: "chef-cook-first-retry-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url?.split("?")[0] !== path) return next();
+          try {
+            res.setHeader("Content-Type", "text/html");
+            res.end(await server.transformIndexHtml(path, fixture));
+          } catch (error) {
+            next(error);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const width of [390, 1280]) {
+    const actions = width === 390 ? ["Enter", "Space", "tap"] : ["Enter", "Space"];
+    for (const action of actions) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
+      try {
+        let calls = 0;
+        await page.route("**/api/substitutions?*", (route) => {
+          assert.equal(route.request().method(), "GET");
+          assert.equal(new URL(route.request().url()).searchParams.get("q"), "Miso");
+          if (++calls === 1) return route.fulfill({ status: 503 });
+          return route.fulfill({ json: {
+            ingredient: "Miso", related: [], suggestion: null, supportedDietTags: [],
+            direct: [{
+              id: "m1", ingredient: "Miso", text: "Fixture swap", ratio: "", context: "",
+              components: [], method: {}, dietTags: [], allergenFlags: [], provenance: [],
+            }],
+          } });
+        });
+        await page.goto("http://127.0.0.1:4519" + path + "?q=Miso");
+        const search = page.getByLabel("Ingredient to replace", { exact: true });
+        const retry = page.getByRole("button", { name: "Try again", exact: true });
+        if (action === "tap") await retry.tap();
+        else {
+          await retry.focus();
+          await page.keyboard.press(action);
+        }
+        await page.getByRole("heading", { name: "Swaps for Miso", exact: true }).waitFor();
+        assert.equal(calls, 2);
+        assert.equal(await search.inputValue(), "Miso");
+        assert.equal(await search.evaluate((el) => el === document.activeElement), action !== "tap", width + " " + action);
+      } finally {
+        await page.close();
+      }
+    }
+  }
+});
