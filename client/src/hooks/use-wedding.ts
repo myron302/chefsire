@@ -107,7 +107,7 @@ export function useRequestQuote() {
     onSuccess: () => {
       toast({
         title: 'Quote Requested!',
-        description: 'The vendor will respond within 24 hours.'
+        description: 'We sent your request to the vendor.'
       });
       queryClient.invalidateQueries({ queryKey: ['quotes'] });
       queryClient.invalidateQueries({ queryKey: ['vendor-quotes'] });

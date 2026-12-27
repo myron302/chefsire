@@ -19,6 +19,12 @@
  *     of couples", and none of the removed headings, names or figures (a source guard, so a new page is covered too);
  * The same "thousands of couples" was on the wedding-planning page's vendor call-to-action, and is changed the same way.
  *
+ * Extended 2026-12-27 (`…KhTBgx`, GPT's 03:39 UTC scope): the vendor page's promises with nothing behind them. "Reviewed within 24
+ * hours", "verified within 4 hours", "Funds deposited in 2–3 business days" (online payments are not live), "Start receiving bookings in
+ * as little as 24 hours", "Every user is actively planning a wedding", "increases your conversion rate", "3× faster close rates"; and the
+ * quote-request toast's "The vendor will respond within 24 hours", a promise made for somebody else. Each is replaced by what is true
+ * now, or removed. Billing terms (fees, plans, the money-back guarantee) are not touched here.
+ *
  * T2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 390 and 1280 px, render their neighbouring
  *     content (so the page really drew) and show none of the removed headings, names, quotes, figures or invented results.
  */
@@ -62,6 +68,17 @@ const REMOVED = [
   /4\.9 ★/,
   /average vendor rating/i,
   /reach thousands of couples/i,
+  // The vendor page's promises with nothing behind them (GPT's 03:39 UTC scope on #1536): review and payout times, the audience, results.
+  /within 24 hours/i,
+  /within 4 hours/i,
+  /2[–-]3 business days/i,
+  /in as little as 24 hours/i,
+  /3× faster/i,
+  /every user is actively planning/i,
+  /increases your conversion rate/i,
+  /qualified couples/i,
+  /premium vendors get priority processing/i,
+  /will respond within/i,
 ];
 
 // The shape of a hard-coded testimonial, whatever its names.
@@ -158,7 +175,7 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
 // `ready` is text that sits beside where the testimonials were, so a page that failed to draw cannot pass.
 const PAGES = [
   { route: "/meal-planner", ready: /Grocery Lists/, alsoShows: [/Auto-generate shopping lists from your meal plan/] },
-  { route: "/services/vendor-listing", ready: /Why list with Chefsire\?/, alsoShows: [/Qualified couples/, /Grow your wedding/] },
+  { route: "/services/vendor-listing", ready: /Why list with Chefsire\?/, alsoShows: [/Reach couples/, /Grow your wedding/, /Online payments are not available yet/] },
   // The wedding-planning page's vendor call-to-action said "Reach thousands of couples" (found by T1's widened shapes on #1980).
   { route: "/services/wedding-planning", ready: /Are you a wedding vendor\?/, alsoShows: [/List your business with us/] },
 ];
