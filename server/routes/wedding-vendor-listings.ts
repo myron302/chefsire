@@ -7,11 +7,11 @@
 // Mounted under /api/wedding
 
 import { Router } from "express";
-import { externalHttpLink, typedExternalHttpLink } from "../../shared/external-link";
-import { z } from "zod";
+import { typedExternalHttpLink } from "../../shared/external-link";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { optionalAuth, requireAuth } from "../middleware/auth";
+import { VendorListingSchema } from "../../shared/wedding-vendor-listing";
 import { hasCurrentAdminAuthority } from "../lib/admin-authority";
 import { scheduleOpenVendorImport } from "../lib/wedding-vendor-import";
 import { hideServerError } from "../lib/server-error";
@@ -96,27 +96,8 @@ export async function ensureWeddingVendorListingsTable() {
 }
 // ────────────────────────────────────────────────────────────────
 
-const VendorListingSchema = z.object({
-  businessName: z.string().min(2).max(120),
-  contactName: z.string().min(2).max(120).optional(),
-  email: z.string().email().optional(),
-  phone: z.string().min(7).max(25).optional(),
-  // `.url()` alone accepts `javascript:` and `data:`; the directory renders this as a link on ChefSire's origin.
-  website: z.string().url().refine((value) => externalHttpLink(value) !== null, "Website must be an http(s) link").optional(),
-  instagramHandle: z.string().min(2).max(60).optional(),
+// The rule lives in shared/, where the vendor page reads it too, so the page cannot send what this refuses (2026-12-27).
 
-  category: z.string().min(2).max(60),
-  city: z.string().min(2).max(60),
-  state: z.string().min(2).max(60),
-
-  description: z.string().min(10).max(2000).optional(),
-  minPrice: z.number().int().min(0).max(10_000_000).optional(),
-  maxPrice: z.number().int().min(0).max(10_000_000).optional(),
-  yearsInBusiness: z.number().int().min(0).max(100).optional(),
-
-  plan: z.enum(["basic", "featured", "pro"]).default("basic"),
-  agree: z.boolean(),
-});
 
 /**
  * Admin gate for vendor-listing moderation.
@@ -136,7 +117,9 @@ async function requireAdmin(req: any, res: any, next: any) {
  * POST /api/wedding/vendor-listings
  * Public submission.
  */
-router.post("/vendor-listings", async (req, res) => {
+// `optionalAuth`: a signed-in vendor's listing is recorded as theirs. Without it `req.user` was never set on this route, so every
+// listing was stored with no owner, signed in or not (found 2026-12-27 by the create-answer canary).
+router.post("/vendor-listings", optionalAuth, async (req, res) => {
   try {
     await ensureWeddingVendorListingsTable();
 

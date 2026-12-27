@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { vendorListingProblems, vendorListingRequestBody } from "@shared/wedding-vendor-listing";
 
 // ─── Data ───────────────────────────────────────────────────────────────────
 
@@ -211,14 +212,17 @@ export default function VendorListingPage() {
   const [selectedPlan, setSelectedPlan] = useState<PlanId>("featured");
   const [form, setForm] = useState(DEFAULT_FORM);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  // Why the last submit did not go through, shown beside the button; null when nothing is wrong.
+  const [submitProblem, setSubmitProblem] = useState<string | null>(null);
 
   const update = useCallback((field: string, value: string | boolean) => {
     setForm((p) => ({ ...p, [field]: value }));
   }, []);
 
   const goToStep2 = useCallback(() => {
-    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim()) {
-      toast({ title: "Required fields missing", description: "Please fill in business name, email, city, and category.", variant: "destructive" });
+    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim() || !form.state.trim()) {
+      toast({ title: "Required fields missing", description: "Please fill in business name, email, category, city, and state.", variant: "destructive" });
       return;
     }
     setStep(2);
@@ -230,28 +234,43 @@ export default function VendorListingPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // The page says the application was received only when the server answered that it stored it. It used to send the form as it
+  // stood (which the server refused every time) and to show "You're on the list!" whatever the answer was (2026-12-27).
   const submitListing = useCallback(async () => {
+    if (submitting) return;
     if (!form.agreeToTerms) {
       toast({ title: "Terms required", description: "Please agree to the listing terms to continue.", variant: "destructive" });
       return;
     }
+    const body = vendorListingRequestBody(form, selectedPlan);
+    const problems = vendorListingProblems(body);
+    if (problems.length) {
+      setSubmitProblem(`Please check: ${problems.join("; ")}.`);
+      return;
+    }
+    setSubmitting(true);
+    setSubmitProblem(null);
     try {
       const res = await fetch("/api/wedding/vendor-listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ ...form, plan: selectedPlan }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok && res.status !== 404 && res.status !== 501) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message || "Submission failed");
+      if (!res.ok) {
+        setSubmitProblem(res.status === 400
+          ? "We couldn't accept these details. Please check each field and try again."
+          : "We couldn't submit your listing right now. Nothing was sent; please try again in a few minutes.");
+        return;
       }
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      // Optimistic — show success even if API not wired yet
+      setSubmitProblem("We couldn't reach ChefSire. Check your connection and try again; nothing was sent.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [form, selectedPlan, toast]);
+  }, [form, selectedPlan, submitting, toast]);
 
   // ── Success screen ──
   if (submitted) {
@@ -718,11 +737,16 @@ export default function VendorListingPage() {
                     size="lg"
                     className="bg-gradient-to-r from-pink-600 to-purple-600 text-white"
                     onClick={submitListing}
+                    disabled={submitting}
+                    data-testid="button-submit-vendor-listing"
                   >
                     <Building2 className="h-5 w-5 mr-2" />
-                    Submit Listing
+                    {submitting ? "Submitting…" : "Submit Listing"}
                   </Button>
                 </div>
+                {submitProblem && (
+                  <p role="alert" data-testid="text-vendor-listing-problem" className="text-sm text-red-600 break-words">{submitProblem}</p>
+                )}
               </div>
             )}
 
