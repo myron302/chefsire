@@ -31,6 +31,7 @@
  * the two pantry-to-grocery writes, the recommendation generator, the week generator (on the caller's own trial) and assistant-apply. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
  * repeated campaign got stuck (#1974); neither shows here, because each caller is fresh and alone.
  * And (2026-12-27, `…KhTAdu`) eight wedding planner writes (WEDDING below), the quote request among them; K6 holds where its mail went.
+ * And three drinks member creates (DRINKS below): a custom drink, a submitted recipe and a free public collection.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -279,6 +280,24 @@ const WEDDING: Record<string, Create> = {
     names: (_f, j, x) => (String(j?.quote?.vendorId ?? "") === x && j?.delivered === true ? String(j?.quote?.id ?? "") : "") },
 };
 
+/**
+ * The drinks member creates (2026-12-27, `…KhTAdu`): a custom drink, a submitted recipe and a free public collection. Each answers the
+ * row it wrote, which carries `userId`; an answer that joined the author's `users` row would carry the caller's canary hash. The rest
+ * of the drinks creator routes stay in NOT_YET. `challenges` among them: its schema wants `Date` objects, which JSON cannot carry, so
+ * it refuses every request today, and it needs only a sign-in (see the record).
+ */
+const DRINKS: Record<string, Create> = {
+  "/api/drinks/custom-drinks": { persisted: "SELECT count(*) FROM custom_drinks WHERE id = $7 AND user_id = $1 AND name = 'Canary shake' AND calories = 321",
+    body: () => ({ name: "Canary shake", category: "protein-shakes", ingredients: [{ name: "canary oat", category: "grain", calories: 321, protein: 9, carbs: 40, fiber: 5, icon: "x" }],
+      calories: 321, protein: "9.00", carbs: "40.00", fiber: "5.00", fat: "6.00" }),
+    names: (_f, j) => String(j?.drink?.id ?? "") },
+  "/api/drinks/submit": { persisted: "SELECT count(*) FROM drink_recipes WHERE slug = $7 AND user_id = $1 AND name = 'Canary Fizz'",
+    body: () => ({ name: "Canary Fizz", ingredients: ["canary soda"], instructions: ["stir"], category: "mocktails" }),
+    names: (_f, j) => String(j?.recipe?.slug ?? "") },
+  "/api/drinks/collections": { persisted: "SELECT count(*) FROM drink_collections WHERE id::text = $7 AND user_id = $1 AND name = 'Canary shelf' AND access_type = 'public'",
+    body: () => ({ name: "Canary shelf", isPublic: true, accessType: "public" }), names: (_f, j) => String(j?.collection?.id ?? "") },
+};
+
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
 const CREATES: Record<string, Create> = {
   "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
@@ -316,6 +335,7 @@ const CREATES: Record<string, Create> = {
   ...ADAPTIVE_PLANNER,
   ...MEAL_PLANNER,
   ...WEDDING,
+  ...DRINKS,
 };
 
 /**
