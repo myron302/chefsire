@@ -71,7 +71,8 @@ const SHAPES: Array<[string, RegExp]> = [
   ["a 'users/customers/vendors are saying' or '… love it' heading", /\b(users|members|customers|vendors|couples|chefs|cooks)\s+(are saying|say|love it|love us)\b/i],
   // An object literal with a name string and a quote string within a few lines of each other.
   ["an object with both a name and a quote string", /\bname\s*:\s*["'`][^"'`\n]+["'`]\s*,[^{}]{0,400}?\b(quote|testimonial|review)\s*:\s*["'`]/s],
-  // A rating written into the source ("4.9 ★", "4.8 stars", "4.7/5"). A rating computed from data is an expression, not a literal, and a
+  // A rating written into the source ("4.9 ★", "4.8 stars", "4.7/5"). NOT covered: a bare "4.9" beside a separate "Rating" label, and
+  // the drink catalogue's `rating: 4.8` data (584 literals, measured 2026-12-27; Codex on #1980). That is its own item in the record. A rating computed from data is an expression, not a literal, and a
   // star icon is a component, so neither is matched (Codex on #1980).
   ["a written-in rating such as '4.9 ★'", /\b[0-5]\.\d\s*(★|stars?\b|\/\s*5\b)/i],
   // A headline platform figure written into the source: "12,400+", "$2.1M+", "10K+". Small counts ("10+ years", an age group "30+", a
