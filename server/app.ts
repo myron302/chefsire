@@ -17,6 +17,7 @@ import { CLIENT_STATIC_DIR_CANDIDATES, resolveClientStaticDir } from "./lib/publ
 import { createCorsMiddleware, currentCorsPolicy } from "./lib/cors-policy";
 import { resolveTrustProxy, TrustProxyConfigError, type TrustProxyResolution } from "./lib/proxy-trust";
 import { opsHostBoundary } from "./lib/ops-host";
+import { sendSpaShell } from "./lib/spa-shell";
 import { createOpsRouter } from "./routes/ops";
 import { classifyBodyParseRefusal, markParserErrors } from "./lib/body-parse-refusal";
 import { setServerPageHeaders } from "./lib/html-escape";
@@ -167,9 +168,8 @@ app.get("*", (req, res, next) => {
       .status(200)
       .send("Client bundle not found. Build UI with `npm run build` to populate dist/public.");
   }
-  // Never cache index.html so browsers always get the latest asset hashes
-  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.sendFile(path.join(clientDir, "index.html"));
+  // A missing index.html (a deploy replacing dist/public) is a 503 with Retry-After, not a 500: see lib/spa-shell.
+  sendSpaShell(res, next, clientDir);
 });
 
 // FINAL: 404 for unknown API paths (keep this at the end)

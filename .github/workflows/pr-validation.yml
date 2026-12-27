@@ -219,6 +219,9 @@ jobs:
       # BiteMap's four Google proxies are public and billed per call; until 2026-12-27 nothing limited them, and two called Google keyless.
       - name: BiteMap's Google proxies stay open to guests within a per-IP budget, and a refused call never reaches Google
         run: node server/scripts/run-ci-batch.mjs server/routes/google-proxy-guard.test.ts
+      # A deploy rebuilds dist/public beside the running server. Until 2026-12-27 vite emptied it first, and every page request in the gap was a 500.
+      - name: The client build is swapped into dist/public, never written into it, and a missing page during a deploy is a 503 with Retry-After
+        run: node server/scripts/run-ci-batch.mjs scripts/build-client.test.ts server/lib/spa-shell.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
