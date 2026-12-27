@@ -129,11 +129,87 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
 // Each hub's cards carry a "Prep Time" tile beside where the Rating tile was, so a page that failed to draw cannot pass.
 const HUB_ROUTES = ["/drinks/smoothies", "/drinks/caffeinated", "/drinks/protein-shakes", "/drinks/potent-potables", "/pet-food", "/recipes/baby-food"];
 
+type Site = { baseUrl: string; close: () => Promise<void> };
+
+/**
+ * Opens the site, then the browser, and always closes both (Greptile on #1986, 5065138423). The site is closed even when the browser
+ * never launches or its close throws, so a failed launch cannot leave a listening server holding the run open until CI times out.
+ * The browser is closed only if it launched. When the test body has already failed, a failing browser close does not replace its error.
+ */
+async function withSiteAndBrowser<B extends { close(): Promise<void> }>(
+  open: () => Promise<Site>,
+  launch: () => Promise<B>,
+  body: (site: Site, browser: B) => Promise<void>,
+): Promise<void> {
+  const site = await open();
+  try {
+    const browser = await launch();
+    let failed = false;
+    try {
+      await body(site, browser);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      try {
+        await browser.close();
+      } catch (closeError) {
+        if (!failed) throw closeError;
+      }
+    }
+  } finally {
+    await site.close();
+  }
+}
+
+/** True when nothing listens at the address any more. Probes an /api/ path, which serveDist answers without reading the build. */
+function refused(baseUrl: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get(`${baseUrl}/api/probe`, (res) => { res.resume(); resolve(false); });
+    req.on("error", (error: NodeJS.ErrnoException) => resolve(error.code === "ECONNREFUSED"));
+    req.setTimeout(5_000, () => { req.destroy(); resolve(false); });
+  });
+}
+
+// No build and no browser needed: the real serveDist server, with launches and closes that fail on purpose.
+test("R3: the site server is closed when the browser fails to launch, fails to close, or the body and the close both fail", async () => {
+  const opened: string[] = [];
+  const sites: Site[] = [];
+  const open = async () => { const site = await serveDist(); opened.push(site.baseUrl); sites.push(site); return site; };
+  const neverCalled = async () => { assert.fail("the body must not run without a browser"); };
+  // The assertions below run first; this only stops a regression from hanging the run instead of failing it.
+  try {
+    // 1. chromium.launch() rejects: the launch error propagates, the body never runs, the server is closed.
+    await assert.rejects(withSiteAndBrowser(open, async () => { throw new Error("launch failed"); }, neverCalled), /launch failed/);
+    assert.equal(await refused(opened[0]), true, "a failed launch left the site server listening");
+
+    // 2. The body passes and browser.close() rejects: the close error propagates, the server is closed.
+    let bodyRan = false;
+    const badClose = async () => ({ close: async () => { throw new Error("close failed"); } });
+    await assert.rejects(withSiteAndBrowser(open, badClose, async (site) => {
+      bodyRan = true;
+      assert.equal(await refused(site.baseUrl), false, "the site must be listening while the body runs");
+    }), /close failed/);
+    assert.equal(bodyRan, true);
+    assert.equal(await refused(opened[1]), true, "a failed browser close left the site server listening");
+
+    // 3. The body fails and browser.close() rejects too: the body's error is the one reported, and the server is closed.
+    await assert.rejects(withSiteAndBrowser(open, badClose, async () => { throw new Error("body assertion"); }), /body assertion/);
+    assert.equal(await refused(opened[2]), true, "a failed body and close left the site server listening");
+
+    // 4. A launched browser is closed exactly once when the body passes.
+    let closes = 0;
+    await withSiteAndBrowser(open, async () => ({ close: async () => { closes += 1; } }), async () => {});
+    assert.equal(closes, 1);
+    assert.equal(await refused(opened[3]), true);
+  } finally {
+    await Promise.all(sites.map((site) => site.close()));
+  }
+});
+
 (built ? test : test.skip)("R2: the built hubs draw their cards and show no Rating tile or bare rating, at 390 and 1280 px", async () => {
   const { chromium } = await import("playwright");
-  const site = await serveDist();
-  const browser = await chromium.launch();
-  try {
+  await withSiteAndBrowser(serveDist, () => chromium.launch(), async (site, browser) => {
     for (const width of [390, 1280]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       // Potent Potables is behind the 21+ gate (RequireAgeGate): visit as someone who has already confirmed it (lib/ageGate.ts).
@@ -149,8 +225,5 @@ const HUB_ROUTES = ["/drinks/smoothies", "/drinks/caffeinated", "/drinks/protein
       }
       await page.close();
     }
-  } finally {
-    await browser.close();
-    await site.close();
-  }
+  });
 });
