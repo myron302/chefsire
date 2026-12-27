@@ -222,6 +222,33 @@ const MEAL_PLANNER: Record<string, Create> = {
 };
 
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
+/**
+ * Member creates outside the planner, drinks and wedding (2026-12-27, `…KhTAw6`). The achievement check needs the drinks stats row a
+ * member gets from making a drink; nothing else creates one, so it is made as a fixture. (The streak check-in is PAUSED below: adding it
+ * here is how its missing column was found.) The catering creates target the
+ * other member, made a provider here, so the caller's answer is one that could join that provider's `users` row.
+ */
+const daysAhead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const asProvider = async (fixture: (text: string, params?: unknown[]) => Promise<unknown>, id: string) =>
+  fixture(`UPDATE users SET catering_enabled = true, catering_available = true WHERE id = $1`, [id]);
+const MEMBER_MISC: Record<string, Create> = {
+  "/api/nutrition/log": { persisted: "SELECT count(*) FROM nutrition_logs WHERE id = $7 AND user_id = $1 AND recipe_id = $5 AND custom_food_name = 'Canary salad' AND calories = 321",
+    body: (f) => ({ date: "2026-12-20", mealType: "lunch", recipeId: f.otherRecipe, customFoodName: "Canary salad", servings: 1, calories: 321 }),
+    names: (_f, j) => String(j?.log?.id ?? "") },
+  "/api/achievements/check": { persisted: "SELECT count(*) FROM notifications WHERE user_id = $1 AND type = 'achievement' AND metadata->>'achievementId' = 'first_steps'",
+    prepare: async (f, _call, fixture) => { await fixture(`INSERT INTO user_drink_stats (user_id, total_points) VALUES ($1, 150)`, [f.caller]); return ""; },
+    body: () => ({}), names: () => `"first_steps"` },
+  "/api/stores": { persisted: "SELECT count(*) FROM stores WHERE id = $7 AND user_id = $1 AND name = 'Canary store'",
+    body: (f) => ({ handle: `canary-${f.caller.slice(-12)}`, name: "Canary store", bio: "canary" }), names: (_f, j) => String(j?.store?.id ?? "") },
+  "/api/catering/reviews": { persisted: "SELECT count(*) FROM catering_reviews WHERE id::text = $7 AND reviewer_id = $1 AND provider_id = $2 AND rating = 5",
+    prepare: async (f, _call, fixture) => { await asProvider(fixture, f.other); return ""; },
+    body: (f) => ({ providerId: f.other, rating: 5, body: "Canary catering review body" }), names: (_f, j) => String(j?.id ?? "") },
+  "/api/catering/inquiries": { persisted: "SELECT count(*) FROM catering_inquiries WHERE id::text = $7 AND customer_id = $1 AND chef_id = $2 AND message = 'Canary inquiry'",
+    prepare: async (f, _call, fixture) => { await asProvider(fixture, f.other); return ""; },
+    body: (f) => ({ chefId: f.other, eventDate: daysAhead(30), timezoneOffsetMinutes: 0, guestCount: 12, message: "Canary inquiry" }),
+    names: (_f, j) => String(j?.inquiry?.id ?? "") },
+};
+
 const CREATES: Record<string, Create> = {
   "/api/posts": { persisted: "SELECT count(*) FROM posts WHERE user_id = $1 AND caption = 'canary post'", body: () => ({ caption: "canary post", imageUrl: "/uploads/canary.png" }), names: (_f, j) => String(j?.id ?? j?.post?.id ?? "") },
   "/api/posts/comments": { persisted: "SELECT count(*) FROM comments WHERE user_id = $1 AND post_id = $3", body: (f) => ({ postId: f.otherPost, text: "canary comment" }), names: (f) => f.otherPost },
@@ -257,6 +284,7 @@ const CREATES: Record<string, Create> = {
   ...ALLERGIES,
   ...ADAPTIVE_PLANNER,
   ...MEAL_PLANNER,
+  ...MEMBER_MISC,
 };
 
 /**
@@ -285,6 +313,10 @@ const PAUSED: Record<string, { code: string; body: () => Record<string, unknown>
   "/api/meal-planner/family-profiles": { code: "FAMILY_MEAL_PROFILE_CREATE_PAUSED",
     body: () => ({ familyMemberId: "canary-paused-family-member", preferences: ["canary"] }),
     unwritten: "SELECT count(*) FROM family_meal_profiles" },
+  // 2026-12-27, `…KhTAw6`: it read and wrote `user_drink_stats.last_streak_date`, which does not exist, so every repeated call reset the
+  // streak to 1 and added 12 leaderboard points. Its own suite, streak-checkin, proves the refusal leaves the stats row unchanged.
+  "/api/streaks/checkin": { code: "STREAK_CHECKIN_PAUSED", body: () => ({}),
+    unwritten: "SELECT count(*) FROM notifications WHERE type IN ('daily_checkin', 'streak_milestone', 'streak_broken')" },
 };
 
 /**

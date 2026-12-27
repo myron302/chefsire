@@ -20,10 +20,23 @@ const STREAK_REWARDS = {
 };
 
 /**
+ * Paused (2026-12-27, `…KhTAw6`; streak-checkin.postgres.test.ts). The check-in reads and writes `user_drink_stats.last_streak_date`,
+ * which does not exist (not in Drizzle, any migration, or the production-shaped database), and Drizzle drops the unknown key from the
+ * update. So every check-in was the member's first: the streak was reset to 1 each time, and each repeated call added 12 points to the
+ * total the drinks leaderboard ranks by. No page calls this route. It answers 503 and writes nothing; the handler below is kept,
+ * unreachable, so that resuming is a deliberate change (it needs a real last-check-in column first).
+ */
+export const STREAK_CHECKIN_PAUSED = "STREAK_CHECKIN_PAUSED";
+const streakCheckinPaused = true;
+
+/**
  * POST /api/streaks/checkin
  * Record daily check-in and update streak
  */
 router.post("/checkin", requireAuth, async (req, res) => {
+  if (streakCheckinPaused) {
+    return res.status(503).json({ code: STREAK_CHECKIN_PAUSED, message: "Daily check-in is paused. Nothing was changed." });
+  }
   try {
     const userId = req.user!.id;
 

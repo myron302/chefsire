@@ -764,6 +764,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/family-meal-profile-privacy.postgres.test.ts
+      # The streak check-in read and wrote a column that does not exist, so every repeated call added leaderboard points (2026-12-27).
+      - name: Streak check-in -- paused, so no repeated call adds points, resets a streak or writes a notification
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/streak-checkin.postgres.test.ts
       # drizzle's and() does not parenthesise its parts: `user_id = caller AND qty <= n OR running_low` copied every member's low items.
       - name: Grocery list from pantry -- adds only the caller's own low items, never another member's, and no sql template has a bare top-level OR
         env:
