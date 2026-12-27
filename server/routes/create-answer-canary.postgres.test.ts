@@ -256,6 +256,9 @@ const WEDDING: Record<string, Create> = {
   "/api/wedding/insights": { persisted: "SELECT count(*) FROM wedding_planning_insights WHERE user_id = $1 AND tips @> '[{\"id\":\"canary-tip\"}]'::jsonb AND actions @> '[{\"id\":\"canary-act\"}]'::jsonb",
     prepare: weddingTrial("elite"),
     body: () => ({ tips: [{ id: "canary-tip", title: "Canary tip", detail: "d" }], actions: [{ id: "canary-act", label: "Canary action" }] }), names: () => '"canary-tip"' },
+  // A vendor's own submission, as a signed-in member: it is theirs and pending (#2003 made the route read the session).
+  "/api/wedding/vendor-listings": { persisted: "SELECT count(*) FROM wedding_vendor_listings WHERE id::text = $7 AND user_id = $1 AND business_name = 'Canary Blooms' AND status = 'pending'",
+    body: () => ({ businessName: "Canary Blooms", category: "florist", city: "Hartford", state: "CT", agree: true }), names: (_f, j) => String(j?.listing?.id ?? "") },
   "/api/wedding/vendor-quotes": { persisted: "SELECT count(*) FROM wedding_vendor_quotes WHERE id::text = $7 AND user_id = $1 AND vendor_id::text = $8 AND vendor_name = 'Other Canary Cakes'",
     prepare: async (f, call, fixture) => {
       // A business address of its own, not the owner's account email, so a delivery that joined `users` and mailed the owner is told
@@ -266,9 +269,10 @@ const WEDDING: Record<string, Create> = {
         businessName: "Other Canary Cakes", category: "bakery", city: "Hartford", state: "CT", email: quoteListing.email, agree: true });
       const id = String(listing?.listing?.id ?? "");
       assert.ok(id, `the other member's listing was not made: ${JSON.stringify(listing)}`);
-      // Published, and owned by the other member. The submission route does not record its signed-in submitter (it never reads the
-      // session; `vendor-listings` stays in NOT_YET until that is fixed), so the owner is set here, as a claimed listing has it.
-      await fixture("UPDATE wedding_vendor_listings SET status = 'published', user_id = $2 WHERE id = $1::int AND user_id IS NULL", [id, f.other]);
+      // The submission route records its signed-in submitter (#2003), so the listing is already the other member's; publishing it is the
+      // only step a fixture takes. Requiring that owner here means a route that dropped the submitter again fails this preparation.
+      const published = await fixture("UPDATE wedding_vendor_listings SET status = 'published' WHERE id = $1::int AND user_id = $2 RETURNING id", [id, f.other]) as { rowCount?: number };
+      assert.equal(published.rowCount, 1, "the other member's listing was not recorded as theirs");
       return id;
     },
     body: (_f, x) => ({ vendorId: Number(x), weddingDate: "2027-06-05", guestCount: 80, message: "Canary quote" }),
