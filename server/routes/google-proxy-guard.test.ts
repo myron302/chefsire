@@ -14,7 +14,9 @@
  *   P5 under production's own trust setting (lib/proxy-trust's default, one hop), a client cannot escape its budget by putting other
  *      addresses in X-Forwarded-For: the budget follows the entry the nearest proxy appended, and another client keeps its own;
  *   P6 IPv6 clients are grouped by /56 (the limiter's default), so rotating addresses inside one allocation shares one budget, another
- *      /56 has its own, and an IPv4-mapped IPv6 address shares its IPv4 address's budget.
+ *      /56 has its own, and an IPv4-mapped IPv6 address shares its IPv4 address's budget;
+ *   P7 once a client's budget is spent, no other spelling of the same request walks around it: HEAD, a trailing slash, upper case, a
+ *      doubled slash or an encoded path, each refused (or never routed) with no outbound request.
  *
  * What these do NOT prove (GPT asked, #1536 08:38 UTC): that production's proxy chain is one hop. That is Plesk's configuration, not the
  * repository's; if a second proxy sat in front, every visitor would share one budget, and if none appended X-Forwarded-For, the address
@@ -207,5 +209,57 @@ test("P6 IPv6 clients share a budget per /56, and an IPv4-mapped address shares 
     assert.deepEqual(mapped.outbound, []);
   } finally {
     await close();
+  }
+});
+
+test("P7 a spent budget holds for every spelling of the same request", async () => {
+  const { googleRouter } = await import(`./google.ts?spellings=${Date.now()}`);
+  const app = express();
+  app.set("trust proxy", resolveTrustProxy({}).setting);
+  app.use("/api/google", googleRouter);
+  const server: Server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", () => resolve()));
+  const port = (server.address() as AddressInfo).port;
+  const client = "203.0.113.70";
+  // Raw http, so the path goes out exactly as written (fetch would normalise "//" and case nothing, but this is explicit).
+  const raw = (method: string, path: string) => new Promise<{ status: number; outbound: string[] }>((resolve, reject) => {
+    const before = outbound.length;
+    const req = http.request({ host: "127.0.0.1", port, method, path, agent: false, headers: { "x-forwarded-for": client } }, (res) => {
+      res.resume();
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, outbound: outbound.slice(before) }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  try {
+    for (let i = 0; i < GOOGLE_SEARCH_LIMIT_PER_15_MIN; i++) {
+      const r = await raw("GET", `/api/google/${i % 2 ? DETAILS : SEARCH}`);
+      assert.notEqual(r.status, 429, `throttled early, at call ${i + 1}`);
+    }
+    for (let i = 0; i < GOOGLE_IMAGE_LIMIT_PER_15_MIN; i++) {
+      const r = await raw("GET", `/api/google/${i % 2 ? STATIC : PHOTO}`);
+      assert.notEqual(r.status, 429, `images throttled early, at call ${i + 1}`);
+    }
+    const spellings: Array<[string, string]> = [];
+    for (const path of [SEARCH, DETAILS, PHOTO, STATIC]) {
+      const [route, query] = path.split("?");
+      const q = query ? `?${query}` : "";
+      spellings.push(["HEAD", `/api/google/${path}`], ["GET", `/api/google/${route}/${q}`], ["GET", `/API/GOOGLE/${route.toUpperCase()}${q}`],
+        ["GET", `/api/google//${route}${q}`], ["GET", `/api/google/${route.replace(/^(.)/, (c) => `%${c.charCodeAt(0).toString(16)}`)}${q}`]);
+    }
+    const walkedAround: string[] = [];
+    let refusedCount = 0;
+    for (const [method, path] of spellings) {
+      const r = await raw(method, path);
+      // A spelling the router does not serve (404) is not a way around the budget; one it does serve must be refused.
+      if (r.status === 429) refusedCount += 1;
+      if (r.outbound.length > 0 || (r.status !== 429 && r.status !== 404)) walkedAround.push(`${method} ${path} -> ${r.status}${r.outbound.length ? ` and called ${r.outbound}` : ""}`);
+    }
+    assert.deepEqual(walkedAround, []);
+    // Not vacuous: measured 2026-12-27, 17 of the 20 spellings are served and refused (only an encoded first letter of search, photo and
+    // staticmap is not routed; details takes it as part of the place id).
+    assert.ok(refusedCount >= 17, `only ${refusedCount} of ${spellings.length} spellings reached a limiter`);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
