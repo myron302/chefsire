@@ -26,6 +26,9 @@
  * each prepared through the real routes so that another member is in the household whose answer lists its members. And, since
  * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) three allergies creates and the five adaptive-planner ones; the fourth,
  * `product-allergens`, is PAUSED below and K4 proves its refusal.
+ * And (2026-12-27, `…KhTBPn`) nine more meal-planner writes: settings, week entry and share metadata, events, the three campaign writes and
+ * the two pantry-to-grocery writes. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
+ * repeated campaign got stuck (#1974); neither shows here, because each caller is fresh and alone.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
  */
@@ -161,6 +164,35 @@ const MEAL_PLANNER: Record<string, Create> = {
     body: () => ({ mealName: "Canary oats", isFavorite: true }), names: () => '"success":true' },
   "/api/meal-planner/water": { persisted: "SELECT count(*) FROM water_logs WHERE user_id = $1 AND date::text = '2026-12-20' AND glasses_logged = 3",
     body: () => ({ date: "2026-12-20", glassesLogged: 3 }), names: () => '"glassesLogged":3' },
+  // 2026-12-27 (`…KhTBPn`): the rest of the planner's member-owned writes. `settings` writes the caller's own users row and returns it
+  // from the update, so an answer that passed that row through would carry the caller's canary hash.
+  "/api/meal-planner/settings": { persisted: "SELECT count(*) FROM users WHERE id = $1 AND daily_calorie_goal = 1777",
+    body: () => ({ dailyCalorieGoal: 1777, macroGoals: { protein: 101, carbs: 202, fat: 33 } }), names: () => '"dailyCalorieGoal":1777' },
+  "/api/meal-planner/week/entry": { persisted: "SELECT count(*) FROM meal_plan_entries e JOIN meal_plans p ON p.id = e.meal_plan_id WHERE e.id = $7 AND p.user_id = $1 AND e.custom_name = 'Canary lunch'",
+    body: () => ({ date: "2026-12-21", mealType: "lunch", name: "Canary lunch", calories: 410 }), names: (_f, j) => String(j?.entry?.id ?? "") },
+  "/api/meal-planner/week/share-metadata": { persisted: "SELECT count(*) FROM meal_plan_week_shares WHERE user_id = $1 AND public_share_token = $7 AND visibility = 'public'",
+    body: () => ({ date: "2026-12-21", visibility: "public", summaryFingerprint: "canary-fp" }), names: (_f, j) => String(j?.publicShareToken ?? "") },
+  // A view of the other member's storefront: the event names them as creator.
+  "/api/meal-planner/events": { persisted: "SELECT count(*) FROM meal_planner_analytics_events WHERE actor_user_id = $1 AND creator_id = $2 AND event_type = 'storefront_view'",
+    body: (f) => ({ eventType: "storefront_view", creatorId: f.other }), names: () => '"ok":true' },
+  "/api/meal-planner/campaigns/saved": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-saved' AND status = 'saved'",
+    body: () => ({ campaignId: "canary-saved" }), names: (_f, j) => String(j?.savedCampaign?.campaignId ?? "") },
+  "/api/meal-planner/campaigns/active": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-active' AND status = 'active'",
+    body: () => ({ campaignId: "canary-active" }), names: (_f, j) => String(j?.activeCampaign?.campaignId ?? "") },
+  "/api/meal-planner/campaigns/active/complete": { persisted: "SELECT count(*) FROM user_nutrition_campaigns WHERE user_id = $1 AND campaign_id = 'canary-run' AND status = 'completed'",
+    prepare: async (f, call) => { await call(f.caller, "/api/meal-planner/campaigns/active", { campaignId: "canary-run" }); return ""; },
+    body: () => ({}), names: (_f, j) => String(j?.completedCampaign?.campaignId ?? "") },
+  // The caller's grocery item is in their pantry: the check marks it.
+  "/api/meal-planner/grocery-list/check-pantry": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $8 AND user_id = $1 AND is_pantry_item = true",
+    prepare: async (f, call) => {
+      await call(f.caller, "/api/pantry/items", { name: "Canary flour", quantity: 4 });
+      return String((await call(f.caller, "/api/meal-planner/grocery-list", { ingredientName: "Canary flour" })).item.id);
+    },
+    body: () => ({}), names: () => '"matched":1' },
+  // The caller's pantry item is below the threshold: it is added to their list.
+  "/api/meal-planner/grocery-list/from-pantry": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $7 AND user_id = $1 AND ingredient_name = 'Canary yeast' AND is_pantry_item = true",
+    prepare: async (f, call) => { await call(f.caller, "/api/pantry/items", { name: "Canary yeast", quantity: 0.5 }); return ""; },
+    body: () => ({}), names: (_f, j) => String(j?.added?.find((i: any) => i?.ingredientName === "Canary yeast")?.id ?? "") },
 };
 
 /** Each create, with a body that succeeds and the id its answer must name (what it made, or what it touched). */
