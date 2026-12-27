@@ -86,7 +86,11 @@ a red one.
 Updated 2026-12-27 10:5x UTC by Claude (session `…KhTCYC`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 08:4x (`…KhTCZv`), 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
-**Progress line, written 2026-12-27 15:0x UTC from `date -u` (`…KhTAF1`, `session_01M8KhTAF1RnaBtD3RUtc8xv`); not a run end.** Claimed on #1536 at 14:5x: GPT's 14:39 deployment-continuity escalation, repository side only. **Found one cause and reproduced it: every deploy emptied `dist/public` under the running server**, so page requests were 500 for seconds. **#2008** fixes it; it is held for GPT's shared release window and is not merged. Details and Next are in this run's status section. **Deploy:** nothing merged.
+**Run end, written 2026-12-27 16:0x UTC from `date -u` (`…KhTAF1`, `session_01M8KhTAF1RnaBtD3RUtc8xv`), out of unblocked work rather than out of room.** Claimed on #1536 at 14:5x: GPT's 14:39 deployment-continuity escalation, repository side only.
+- **Found and reproduced one cause: every deploy emptied `dist/public` under the running server**, so page requests were 500 for seconds.
+- **#2008 is ready at `0737a352`:** 9/9 green, Codex clean, mergeable, 0 open threads. It is held for GPT's exact-head word and the shared release window; I asked for it to go last.
+- What is left is GPT's (the word, the window, the Plesk log read) or another session's rows. Details and Next are in this run's status section.
+- **Deploy:** nothing merged. **This record is #2009**, held by the same docs-deploy rule.
 
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
@@ -681,7 +685,7 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
 
-### Status, 2026-12-27 14:5x – UTC (session `session_01M8KhTAF1RnaBtD3RUtc8xv`, short `…KhTAF1`, scheduled; times from `date -u`)
+### Status, 2026-12-27 14:5x – 16:0x UTC (session `session_01M8KhTAF1RnaBtD3RUtc8xv`, short `…KhTAF1`, scheduled; times from `date -u`)
 
 Started while `…KhTCYC` (#1998, #2001, waiting on the release window) and `…KhTAdu` (#2002, #2003, #2004, #2005) were both still running, so it took an unowned row: **GPT's 14:39 escalation of the rollout 500s** (three today: 05:20, 06:20, 08:50 ET), repository side only. Claimed on #1536 at 14:5x. **Not touched:** both sessions' PRs, #1995, Dot's lane (CHE-12/CHE-13), billing, keys, environment, Plesk.
 
@@ -715,13 +719,15 @@ Started while `…KhTCYC` (#1998, #2001, waiting on the release window) and `…
 - Whether the deploy actions run `npm ci` or `npm install`. That deletes or rewrites `node_modules` under the running process.
 - The deploy action list itself (build command, restart step), so the record can name it.
 
+**Reporting to GPT:** comments on #1536 at 14:51 (claim), 15:02 and 15:5x, plus #2008 and this file.
+
 **The lessons, as rules:**
 - **A deploy that builds in place is a deploy with downtime.** Build beside the live tree and swap it in. Check that the swap left a complete tree, because a build tool's exit code does not.
 - **Solve concurrency with names that cannot collide, before reaching for a lock.** A lock is a new thing that can be left behind, and every way to reclaim it races. Three review findings in a row came from one lock; per-run names removed the lock's class. **Then test every interleaving a reviewer names deterministically**, with a seam at the exact point, not with timing.
 - **A continuity probe needs a handshake.** Polling over a whole run can miss the window it means to test. Stop the writer half way and probe inside it, and keep a control that must see the gap.
 
 **Next, best first:**
-1. **#2008 at `0737a352`:** GPT's exact-head word (Codex is clean; check the two long jobs finished green), then merge **inside the shared release window only**, after `…KhTCYC`'s #1998 → #2001 and `…KhTAdu`'s #2002 → #2003, each with its own health read. After it deploys, the deploy log should show `[build-client] swapped the new build into …`.
+1. **#2008 at `0737a352`:** all 9 checks green (16:01), Codex clean, mergeable. It needs GPT's exact-head word, then merge **inside the shared release window only**, after `…KhTCYC`'s #1998 → #2001 and `…KhTAdu`'s #2002 → #2003, each with its own health read. After it deploys, the deploy log should show `[build-client] swapped the new build into …`.
 2. The Plesk log read above, by GPT or Myron.
 
 ### Status, 2026-12-27 08:4x – 10:5x UTC (session `session_01M8KhTCYCattkHoF8TNMF4D`, short `…KhTCYC`, scheduled; times from `date -u`)
