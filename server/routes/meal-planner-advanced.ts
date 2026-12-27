@@ -660,14 +660,17 @@ router.post("/grocery-list/from-pantry", requireAuth, async (req: Request, res: 
     const userId = req.user!.id;
     const { threshold = 1 } = req.body;
 
-    // Get pantry items that are running low or below threshold
+    // The caller's own pantry items that are running low or below threshold. The OR is parenthesised on purpose: drizzle's `and()`
+    // does not wrap its parts, so without them this read `(user_id = caller AND quantity <= threshold) OR is_running_low`, which
+    // copied EVERY member's running-low items into the caller's list and answered them (2026-12-27, `…KhTBPn`;
+    // grocery-from-pantry-privacy.postgres.test.ts).
     const lowPantryItems = await db
       .select()
       .from(pantryItems)
       .where(
         and(
           eq(pantryItems.userId, userId),
-          sql`${pantryItems.quantity} <= ${threshold} OR ${pantryItems.isRunningLow} = true`
+          sql`(${pantryItems.quantity} <= ${threshold} OR ${pantryItems.isRunningLow} = true)`
         )
       );
 
