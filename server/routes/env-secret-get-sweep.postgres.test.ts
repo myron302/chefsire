@@ -63,6 +63,9 @@ function secretNamesInSource(): string[] {
       for (const m of text.matchAll(/process\.env(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
       for (const m of text.matchAll(/\benv(?:\.|\[["'])([A-Z][A-Z0-9_]*)/g)) names.add(m[1]);
       for (const m of text.matchAll(/\b\w*[Ee]nv\(\s*["']([A-Z][A-Z0-9_]*)["']/g)) names.add(m[1]);
+      // A computed read, `process.env[SOME_CONST]` (secret-box.ts names its keys so): every all-caps string literal in that file counts,
+      // since the constant's value is the name (Greptile, #1992). Over-collecting only gives an unread variable a canary.
+      if (/process\.env\[\s*[A-Za-z_]/.test(text)) for (const m of text.matchAll(/["']([A-Z][A-Z0-9_]{3,})["']/g)) names.add(m[1]);
     }
   };
   walk(join(ROOT, "server"));
@@ -229,6 +232,10 @@ if (!PG_URL) {
       assert.equal(process.env[name], CANARY[name], `${name} does not hold its canary`);
     }
     for (const name of read) assert.ok(name in SCANNED, `${name} is read but not scanned for`);
+    // Discovery itself, on the read shapes that only an alias, a helper or a computed name reaches (Greptile, #1992).
+    for (const name of ["SESSION_SECRET", "SQUARE_WEBHOOK_SIGNATURE_KEY", "SQUARE_OAUTH_TOKEN_ENCRYPTION_KEY", "SQUARE_OAUTH_TOKEN_ENCRYPTION_KEY_PREVIOUS"]) {
+      assert.ok(read.includes(name), `${name} is not found by the source scan`);
+    }
   });
 
   test("E1 maps-script answers exactly the browser key's canary (the control)", async () => {
