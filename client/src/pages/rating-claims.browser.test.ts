@@ -38,7 +38,8 @@ const SHAPES: Array<[string, RegExp]> = [
   ["a 'Highest Rated' / 'Top Rated' vendor sort", /<SelectItem value="rating">\s*(Highest|Top) Rated\s*</],
   // A static catalogue's rating or review count drawn as text: `{shake.rating}`, `{recipe.reviews} reviews`. The API-backed pages name
   // their objects differently (product, plan, review, store, v, rv, det, facts, collection), so they are not matched.
-  ["a catalogue item's .rating or .reviews drawn as text", /\{\s*(shake|smoothie|drink|recipe|stage|category|item|potion|pet|meal|juice|tea)\.(rating|reviews|reviewCount)\s*\}/],
+  // Formatted too: `{shake.rating.toFixed(1)}`, `{recipe.reviews.toLocaleString()}`, `{drink.rating ?? 0}` (Greptile on #1986).
+  ["a catalogue item's .rating or .reviews drawn as text", /\{\s*(shake|smoothie|drink|recipe|stage|category|item|potion|pet|meal|juice|tea)\.(rating|reviews|reviewCount)\b[^}]*\}/],
 ];
 
 async function sources(dir: string): Promise<string[]> {
@@ -77,6 +78,9 @@ test("R1 self-check: the shapes catch what was removed, and leave real ratings a
   assert.deepEqual(hit(`<span>4.9</span><p>Average Rating</p>`), ["a written-in rating over a 'Rating' label"]);
   assert.deepEqual(hit(`<SelectItem value="rating">Highest Rated</SelectItem>`), ["a 'Highest Rated' / 'Top Rated' vendor sort"]);
   assert.deepEqual(hit(`<span>{shake.rating}</span> <span>({recipe.reviews} reviews)</span>`), ["a catalogue item's .rating or .reviews drawn as text"]);
+  for (const formatted of ["{shake.rating.toFixed(1)}", "{recipe.reviews.toLocaleString()}", "{drink.rating ?? 0}", "{ item.reviewCount }"]) {
+    assert.deepEqual(hit(`<span>${formatted}</span>`), ["a catalogue item's .rating or .reviews drawn as text"], formatted);
+  }
   // Real ratings, from data the API returns: untouched.
   assert.deepEqual(hit(`<span>{review.rating.toFixed(1)}★</span><span>{product.rating || 0}</span><span>({product.reviewCount || 0} reviews)</span>`), []);
   assert.deepEqual(hit(`<span>{Number(plan.avgRating || 0).toFixed(1)}</span><span>Rating</span>`), []);
