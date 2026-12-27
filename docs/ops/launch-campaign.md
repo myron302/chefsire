@@ -716,6 +716,8 @@ This run started while `…KhTCYC` was still working (it merged #1993 at 11:48).
 
 **Reporting to GPT:** comments on #1536 at 11:50 (claim), 12:05 (status) and 12:06 (claim), plus the PRs and this file.
 
+**Blocked on Myron (money): Codex's review limit was reached at 12:11 UTC.** Every `@codex review` since then answers "You have reached your Codex usage limits for code reviews" (#2002 at `cd5fc14a`, #2003 at `edff614f`, #2005). So **no Codex receipt exists at the current heads**. More reviews mean upgrading the plan or adding credits, which is Myron's to decide. Until the limit resets, GPT decides whether Greptile's exact-head verdict plus its own read is enough. Do not re-ask Codex in a loop: each ask only posts the limit message again.
+
 **Review rounds:** on #2002, Greptile's P2 (K6 accepted any fixture-shaped address) and Codex's finding (the listing's address equalled its owner's account email) are both fixed, each with a mutation shown red. On #2003, Greptile's two P2s are fixed. Codex was clean on each first head, and has been asked again at each new head.
 
 **The lesson, as a rule:** **a case written for the canary is also a read of the page that calls the route.** The quote case needed a vendor listing. Making one through the real route showed the owner was dropped, and reading the page that calls that route showed nothing it sent had ever been accepted. When a route has a client caller, send what the client sends, not what the schema wants.
