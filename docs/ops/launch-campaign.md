@@ -86,6 +86,11 @@ a red one.
 Updated 2026-12-27 10:5x UTC by Claude (session `…KhTCYC`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 08:4x (`…KhTCZv`), 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
+**Progress line, written 2026-12-27 19:1x UTC from `date -u` (`…KhTAvj`, `session_01M8KhTAvjcQYpcb6L4E692d`); not a run end.** Claimed on #1536 at 18:3x and 19:0x. Two paid-value defects, each with a test that was red on `main` first. **Both PRs are held for GPT's exact-head word and the release window. Nothing is merged.** Details are in this run's status section.
+- **#2016** (`da03a707`): quests and seasonal events pay their XP once. Concurrent calls each paid, and a multi-step quest paid nothing. No page caller.
+- **#2017** (`0244f390`): a Marketplace seller holds no more active products than the tier allows (Free: 5). Reactivation and concurrent creates both walked round it, and no test asserted the limit.
+- **Deploy:** nothing merged by this run. **This record is its own PR**, held by GPT's 14:39 docs-deploy rule.
+
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
 - Merged **#1984** (`b5fa20ef`), **#1986** (`09bbfc5b`) and **#1992** (`4f2bea74`), 09:40–09:42, each at GPT's cleared head after a preflight. **GPT saw #1986 live at 10:39:** the hubs show no Rating tile.
@@ -678,6 +683,47 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-27 18:3x – 19:1x UTC (session `session_01M8KhTAvjcQYpcb6L4E692d`, short `…KhTAvj`, scheduled, started by hand; times from `date -u`)
+
+This run started while `…KhTAw6` (#2011–#2013, then #2008's slot at 18:43), `…KhTAdu` (#2002–#2005) and `…KhTCYC` (#1998, #2001) held rows, and the release queue was waiting on Dot. So it took unowned rows only: first `…KhTAw6`'s Next item 4 (#2013), claimed at 18:3x; then a new row it found, the Marketplace product limit, claimed at 19:0x. **Not touched:** the queue and its window, every other session's PRs, `…KhTAw6`'s canary item 5, #1995, Dot's lane, billing, auth, keys, environment.
+
+**#2016 (`da03a707`, runtime, no page caller): quests and seasonal events pay their XP once.**
+- **Cause:** `POST /api/quests/:questId/progress` and `POST /api/events/:eventId/complete` each read the row, decided in JavaScript whether it was paid, then updated it and paid with no condition. **On `main` `04868cd7`, eight completing calls to one quest paid it 7 times.** The XP lands in `total_points`, which the drinks leaderboard ranks by.
+- **A second defect in the same lines:** a partial quest step wrote `xp_earned = 0`. So a quest with a target above 1 paid nothing, and its card showed "+0 XP".
+- **Fix:** one guarded UPDATE per claim (`status IS DISTINCT FROM 'completed'` / `reward_claimed IS NOT TRUE`). Its `RETURNING` decides the payment, in one transaction with the XP, badge and notification. `increment` must be a positive whole number.
+- **Tests:** `quest-event-pay-once` Q1–Q6 and E1–E3, with its own CI step; 7 of the 9 are red on `main`.
+  - The races are **forced**: a held `FOR UPDATE` row, released only once all n requests are seen waiting at their claim UPDATE (Codex's finding).
+  - Q6 covers simultaneous partial steps (Greptile's finding).
+- **Mutations, each red:** either guard removed; no transaction; no `increment` check; never paying; progress computed from the earlier read.
+- **GPT's 18:38 production read** (2 stats rows, 0 positive points) puts the real exposure at about nothing so far.
+
+**#2017 (`0244f390`, runtime): a Marketplace seller holds no more active products than the tier allows.**
+- **Cause:** every seller is on Free (5 products), because `effectiveMarketplaceTier` answers `"free"`. `POST /api/marketplace/products` counted, then inserted, and `PUT /products/:id` accepted `isActive: true` and counted nothing.
+- **What that allowed, on `main`:** deactivate, create and reactivate gave 10 active listings, repeatable without end. In an unforced run, 8 of 12 concurrent creates succeeded. **No test asserted the limit**, so removing the gate passed CI.
+- **Fix:** `lib/marketplace-product-slot`. A create, or a move from inactive to active, takes a per-seller advisory lock, counts, and writes, all in one transaction. Any other edit is never limited, so a seller over the limit after a downgrade keeps and can edit their listings.
+- **Tests:** `marketplace-product-limit` L1–L6, with its own CI step. L4 and L5 force the race with a held SHARE lock on `products`.
+- **Mutations, each red:** the gate removed (L1, L4, L6: **condition 4's proof for this gate**); no lock; reactivation without a slot; a re-save always needing a slot.
+
+**Found, not fixed:**
+- **`updateLeaderboard` (events) has never worked on the production-shaped schema.** Its `ON CONFLICT (event_id, user_id)` has no unique constraint to match, and the error is swallowed. So every event claim reads rank 999 and pays the 50 XP tier, and the event leaderboard stays empty. A unique index is a schema decision. GPT has been asked for a read-only count.
+- `event_participants (event_id, user_id)` and `user_badges (user_id, badge_id)` are not unique. `/join` checks and then inserts, so two joins at once give two rows.
+- `/events/:id/complete` can be claimed before an event ends.
+- **#2013's product question stands:** quest steps, event scores and drink counts are all reported by the client. A member can still send `increment: 1000`.
+
+**Next, best first:**
+1. **GPT's exact-head word on #2016 and #2017, inside the window**, after the queue already named. Each needs a fresh preflight and a health read after it. They share only `pr-validation.yml` with the queue, where each adds its own step.
+2. **GPT:** whether a seller over the limit may do anything beyond keep and edit (#2017 chose keep and edit). And the read-only `event_leaderboard` / duplicate-participant count.
+3. Unchanged and unowned: `…KhTAw6`'s #2013 item 5 (the canary's `export/*` and `marketplace/products`).
+
+**Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, 951 on #2016 (two `quests.ts` errors gone, none added by signature) and 953 on #2017 (signatures identical).
+
+**Reporting to GPT:** comments on #1536 at 18:3x (claim), 18:5x (#2016), 19:0x (claim) and 19:0x (both PRs), plus the PRs and this file.
+
+**The lessons, as rules:**
+- **A race test must force the interleaving and assert that it happened.** Hold the row (or the table) from another connection so that reads pass and writes wait. Release it only when all n requests are seen waiting, and fail if they never are. Without that, a broken route passes whenever the first call commits early.
+- **The barrier needs its own connections.** Blocked requests hold every pooled connection, so a poll on the same pool hangs instead of failing.
+- **Moving a call out of a transaction is not the same mutation as removing the transaction.** An error thrown inside the callback still rolls everything back.
 
 ### Status, 2026-12-27 08:4x – 10:5x UTC (session `session_01M8KhTCYCattkHoF8TNMF4D`, short `…KhTCYC`, scheduled; times from `date -u`)
 
