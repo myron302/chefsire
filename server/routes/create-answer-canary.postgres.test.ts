@@ -336,10 +336,10 @@ const NO_ROW: Record<string, { body: () => unknown; answered: (json: any, text: 
     answered: (j) => Array.isArray(j?.recipes) && j.recipes.length > 0 && j.recipes.every((r: any) => typeof r?.name === "string" && r.name) },
   // The shopping-list exports (2026-12-27, `…KhTAw6`) build their answer from the body alone, two of them as text, not JSON.
   "/api/export/instacart-links": { body: () => ({ items: [{ name: "Canary oats", quantity: 1, unit: "bag", brand: "Canary" }] }),
-    answered: (j) => Array.isArray(j) && j.length === 1 && j[0]?.name === "Canary oats" && String(j[0]?.url).startsWith("https://www.instacart.com/") },
+    answered: (j) => JSON.stringify(j) === JSON.stringify([{ name: "Canary oats", url: "https://www.instacart.com/store/search?v=2&q=Canary%20Canary%20oats" }]) },
   "/api/export/text": { body: () => [{ name: "Canary oats", quantity: 2, unit: "bag" }], answered: (_j, t) => t.trim() === "- Canary oats — 2 bag" },
-  "/api/export/csv": { body: () => ({ items: [{ name: "Canary \"oats\"", quantity: 2, unit: "bag" }] }),
-    answered: (_j, t) => t.split("\n")[1] === '"Canary ""oats""","2","bag","","",""' },
+  "/api/export/csv": { body: () => ({ items: [{ name: "Canary \"oats\"", quantity: 2, unit: "bag" }, { name: "Canary salt", unit: "box", brand: "Canary" }] }),
+    answered: (_j, t) => t === 'name,quantity,unit,category,brand,upc\n"Canary ""oats""","2","bag","","",""\n"Canary salt","1","box","","Canary",""' },
 };
 
 const NOT_YET_FILE = new URL("./create-answer-canary.not-yet.json", import.meta.url);
