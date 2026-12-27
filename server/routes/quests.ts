@@ -73,10 +73,19 @@ router.get("/daily", requireAuth, async (req, res) => {
 });
 
 // POST /api/quests/:questId/progress - Update quest progress
+//
+// A quest pays its XP once. The step is one guarded UPDATE (`status IS DISTINCT FROM 'completed'`), and its RETURNING row says
+// whether this call completed the quest; the payment and the notification are in the same transaction. Before 2026-12-27 the route
+// read the row, decided in JavaScript, and updated without a condition, so concurrent completing calls each paid, and a partial
+// step wrote `xp_earned = 0`, so a quest with a target above 1 paid nothing (quest-event-pay-once Q1, Q2, Q5).
+// Whether the client should report steps at all is a product question that this does not decide.
 router.post("/:questId/progress", requireAuth, async (req, res) => {
   try {
     const { questId } = req.params;
-    const { increment = 1 } = req.body;
+    const increment = req.body?.increment === undefined ? 1 : req.body.increment;
+    if (typeof increment !== "number" || !Number.isSafeInteger(increment) || increment < 1) {
+      return res.status(400).json({ error: "increment must be a positive whole number" });
+    }
     const userId = req.user!.id;
 
     const today = new Date();
@@ -99,37 +108,6 @@ router.post("/:questId/progress", requireAuth, async (req, res) => {
       return res.status(404).json({ error: "Quest progress not found for today" });
     }
 
-    // Check if already completed
-    if (progress.status === "completed") {
-      return res.json({ progress, alreadyCompleted: true });
-    }
-
-    // Update progress
-    const newProgress = progress.currentProgress + increment;
-    const isComplete = newProgress >= progress.targetProgress;
-
-    const [updated] = await db
-      .update(questProgress)
-      .set({
-        currentProgress: newProgress,
-        status: isComplete ? "completed" : "active",
-        completedAt: isComplete ? new Date() : null,
-        xpEarned: isComplete ? progress.xpEarned : 0,
-      })
-      .where(eq(questProgress.id, progress.id))
-      .returning();
-
-    // If completed, award XP
-    if (isComplete && progress.xpEarned > 0) {
-      await db
-        .update(userDrinkStats)
-        .set({
-          totalPoints: sql`${userDrinkStats.totalPoints} + ${progress.xpEarned}`,
-          updatedAt: new Date(),
-        })
-        .where(eq(userDrinkStats.userId, userId));
-    }
-
     // Get the quest details
     const [quest] = await db
       .select()
@@ -137,27 +115,60 @@ router.post("/:questId/progress", requireAuth, async (req, res) => {
       .where(eq(dailyQuests.id, questId))
       .limit(1);
 
-    // Create notification for quest completion
-    if (isComplete) {
-      await db.insert(notifications).values({
-        userId,
-        type: "quest_complete",
-        title: "Quest Completed! 🎉",
-        message: `You completed "${quest?.title || "a quest"}" and earned ${progress.xpEarned} XP!`,
-        linkUrl: "/quests",
-        metadata: {
-          questId,
-          xpEarned: progress.xpEarned,
-        },
-        priority: "high",
-      });
+    const step = await db.transaction(async (tx: typeof db) => {
+      const [updated] = await tx
+        .update(questProgress)
+        .set({
+          currentProgress: sql`COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int`,
+          status: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int >= ${questProgress.targetProgress} THEN 'completed' ELSE 'active' END`,
+          completedAt: sql`CASE WHEN COALESCE(${questProgress.currentProgress}, 0) + ${increment}::int >= ${questProgress.targetProgress} THEN now() ELSE NULL END`,
+        })
+        .where(and(eq(questProgress.id, progress.id), sql`${questProgress.status} IS DISTINCT FROM 'completed'`))
+        .returning();
+
+      if (!updated) return null;
+      const isComplete = updated.status === "completed";
+      const xp = isComplete ? Math.max(0, Number(updated.xpEarned ?? 0)) : 0;
+
+      if (xp > 0) {
+        await tx
+          .update(userDrinkStats)
+          .set({
+            totalPoints: sql`COALESCE(${userDrinkStats.totalPoints}, 0) + ${xp}::int`,
+            updatedAt: new Date(),
+          })
+          .where(eq(userDrinkStats.userId, userId));
+      }
+
+      if (isComplete) {
+        await tx.insert(notifications).values({
+          userId,
+          type: "quest_complete",
+          title: "Quest Completed! 🎉",
+          message: `You completed "${quest?.title || "a quest"}" and earned ${xp} XP!`,
+          linkUrl: "/quests",
+          metadata: {
+            questId,
+            xpEarned: xp,
+          },
+          priority: "high",
+        });
+      }
+
+      return { updated, isComplete, xp };
+    });
+
+    if (!step) {
+      // Another call completed it first, or it was already complete.
+      const [current] = await db.select().from(questProgress).where(eq(questProgress.id, progress.id)).limit(1);
+      return res.json({ progress: current ?? progress, alreadyCompleted: true });
     }
 
     return res.json({
-      progress: updated,
+      progress: step.updated,
       quest,
-      completed: isComplete,
-      xpEarned: isComplete ? progress.xpEarned : 0,
+      completed: step.isComplete,
+      xpEarned: step.xp,
     });
   } catch (error: any) {
     return res.status(500).json({ error: hideServerError(req, error, "Server error") });

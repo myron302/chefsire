@@ -348,16 +348,6 @@ router.post("/:eventId/complete", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "Reward already claimed" });
     }
 
-    // Mark as completed and reward claimed
-    await db.execute(sql`
-      UPDATE event_participants
-      SET
-        completed_at = NOW(),
-        reward_claimed = true,
-        reward_claimed_at = NOW()
-      WHERE event_id = ${eventId} AND user_id = ${userId}
-    `);
-
     // Fetch user's final rank from leaderboard
     const rankResult = await db.execute(sql`
       SELECT rank
@@ -377,15 +367,6 @@ router.post("/:eventId/complete", requireAuth, async (req, res) => {
     };
     const xpAwarded = xpByRank(userRank);
 
-    // Award XP — upsert into user_drink_stats
-    await db
-      .insert(userDrinkStats)
-      .values({ userId, totalPoints: xpAwarded })
-      .onConflictDoUpdate({
-        target: userDrinkStats.userId,
-        set: { totalPoints: sql`${userDrinkStats.totalPoints} + ${xpAwarded}` },
-      });
-
     // Award badge if event defines one for this rank tier
     const rewards = (eventData.rewards ?? {}) as Record<string, any>;
     const badgeId: string | undefined =
@@ -395,23 +376,53 @@ router.post("/:eventId/complete", requireAuth, async (req, res) => {
       userRank <= 10 ? rewards.badge_top10 :
       rewards.badge_participant;
 
-    if (badgeId) {
-      await db
-        .insert(userBadges)
-        .values({ userId, badgeId, earnedAt: new Date() })
-        .onConflictDoNothing();
-    }
+    // The reward is claimed once. The claim is one guarded UPDATE whose RETURNING decides whether to pay, and the XP, badge and
+    // notification are in its transaction. Before 2026-12-27 the route read `reward_claimed`, then set it and paid unconditionally,
+    // so concurrent calls each paid (quest-event-pay-once E1, E3).
+    const paid = await db.transaction(async (tx: typeof db) => {
+      const claim = await tx.execute(sql`
+        UPDATE event_participants
+        SET
+          completed_at = NOW(),
+          reward_claimed = true,
+          reward_claimed_at = NOW()
+        WHERE event_id = ${eventId} AND user_id = ${userId} AND reward_claimed IS NOT TRUE
+        RETURNING id
+      `);
+      if (claim.rows.length === 0) return false;
 
-    // Notify user
-    const rankLabel = userRank <= 3 ? `#${userRank}` : `top ${userRank <= 10 ? '10' : 'finisher'}`;
-    await db.insert(notifications).values({
-      userId,
-      type: "event_complete",
-      title: `Event complete — ${rankLabel}!`,
-      message: `You earned ${xpAwarded} XP${badgeId ? ' and a badge' : ''} for finishing ${String(eventData.title ?? 'the event')}.`,
-      linkUrl: `/events/${eventId}`,
-      metadata: { eventId, rank: userRank, xpAwarded, badgeId: badgeId ?? null },
+      // Award XP — upsert into user_drink_stats
+      await tx
+        .insert(userDrinkStats)
+        .values({ userId, totalPoints: xpAwarded })
+        .onConflictDoUpdate({
+          target: userDrinkStats.userId,
+          set: { totalPoints: sql`COALESCE(${userDrinkStats.totalPoints}, 0) + ${xpAwarded}::int` },
+        });
+
+      if (badgeId) {
+        await tx
+          .insert(userBadges)
+          .values({ userId, badgeId, earnedAt: new Date() })
+          .onConflictDoNothing();
+      }
+
+      // Notify user
+      const rankLabel = userRank <= 3 ? `#${userRank}` : `top ${userRank <= 10 ? '10' : 'finisher'}`;
+      await tx.insert(notifications).values({
+        userId,
+        type: "event_complete",
+        title: `Event complete — ${rankLabel}!`,
+        message: `You earned ${xpAwarded} XP${badgeId ? ' and a badge' : ''} for finishing ${String(eventData.title ?? 'the event')}.`,
+        linkUrl: `/events/${eventId}`,
+        metadata: { eventId, rank: userRank, xpAwarded, badgeId: badgeId ?? null },
+      });
+      return true;
     });
+
+    if (!paid) {
+      return res.status(400).json({ error: "Reward already claimed" });
+    }
 
     res.json({ success: true, rank: userRank, xpAwarded, badgeId: badgeId ?? null, rewards });
   } catch (error: any) {
