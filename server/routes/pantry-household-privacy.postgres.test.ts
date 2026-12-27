@@ -15,9 +15,8 @@
  *
  * Real HTTP, the real app, real SQL (CS_TEST_PG_URL; skipped otherwise).
  *
- * Fixture note: production's `pantry_household_members` has `created_at` (household-utils reads it; the record's open schema question),
- * while Drizzle declares `joined_at`, so the routes answer 500 on a database built from Drizzle. This suite adds `created_at` to its own
- * scratch copy, to be shaped like production. It changes nothing outside that copy.
+ * Fixture note: until 2026-12-27 Drizzle declared `pantry_household_members.joined_at` where production has `created_at`, and this suite
+ * added `created_at` to its own copy. Drizzle now declares production's column (`…KhTBgx`), so the copy is already shaped like production.
  */
 import "../test-support/auth-test-env";
 import test from "node:test";
@@ -71,7 +70,6 @@ if (!PG_URL) {
       await local.query(`INSERT INTO users (id, username, email, display_name) VALUES ($1::varchar, $2::text, $3::text, $1::text)`, [id, nameOf(id), emailOf(id)]);
     }
     await ensureHouseholdSchema();
-    await local.query(`ALTER TABLE pantry_household_members ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT now()`);
   });
 
   test.after(async () => {

@@ -106,7 +106,7 @@ if (!PG_URL) {
   const routeOf = (key: string) => key.split(" #")[0];
   /** What X1's relation proofs found, for X4 (relation-proof.ts). */
   const ledger = emptyLedger();
-  const PINNED_RELATIONS = { proved: 10, none: 2, unproved: 8 };
+  const PINNED_RELATIONS = { proved: 11, none: 2, unproved: 8 };
 
   // ---- shared fixture: the users, and a confirmed catering booking (owner = provider, customer = the customer) ----
   const f: Record<string, string> = {};
@@ -294,6 +294,20 @@ if (!PG_URL) {
     "/api/pantry/pantry/:itemId": { seed: async () => {
       const p = await insert("pantry_items", { user_id: U.owner, name: "Fixture sugar" });
       return { url: `/api/pantry/pantry/${p.id}`, probe: byId("pantry_items", p.id), attempts: other(404) };
+    } },
+    // A case since 2026-12-27 (`…KhTBgx`), when Drizzle gained production's pantry_household_members.created_at; before, the owner's own
+    // removal answered 500 on this database, so there was no control. The owner removes the creator, a member of their household.
+    "/api/pantry/household/members/:userId": { seed: async () => {
+      await local.query(`DELETE FROM pantry_households WHERE owner_id = $1`, [U.owner]);
+      const h = await insert("pantry_households", { name: "Fixture home", invite_code: `X${randomUUID().slice(0, 7).toUpperCase()}`, owner_id: U.owner });
+      await insert("pantry_household_members", { household_id: h.id, user_id: U.owner, role: "owner" });
+      await insert("pantry_household_members", { household_id: h.id, user_id: U.creator, role: "member" });
+      return { url: `/api/pantry/household/members/${U.creator}`, probe: rows(`SELECT household_id, user_id, role FROM pantry_household_members WHERE household_id = $1 ORDER BY user_id`, h.id),
+        attempts: other(400, [
+          { as: "creator", status: 403, why: "a plain member of the household may not remove anyone, themself included",
+            holds: { relation: "a member of the owner's household", get: "/api/pantry/household",
+              shows: { what: "the owner's household, as theirs", test: (b: any) => b?.household?.id === h.id } } },
+        ]) };
     } },
     "/api/meal-planner/grocery-list/:id": { seed: async () => {
       const g = await insert("grocery_list_items", { user_id: U.owner, ingredient_name: "Fixture milk" });
@@ -534,7 +548,6 @@ if (!PG_URL) {
     "/api/ops/admin/groups/:id": "staff portal: 404 for everyone off the ops host (app.ts); staff permissions are covered by admin-staff on the ops host",
     "/api/ops/admin/groups/:id/members/:staffId": "staff portal; same",
     "/api/ops/admin/staff/invites/:id": "staff portal; same",
-    "/api/pantry/household/members/:userId": "OPEN SCHEMA QUESTION: answers 500 for a member in a household on the Drizzle schema (pantry_household_members.created_at; record and write-path sweep KNOWN_5XX), so the owner control cannot pass here. Once production's columns are known and Drizzle corrected, it becomes a case",
   };
 
   test("X0 every parameterised DELETE the live app serves is a case here, or named with why not", () => {

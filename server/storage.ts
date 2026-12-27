@@ -1868,12 +1868,12 @@ export class DrizzleStorage implements IStorage {
         username: users.username,
         displayName: users.displayName,
         role: pantryHouseholdMembers.role,
-        joinedAt: pantryHouseholdMembers.joinedAt,
+        joinedAt: pantryHouseholdMembers.createdAt,
       })
       .from(pantryHouseholdMembers)
       .leftJoin(users, eq(pantryHouseholdMembers.userId, users.id))
       .where(eq(pantryHouseholdMembers.householdId, householdId))
-      .orderBy(asc(pantryHouseholdMembers.joinedAt));
+      .orderBy(asc(pantryHouseholdMembers.createdAt));
 
     const cnt = await db
       .select({ c: sql<number>`count(*)` })
@@ -1979,7 +1979,7 @@ export class DrizzleStorage implements IStorage {
       .select()
       .from(pantryHouseholdMembers)
       .where(eq(pantryHouseholdMembers.householdId, householdId))
-      .orderBy(asc(pantryHouseholdMembers.joinedAt));
+      .orderBy(asc(pantryHouseholdMembers.createdAt));
 
     if (remaining.length === 0) {
       // Delete household if empty
