@@ -121,6 +121,12 @@ export async function cloneProductionShapedDatabase(rawUrl: string, label: strin
         throw new Error(`building the production-shaped database: correction "${why}" failed: ${error.message}`);
       });
     }
+    // The competition tables in production's shape (GPT's read-only column read, 2026-12-27 03:39 UTC), checked against
+    // server/db/competitions.ts before any suite uses them. See competition-tables.ts for the evidence and what it does not cover.
+    const { buildDeclaredCompetitionTables } = await import("./competition-tables");
+    await buildDeclaredCompetitionTables(client).catch((error: Error) => {
+      throw new Error(`building the production-shaped database: the competition tables failed: ${error.message}`);
+    });
   } finally {
     await client.end();
   }

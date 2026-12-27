@@ -314,9 +314,7 @@ if (!PG_URL) {
   local.on("error", () => undefined);
   // Before any member row exists, so every one of them carries a password hash and a phone.
   const canary = await installSecretCanary(local, randomUUID().slice(0, 8));
-  // Production's competition tables, not 0002's (see test-support/competition-tables.ts); checked against the declaration first.
-  const { buildDeclaredCompetitionTables } = await import("../test-support/competition-tables");
-  await buildDeclaredCompetitionTables(local);
+  // Production's competition tables, not 0002's: the shared builder makes them since 2026-12-27 (test-support/competition-tables.ts).
   // pantry_household_members: this suite added production's `created_at` here until Drizzle declared it (2026-12-27, `…KhTBgx`).
   process.env.DATABASE_URL ||= "postgres://u:p@create-canary.invalid/none";
   const { pool } = await import("../db/index");

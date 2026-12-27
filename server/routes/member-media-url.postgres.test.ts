@@ -27,7 +27,6 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import pg from "pg";
 import { testAuthHeader } from "../test-support/auth-test-env";
-import { buildDeclaredCompetitionTables } from "../test-support/competition-tables";
 
 const PG_URL = process.env.CS_TEST_PG_URL;
 const R2_BASE = "https://media.chefsire.test";
@@ -325,7 +324,6 @@ if (!PG_URL) {
     },
     "POST /api/competitions/:id/submit finalDishPhotoUrl": {
       async setup() {
-        await competitionTables();
         const host = await member("comphost");
         const me = await member("competitor");
         const comp = await insert("competitions", { creator_id: host, title: "Pasta night", status: "live", is_private: false });
@@ -342,12 +340,6 @@ if (!PG_URL) {
       },
     },
   };
-
-  /** The two competition tables in their declared (and production's) shape: see test-support/competition-tables.ts. */
-  let competitionTablesBuilt: Promise<void> | undefined;
-  function competitionTables() {
-    return (competitionTablesBuilt ??= buildDeclaredCompetitionTables(local));
-  }
 
   for (const [name, c] of Object.entries(CASES)) {
     test(name, async () => {
