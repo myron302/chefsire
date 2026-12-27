@@ -74,7 +74,7 @@ test("Cook opens valid ingredient deep links without changing ordinary or malfor
         document.documentElement.dataset.copies = JSON.stringify(copies);
         Object.defineProperty(navigator, "clipboard", {
           configurable: true,
-          value: { writeText: async (value: string) => {
+          value: { async writeText(value: string) {
             if (document.documentElement.dataset.denyCopy === "true") throw new Error("Clipboard blocked");
             copies.push(value);
             document.documentElement.dataset.copies = JSON.stringify(copies);
