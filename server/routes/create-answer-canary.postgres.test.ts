@@ -27,7 +27,7 @@
  * 2026-12-26 (`…KhTBuY`), the two analytics writes. And (`…KhTD1h`) three allergies creates and the five adaptive-planner ones; the fourth,
  * `product-allergens`, is PAUSED below and K4 proves its refusal.
  * And (2026-12-27, `…KhTBPn`) ten more meal-planner writes: settings, week entry and share metadata, events, the three campaign writes,
- * the two pantry-to-grocery writes and the recommendation generator. Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
+ * the two pantry-to-grocery writes, the recommendation generator and the week generator (on the caller's own trial). Adding `from-pantry` is how its cross-member read was found (#1973), and `campaigns/active` how a
  * repeated campaign got stuck (#1974); neither shows here, because each caller is fresh and alone.
  *
  * Real HTTP, the real app, real SQL on a production-shaped scratch database (CS_TEST_PG_URL; skipped otherwise).
@@ -187,6 +187,11 @@ const MEAL_PLANNER: Record<string, Create> = {
   "/api/meal-planner/meal-recommendations/generate": { persisted: "SELECT count(*) FROM meal_recommendations WHERE user_id = $1 AND recipe_id = $5 AND meal_type = 'dinner'",
     prepare: async (f, _call, fixture) => { await fixture("UPDATE recipes SET calories = 500 WHERE id = $1", [f.otherRecipe]); return ""; },
     body: () => ({ mealType: "dinner", targetDate: "2026-12-21" }), names: (f) => f.otherRecipe },
+  // Premium only: the caller starts their own Nutrition trial through the real route first. The plan's entries join recipes, so the
+  // other member's public recipe can be in the answer.
+  "/api/meal-planner/week/generate": { persisted: "SELECT count(*) FROM meal_plans p WHERE p.id = $7 AND p.user_id = $1 AND EXISTS (SELECT 1 FROM meal_plan_entries e WHERE e.meal_plan_id = p.id AND e.meal_type = 'dinner')",
+    prepare: async (f, call) => { await call(f.caller, `/api/nutrition/users/${f.caller}/trial`); return ""; },
+    body: () => ({ date: "2026-12-21", days: 1, mealTypes: ["dinner"], alsoCreateGroceryList: true }), names: (_f, j) => String(j?.plan?.id ?? "") },
   // The caller's grocery item is in their pantry: the check marks it.
   "/api/meal-planner/grocery-list/check-pantry": { persisted: "SELECT count(*) FROM grocery_list_items WHERE id = $8 AND user_id = $1 AND is_pantry_item = true",
     prepare: async (f, call) => {

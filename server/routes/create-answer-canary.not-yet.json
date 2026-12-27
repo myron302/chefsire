@@ -34,7 +34,6 @@
  "/api/meal-planner/ai/nutrition-lookup",
  "/api/meal-planner/ai/recipe-suggestions",
  "/api/meal-planner/week/assistant-apply",
- "/api/meal-planner/week/generate",
  "/api/meal-plans",
  "/api/nutrition/log",
  "/api/nutrition/subscription/cancel",
