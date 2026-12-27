@@ -10,10 +10,17 @@
  * removed, with no replacement. If real members later give quotes with their consent, a page that shows them should read them from
  * a record of that consent, not from source code, and this suite should then be changed to say so.
  *
+ * Codex on #1980 found the same page's stats bar: "12,400+ Couples planning weddings", "3,200+ Bookings made last year", "$2.1M+
+ * Revenue generated for vendors" and "4.9 ★ Average vendor rating", beside a hero that promised "thousands of couples". ChefSire has not
+ * launched; none of these has a source. They are removed too.
+ *
  * T1  no client source hard-codes a testimonial: no `<Testimonial` element, no `TESTIMONIALS` list, no object literal carrying both a
- *     `name` and a `quote` string, and none of the removed headings or names (a source guard, so a new page is covered too);
+ *     `name` and a `quote` string, no written-in rating ("4.9 ★"), no written-in headline figure ("12,400+", "$2.1M+"), no "thousands
+ *     of couples", and none of the removed headings, names or figures (a source guard, so a new page is covered too);
+ * The same "thousands of couples" was on the wedding-planning page's vendor call-to-action, and is changed the same way.
+ *
  * T2  the real pages, on the BUILT client (dist/public, as CI builds it), in Chromium at 390 and 1280 px, render their neighbouring
- *     content (so the page really drew) and show none of the removed headings, names, quotes or invented results.
+ *     content (so the page really drew) and show none of the removed headings, names, quotes, figures or invented results.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -45,6 +52,16 @@ const REMOVED = [
   /5× more inquiries/i,
   /8 weddings in jan/i,
   /3× close rate/i,
+  // The vendor page's stats bar (Codex on #1980): platform figures that ChefSire, before launch, does not have.
+  /12,400\+/,
+  /couples planning weddings/i,
+  /3,200\+/,
+  /bookings made last year/i,
+  /\$2\.1M\+/i,
+  /revenue generated for vendors/i,
+  /4\.9 ★/,
+  /average vendor rating/i,
+  /reach thousands of couples/i,
 ];
 
 // The shape of a hard-coded testimonial, whatever its names.
@@ -54,6 +71,13 @@ const SHAPES: Array<[string, RegExp]> = [
   ["a 'users/customers/vendors are saying' or '… love it' heading", /\b(users|members|customers|vendors|couples|chefs|cooks)\s+(are saying|say|love it|love us)\b/i],
   // An object literal with a name string and a quote string within a few lines of each other.
   ["an object with both a name and a quote string", /\bname\s*:\s*["'`][^"'`\n]+["'`]\s*,[^{}]{0,400}?\b(quote|testimonial|review)\s*:\s*["'`]/s],
+  // A rating written into the source ("4.9 ★", "4.8 stars", "4.7/5"). A rating computed from data is an expression, not a literal, and a
+  // star icon is a component, so neither is matched (Codex on #1980).
+  ["a written-in rating such as '4.9 ★'", /\b[0-5]\.\d\s*(★|stars?\b|\/\s*5\b)/i],
+  // A headline platform figure written into the source: "12,400+", "$2.1M+", "10K+". Small counts ("10+ years", an age group "30+", a
+  // badge "9+") are not matched: a thousands separator or a K/M suffix is what makes it a headline.
+  ["a written-in headline figure such as '12,400+' or '$2.1M+'", /["'`>]\s*\$?\d{1,3}(?:,\d{3})+\+|["'`>]\s*\$?\d+(?:\.\d+)?[KkMm]\+/],
+  ["'thousands of couples/members/…'", /\b(thousands|millions|hundreds) of (couples|members|users|vendors|cooks|chefs|families|customers|businesses)\b/i],
 ];
 
 async function sources(dir: string): Promise<string[]> {
@@ -97,6 +121,14 @@ test("T1 self-check: the shapes catch what was removed", () => {
   // Ordinary code is not caught: a named object with no quote, and the word "review" with no name beside it.
   assert.deepEqual(hit(`const PLAN = { name: "Featured", price: 49 };`), []);
   assert.deepEqual(hit(`const r = { rating: 5, review: "fine" };`), []);
+  // The stats bar Codex found, and what must stay legal beside it.
+  const stats = `const STATS = [\n  { icon: Users, value: "12,400+", label: "Couples" },\n  { icon: BarChart3, value: "$2.1M+", label: "Revenue" },\n  { icon: Star, value: "4.9 ★", label: "Average vendor rating" },\n];`;
+  assert.ok(hit(stats).includes("a written-in rating such as '4.9 ★'"));
+  assert.ok(hit(stats).includes("a written-in headline figure such as '12,400+' or '$2.1M+'"));
+  assert.ok(hit(`<p>10K+ members</p>`).includes("a written-in headline figure such as '12,400+' or '$2.1M+'"));
+  assert.ok(hit(`Reach thousands of couples`).length > 0);
+  assert.deepEqual(hit(`<p>{avg.toFixed(1)} ★</p><Star className="h-4 w-4" /><SelectItem value="10+">10+ years</SelectItem>`), []);
+  assert.deepEqual(hit(`{ ageGroup: '30+' } {unreadCount > 9 ? "9+" : unreadCount} <p>8+</p>`), []);
 });
 
 const DIST = path.join(ROOT, "dist", "public");
@@ -125,10 +157,12 @@ function serveDist(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
 // `ready` is text that sits beside where the testimonials were, so a page that failed to draw cannot pass.
 const PAGES = [
   { route: "/meal-planner", ready: /Grocery Lists/, alsoShows: [/Auto-generate shopping lists from your meal plan/] },
-  { route: "/services/vendor-listing", ready: /Why list with Chefsire\?/, alsoShows: [/Qualified couples/] },
+  { route: "/services/vendor-listing", ready: /Why list with Chefsire\?/, alsoShows: [/Qualified couples/, /Grow your wedding/] },
+  // The wedding-planning page's vendor call-to-action said "Reach thousands of couples" (found by T1's widened shapes on #1980).
+  { route: "/services/wedding-planning", ready: /Are you a wedding vendor\?/, alsoShows: [/List your business with us/] },
 ];
 
-(built ? test : test.skip)("T2: the built planner and vendor-listing pages show no testimonial, at 390 and 1280 px", async () => {
+(built ? test : test.skip)("T2: the built planner, vendor-listing and wedding-planning pages show no testimonial or invented figure, at 390 and 1280 px", async () => {
   const { chromium } = await import("playwright");
   const site = await serveDist();
   const browser = await chromium.launch();

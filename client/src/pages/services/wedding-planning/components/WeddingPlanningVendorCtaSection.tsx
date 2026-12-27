@@ -18,7 +18,7 @@ export function WeddingPlanningVendorCtaSection() {
               <span className="block text-pink-300 mt-1">List your business with us.</span>
             </h2>
             <p className="text-slate-300 text-sm md:text-base">
-              Reach thousands of couples actively planning weddings right now. Get discovered, accept bookings, and grow your business — all in one place.
+              Reach couples who are planning their weddings. Get discovered, accept bookings, and grow your business — all in one place.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row md:flex-col gap-3 w-full md:w-auto md:min-w-[200px]">

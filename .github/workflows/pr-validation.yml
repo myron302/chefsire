@@ -235,7 +235,7 @@ jobs:
       - name: No blanket safety, testing or approval claim about food in client source or on the built Baby Food and Pet Food pages, at 320, 390 and 1280 px
         run: node server/scripts/run-ci-batch.mjs client/src/pages/food-claims.browser.test.ts
       # The planner and the vendor-listing page showed named testimonials and invented results with no provenance (GPT, 2026-12-26 21:36 ET).
-      - name: No hard-coded testimonial in client source or on the built planner and vendor-listing pages, at 390 and 1280 px
+      - name: No hard-coded testimonial, rating or platform figure in client source or on the built planner, vendor-listing and wedding-planning pages, at 390 and 1280 px
         run: node server/scripts/run-ci-batch.mjs client/src/pages/testimonials-honesty.browser.test.ts
       # The bundle page opened Square twice (noopener makes window.open return null), and offer cards announced a blocked popup as opened.
       - name: Square checkout opens once -- a popup cut from its opener, or this tab when the popup is blocked -- in real Chromium

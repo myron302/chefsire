@@ -20,13 +20,6 @@ import { useToast } from "@/hooks/use-toast";
 
 // ─── Data ───────────────────────────────────────────────────────────────────
 
-const STATS = [
-  { icon: Users, value: "12,400+", label: "Couples planning weddings", color: "text-pink-400" },
-  { icon: CalendarCheck, value: "3,200+", label: "Bookings made last year", color: "text-purple-400" },
-  { icon: BarChart3, value: "$2.1M+", label: "Revenue generated for vendors", color: "text-amber-400" },
-  { icon: Star, value: "4.9 ★", label: "Average vendor rating", color: "text-emerald-400" },
-];
-
 const PLANS = [
   {
     id: "basic" as const,
@@ -318,7 +311,7 @@ export default function VendorListingPage() {
         <div className="pointer-events-none absolute -top-40 -right-40 h-96 w-96 rounded-full bg-pink-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-purple-500/20 blur-3xl" />
 
-        <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+        <div className="relative">
           <div className="space-y-6">
             <Badge className="bg-pink-500/80 text-white px-3 py-1 w-fit">
               <Megaphone className="h-3 w-3 mr-1.5" />
@@ -329,7 +322,7 @@ export default function VendorListingPage() {
               <span className="block text-pink-300 mt-1">business with us.</span>
             </h1>
             <p className="text-slate-300 text-base md:text-lg max-w-md">
-              Reach thousands of couples actively planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
+              Reach couples who are planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
             </p>
             <Button
               size="lg"
@@ -342,15 +335,6 @@ export default function VendorListingPage() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            {STATS.map(({ icon: Icon, value, label, color }) => (
-              <div key={label} className="rounded-2xl bg-white/10 backdrop-blur-sm border border-white/10 p-5">
-                <Icon className={`h-5 w-5 mb-2 ${color}`} />
-                <p className={`text-2xl font-bold ${color}`}>{value}</p>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{label}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
