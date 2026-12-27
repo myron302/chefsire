@@ -634,3 +634,92 @@ test("retrying the first Cook request restores keyboard focus without moving tou
     }
   }
 });
+
+test("recipe dialog keeps keyboard focus and opens Cook without forwarding recipe text", { timeout: 60_000 }, async (t) => {
+  const path = "/_recipe-dialog-focus-test";
+  const preview = await createServer({
+    server: { host: "127.0.0.1", port: 4520, strictPort: true },
+    plugins: [{
+      name: "chef-recipe-dialog-focus-fixture",
+      configureServer(server) {
+        server.middlewares.use(async (req, res, next) => {
+          const pathname = req.url?.split("?")[0];
+          if (pathname !== path && pathname !== "/substitutions") return next();
+          try {
+            res.setHeader("Content-Type", "text/html");
+            res.end(await server.transformIndexHtml(req.url!, fixture));
+          } catch (error) {
+            next(error);
+          }
+        });
+      },
+    }],
+  });
+  t.after(() => preview.close());
+  await preview.listen();
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const origin = "http://127.0.0.1:4520";
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
+    try {
+      const lookupRequests: string[] = [];
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === "/api/substitutions") {
+          lookupRequests.push(request.url());
+          return route.fulfill({ json: { ingredient: null, direct: [], related: [], supportedDietTags: [], suggestion: null } });
+        }
+        if (url.pathname.startsWith("/api/reviews/recipe/")) return route.fulfill({ json: [] });
+        if (url.pathname === "/api/media/sources") return route.fulfill({ json: {} });
+        if (url.pathname.startsWith("/api/")) return route.abort();
+        return route.continue();
+      });
+      const page = await context.newPage();
+      await page.goto(origin + path + "?recipe-fixture=dialog");
+      const openers = page.getByRole("button", { name: "View Full Recipe", exact: true });
+      const open = openers.first();
+      const dialog = page.getByRole("dialog", { name: "Fixture pancake", exact: true });
+      await open.focus();
+      await page.keyboard.press("Enter");
+      await dialog.waitFor();
+      assert.equal(await dialog.getByRole("heading", { name: "Fixture pancake" }).evaluate((el) => el === document.activeElement), true);
+      for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
+        assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true);
+      }
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "View Full Recipe");
+      assert.equal(await open.evaluate((el) => el === document.activeElement), true);
+      await page.getByRole("heading", { name: "Fixture pancake", exact: true }).click();
+      const lookup = dialog.getByRole("link", { name: "Find ingredient substitutions (opens in a new tab)" });
+      const [cook] = await Promise.all([context.waitForEvent("page"), lookup.click()]);
+      const query = cook.getByLabel("Ingredient to replace", { exact: true });
+      await query.waitFor();
+      assert.equal(cook.url(), origin + "/substitutions");
+      assert.equal(await cook.evaluate(() => window.opener), null);
+      assert.equal(await query.inputValue(), "");
+      assert.deepEqual(lookupRequests, []);
+      assert.equal(await dialog.getByText("Mix the fixture ingredients.").isVisible(), true);
+      await page.bringToFront();
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "View Full Recipe");
+      assert.equal(await open.evaluate((el) => el === document.activeElement), true);
+      const second = openers.nth(1);
+      await second.click();
+      const external = page.getByRole("dialog", { name: "External cake", exact: true });
+      await external.waitFor();
+      assert.equal(await external.getByRole("link", { name: /Find ingredient substitutions/ }).count(), 0);
+      await page.keyboard.press("Escape");
+      await external.waitFor({ state: "hidden" });
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "View Full Recipe");
+      assert.equal(await second.evaluate((el) => el === document.activeElement), true);
+    } finally {
+      await context.close();
+    }
+  }
+});
