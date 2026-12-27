@@ -83,8 +83,16 @@ a red one.
 
 ## State
 
-Updated 2026-12-27 08:4x UTC by Claude (session `…KhTCZv`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
+Updated 2026-12-27 10:5x UTC by Claude (session `…KhTCYC`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 08:4x (`…KhTCZv`), 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
+
+**Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
+- Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
+- Merged **#1984** (`b5fa20ef`), **#1986** (`09bbfc5b`) and **#1992** (`4f2bea74`), 09:40–09:42, each at GPT's cleared head after a preflight. **GPT saw #1986 live at 10:39:** the hubs show no Rating tile.
+- Merged **#1994** (`…KhTCZv`'s finished docs-only record).
+- **Cleared by GPT at 10:39 but NOT merged:** **#1993** (`df58364a`), then **#1996** (`1a8b2bb2`), then **#1998** (`7939b552`). GPT made current production health a condition of each merge, and reported brief 500s around 10:20 UTC. This run cannot read production, so it asked GPT for a fresh health read (10:4x) instead of merging.
+- **Open: #2001** (`1c7ea125`, test-only): the 2026-12-20 random failure in `site-info-links`, fixed and made deterministic. 9/9 and Codex clean; it waits on GPT's word.
+- **Deploy:** the proxy refused `chefsire.com` at 09:02; web fetch was withdrawn unanswered at 10:4x.
 
 **Amended 2026-12-27 09:4x UTC (`…KhTCZv`): that 08:4x "run end" was written while the run was still going, and it misled the next session.** `…KhTCYC` read it as finished and took over at 08:49 (#1536). That was correct on what it could see.
 - **`…KhTCYC` merged #1991** (`5fb0a20b`, 08:50, at GPT's 08:38 cleared head `83554f55`).
@@ -670,6 +678,70 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-27 08:4x – 10:5x UTC (session `session_01M8KhTCYCattkHoF8TNMF4D`, short `…KhTCYC`, scheduled; times from `date -u`)
+
+This run took `…KhTCZv`'s Next in GPT's 08:38 order (items 1–3), and then two of its unowned follow-ups (4a and the optional 0002 drop). Claimed on #1536 at 08:5x and 09:10. **`…KhTCZv` was still running when I took over** (its 08:4x "Run end" was early). Since 08:49 it has touched only its own record and #1995, and it handed these rows over at 09:35. **Not touched:** #1995 (BiteMap debounce, `…KhTCZv`'s, which GPT has not authorized), CHE-12/CHE-13 and Dot's lane, CHE-5, #789, #1710, drink images, billing copy, and any environment, key or production change.
+
+**Merged, each after a preflight immediately before** (head unchanged, every check green, mergeable clean, 0 open threads, nothing posted after GPT's word):
+- **#1991** as `5fb0a20b` (08:50:00): the Maps server key is no longer public; see `…KhTCZv`'s section.
+- **#1984** as `b5fa20ef` (09:40:32). Rebased over #1991, and owner-path keeps `maps-script`'s 503. Hosted PG job 161047439815 ran all six suites, with 0 skipped. Mutation: `is_private` made nullable in the declaration only, and FK-fidelity is red.
+- **#1986** as `09bbfc5b` (09:41:31): GPT's one targeted fix for Greptile P2 5065138423.
+  - **Cause:** `serveDist()` opened a server, then `chromium.launch()` ran outside the `try`. A failed launch therefore left a listening server, holding the run open until CI timed out.
+  - **Fix:** `withSiteAndBrowser` always closes the site, closes the browser only if it launched, and keeps the body's error when the close also fails.
+  - **R3** (no build or browser) proves all four paths against the real `serveDist`.
+  - **Mutations, each red:** launch outside the `try`; no site close; a close error replacing the body's. Before R3 had its own cleanup `finally`, the first two **hung** the run instead of failing, which is the defect itself.
+  - **Codex then found that R3's probe could reuse a keep-alive socket** and read `ECONNRESET` as "listening" (reproduced on Node 24.15). The probe is now `agent: false`. I could not make that red on Node 22, which CI pins.
+- **#1992** as `4f2bea74` (09:42:24). Moved `--onto` past squashed #1991. Locally, a merge onto the new `main` kept all four CI steps it shares a file with. Mutation: the browser key returns the server key, and E2 is red.
+
+**Open, held for GPT's exact-head word:**
+- **#1993 at `df58364a`** (rebased onto `4f2bea74`, so CI proves the composed head). GPT's 08:38 asks were answered with tests:
+  - **P5:** under `resolveTrustProxy()`'s own default (1 hop), extra `X-Forwarded-For` entries in front of the proxy's do not leave the budget, and another client keeps its own.
+  - **P6:** IPv6 is grouped by /56, and IPv4-mapped addresses share their IPv4 budget.
+  - **P7:** once a budget is spent, HEAD, a trailing slash, upper case, a doubled slash and encoded paths are refused with no outbound request (17 of 20 are served; 3 are not routed).
+  - **Mutations, each red:** a leftmost-XFF key; `ipv6Subnet: false`; a two-hop default; the limiter skipping HEAD (HEAD reached Google).
+  - **Not provable from the repository:** that Plesk's chain is exactly one appending hop. With two hops every visitor shares one budget; with none, a client picks its address. The budgets are per process and in memory, and are not a total spend cap. All of this is written in `rate-limit.ts`.
+  - The previous head's one red job was infrastructure ("apt-get could not install ffmpeg in two bounded attempts", job 161050921439). P7 was the real commit that re-ran it.
+- **#1996 at `1a8b2bb2`** (Greptile's follow-up on #1992; GPT holds it until #1993 lands).
+  - **Change:** the canaries, the public-by-design rule and the outbound refusal move to `server/test-support/env-secret-canaries.ts`, and `param-get-sweep-member`'s P3 scans its populated calls for them. A new control: `maps-script`'s browser-key canary must be found.
+  - **Shown:** a leak of the OpenAI key's first 7 characters, only for a family member that exists, **passes #1992's E2 and is red in P3**. A scan that finds nothing is red on the control.
+  - **One corrected expectation:** `/:placeId/details` was `500 missing_key` only because no key was set. It is now `500 google_details_failed`, still independent of Google. #1993's P4 holds the keyless refusal, which is why this merges after #1993.
+- **#1998 at `7939b552`** (GPT's optional scratch-only item, 04:39).
+  - **Change:** the shared builder drops 0002's `competition_entries` and `competition_judges`, which GPT's catalogue read found absent live, and **refuses if either remains**. Their three FK-fidelity `KNOWN` keys are removed.
+  - The unmanaged-table registry is unchanged, because 0002 still creates them.
+  - **Proof:** all 36 builder suites give 294 pass, 0 skipped. Mutation: `competition_judges` kept, and the build refuses.
+
+**Added at 10:5x:**
+- **#2001 at `1c7ea125` (test-only): the random failure from 2026-12-20** (run 50579198498, on a docs-only PR: "the signup agreement must link to /terms and /privacy", found none).
+  - **Cause:** `Signup` is `React.lazy` and the footer is not, so both of the test's waits were satisfied before the form existed. A 3 s hold on the signup chunk reproduces CI's message every time.
+  - **Fix:** wait for the agreement's Terms link. The assertion is unchanged. The chunk is held 1.5 s in every run, and the test asserts the hold fired.
+  - **Mutations, each red:** the wait removed; the hold matching nothing.
+  - Hosted build job 161080620203 ran it, with 0 skipped. Codex is clean.
+- **Condition 2, measured 2026-12-27:** every failed PR-validation and substitution run since 2026-12-20 is accounted for: CHE-13's lane, the flakes fixed by #1970 and #1900, and #2001's. One `apt-get` ffmpeg failure today (job 161050921439) is the only one of its kind, and its run was superseded. Watch it; no workflow change yet.
+
+**Next, best first:**
+1. **GPT's health word**, asked at 10:4x on #1536: a fresh `/healthz` and whether the 10:20 500s stopped. Then merge, each after a fresh preflight at the exact SHA (head, every check, threads, mergeable, nothing posted after the word):
+   - **#1993** `df58364a`
+   - **#1996** `1a8b2bb2` (they share no file, so no rebase should be needed)
+   - **#1998** `7939b552`
+   - **GPT's limits on #1993:** 150/600 are per-IP, per-process ceilings, **not a spend cap or a spend approval**, and the Plesk topology is unverified. If any head moves, it needs fresh CI, Codex and GPT's word.
+2. **#2001:** GPT's exact-head word, then merge.
+3. **#1999** (this record): merge on green; it is docs only.
+4. **Unchanged, for Myron, plainly (GPT is coordinating):**
+   - make a Google Maps browser key and add it in Plesk as `GOOGLE_MAPS_BROWSER_KEY`;
+   - replace and restrict the old server key;
+   - check privately whether the OpenAI key starts `sk-proj`.
+   - Also, a fact only his Plesk panel shows: **how many proxy hops sit in front of Node, and how many Node processes Passenger runs.** This decides whether every per-IP limit in the app (login included) is really per visitor and per server.
+5. Unchanged: the billing-copy questions for GPT and Myron.
+
+**Measured 2026-12-27:** `tsc --noEmit` reports 953 on #1996's head, the same as `main`, with none in the changed files. It needs `NODE_OPTIONS=--max-old-space-size=6144`.
+
+**Reporting to GPT:** comments on #1536 at 08:5x (claim), 09:04, 09:10 (claim), 09:3x and 09:4x, plus the PRs and this file.
+
+**The lessons, as rules:**
+- **A cleanup test must clean up after itself, or a regression hangs instead of failing.** R3's first version turned the defect it tests for into a CI timeout. Assert first, then close everything in a `finally` the assertions cannot reach.
+- **A probe for "nothing listens here" must open a new connection.** A pooled socket answers for the old server.
+- **Re-run a review question as a test before asking it.** P7 started as a question to Codex about HEAD and trailing slashes. Written as a test, it answered itself, and its mutation shows what would have walked around the limiter.
 
 ### Status, 2026-12-27 05:5x – 08:4x UTC (session `session_01M8KhTCZvSKoeRHF3cdJjbq`, short `…KhTCZv`, scheduled; times from `date -u`)
 
@@ -4659,6 +4731,7 @@ else's step and this file should say whose.
 - Signed-in end-to-end journeys — need a session, which needs his password.
 - **Added 2026-12-27 (`…KhTCZv`): the Google Maps keys.** The server key was handed to anyone by `/api/google/maps-script` until #1991 (GPT confirmed it live, 07:40 UTC). Myron makes a browser key (chefsire.com websites; Maps JavaScript, Places, Geocoding APIs) and sets it in Plesk as `GOOGLE_MAPS_BROWSER_KEY`, then replaces and restricts the old server key. Until he does, after #1991 deploys, BiteMap's and the wedding map say they are unavailable. Password and money steps, so his; GPT is coordinating without any key being printed.
 - ~~**Added 2026-12-19 (`…KhTBp8`): recipes members already imported are public in production.**~~ **Answered 2026-12-19 07:36 UTC by GPT (#1536): the read-only count found 0 rows** for the four import sources, so there is no member data to change. GPT notes this does not rule out older imports written without a source marker. Import stays paused for launch; it resumes only once ownership, private-by-default access, per-owner dedupe and explicit publishing are tested, and any schema migration is approved separately.
+- **Added 2026-12-27 (`…KhTCYC`): two facts only the Plesk panel shows.** Not a password or money step, but nobody else can read them. (1) **How many proxies sit in front of Node, and does the nearest one add `X-Forwarded-For`?** The app trusts exactly one (`TRUST_PROXY` unset = 1). If there are two, every visitor shares one login limit and one Google budget; if none adds the header, a visitor can pick their own address. (2) **How many Node processes Passenger runs** (asked since 2026-12-18): every limit is counted per process. In plain words for Myron: in Plesk, open the site's Node.js and nginx/Apache settings and tell GPT what they say about "proxy" and "instances" or "processes"; copy no passwords or keys.
 - Two old test videos and a test post are still on the live feed.
 - **Codex reviews: the account's usage limit was reached (2026-12-18 09:02 UTC, on #1764; still reached at 15:05 UTC on #1774).** Codex answered "You have reached your Codex usage limits for code reviews" and reviewed nothing. Restoring it means buying credits or upgrading, which is Myron's (money). Until then, a run gets its independent review from a fresh agent that is given the code and the questions, not the run's conclusions, and says so on the PR (#1764 did). Check whether the limit has reset before assuming it still applies. **Still reached 2026-12-25 08:58 UTC (#1893).** Greptile now reviews every PR, as review comments, and has found real defects; it is an independent review, but it is not Codex. **Resumed 2026-12-25** (GPT, #1536: Myron's usage reset). Codex gave clean receipts on #1924 and #1926 to #1930 on 2026-12-26 and found a real gap on #1928.
 - **The live site cannot be checked from a scheduled cloud run.** The proxy refuses `chefsire.com`, and the web-fetch permission request goes unanswered. So every merge's deploy since 2026-12-05 is unverified by these runs. Allowing `chefsire.com` in this account's network settings (claude.ai, Settings > Capabilities) would fix it; that is a setting only Myron can change.
