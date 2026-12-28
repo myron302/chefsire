@@ -2,6 +2,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const r = Router();
 
@@ -70,7 +71,7 @@ r.get("/budget-settings", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Budget] fetch budget settings error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -97,8 +98,10 @@ r.post("/budget-settings", requireAuth, async (req, res) => {
     const payload = JSON.stringify(allocations);
 
     const result: any = await db.execute(sql`
-      INSERT INTO wedding_budget_settings (user_id, budget_min, budget_max, guest_count, allocations, updated_at, created_at)
-      VALUES (${userId}, ${budgetMin}, ${budgetMax}, ${guestCount}, ${payload}::jsonb, NOW(), NOW())
+      -- created_at is left to its column default: the production table predates that column (it has only updated_at),
+      -- and naming it here made every save fail with "column created_at does not exist".
+      INSERT INTO wedding_budget_settings (user_id, budget_min, budget_max, guest_count, allocations, updated_at)
+      VALUES (${userId}, ${budgetMin}, ${budgetMax}, ${guestCount}, ${payload}::jsonb, NOW())
       ON CONFLICT (user_id)
       DO UPDATE SET
         budget_min = EXCLUDED.budget_min,
@@ -127,7 +130,7 @@ r.post("/budget-settings", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Budget] save budget settings error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

@@ -8,6 +8,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/use-toast";
 import { resolveCanonicalPetFoodSlug } from "@/data/pet-food/canonical";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
+import { recipesListHref } from "@/pages/recipes/lib/recipeSearchApi";
+import { useOptionalRecipesFilters } from "@/pages/recipes/useRecipesFilters";
 
 interface AutocompleteResult {
   users: Array<{
@@ -34,6 +38,8 @@ interface AutocompleteResult {
     category?: string;
     route?: string;
     matchKind?: "recipe-exact" | "category" | "external";
+    /** On a category: the server's one exact, unambiguous match for the query, the only route Enter opens unchosen. */
+    exact?: boolean;
     source?: "chefsire" | "external" | string;
     type: "drink";
   }>;
@@ -62,11 +68,14 @@ function normalizeDrinkName(value: string): string {
 
 export default function SearchAutocomplete() {
   const [, setLocation] = useLocation();
+  const recipeFilters = useOptionalRecipesFilters();
   const [searchText, setSearchText] = useState("");
   const [results, setResults] = useState<AutocompleteResult | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<ContentSourceFilter>("all");
+  // The KEYBOARD's choice only (ArrowUp/ArrowDown). Hover is a visual highlight (`hover:bg-muted`) and never sets it: it used to,
+  // and nothing cleared it, so a list that opened under a resting pointer made Enter open that suggestion instead of searching.
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -101,6 +110,14 @@ export default function SearchAutocomplete() {
   }, []);
 
   useEffect(() => {
+    // Cancel the previous request when either the query or source changes.
+    // A late response must never replace suggestions for newer input.
+    const controller = new AbortController();
+    // Displayed suggestions and keyboard selection belong to the old query
+    // too. Invalidate them before the debounce so Enter cannot use old routes.
+    setResults(null);
+    setSelectedIndex(-1);
+    setIsOpen(false);
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
@@ -108,27 +125,37 @@ export default function SearchAutocomplete() {
     if (!searchText.trim()) {
       setResults(null);
       setIsOpen(false);
-      return;
+      setIsLoading(false);
+      return () => controller.abort();
     }
 
     debounceTimer.current = setTimeout(async () => {
       setIsLoading(true);
       try {
         const response = await fetch(
-          `/api/search/autocomplete?q=${encodeURIComponent(searchText.trim())}&source=${encodeURIComponent(sourceFilter)}`
+          `/api/search/autocomplete?q=${encodeURIComponent(searchText.trim())}&source=${encodeURIComponent(sourceFilter)}`,
+          { signal: controller.signal }
         );
+        if (!response.ok) {
+          throw new Error(`Autocomplete request failed: ${response.status}`);
+        }
         const data = await response.json();
+        if (controller.signal.aborted) return;
         setResults(data);
         setIsOpen(true);
         setSelectedIndex(-1);
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.error("Autocomplete error:", error);
+        setResults(null);
+        setIsOpen(false);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }, 300);
 
     return () => {
+      controller.abort();
       if (debounceTimer.current) {
         clearTimeout(debounceTimer.current);
       }
@@ -157,9 +184,12 @@ export default function SearchAutocomplete() {
 
     // Submit priority:
     // 1) exact drink recipe hit (from generated index)
-    // 2) drink category route
+    // 2) the drink category the server marked as the one exact, unambiguous match
     // 3) reviews route
     // 4) recipes fallback
+    // A drink match that is neither does not decide Enter at all. It used to open the first category ("tea", which Caffeinated and
+    // Detoxes both claim, opened /drinks/detoxes by the length of its address), or /drinks?q=, which does not apply the query
+    // (DrinksPage reads it from wouter's useLocation, which has no query string; #1924). The typed recipes list follows ?q=.
     if (has?.drinks?.length) {
       const exactDrink = has.drinks.find(
         (d) => d.matchKind === "recipe-exact" && typeof d.route === "string" && d.route
@@ -169,24 +199,14 @@ export default function SearchAutocomplete() {
         return;
       }
 
+      // A suggestion the member CHOSE is opened by the keyboard/click path instead, whatever it is.
       const drinkCategory = has.drinks.find(
-        (d) => d.matchKind === "category" && typeof d.route === "string" && d.route
+        (d) => d.matchKind === "category" && d.exact === true && typeof d.route === "string" && d.route
       );
       if (drinkCategory?.route) {
         setLocation(drinkCategory.route);
         return;
       }
-
-      const fallbackDrinkRoute = has.drinks.find(
-        (d) => typeof d.route === "string" && d.route
-      )?.route;
-      if (fallbackDrinkRoute) {
-        setLocation(fallbackDrinkRoute);
-        return;
-      }
-
-      setLocation(`/drinks?q=${safeQ}`);
-      return;
     }
 
     if (has?.reviews?.length) {
@@ -228,7 +248,13 @@ export default function SearchAutocomplete() {
     }
 
     if (item.type === "recipe") {
-      setLocation(`/recipes/${item.id}`);
+      // No page opens one recipe from its address: `/recipes/<id>` fell to the catch-all and showed the unfiltered list.
+      // Search for this recipe's own title instead, in its own source, so it is on the page the member lands on.
+      const source = item.source === "chefsire" || item.source === "external" ? item.source : "all";
+      // Saved filters would hide it: the suggestions ignore them, and a diet matches no ChefSire recipe (Greptile, #1904).
+      // Cleared before the move, so the list's one render sees the new address and no filters together.
+      recipeFilters?.setState((state) => ({ ...state, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }));
+      setLocation(recipesListHref(String(item.title ?? ""), source));
       return;
     }
 
@@ -421,8 +447,10 @@ export default function SearchAutocomplete() {
                         )}
                       >
                         {recipe.imageUrl && (
-                          <img
+                          <PolicyImg
+                            field="recipe"
                             src={recipe.imageUrl}
+                            fallbackSrc={MEDIA_PLACEHOLDER}
                             alt={recipe.title}
                             className="h-10 w-10 rounded object-cover flex-shrink-0"
                           />
@@ -562,6 +590,22 @@ export default function SearchAutocomplete() {
               No results found for "{searchText}"
             </div>
           )}
+          {/* Footer: keyboard hint */}
+          <div className="border-t border-border px-3 py-2 flex items-center justify-between bg-muted/30">
+            <span className="text-[10px] text-muted-foreground">
+              <kbd className="font-sans border border-border px-1 rounded bg-background">↑</kbd>{" "}
+              <kbd className="font-sans border border-border px-1 rounded bg-background">↓</kbd>{" "}
+              to navigate &nbsp;·&nbsp;{" "}
+              <kbd className="font-sans border border-border px-1 rounded bg-background">Enter</kbd>{" "}
+              to select &nbsp;·&nbsp;{" "}
+              <kbd className="font-sans border border-border px-1 rounded bg-background">Esc</kbd>{" "}
+              to close
+            </span>
+            <div className="flex gap-2 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-orange-400 inline-block" /> Recipes</span>
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400 inline-block" /> Drinks</span>
+            </div>
+          </div>
         </div>
       )}
     </div>

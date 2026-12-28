@@ -7,16 +7,22 @@
 // Mounted under /api/wedding
 
 import { Router } from "express";
-import { z } from "zod";
+import { typedExternalHttpLink } from "../../shared/external-link";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
-import { requireAuth } from "../middleware/auth";
+import { optionalAuth, requireAuth } from "../middleware/auth";
+import { VendorListingSchema } from "../../shared/wedding-vendor-listing";
+import { hasCurrentAdminAuthority } from "../lib/admin-authority";
+import { scheduleOpenVendorImport } from "../lib/wedding-vendor-import";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
 // ────────────────────────────────────────────────────────────────
 // Ensure table exists (runs automatically on first access)
-async function ensureWeddingVendorListingsTable() {
+let listingsTableReady = false;
+export async function ensureWeddingVendorListingsTable() {
+  if (listingsTableReady) return;
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS wedding_vendor_listings (
       id BIGSERIAL PRIMARY KEY,
@@ -56,33 +62,54 @@ async function ensureWeddingVendorListingsTable() {
     CREATE INDEX IF NOT EXISTS wedding_vendor_listings_status_idx
       ON wedding_vendor_listings(status)
   `);
+
+  // Unclaimed listings imported from open business data (source = 'overture'). A listing is "claimed" once
+  // user_id is set through the claim flow; until then it shows public business info only and takes no quotes.
+  await db.execute(sql`
+    ALTER TABLE wedding_vendor_listings
+      ADD COLUMN IF NOT EXISTS source VARCHAR(32),
+      ADD COLUMN IF NOT EXISTS source_id VARCHAR(64),
+      ADD COLUMN IF NOT EXISTS source_release VARCHAR(32),
+      ADD COLUMN IF NOT EXISTS street VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS postcode VARCHAR(16),
+      ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION,
+      ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMP
+  `);
+  // Production's table predates this file's CREATE TABLE (it has agreed_to_terms instead of agree, and email
+  // NOT NULL), so CREATE TABLE IF NOT EXISTS never reconciled it. Bring any older table up to what this code writes:
+  // add the missing agree column and allow listings without an email (email was always optional here).
+  await db.execute(sql`ALTER TABLE wedding_vendor_listings ADD COLUMN IF NOT EXISTS agree BOOLEAN NOT NULL DEFAULT FALSE`);
+  await db.execute(sql`ALTER TABLE wedding_vendor_listings ALTER COLUMN email DROP NOT NULL`);
+  // The older table also carries CHECK constraints for a different status/plan vocabulary (active/suspended,
+  // premium) that reject what this code writes (published/hidden/retired, pro). The routes validate both values
+  // themselves (status PATCH allow-list, zod plan enum), so drop the stale checks.
+  await db.execute(sql`ALTER TABLE wedding_vendor_listings DROP CONSTRAINT IF EXISTS wedding_vendor_listings_status_check`);
+  await db.execute(sql`ALTER TABLE wedding_vendor_listings DROP CONSTRAINT IF EXISTS wedding_vendor_listings_plan_check`);
+
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS wedding_vendor_listings_source_id_uidx
+      ON wedding_vendor_listings(source_id) WHERE source_id IS NOT NULL
+  `);
+  listingsTableReady = true;
+  scheduleOpenVendorImport();
 }
 // ────────────────────────────────────────────────────────────────
 
-const VendorListingSchema = z.object({
-  businessName: z.string().min(2).max(120),
-  contactName: z.string().min(2).max(120).optional(),
-  email: z.string().email().optional(),
-  phone: z.string().min(7).max(25).optional(),
-  website: z.string().url().optional(),
-  instagramHandle: z.string().min(2).max(60).optional(),
+// The rule lives in shared/, where the vendor page reads it too, so the page cannot send what this refuses (2026-12-27).
 
-  category: z.string().min(2).max(60),
-  city: z.string().min(2).max(60),
-  state: z.string().min(2).max(60),
 
-  description: z.string().min(10).max(2000).optional(),
-  minPrice: z.number().int().min(0).max(10_000_000).optional(),
-  maxPrice: z.number().int().min(0).max(10_000_000).optional(),
-  yearsInBusiness: z.number().int().min(0).max(100).optional(),
-
-  plan: z.enum(["basic", "featured", "pro"]).default("basic"),
-  agree: z.boolean(),
-});
-
-function requireAdmin(req: any, res: any, next: any) {
-  const isAdmin = !!req.user?.isAdmin;
-  if (!isAdmin) return res.status(403).json({ ok: false, error: "Admin only" });
+/**
+ * Admin gate for vendor-listing moderation.
+ *
+ * This used to read `req.user.isAdmin` — a field ChefSire never populates from an authoritative
+ * source, so the check was both unreachable and, had the claim ever been attached to the token,
+ * forgeable. It now uses the same current-account check as every other admin route.
+ */
+async function requireAdmin(req: any, res: any, next: any) {
+  if (!(await hasCurrentAdminAuthority(req.user?.id))) {
+    return res.status(403).json({ ok: false, error: "Admin only" });
+  }
   next();
 }
 
@@ -90,7 +117,9 @@ function requireAdmin(req: any, res: any, next: any) {
  * POST /api/wedding/vendor-listings
  * Public submission.
  */
-router.post("/vendor-listings", async (req, res) => {
+// `optionalAuth`: a signed-in vendor's listing is recorded as theirs. Without it `req.user` was never set on this route, so every
+// listing was stored with no owner, signed in or not (found 2026-12-27 by the create-answer canary).
+router.post("/vendor-listings", optionalAuth, async (req, res) => {
   try {
     await ensureWeddingVendorListingsTable();
 
@@ -142,7 +171,60 @@ router.post("/vendor-listings", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] submit error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
+  }
+});
+
+/**
+ * GET /api/wedding/vendor-listings/public
+ * Public vendor directory: ONLY listings with status "published". Member listings return business-facing fields
+ * (no contact name, email or phone; quote requests go through ChefSire). Unclaimed listings imported from open
+ * business data also return their public business phone, since couples contact them directly.
+ * Never returns email. Declared before `/:id`.
+ */
+router.get("/vendor-listings/public", async (_req, res) => {
+  try {
+    await ensureWeddingVendorListingsTable();
+    const result: any = await db.execute(sql`
+      SELECT
+        id,
+        business_name AS "businessName",
+        website,
+        instagram_handle AS "instagramHandle",
+        category,
+        city,
+        state,
+        description,
+        min_price AS "minPrice",
+        max_price AS "maxPrice",
+        years_in_business AS "yearsInBusiness",
+        (source IS NOT NULL AND user_id IS NULL) AS "unclaimed",
+        CASE WHEN source IS NOT NULL AND user_id IS NULL THEN phone ELSE NULL END AS phone
+      FROM wedding_vendor_listings
+      WHERE status = 'published'
+      -- Members first; then listings a couple can actually act on (website and phone); names that start with a
+      -- letter before ones starting with digits or symbols ("10selden"); then A-Z.
+      ORDER BY (source IS NOT NULL AND user_id IS NULL) ASC,
+               (website IS NOT NULL AND phone IS NOT NULL) DESC,
+               (business_name ~ '^[A-Za-z]') DESC,
+               lower(business_name) ASC
+      LIMIT 5000
+    `);
+    // Phone is only present for unclaimed listings; drop the key entirely for member listings.
+    const rows = (result?.rows ?? result ?? []).map((raw: any) => {
+      // A listing stored before submit refused non-web links (or imported) is still published only with a web link.
+      const row = { ...raw, website: typedExternalHttpLink(raw.website) };
+      if (row.phone == null) {
+        const { phone: _omit, ...rest } = row;
+        return rest;
+      }
+      return row;
+    });
+    res.setHeader("Cache-Control", "public, max-age=60");
+    return res.json({ ok: true, listings: rows });
+  } catch (err: any) {
+    console.error("[Wedding Vendor Listings] public list error:", err);
+    return res.status(500).json({ ok: false, error: "Server error" });
   }
 });
 
@@ -188,7 +270,7 @@ router.get("/vendor-listings", requireAuth, requireAdmin, async (req, res) => {
     return res.json({ ok: true, listings: rows });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] list error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -236,14 +318,14 @@ router.get("/vendor-listings/:id", requireAuth, requireAdmin, async (req, res) =
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] get error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
 /**
  * PATCH /api/wedding/vendor-listings/:id/status
  * Admin update status.
- * Body: { status: "pending" | "approved" | "rejected" | "published" }
+ * Body: { status: "pending" | "approved" | "rejected" | "published" | "hidden" | "retired" }
  */
 router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (req, res) => {
   try {
@@ -252,8 +334,8 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     const id = Number(req.params.id);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ ok: false, error: "Invalid id" });
 
-    const status = typeof req.body?.status === "string" ? req.body.status : "";
-    const allowed = new Set(["pending", "approved", "rejected", "published"]);
+    const status: string = typeof req.body?.status === "string" ? req.body.status : "";
+    const allowed = new Set(["pending", "approved", "rejected", "published", "hidden", "retired"]);
     if (!allowed.has(status)) return res.status(400).json({ ok: false, error: "Invalid status" });
 
     const result: any = await db.execute(sql`
@@ -269,7 +351,7 @@ router.patch("/vendor-listings/:id/status", requireAuth, requireAdmin, async (re
     return res.json({ ok: true, listing: row });
   } catch (err: any) {
     console.error("[Wedding Vendor Listings] status update error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

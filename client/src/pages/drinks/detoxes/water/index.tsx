@@ -15,7 +15,8 @@ import {
 import { useDrinks } from '@/contexts/DrinksContext';
 import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
-import { otherDrinkHubs, infusedWaters, waterTypes } from '../../data/detoxes';
+import { otherDrinkHubs, waterTypes } from '../../data/detoxes';
+import { infusedWaters } from '@/data/drinks/detoxes/water';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 
 // ---------- Helpers ----------
@@ -53,10 +54,10 @@ const toMetric = (unit: string, amount: number) => {
 };
 
 export default function DetoxWatersPage() {
-  const { 
-    addToFavorites, 
-    isFavorite, 
-    addToRecentlyViewed, 
+  const {
+    addToFavorites,
+    isFavorite,
+    addToRecentlyViewed,
     userProgress,
     addPoints,
     incrementDrinksMade
@@ -66,9 +67,9 @@ export default function DetoxWatersPage() {
   const [selectedWaterType, setSelectedWaterType] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('rating');
+  const [sortBy, setSortBy] = useState('name');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
-  
+
   // RecipeKit state
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
   const [showKit, setShowKit] = useState(false);
@@ -136,6 +137,12 @@ export default function DetoxWatersPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -169,13 +176,13 @@ export default function DetoxWatersPage() {
                            water.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = !selectedWaterType || water.waterType?.toLowerCase().includes(selectedWaterType.toLowerCase());
       const matchesCategory = !selectedCategory || water.category?.toLowerCase().includes(selectedCategory.toLowerCase());
-      
+
       return matchesSearch && matchesType && matchesCategory;
     });
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
         case 'prepTime': return (a.prepTime || 0) - (b.prepTime || 0);
         default: return 0;
@@ -245,10 +252,10 @@ export default function DetoxWatersPage() {
                 <Badge className="bg-cyan-100 text-cyan-800">Hydrating</Badge>
               </div>
             </div>
-            
+
             <div className="flex items-center gap-4">
-              <Button 
-                variant="outline" 
+              <Button
+                variant="outline"
                 size="sm"
                 onClick={() => setShowUniversalSearch(true)}
               >
@@ -271,13 +278,13 @@ export default function DetoxWatersPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        
+
         {/* CROSS-HUB NAVIGATION */}
         <Card className="bg-gradient-to-r from-indigo-50 to-purple-50 border-indigo-200">
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -390,9 +397,9 @@ export default function DetoxWatersPage() {
                       className="pl-10 h-12 text-base"
                     />
                   </div>
-                  
+
                   <div className="flex flex-col sm:flex-row gap-3 sm:gap-2">
-                    <select 
+                    <select
                       className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
                       value={selectedWaterType}
                       onChange={(e) => setSelectedWaterType(e.target.value)}
@@ -404,8 +411,8 @@ export default function DetoxWatersPage() {
                       <option value="Energizing">Energizing</option>
                       <option value="Calming">Calming</option>
                     </select>
-                    
-                    <select 
+
+                    <select
                       className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
                       value={selectedCategory}
                       onChange={(e) => setSelectedCategory(e.target.value)}
@@ -417,13 +424,13 @@ export default function DetoxWatersPage() {
                       <option value="Herbal">Herbal Infusions</option>
                       <option value="Tropical">Tropical Infusions</option>
                     </select>
-                    
-                    <select 
+
+                    <select
                       className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="calories">Sort by Calories</option>
                       <option value="prepTime">Sort by Prep Time</option>
                     </select>
@@ -467,14 +474,14 @@ export default function DetoxWatersPage() {
                           <Heart className={`h-4 w-4 ${isFavorite(water.id) ? 'fill-red-500 text-red-500' : ''}`} />
                         </Button>
                       </div>
-                      
+
                       <div className="flex items-center gap-2 mb-2">
                         <Badge className="bg-cyan-100 text-cyan-800">{water.waterType}</Badge>
                         <Badge variant="outline">{water.flavorProfile}</Badge>
-                        {water.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
-                    
+
                     <CardContent>
                       <div className="grid grid-cols-3 gap-2 mb-4 text-center text-sm">
                         <div>
@@ -493,11 +500,7 @@ export default function DetoxWatersPage() {
 
                       {/* RATING & DIFFICULTY - IMMEDIATELY ABOVE RECIPE CARD */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{water.rating}</span>
-                          <span className="text-gray-500 text-sm">({water.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {water.difficulty}
                         </Badge>
@@ -628,17 +631,7 @@ export default function DetoxWatersPage() {
                         </div>
                       </div>
 
-                      {/* Duration and Time */}
-                      <div className="space-y-2 mb-3 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Best Time:</span>
-                          <span className="font-medium text-cyan-600">{water.bestTime}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-gray-600">Duration:</span>
-                          <span className="font-medium text-cyan-600">{water.duration}</span>
-                        </div>
-                      </div>
+                      {/* No Best Time or Duration row: a time to drink and a number of days read as a course of treatment (GPT, #1536, 2026-12-26 21:38 UTC). The stored fields are unchanged. */}
 
                       {/* Benefits Tags */}
                       <div className="flex flex-wrap gap-1 mb-4">
@@ -719,10 +712,6 @@ export default function DetoxWatersPage() {
                       <CardContent>
                         <div className="space-y-3">
                           <div className="flex items-center justify-between text-sm">
-                            <span>Rating:</span>
-                            <span className="font-semibold text-cyan-600">{water.rating} ⭐</span>
-                          </div>
-                          <div className="flex items-center justify-between text-sm">
                             <span>Prep Time:</span>
                             <span className="font-semibold text-cyan-600">{water.prepTime} mins</span>
                           </div>
@@ -731,21 +720,9 @@ export default function DetoxWatersPage() {
                             onClick={(e) => { e.stopPropagation(); openRecipeModal(water); }}
                           >
                             <Waves className="h-4 w-4 mr-2" />
-                            View Recipe
+                            Open Recipe
                           </Button>
                         </div>
-                      
-                  {canonicalSlug ? (
-                    <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                      <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                        Canonical Recipe
-                      </Link>
-                      <span>•</span>
-                      <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                        Remix
-                      </Link>
-                    </div>
-                  ) : null}
 </CardContent>
                     </Card>
                   ))}

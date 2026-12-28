@@ -1,255 +1,37 @@
 // client/src/pages/recipes/RecipesListPage.tsx
 import * as React from "react";
-import { Link } from "wouter";
-import { Input } from "@/components/ui/input";
+import { Link, useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Clock, Users, ExternalLink, LayoutGrid, List } from "lucide-react";
-import { SpoonRating } from "@/components/SpoonRating";
-import { RecipeReviews } from "@/components/RecipeReviews";
-import { CONTENT_SOURCE_LABELS, type ContentSourceFilter } from "@shared/content-source";
+import { Loader2, LayoutGrid, List } from "lucide-react";
+import type { ContentSourceFilter } from "@shared/content-source";
+import type { RecipeItem } from "./lib/recipeList.types";
+import { RecipeModal } from "./components/RecipeModal";
+import { RecipesResults } from "./components/RecipesResults";
+import { RecipesToolbar } from "./components/RecipesToolbar";
+import { useInfiniteScrollSentinel } from "./hooks/useInfiniteScrollSentinel";
+import { useRecipesFilters } from "./useRecipesFilters";
+import {
+  DEFAULT_PAGE_SIZE,
+  getQueryTermFromUrlSearch,
+  fetchRandomRecipes,
+  fetchSearchRecipes,
+  getSourceFilterFromUrlParam,
+  hasRecipeSearchFilters,
+  describeRecipeSearchFilters,
+  recipesListHref,
+  type RecipeSearchFilters,
+} from "./lib/recipeSearchApi";
 
-/** Very permissive shape — we'll normalize on the client */
-type RecipeItem = {
-  id: string;
-  title: string;
+import { appendFreshPage, uniqueById } from "./lib/append-fresh-page";
 
-  // images (varies by mapper)
-  image?: string | null;
-  imageUrl?: string | null;
-  thumbnail?: string | null;
-
-  // categorization
-  cuisine?: string | null;
-  mealType?: string | null;
-  dietTags?: string[];
-
-  // meta
-  ratingSpoons?: number | null;
-  averageRating?: string | number | null; // From local database recipes
-  cookTime?: number | null;
-  servings?: number | null;
-
-  // instructions (many possible shapes)
-  instructions?: string | string[] | null;
-  instruction?: string | string[] | null;
-  steps?: string[] | { step?: string }[] | null;
-  analyzedInstructions?: { steps?: { step?: string }[] }[] | null;
-  strInstructions?: string | null; // raw MealDB sometimes leaks through
-
-  // source links (varies by mapper)
-  sourceUrl?: string | null;
-  sourceURL?: string | null;
-  source_link?: string | null;
-  url?: string | null;
-  source?: "all" | "chefsire" | "external" | string | null; // sometimes a URL, sometimes just a label
-};
-
-type SearchOk = { ok: true; total?: number; source?: string; items: RecipeItem[]; hasMore?: boolean };
-type SearchErr = { ok: false; error: string };
-type SearchResponse = SearchOk | SearchErr;
-
-/** Try hard to extract a readable instruction string - FIXED VERSION */
-function extractInstructions(r: RecipeItem): string | null {
-  if (r.strInstructions && typeof r.strInstructions === "string") {
-    const cleaned = r.strInstructions.replace(/\s+/g, " ").trim();
-    if (cleaned) return cleaned;
-  }
-  const direct = r.instructions ?? r.instruction ?? null;
-  if (direct) {
-    const s = Array.isArray(direct) ? direct.filter(Boolean).join(" ") : String(direct);
-    const cleaned = s.replace(/\s+/g, " ").trim();
-    if (cleaned) return cleaned;
-  }
-  if (Array.isArray(r.steps) && r.steps.length) {
-    const got = r.steps
-      .map((s: any) => (typeof s === "string" ? s : s?.step ?? ""))
-      .filter(Boolean)
-      .join(" ");
-    const cleaned = got.replace(/\s+/g, " ").trim();
-    if (cleaned) return cleaned;
-  }
-  if (Array.isArray(r.analyzedInstructions) && r.analyzedInstructions.length) {
-    const parts: string[] = [];
-    for (const blk of r.analyzedInstructions) {
-      if (Array.isArray(blk.steps)) {
-        for (const st of blk.steps) {
-          if (st?.step) parts.push(st.step);
-        }
-      }
-    }
-    const cleaned = parts.join(" ").replace(/\s+/g, " ").trim();
-    if (cleaned) return cleaned;
-  }
-  return null;
+function sameRecipeSearchFilters(a: RecipeSearchFilters, b: RecipeSearchFilters): boolean {
+  const keys = ["cuisines", "ethnicities", "dietary", "mealTypes"] as const;
+  return keys.every((key) => JSON.stringify(a[key] ?? []) === JSON.stringify(b[key] ?? []));
 }
 
-/** Trim instruction text for card preview */
-function getInstructionPreview(r: RecipeItem, maxLen = 220): string | null {
-  let text = extractInstructions(r);
-  if (!text) return null;
-  text = text.replace(/(?:^\d+\.\s*)+/g, "").trim();
-  if (text.length > maxLen) text = text.slice(0, maxLen - 1).trimEnd() + "…";
-  return text;
-}
-
-/** Choose best image field */
-function getImage(r: RecipeItem): string | null {
-  return r.image || r.imageUrl || r.thumbnail || null;
-}
-
-/** Choose best source URL; fallback to a Google search by title */
-function getSourceUrl(r: RecipeItem): string | null {
-  const candidates = [
-    r.sourceUrl,
-    r.sourceURL,
-    r.source_link,
-    r.url,
-    r.source && /^https?:\/\//i.test(r.source) ? r.source : null,
-  ].filter(Boolean) as string[];
-  if (candidates.length) return candidates[0];
-  if (r.title) {
-    const q = encodeURIComponent(`${r.title} recipe`);
-    return `https://www.google.com/search?q=${q}`;
-  }
-  return null;
-}
-
-// Modal component for full recipe view
-function RecipeModal({ r, isOpen, onClose }: { r: RecipeItem | null; isOpen: boolean; onClose: () => void }) {
-  if (!isOpen || !r) return null;
-  const fullInstructions = extractInstructions(r);
-  const img = getImage(r);
-  const sourceHref = getSourceUrl(r);
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-lg max-w-4xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="p-6">
-          <div className="flex justify-between items-start mb-4">
-            <h2 className="text-2xl font-bold">{r.title}</h2>
-            <Button variant="ghost" onClick={onClose} className="text-gray-500 hover:text-gray-700">
-              ✕
-            </Button>
-          </div>
-          {img && <img src={img} alt={r.title} className="w-full h-64 object-cover rounded-lg mb-4" />}
-          <div className="flex items-center gap-4 mb-4">
-            <SpoonRating value={r.averageRating ?? r.ratingSpoons ?? null} />
-            {r.cookTime && (
-              <span className="inline-flex items-center gap-1 text-sm text-gray-600">
-                <Clock className="w-4 h-4" />
-                {r.cookTime} min
-              </span>
-            )}
-            {r.servings && (
-              <span className="inline-flex items-center gap-1 text-sm text-gray-600">
-                <Users className="w-4 h-4" />
-                {r.servings} servings
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 mb-4">
-            {r.cuisine && <Badge variant="secondary">{r.cuisine}</Badge>}
-            {r.mealType && <Badge variant="outline">{r.mealType}</Badge>}
-            <Badge variant="secondary">{r.source === "chefsire" ? "ChefSire" : "External"}</Badge>
-            {(r.dietTags || []).map((t) => (
-              <Badge key={t} variant="outline" className="capitalize">
-                {t}
-              </Badge>
-            ))}
-          </div>
-          {fullInstructions && (
-            <div className="mb-4">
-              <h3 className="font-semibold mb-2">Instructions:</h3>
-              <p className="text-gray-700 whitespace-pre-wrap leading-relaxed">{fullInstructions}</p>
-            </div>
-          )}
-          {sourceHref && (
-            <a href={sourceHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-blue-600 hover:underline">
-              View Original Source <ExternalLink className="w-4 h-4" />
-            </a>
-          )}
-
-          {/* Reviews Section */}
-          <div className="mt-8 border-t pt-6">
-            <RecipeReviews
-              recipeId={r.id}
-              averageRating={r.averageRating ? Number(r.averageRating) : undefined}
-              reviewCount={undefined}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RecipeCard({ r, onCardClick }: { r: RecipeItem; onCardClick: (recipe: RecipeItem) => void }) {
-  const img = getImage(r);
-  const preview = getInstructionPreview(r);
-  const ImageEl = img ? (
-    <img
-      src={img}
-      alt={r.title}
-      className="w-full h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
-      loading="lazy"
-      onClick={() => onCardClick(r)}
-    />
-  ) : (
-    <div
-      className="w-full h-48 bg-muted flex items-center justify-center text-muted-foreground cursor-pointer hover:bg-gray-100 transition-colors"
-      onClick={() => onCardClick(r)}
-    >
-      No image
-    </div>
-  );
-  const TitleEl = (
-    <h3 className="font-semibold leading-snug line-clamp-2 cursor-pointer hover:underline" onClick={() => onCardClick(r)}>
-      {r.title}
-    </h3>
-  );
-  return (
-    <Card className="overflow-hidden bg-card border border-border hover:shadow-md transition-shadow">
-      {ImageEl}
-      <CardContent className="p-4 space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          {TitleEl}
-          <SpoonRating value={r.averageRating ?? r.ratingSpoons ?? null} />
-        </div>
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          {r.cookTime ? (
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-4 h-4" />
-              {r.cookTime} min
-            </span>
-          ) : null}
-          {r.servings ? (
-            <span className="inline-flex items-center gap-1">
-              <Users className="w-4 h-4" />
-              {r.servings} servings
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {r.cuisine ? <Badge variant="secondary">{r.cuisine}</Badge> : null}
-          {r.mealType ? <Badge variant="outline">{r.mealType}</Badge> : null}
-          <Badge variant="secondary">{r.source === "chefsire" ? "ChefSire" : "External"}</Badge>
-          {(r.dietTags || []).slice(0, 3).map((t) => (
-            <Badge key={t} variant="outline" className="capitalize">
-              {t}
-            </Badge>
-          ))}
-        </div>
-        {preview && <p className="text-sm text-muted-foreground mt-2 line-clamp-4">{preview}</p>}
-        <div className="pt-1">
-          <Button variant="outline" size="sm" onClick={() => onCardClick(r)} className="w-full">
-            View Full Recipe
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+type RecipeLoad =
+  | { kind: "random"; source: ContentSourceFilter }
+  | { kind: "search"; source: ContentSourceFilter; term: string; filters: RecipeSearchFilters };
 
 export default function RecipesListPage() {
   const [q, setQ] = React.useState("");
@@ -258,155 +40,259 @@ export default function RecipesListPage() {
   const [isFetchingNext, setIsFetchingNext] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [items, setItems] = React.useState<RecipeItem[]>([]);
-  const [selectedRecipe, setSelectedRecipe] = React.useState<RecipeItem | null>(null);
+  // What is on screen, for the next page's de-duplication (loadMore runs from an observer callback, outside the render). It is the
+  // authority, written at once by setItemsNow and appendFreshPage, never overwritten from a render's (possibly older) `items`.
+  const itemsRef = React.useRef<RecipeItem[]>([]);
+  const setItemsNow = (list: RecipeItem[]) => { itemsRef.current = list; setItems(list); };
+  const [selectedRecipe, setSelectedRecipe] = React.useState<{ recipe: RecipeItem; returnFocus: HTMLButtonElement | null } | null>(null);
   const [view, setView] = React.useState<"grid" | "list">("grid");
-  const [hasMore, setHasMore] = React.useState(true);
-  const [offset, setOffset] = React.useState(0); // used only for q-mode
+  // `hasMore` and `offset` are also kept in refs, set at the moment they are decided. `loadMore` runs from an observer built in an
+  // earlier render, and a stale copy of either let it ask again after the end (or repeat a page's offset) when the observer fired
+  // before the page re-rendered (recipe-browse-chefsire C5; it made C4 fail at random on CI, #1969).
+  const [hasMore, setHasMoreState] = React.useState(true);
+  const hasMoreRef = React.useRef(true);
+  const setHasMore = (value: boolean) => { hasMoreRef.current = value; setHasMoreState(value); };
+  const [offset, setOffsetState] = React.useState(0); // used only for the applied search
+  const offsetRef = React.useRef(0);
+  const setOffset = (value: number) => { offsetRef.current = value; setOffsetState(value); };
+  const [loadingLabel, setLoadingLabel] = React.useState("Loading recipes…");
+  const firstRequest = React.useRef<AbortController | null>(null);
+  const nextRequest = React.useRef<AbortController | null>(null);
+  const appliedLoad = React.useRef<RecipeLoad | null>(null);
+  const { state: filterState, setState: setFilterState, setQ: setFilterQuery } = useRecipesFilters();
+  const [, setLocation] = useLocation();
+  const addressSearch = useSearch();
+  const filterEffectArmed = React.useRef(false);
+
+  const activeFilters = React.useMemo(
+    () => ({
+      cuisines: filterState.cuisines,
+      ethnicities: filterState.ethnicities,
+      dietary: filterState.dietary,
+      mealTypes: filterState.mealTypes,
+    }),
+    [filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]
+  );
+
+  const hasStructuredFilters = hasRecipeSearchFilters(activeFilters);
+  // The bar describes the request that produced what is on screen, not the saved choices: "Random" (or any unfiltered load)
+  // shows unfiltered recipes, and must not sit under "Filtered by" while the choices are still saved for the filters page.
+  const [shownFilters, setShownFilters] = React.useState<RecipeSearchFilters | undefined>(undefined);
+  const appliedFilterLabels = describeRecipeSearchFilters(shownFilters);
 
   // initial load: read ?q=, run search or random
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const urlQuery = params.get("q");
-    const sourceFromUrl = params.get("source");
-    if (sourceFromUrl === "chefsire" || sourceFromUrl === "external" || sourceFromUrl === "all") {
-      setSourceFilter(sourceFromUrl);
-    }
+    const urlQuery = getQueryTermFromUrlSearch(window.location.search);
+    const source = getSourceFilterFromUrlParam(params.get("source"));
+
+    setSourceFilter(source);
+
     if (urlQuery) {
       setQ(urlQuery);
-      startNewSearch(urlQuery, (sourceFromUrl === "chefsire" || sourceFromUrl === "external" || sourceFromUrl === "all") ? sourceFromUrl : "all");
+      setFilterQuery(urlQuery);
+      startNewSearch(urlQuery, source);
     } else {
-      startRandom((sourceFromUrl === "chefsire" || sourceFromUrl === "external" || sourceFromUrl === "all") ? sourceFromUrl : "all"); // initial random
+      // The address is the search: arriving with none clears the saved one, or the filters page would bring back a search
+      // from an earlier visit and Apply would run it again (Greptile, #1893).
+      setFilterQuery("");
+      if (hasStructuredFilters) startNewSearch("", source);
+      else startDefault(source); // initial list
     }
+    return () => {
+      // Disarm the filter effect with the mount: React's StrictMode (development) unmounts and mounts again, and the second
+      // filter-effect run must be skipped like the first, or it starts a random load over the address's search.
+      filterEffectArmed.current = false;
+      firstRequest.current?.abort();
+      nextRequest.current?.abort();
+      firstRequest.current = null;
+      nextRequest.current = null;
+      appliedLoad.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- API helpers
-  async function fetchRandom(count = 24, source: ContentSourceFilter = sourceFilter) {
-    const params = new URLSearchParams();
-    params.set("count", String(count));
-    params.set("source", source);
-    const res = await fetch(`/api/recipes/random?${params.toString()}`);
-    const json = (await res.json()) as SearchResponse;
-    if (!res.ok || !("ok" in json) || json.ok === false) {
-      const msg = (json as any)?.error || (await res.text()) || `Request failed (${res.status})`;
-      throw new Error(msg);
-    }
-    return json.items || [];
-  }
+  // The address is the search, after arrival too. The header's search box (SearchAutocomplete) and Back/Forward change
+  // `?q=` and `?source=` while this page stays mounted, because `/recipes?q=a` and `/recipes?q=b` are the same route. Before
+  // this, the address said one search and the list showed another. The page's own box and source buttons write the address
+  // AND start their load, so an address that already matches the applied load is not loaded twice.
+  React.useEffect(() => {
+    const applied = appliedLoad.current;
+    if (!applied) return; // the mount effect above has not run yet, or was disarmed: it reads the address itself
+    const term = getQueryTermFromUrlSearch(addressSearch);
+    const source = getSourceFilterFromUrlParam(new URLSearchParams(addressSearch).get("source"));
+    const appliedTerm = applied.kind === "search" ? applied.term : "";
+    if (term === appliedTerm && source === applied.source) return;
+    setQ(term);
+    setFilterQuery(term);
+    setSourceFilter(source);
+    if (term || hasStructuredFilters) startNewSearch(term, source);
+    else startDefault(source);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressSearch]);
 
-  async function fetchSearch(term: string, pageOffset: number, pageSize = 24, source: ContentSourceFilter = sourceFilter) {
-    const params = new URLSearchParams();
-    params.set("q", term.trim());
-    params.set("pageSize", String(pageSize));
-    params.set("offset", String(pageOffset));
-    params.set("source", source);
-    const res = await fetch(`/api/recipes/search?${params.toString()}`);
-    const json = (await res.json()) as SearchResponse;
-    if (!res.ok || !("ok" in json) || json.ok === false) {
-      const msg = (json as any)?.error || (await res.text()) || `Request failed (${res.status})`;
-      throw new Error(msg);
+  // when advanced filters change on /recipes/filters and user comes back, re-run current mode safely
+  React.useEffect(() => {
+    // Skip only the mount-time run: the initial effect above already started the first request. Every later change restarts
+    // the load, even while a request is in flight, which startFirstPage aborts. Returning early while one was in flight let a
+    // "Clear filters" pressed before the filtered answer arrived show that filtered answer under no "Filtered by" bar.
+    if (!filterEffectArmed.current) {
+      filterEffectArmed.current = true;
+      return;
     }
-    return json.items || [];
-  }
 
-  // ---- mode runners
-  async function startRandom(source: ContentSourceFilter = sourceFilter) {
-    if (loading) return;
+    // Re-run the search that is applied, not the box: when the header opens a recipe it moves the address and clears the
+    // filters in one render, and the address effect above has already searched with both. `q` here is still the old term.
+    const applied = appliedLoad.current;
+    const term = applied ? (applied.kind === "search" ? applied.term : "") : q.trim();
+    const source = applied?.source ?? sourceFilter;
+    if (applied?.kind === "search" && applied.term === term && sameRecipeSearchFilters(applied.filters, activeFilters)) return;
+    if (applied?.kind === "random" && !term && !hasStructuredFilters) return;
+
+    if (term || hasStructuredFilters) {
+      startNewSearch(term, source);
+    } else {
+      // "Clear filters" with no search: the filtered results on screen no longer match, so show the default list again.
+      startDefault(source);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasStructuredFilters, filterState.cuisines, filterState.ethnicities, filterState.dietary, filterState.mealTypes]);
+
+  // A new explicit request supersedes any older load, including the default random
+  // list and pagination. An aborted or late response cannot replace newer results.
+  async function startFirstPage(intent: RecipeLoad) {
+    const controller = new AbortController();
+    firstRequest.current?.abort();
+    nextRequest.current?.abort();
+    firstRequest.current = controller;
+    nextRequest.current = null;
+    appliedLoad.current = intent;
+    setShownFilters(intent.kind === "search" ? intent.filters : undefined);
+    setLoadingLabel(intent.kind === "search"
+      ? (intent.term ? `Searching for “${intent.term}”…` : "Searching recipes…")
+      : "Loading recipes…");
     setLoading(true);
+    setIsFetchingNext(false);
     setErr(null);
-    setItems([]);
+    setItemsNow([]);
     setHasMore(true);
     setOffset(0);
+    const isCurrent = () => firstRequest.current === controller && !controller.signal.aborted;
     try {
-      const first = await fetchRandom(24, source);
-      setItems(first);
-      // always allow more in random mode (you can cap if you want)
-      setHasMore(true);
+      const first = intent.kind === "random"
+        ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
+        : await fetchSearchRecipes({
+            term: intent.term,
+            pageOffset: 0,
+            pageSize: DEFAULT_PAGE_SIZE,
+            source: intent.source,
+            filters: intent.filters,
+            signal: controller.signal,
+          });
+      if (!isCurrent()) return;
+      setItemsNow(uniqueById(first));
+      // A random page from the provider has more behind it. ChefSire's own random sample does not: it is at most one page of the
+      // visible recipes, so asking again only shuffles the same ones (and appended them again, as duplicates, without end).
+      setHasMore(intent.kind === "random" ? intent.source !== "chefsire" : first.length === DEFAULT_PAGE_SIZE);
+      if (intent.kind === "search") setOffset(first.length);
     } catch (e: any) {
+      if (!isCurrent()) return;
       setErr(e?.message || "Something went wrong");
-      setItems([]);
+      setItemsNow([]);
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        firstRequest.current = null;
+        setLoading(false);
+      }
     }
   }
 
-  async function startNewSearch(term: string, source: ContentSourceFilter = sourceFilter) {
-    if (loading) return;
-    setLoading(true);
-    setErr(null);
-    setItems([]);
-    setHasMore(true);
-    setOffset(0);
-    try {
-      const first = await fetchSearch(term, 0, 24, source);
-      setItems(first);
-      setOffset(first.length);
-      setHasMore(first.length === 24);
-    } catch (e: any) {
-      setErr(e?.message || "Something went wrong");
-      setItems([]);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-    }
+  function startRandom(source: ContentSourceFilter = sourceFilter) {
+    return startFirstPage({ kind: "random", source });
+  }
+
+  // The list shown with no search and no filter. With every source, or the provider's, that is the random page it always was. With
+  // ChefSire's own recipes only it is the finite list: every recipe the viewer may see, in one order, a page at a time, to its end
+  // (GPT, #1536, 2026-12-26 03:38 ET). "Random" still gives a random sample of them.
+  function startDefault(source: ContentSourceFilter = sourceFilter) {
+    if (source === "chefsire") return startNewSearch("", source);
+    return startRandom(source);
+  }
+
+  function startNewSearch(term: string, source: ContentSourceFilter = sourceFilter) {
+    return startFirstPage({ kind: "search", source, term: term.trim(), filters: activeFilters });
   }
 
   async function loadMore() {
-    if (isFetchingNext || loading || !hasMore) return;
-    // RANDOM mode (no q) => just fetch another random page, append
-    if (!q.trim()) {
-      try {
-        setIsFetchingNext(true);
-        const next = await fetchRandom(24, sourceFilter);
-        setItems((prev) => [...prev, ...next]);
-        // keep hasMore true for endless random; cap if desired
-      } catch (e: any) {
-        setErr(e?.message || "Something went wrong");
-      } finally {
+    const intent = appliedLoad.current;
+    if (loading || !hasMoreRef.current || firstRequest.current || nextRequest.current || !intent) return;
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    setIsFetchingNext(true);
+    const isCurrent = () => nextRequest.current === controller
+      && appliedLoad.current === intent && !controller.signal.aborted;
+    try {
+      const next = intent.kind === "random"
+        ? await fetchRandomRecipes({ count: DEFAULT_PAGE_SIZE, source: intent.source, signal: controller.signal })
+        : await fetchSearchRecipes({
+            term: intent.term,
+            pageOffset: offsetRef.current,
+            pageSize: DEFAULT_PAGE_SIZE,
+            source: intent.source,
+            filters: intent.filters,
+            signal: controller.signal,
+          });
+      if (!isCurrent()) return;
+      const fresh = appendFreshPage(itemsRef, next);
+      setItems(itemsRef.current);
+      if (intent.kind === "search") {
+        setOffset(offsetRef.current + next.length);
+        setHasMore(next.length === DEFAULT_PAGE_SIZE);
+      } else if (!fresh.length) {
+        // A random page that brings nothing new is the end: the provider (or ChefSire's own recipes, with the provider off) has no
+        // more to give, and asking again would repeat the same request without end.
+        setHasMore(false);
+      }
+    } catch (e: any) {
+      if (isCurrent()) setErr(e?.message || "Something went wrong");
+    } finally {
+      if (isCurrent()) {
+        nextRequest.current = null;
         setIsFetchingNext(false);
       }
-      return;
-    }
-    // SEARCH mode => use offset pagination
-    try {
-      setIsFetchingNext(true);
-      const next = await fetchSearch(q, offset, 24, sourceFilter);
-      setItems((prev) => [...prev, ...next]);
-      setOffset((prev) => prev + next.length);
-      setHasMore(next.length === 24);
-    } catch (e: any) {
-      setErr(e?.message || "Something went wrong");
-    } finally {
-      setIsFetchingNext(false);
     }
   }
 
-  // ---- IntersectionObserver sentinel
-  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
-  React.useEffect(() => {
-    if (!sentinelRef.current) return;
-    const node = sentinelRef.current;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry.isIntersecting) {
-          // defer to next tick so layout settles after append
-          Promise.resolve().then(loadMore);
-        }
-      },
-      { root: null, rootMargin: "1200px 0px", threshold: 0 }
-    );
-    obs.observe(node);
-    return () => obs.disconnect();
-    // Include only flags that change the fetchability, not offset (random ignores offset)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasMore, loading, isFetchingNext, q, sourceFilter]);
+  const sentinelRef = useInfiniteScrollSentinel(loadMore, [hasMore, loading, isFetchingNext, offset]);
 
   // ---- Handlers
   const handleSearchClick = () => {
+    setFilterQuery(q);
+    // The address holds the applied search, so Back, reload and the filters page's Apply all agree with what is shown.
+    setLocation(recipesListHref(q, sourceFilter), { replace: true });
     if (q.trim()) startNewSearch(q);
-    else startRandom();
+    else if (hasStructuredFilters) startNewSearch("");
+    else startDefault();
+  };
+
+  // "Random" shows unfiltered recipes, so the search goes from the box and the address with it. Before, the address kept the
+  // old `?q=`: a header search for that same term then changed nothing, and Back did not bring the search back.
+  const handleRandom = () => {
+    setQ("");
+    setFilterQuery("");
+    setLocation(recipesListHref("", sourceFilter), { replace: true });
+    startRandom();
+  };
+
+  const handleSourceChange = (source: ContentSourceFilter) => {
+    setSourceFilter(source);
+    setLocation(recipesListHref(q, source), { replace: true });
+    if (q.trim() || hasStructuredFilters) {
+      startNewSearch(q, source);
+    } else {
+      startDefault(source);
+    }
   };
 
   return (
@@ -428,68 +314,49 @@ export default function RecipesListPage() {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-col sm:flex-row items-start sm:items-center gap-2">
-        <Input
-          placeholder="Search recipes…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSearchClick()}
-          className="flex-1 max-w-md"
-          aria-label="Search recipes"
-        />
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button onClick={handleSearchClick}>Search</Button>
-          <Button variant="ghost" onClick={() => startRandom()}>Random</Button>
-          <Link href="/recipes/filters">
-            <Button variant="ghost" className="whitespace-nowrap">Advanced filters</Button>
-          </Link>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-sm text-muted-foreground">Source:</span>
-          {(["all", "chefsire", "external"] as ContentSourceFilter[]).map((source) => (
-            <Button
-              key={source}
-              size="sm"
-              variant={sourceFilter === source ? "default" : "outline"}
-              onClick={() => {
-                setSourceFilter(source);
-                if (q.trim()) {
-                  startNewSearch(q, source);
-                } else {
-                  startRandom(source);
-                }
-              }}
-            >
-              {CONTENT_SOURCE_LABELS[source]}
-            </Button>
-          ))}
-        </div>
-      </div>
+      <RecipesToolbar
+        q={q}
+        sourceFilter={sourceFilter}
+        onQueryChange={(nextQ) => {
+          setQ(nextQ);
+          setFilterQuery(nextQ);
+        }}
+        onSearch={handleSearchClick}
+        onRandom={handleRandom}
+        onSourceChange={handleSourceChange}
+      />
 
-      {loading && items.length === 0 ? (
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading recipes…
-        </div>
-      ) : err ? (
-        <div className="text-destructive">Error: {err}</div>
-      ) : items.length === 0 ? (
-        <div className="text-muted-foreground">No recipes found. Try a different search or click Random.</div>
-      ) : view === "grid" ? (
-        <div className="grid gap-4 grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {items.map((r) => (
-            <RecipeCard key={r.id} r={r} onCardClick={setSelectedRecipe} />
+      {appliedFilterLabels.length > 0 ? (
+        <div
+          data-testid="recipes-applied-filters"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+        >
+          <span className="font-medium">Filtered by</span>
+          {appliedFilterLabels.map((label) => (
+            <span key={label} className="rounded-full border bg-background px-2 py-0.5">
+              {label}
+            </span>
           ))}
+          <button
+            type="button"
+            className="ml-auto text-xs underline text-muted-foreground"
+            onClick={() =>
+              setFilterState((s) => ({ ...s, cuisines: [], ethnicities: [], dietary: [], mealTypes: [] }))
+            }
+          >
+            Clear filters
+          </button>
         </div>
-      ) : (
-        <div className="space-y-4">
-          {items.map((r) => (
-            <div key={r.id} className="w-full">
-              <RecipeCard r={r} onCardClick={setSelectedRecipe} />
-            </div>
-          ))}
-        </div>
-      )}
+      ) : null}
+
+      <RecipesResults
+        loading={loading}
+        loadingLabel={loadingLabel}
+        err={err}
+        items={items}
+        view={view}
+        onCardClick={(recipe, returnFocus) => setSelectedRecipe({ recipe, returnFocus })}
+      />
 
       {/* Sentinel for infinite scroll */}
       <div ref={sentinelRef} className="h-10" />
@@ -502,11 +369,11 @@ export default function RecipesListPage() {
       ) : null}
 
       {/* No more results (for search mode) */}
-      {!q.trim() ? null : !hasMore && items.length > 0 ? (
+      {appliedLoad.current?.kind === "search" && !hasMore && items.length > 0 ? (
         <div className="text-center py-8 text-muted-foreground">No more recipes to load</div>
       ) : null}
 
-      <RecipeModal r={selectedRecipe} isOpen={!!selectedRecipe} onClose={() => setSelectedRecipe(null)} />
+      <RecipeModal r={selectedRecipe?.recipe ?? null} returnFocus={selectedRecipe?.returnFocus ?? null} isOpen={!!selectedRecipe} onClose={() => setSelectedRecipe(null)} />
     </div>
   );
 }

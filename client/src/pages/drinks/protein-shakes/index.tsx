@@ -17,6 +17,7 @@ import {
 import UniversalSearch from '@/components/UniversalSearch';
 import { useDrinks } from '@/contexts/DrinksContext';
 import { otherDrinkHubs } from '../data/detoxes';
+import { sortByName } from '@/lib/sort-by-name';
 
 type Params = { params?: Record<string, string> };
 
@@ -212,6 +213,8 @@ const proteinSubcategories = [
   }
 ];
 
+const sortedProteinSubcategories = sortByName(proteinSubcategories);
+
 export default function ProteinShakesPage({ params }: Params) {
   const { 
     userProgress, 
@@ -374,7 +377,7 @@ export default function ProteinShakesPage({ params }: Params) {
             Explore Other Drink Categories
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {otherDrinkHubs.filter(hub => hub.id !== 'protein-shakes').map((hub) => {
+            {[...otherDrinkHubs].filter((hub) => hub.id !== 'protein-shakes').sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
               const Icon = hub.icon;
               return (
                 <Link key={hub.id} href={hub.route}>
@@ -417,7 +420,7 @@ export default function ProteinShakesPage({ params }: Params) {
           Browse Protein Types
         </h2>
         <div className="grid md:grid-cols-3 gap-6">
-          {proteinSubcategories.map((category) => {
+          {sortedProteinSubcategories.map((category) => {
             const Icon = category.icon;
             return (
               <Link key={category.id} href={category.route}>
@@ -438,14 +441,6 @@ export default function ProteinShakesPage({ params }: Params) {
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                    {category.trending && (
-                      <div className="absolute top-3 left-3">
-                        <Badge className="bg-orange-500 text-white border-0">
-                          <TrendingUp className="h-3 w-3 mr-1" />
-                          Trending
-                        </Badge>
-                      </div>
-                    )}
 
                     {category.featured && (
                       <div className="absolute top-3 left-3">
@@ -472,7 +467,7 @@ export default function ProteinShakesPage({ params }: Params) {
                   </CardHeader>
 
                   <CardContent>
-                    <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="grid grid-cols-2 gap-3 mb-4">
                       <div className="text-center">
                         <div className="flex items-center justify-center gap-1 mb-1">
                           <Flame className="h-4 w-4 text-orange-500" />
@@ -487,14 +482,6 @@ export default function ProteinShakesPage({ params }: Params) {
                           <span className="text-sm font-bold">{category.avgTime}</span>
                         </div>
                         <div className="text-xs text-gray-500">Prep Time</div>
-                      </div>
-
-                      <div className="text-center">
-                        <div className="flex items-center justify-center gap-1 mb-1">
-                          <Trophy className="h-4 w-4 text-yellow-500" />
-                          <span className="text-sm font-bold">4.8</span>
-                        </div>
-                        <div className="text-xs text-gray-500">Rating</div>
                       </div>
                     </div>
 
@@ -874,13 +861,7 @@ export default function ProteinShakesPage({ params }: Params) {
                       <Heart className={`h-4 w-4 ${isFavorite(recipe.id) ? 'fill-red-500 text-red-500' : ''}`} />
                     </Button>
                   </div>
-                  <div className="flex items-center gap-2 mb-3">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 fill-yellow-400 text-yellow-400" />
-                      <span className="text-sm">{recipe.rating}</span>
-                    </div>
-                    <span className="text-sm text-muted-foreground">({recipe.reviews} reviews)</span>
-                  </div>
+                  <span />
                   <div className="grid grid-cols-3 gap-2 text-center mb-3">
                     <div>
                       <div className="font-bold text-blue-600">{recipe.protein}g</div>

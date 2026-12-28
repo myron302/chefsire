@@ -17,6 +17,7 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { teaDrinks } from '@/data/drinks/caffeinated/tea';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -83,193 +84,6 @@ const parseIngredient = (ingredient: string): Measured => {
 };
 
 // Tea drinks data
-export const teaDrinks = [
-  {
-    id: 'classic-green-tea',
-    name: 'Classic Green Tea',
-    description: 'Pure and refreshing green tea',
-    ingredients: [
-      '1 green tea bag',
-      '2 cup hot water',
-      '1 tsp honey',
-      '1 lemon wedge'
-    ],
-    benefits: ['Antioxidants', 'Metabolism boost', 'Mental clarity', 'Natural energy'],
-    nutrition: { calories: 25, protein: 0, carbs: 6, fiber: 0, sugar: 6, added_sugar: 6 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.8,
-    reviews: 1156,
-    drinkType: 'Green Tea',
-    caffeineLevel: 'Medium',
-    featured: true,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 0.50
-  },
-  {
-    id: 'earl-grey-tea',
-    name: 'Earl Grey Tea',
-    description: 'Bergamot-infused black tea',
-    ingredients: [
-      '1 Earl Grey tea bag',
-      '2 cup hot water',
-      '1 tbsp milk',
-      '1 tsp sugar'
-    ],
-    benefits: ['Energy boost', 'Focus', 'Classic flavor', 'Stress relief'],
-    nutrition: { calories: 30, protein: 1, carbs: 7, fiber: 0, sugar: 7, added_sugar: 4 },
-    difficulty: 'Easy',
-    prepTime: 4,
-    rating: 4.7,
-    reviews: 892,
-    drinkType: 'Black Tea',
-    caffeineLevel: 'High',
-    featured: false,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 0.60
-  },
-  {
-    id: 'chamomile-tea',
-    name: 'Chamomile Tea',
-    description: 'Calming herbal tea for relaxation',
-    ingredients: [
-      '1 chamomile tea bag',
-      '2 cup hot water',
-      '1 tsp honey',
-      '½ lemon'
-    ],
-    benefits: ['Relaxation', 'Sleep aid', 'Stress relief', 'Caffeine-free'],
-    nutrition: { calories: 20, protein: 0, carbs: 5, fiber: 0, sugar: 5, added_sugar: 5 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 734,
-    drinkType: 'Herbal',
-    caffeineLevel: 'None',
-    featured: true,
-    trending: false,
-    bestTime: 'Evening',
-    estimatedCost: 0.70
-  },
-  {
-    id: 'jasmine-tea',
-    name: 'Jasmine Tea',
-    description: 'Fragrant floral green tea',
-    ingredients: [
-      '1 jasmine tea bag',
-      '2 cup hot water',
-      '½ tsp honey',
-      '1 mint sprig'
-    ],
-    benefits: ['Aromatic', 'Antioxidants', 'Mood lifting', 'Gentle energy'],
-    nutrition: { calories: 15, protein: 0, carbs: 4, fiber: 0, sugar: 3, added_sugar: 3 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.5,
-    reviews: 567,
-    drinkType: 'Green Tea',
-    caffeineLevel: 'Medium',
-    featured: false,
-    trending: false,
-    bestTime: 'Afternoon',
-    estimatedCost: 0.80
-  },
-  {
-    id: 'chai-tea-latte',
-    name: 'Chai Tea Latte',
-    description: 'Spiced tea with steamed milk',
-    ingredients: [
-      '1 chai tea bag',
-      '1 cup hot water',
-      '1 cup steamed milk',
-      '2 tbsp honey',
-      '¼ tsp cinnamon'
-    ],
-    benefits: ['Spiced flavor', 'Warming', 'Energy boost', 'Comforting'],
-    nutrition: { calories: 180, protein: 8, carbs: 32, fiber: 0, sugar: 30, added_sugar: 24 },
-    difficulty: 'Easy',
-    prepTime: 5,
-    rating: 4.9,
-    reviews: 1423,
-    drinkType: 'Chai',
-    caffeineLevel: 'Medium',
-    featured: true,
-    trending: true,
-    bestTime: 'Afternoon',
-    estimatedCost: 1.50
-  },
-  {
-    id: 'peppermint-tea',
-    name: 'Peppermint Tea',
-    description: 'Refreshing minty herbal tea',
-    ingredients: [
-      '1 peppermint tea bag',
-      '2 cup hot water',
-      '1 tsp honey',
-      '1 mint sprig'
-    ],
-    benefits: ['Digestive aid', 'Refreshing', 'Caffeine-free', 'Soothing'],
-    nutrition: { calories: 20, protein: 0, carbs: 5, fiber: 0, sugar: 5, added_sugar: 5 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.4,
-    reviews: 498,
-    drinkType: 'Herbal',
-    caffeineLevel: 'None',
-    featured: false,
-    trending: false,
-    bestTime: 'Evening',
-    estimatedCost: 0.60
-  },
-  {
-    id: 'oolong-tea',
-    name: 'Oolong Tea',
-    description: 'Traditional semi-oxidized tea',
-    ingredients: [
-      '1 oolong tea bag',
-      '2 cup hot water',
-      '½ tsp honey'
-    ],
-    benefits: ['Metabolism', 'Weight management', 'Focus', 'Smooth flavor'],
-    nutrition: { calories: 15, protein: 0, carbs: 4, fiber: 0, sugar: 3, added_sugar: 3 },
-    difficulty: 'Easy',
-    prepTime: 4,
-    rating: 4.6,
-    reviews: 612,
-    drinkType: 'Oolong',
-    caffeineLevel: 'Medium',
-    featured: false,
-    trending: true,
-    bestTime: 'Afternoon',
-    estimatedCost: 0.90
-  },
-  {
-    id: 'english-breakfast-tea',
-    name: 'English Breakfast Tea',
-    description: 'Bold black tea blend',
-    ingredients: [
-      '1 English Breakfast tea bag',
-      '2 cup hot water',
-      '2 tbsp milk',
-      '1 tsp sugar'
-    ],
-    benefits: ['Strong flavor', 'Morning energy', 'Focus', 'Classic blend'],
-    nutrition: { calories: 35, protein: 1, carbs: 8, fiber: 0, sugar: 8, added_sugar: 4 },
-    difficulty: 'Easy',
-    prepTime: 4,
-    rating: 4.7,
-    reviews: 987,
-    drinkType: 'Black Tea',
-    caffeineLevel: 'High',
-    featured: false,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 0.60
-  }
-];
-
 const teaTypes = [
   {
     id: 'green-tea',
@@ -371,8 +185,8 @@ export default function TeaPage() {
   const [selectedBenefit, setSelectedBenefit] = useState('');
   const [maxCalories, setMaxCalories] = useState<number | 'all'>('all');
   const [onlyNaturalSweetener, setOnlyNaturalSweetener] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'cost' | 'calories'>('rating');
-  const [activeTab, setActiveTab] = useState<'browse'|'drink-types'|'benefits'|'featured'|'trending'>('browse');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'cost' | 'calories'>('name');
+  const [activeTab, setActiveTab] = useState<'browse'|'types'|'benefits'|'featured'|'trending'>('browse');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
   // RecipeKit state
@@ -441,6 +255,12 @@ export default function TeaPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -462,7 +282,7 @@ export default function TeaPage() {
       };
       addToRecentlyViewed(drinkData);
       incrementDrinksMade();
-      addPoints(20);
+      addPoints(25);
     }
     setShowKit(false);
     setSelectedRecipe(null);
@@ -481,7 +301,7 @@ export default function TeaPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.nutrition.protein || 0) - (a.nutrition.protein || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
@@ -608,7 +428,7 @@ export default function TeaPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -632,7 +452,7 @@ export default function TeaPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Drinks</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {allCaffeinatedSubcategories.map((subcategory) => {
+              {[...allCaffeinatedSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -691,12 +511,6 @@ export default function TeaPage() {
           </Card>
           <Card>
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-green-400">4.7★</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-green-400">{teaDrinks.length}</div>
               <div className="text-sm text-gray-600">Recipes</div>
             </CardContent>
@@ -707,7 +521,7 @@ export default function TeaPage() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 bg-gray-100 rounded-lg p-1">
           {[
             { id: 'browse', label: 'Browse All', icon: Search },
-            { id: 'drink-types', label: 'Tea Types', icon: Leaf },
+            { id: 'types', label: 'Drink Types', icon: Leaf },
             { id: 'benefits', label: 'Benefits', icon: Heart },
             { id: 'featured', label: 'Featured', icon: Star },
             { id: 'trending', label: 'Trending', icon: Zap }
@@ -794,7 +608,7 @@ export default function TeaPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="protein">Sort by Protein</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -843,7 +657,7 @@ export default function TeaPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-green-100 text-green-600 border-green-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.caffeineLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -866,11 +680,7 @@ export default function TeaPage() {
 
                       {/* RATING & DIFFICULTY - Immediately above recipe card */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -1010,7 +820,7 @@ export default function TeaPage() {
                           onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                         >
                           <Leaf className="h-4 w-4 mr-2" />
-                          Make Tea (+20 XP)
+                          Open Recipe (+20 XP)
                         </Button>
                       </div>
                     </CardContent>
@@ -1022,7 +832,7 @@ export default function TeaPage() {
         )}
 
         {/* Tea Types Tab */}
-        {activeTab === 'drink-types' && (
+        {activeTab === 'types' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {teaTypes.map(type => {
               const Icon = type.icon;
@@ -1045,18 +855,6 @@ export default function TeaPage() {
                     <Button className="w-full bg-green-400 hover:bg-green-500 text-white" onClick={() => setActiveTab('browse')}>
                       Explore {type.name}
                     </Button>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );
@@ -1115,7 +913,7 @@ export default function TeaPage() {
                     onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                   >
                     <Leaf className="h-4 w-4 mr-2" />
-                    Make This Tea
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>

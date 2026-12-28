@@ -1,5 +1,6 @@
 // client/src/pages/dm/InboxPage.tsx
 import * as React from "react";
+import { dmErrorMessage } from "@/lib/dmError";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -60,7 +61,7 @@ async function startThread(toUsername: string): Promise<{ threadId: string }> {
     credentials: "include",
     body: JSON.stringify({ participantIds: [user.id] }),
   });
-  if (!r.ok) throw new Error(`Failed to create thread (${r.status})`);
+  if (!r.ok) throw new Error(await dmErrorMessage(r, `Failed to create thread (${r.status})`));
   return r.json();
 }
 
@@ -120,7 +121,7 @@ function ThreadRow({ thread, meId }: { thread: DMThread; meId?: string }) {
 }
 
 export default function DMInboxPage() {
-  const { user } = useUser();
+  const { user, loading: authLoading } = useUser();
   const meId = user?.id;
   const qc = useQueryClient();
   const [location, setLocation] = useLocation();
@@ -130,8 +131,10 @@ export default function DMInboxPage() {
   const newUsername = urlParams.get("new") || "";
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["dm", "threads"],
+    // Scoped to the signed-in user; signed-out visitors get a sign-in prompt instead of a 401 error.
+    queryKey: ["dm", "threads", meId],
     queryFn: fetchThreads,
+    enabled: Boolean(meId),
   });
 
   const [toUsername, setToUsername] = React.useState(newUsername);
@@ -268,6 +271,16 @@ export default function DMInboxPage() {
 
     // Otherwise, open suggestions.
     setShowSearchSuggestions(true);
+  }
+
+  if (!authLoading && !user) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12 text-center">
+        <h1 className="text-2xl font-bold mb-2">Royal Table Talk</h1>
+        <p className="mb-4 text-gray-600">Sign in to read and send messages.</p>
+        <Link href={`/login?next=${encodeURIComponent("/messages")}`} className="underline font-medium">Sign in</Link>
+      </div>
+    );
   }
 
   return (

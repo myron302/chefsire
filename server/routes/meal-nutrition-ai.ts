@@ -1,21 +1,18 @@
 // server/routes/meal-nutrition-ai.ts
 import { Router, type Request, type Response } from "express";
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { openAIClient } from "../lib/outbound-clients";
 import { requireAuth } from "../middleware";
 
 const router = Router();
 
 // ── Debug route — visit /api/meal-planner/ai/debug-status ────────────────────
-// Use this to confirm the key is loaded in production Plesk environment
+// Says only whether the key is loaded (the server's boot log says the same). It is public, so it must not answer any part of
+// the key, the environment or the server's directory: it used to answer the key's first 7 characters, NODE_ENV and cwd to
+// anyone who asked (2026-12-27, `…KhTBgx`). meal-nutrition-ai-debug-status.test.ts holds it to this.
 router.get("/ai/debug-status", (_req: Request, res: Response) => {
   const key = process.env.OPENAI_API_KEY;
-  res.json({
-    hasKey: !!key,
-    keyPrefix: key ? key.substring(0, 7) + "..." : "not set",
-    nodeEnv: process.env.NODE_ENV || "not set",
-    cwd: process.cwd(),
-    timestamp: new Date().toISOString(),
-  });
+  res.json({ hasKey: Boolean(key && key.trim() !== "") });
 });
 
 function getOpenAI(): OpenAI | null {
@@ -24,7 +21,7 @@ function getOpenAI(): OpenAI | null {
     console.warn("[meal-nutrition-ai] OPENAI_API_KEY is missing — using fallback data");
     return null;
   }
-  return new OpenAI({ apiKey: key.trim() });
+  return openAIClient(key.trim());
 }
 
 // POST /api/meal-planner/ai/nutrition-lookup
@@ -39,7 +36,6 @@ router.post("/ai/nutrition-lookup", requireAuth, async (req: Request, res: Respo
 
   if (!client) {
     const fallback = buildFallbackNutrition(mealName);
-    console.log(`[meal-nutrition-ai] fallback for "${mealName}":`, JSON.stringify(fallback));
     return res.json(fallback);
   }
 
@@ -49,7 +45,6 @@ Return ONLY a JSON object, no markdown, no extra text:
 {"calories":number,"protein":number,"carbs":number,"fat":number,"fiber":number,"sugar":number,"servingSize":string}`;
 
   try {
-    console.log(`[meal-nutrition-ai] OpenAI lookup for: "${mealName}"`);
     const completion = await client.chat.completions.create({
       model: "gpt-4o-mini",
       temperature: 0.2,
@@ -61,7 +56,6 @@ Return ONLY a JSON object, no markdown, no extra text:
     });
 
     const raw = completion.choices?.[0]?.message?.content?.trim() || "{}";
-    console.log(`[meal-nutrition-ai] raw response: ${raw}`);
     const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
     const parsed = JSON.parse(cleaned);
 
@@ -75,7 +69,6 @@ Return ONLY a JSON object, no markdown, no extra text:
       servingSize: String(parsed.servingSize || serving),
     };
 
-    console.log(`[meal-nutrition-ai] sending nutrition:`, JSON.stringify(nutrition));
     return res.json(nutrition);
   } catch (err: any) {
     console.error("[meal-nutrition-ai] OpenAI error:", err?.message || String(err));

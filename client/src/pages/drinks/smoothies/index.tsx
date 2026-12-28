@@ -16,6 +16,10 @@ import {
 import UniversalSearch from '@/components/UniversalSearch';
 import { useDrinks } from '@/contexts/DrinksContext';
 import { otherDrinkHubs } from '../data/detoxes';
+import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { getCanonicalFirstPath } from '@/lib/recipe-interactions';
+import { smoothieBuilderPayload, smoothiePremadePayload } from '../custom-drink-payload';
+import { sortByName } from '@/lib/sort-by-name';
 
 const smoothieSubcategories = [
   {
@@ -181,6 +185,8 @@ const workoutGoals = [
   { id: 'recovery', name: 'Recovery', icon: '😌', color: 'bg-pink-500', focus: 'antioxidants' }
 ];
 
+const sortedSmoothieSubcategories = sortByName(smoothieSubcategories);
+
 const premadeRecipes = [
   {
     id: 1,
@@ -298,25 +304,10 @@ export default function SmoothiesPage() {
   const createSmoothie = async () => {
     if (customSmoothie.ingredients.length >= 3) {
       try {
-        const response = await fetch('/api/custom-drinks', {
+        const response = await fetch('/api/drinks/custom-drinks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: `Custom ${selectedGoal.name} Smoothie`,
-            category: 'smoothies',
-            drinkType: selectedGoal.id,
-            ingredients: customSmoothie.ingredients,
-            calories: Math.round(customSmoothie.calories),
-            protein: Math.round(customSmoothie.protein * 10) / 10,
-            carbs: Math.round(customSmoothie.carbs * 10) / 10,
-            fiber: Math.round(customSmoothie.fiber * 10) / 10,
-            fat: 2,
-            fitnessGoal: selectedGoal.name,
-            difficulty: 'Custom',
-            prepTime: 5,
-            rating: 5,
-            isPublic: false
-          })
+          body: JSON.stringify(smoothieBuilderPayload(selectedGoal, customSmoothie))
         });
 
         if (!response.ok) {
@@ -350,33 +341,10 @@ export default function SmoothiesPage() {
 
   const makePremadeRecipe = async (recipe) => {
     try {
-      const response = await fetch('/api/custom-drinks', {
+      const response = await fetch('/api/drinks/custom-drinks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: recipe.name,
-          category: 'smoothies',
-          drinkType: recipe.workoutType,
-          ingredients: recipe.ingredients.map(name => ({
-            name,
-            category: 'ingredient',
-            calories: 0,
-            protein: 0,
-            carbs: 0,
-            fiber: 0,
-            icon: '🥤'
-          })),
-          calories: recipe.calories,
-          protein: recipe.protein,
-          carbs: Math.round(recipe.calories * 0.6 / 4),
-          fiber: 2,
-          fat: 3,
-          fitnessGoal: recipe.workoutType,
-          difficulty: recipe.difficulty,
-          prepTime: parseInt(recipe.time),
-          rating: recipe.rating,
-          isPublic: false
-        })
+        body: JSON.stringify(smoothiePremadePayload(recipe))
       });
 
       if (!response.ok) {
@@ -599,7 +567,7 @@ export default function SmoothiesPage() {
               Explore Other Drink Categories
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {otherDrinkHubs.filter(hub => hub.id !== 'smoothies').map((hub) => {
+              {[...otherDrinkHubs].filter((hub) => hub.id !== 'smoothies').sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -642,7 +610,7 @@ export default function SmoothiesPage() {
             Browse Smoothie Types
           </h2>
           <div className="grid md:grid-cols-3 gap-6">
-            {smoothieSubcategories.map((category) => (
+            {sortedSmoothieSubcategories.map((category) => (
               <Link key={category.id} href={category.route}>
                 <Card
                   className={`cursor-pointer transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 ${category.borderColor} overflow-hidden`}
@@ -662,12 +630,6 @@ export default function SmoothiesPage() {
                     ) : null}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                     <div className="absolute top-3 left-3 flex gap-2">
-                      {category.trending && (
-                        <Badge className="bg-red-500 text-white text-xs">
-                          <Flame className="h-3 w-3 mr-1" />
-                          Trending
-                        </Badge>
-                      )}
                       {category.featured && (
                         <Badge className="bg-yellow-500 text-white text-xs">
                           <Star className="h-3 w-3 mr-1" />
@@ -691,7 +653,7 @@ export default function SmoothiesPage() {
                   </CardHeader>
 
                   <CardContent>
-                    <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="grid grid-cols-2 gap-3 mb-4">
                       <div className="text-center">
                         <div className="flex items-center justify-center gap-1 mb-1">
                           <Flame className="h-4 w-4 text-orange-500" />
@@ -706,14 +668,6 @@ export default function SmoothiesPage() {
                           <span className="text-sm font-bold">{category.avgTime}</span>
                         </div>
                         <div className="text-xs text-gray-500">Prep Time</div>
-                      </div>
-
-                      <div className="text-center">
-                        <div className="flex items-center justify-center gap-1 mb-1">
-                          <Trophy className="h-4 w-4 text-yellow-500" />
-                          <span className="text-sm font-bold">4.8</span>
-                        </div>
-                        <div className="text-xs text-gray-500">Rating</div>
                       </div>
                     </div>
 
@@ -741,7 +695,7 @@ export default function SmoothiesPage() {
                 <div className="flex items-center gap-4 text-sm">
                   <span className="flex items-center gap-1">
                     <Users className="w-4 h-4" />
-                    {dailyChallenge.participants.toLocaleString()} participating
+                    {Number(dailyChallenge.participants ?? 0).toLocaleString()} participating
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-4 h-4" />
@@ -1009,20 +963,34 @@ export default function SmoothiesPage() {
                   Popular Smoothie Recipes
                 </h3>
                 <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {premadeRecipes.map((recipe) => (
-                    <Card key={recipe.id} className="overflow-hidden hover:shadow-xl transition-shadow">
+                  {premadeRecipes.map((recipe) => {
+                    const targetPath = getCanonicalFirstPath({
+                      recipeName: recipe.name,
+                      fallbackPath: `/drinks/recipe/${encodeURIComponent(recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))}`,
+                      resolveCanonicalSlug: resolveCanonicalDrinkSlug,
+                      recipeBasePath: '/drinks/recipe',
+                    });
+
+                    return (
+                    <Card
+                      key={recipe.id}
+                      className="overflow-hidden hover:shadow-xl transition-shadow cursor-pointer"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => { window.location.href = targetPath; }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          window.location.href = targetPath;
+                        }
+                      }}
+                    >
                       <div className="relative h-48">
                         <img
                           src={recipe.image}
                           alt={recipe.name}
                           className="w-full h-full object-cover"
                         />
-                        <div className="absolute top-3 right-3">
-                          <Badge className="bg-white text-gray-900">
-                            <Star className="w-3 h-3 mr-1 text-yellow-400 fill-current" />
-                            {recipe.rating}
-                          </Badge>
-                        </div>
                       </div>
                       
                       <CardContent className="p-4">
@@ -1065,16 +1033,30 @@ export default function SmoothiesPage() {
                           </div>
                         </div>
 
-                        <Button
-                          className="w-full bg-gradient-to-r from-purple-600 to-pink-600"
-                          onClick={() => makePremadeRecipe(recipe)}
-                        >
-                          <Sparkles className="w-4 h-4 mr-2" />
-                          Make It
-                        </Button>
+                        <div className="pt-2 border-t flex gap-2">
+                          <Button
+                            className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              window.location.href = targetPath;
+                            }}
+                          >
+                            <Sparkles className="w-4 h-4 mr-2" />
+                            Open Recipe
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              makePremadeRecipe(recipe);
+                            }}
+                          >
+                            +100 XP
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
-                  ))}
+                  )})}
                 </div>
               </CardContent>
             </Card>

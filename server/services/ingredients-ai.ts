@@ -1,3 +1,4 @@
+import { outboundSignal } from "../lib/outbound-timeout";
 // server/services/recipes-service.ts
 // ESM module. Works with Node 18+ (global fetch) and your esbuild setup.
 // Route imports it like: import { searchRecipes } from "../services/recipes-service";
@@ -135,7 +136,7 @@ async function mealDbSearch(q?: string): Promise<RecipeItem[]> {
       ? `${base}/search.php?s=${encodeURIComponent(q.trim())}`
       : `${base}/search.php?f=c`; // give some results by default
 
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: outboundSignal() });
     if (!res.ok) throw new Error(`TheMealDB HTTP ${res.status}`);
     const data = await res.json();
 
@@ -192,7 +193,7 @@ async function spoonacularSearch(q?: string): Promise<RecipeItem[]> {
     const url = `https://api.spoonacular.com/recipes/complexSearch?${params.toString()}&apiKey=${encodeURIComponent(
       key
     )}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: outboundSignal() });
     if (!res.ok) throw new Error(`Spoonacular HTTP ${res.status}`);
     const data = await res.json();
     const results: any[] = asArray(data?.results);

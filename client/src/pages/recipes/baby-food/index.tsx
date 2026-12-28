@@ -8,7 +8,7 @@ import {
   Baby, Heart, Star, Leaf, Apple, Droplets, Cookie,
   Clock, Users, Award, Sparkles, Target, Calendar,
   AlertCircle, CheckCircle, Info, ArrowRight, PlayCircle,
-  Utensils, Snowflake, Thermometer, Scale, TrendingUp, Trophy, Flame
+  Utensils, Snowflake, Thermometer, Scale, TrendingUp, Flame
 } from 'lucide-react';
 
 const ageStages = [
@@ -91,7 +91,6 @@ const featuredRecipes = [
     image: 'https://images.unsplash.com/photo-1568569350062-ebfa3cb195df?w=400&h=300&fit=crop',
     prepTime: 25,
     servings: 8,
-    organic: true,
     allergens: [],
     nutrition: {
       calories: 42,
@@ -115,7 +114,6 @@ const featuredRecipes = [
     image: 'https://images.unsplash.com/photo-1603833665858-e61d17a86224?w=400&h=300&fit=crop',
     prepTime: 5,
     servings: 2,
-    organic: true,
     allergens: [],
     nutrition: {
       calories: 68,
@@ -139,7 +137,6 @@ const featuredRecipes = [
     image: 'https://images.unsplash.com/photo-1551218372-3f4d5c4c3c7c?w=400&h=300&fit=crop',
     prepTime: 30,
     servings: 12,
-    organic: false,
     allergens: [],
     nutrition: {
       calories: 45,
@@ -227,7 +224,6 @@ const safetyTips = [
 
 export default function BabyFoodHub() {
   const [selectedStage, setSelectedStage] = useState(ageStages[0]);
-  const [showOrganic, setShowOrganic] = useState(false);
   const [babyAge, setBabyAge] = useState(4);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
 
@@ -238,9 +234,7 @@ export default function BabyFoodHub() {
     return true;
   });
 
-  const filteredRecipes = showOrganic 
-    ? featuredRecipes.filter(r => r.organic)
-    : featuredRecipes;
+  const filteredRecipes = featuredRecipes;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 via-purple-50 to-blue-50">
@@ -268,38 +262,20 @@ export default function BabyFoodHub() {
                   className="w-20 px-3 py-2 border border-gray-300 rounded-md"
                 />
               </div>
-              
-              <div className="flex items-center gap-2">
-                <input 
-                  type="checkbox"
-                  id="organic-toggle"
-                  checked={showOrganic}
-                  onChange={(e) => setShowOrganic(e.target.checked)}
-                  className="w-4 h-4"
-                />
-                <label htmlFor="organic-toggle" className="text-sm font-medium text-gray-700 flex items-center gap-1">
-                  <Leaf className="h-4 w-4 text-green-600" />
-                  Show Organic Only
-                </label>
-              </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
+            <div className="grid grid-cols-3 gap-4 max-w-3xl mx-auto">
               <div className="bg-white rounded-lg p-4 shadow-sm">
                 <div className="text-2xl font-bold text-pink-600">{ageStages.reduce((sum, stage) => sum + stage.recipeCount, 0)}</div>
                 <div className="text-sm text-gray-600">Total Recipes</div>
               </div>
               <div className="bg-white rounded-lg p-4 shadow-sm">
-                <div className="text-2xl font-bold text-green-600">100%</div>
-                <div className="text-sm text-gray-600">Safe & Tested</div>
+                <div className="text-2xl font-bold text-green-600">{safetyTips.length}</div>
+                <div className="text-sm text-gray-600">Safety Tips</div>
               </div>
               <div className="bg-white rounded-lg p-4 shadow-sm">
                 <div className="text-2xl font-bold text-purple-600">4</div>
                 <div className="text-sm text-gray-600">Age Stages</div>
-              </div>
-              <div className="bg-white rounded-lg p-4 shadow-sm">
-                <div className="text-2xl font-bold text-blue-600">60%</div>
-                <div className="text-sm text-gray-600">Organic Options</div>
               </div>
             </div>
           </div>
@@ -341,14 +317,6 @@ export default function BabyFoodHub() {
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                      {stage.trending && (
-                        <div className="absolute top-3 left-3">
-                          <Badge className="bg-orange-500 text-white border-0">
-                            <TrendingUp className="h-3 w-3 mr-1" />
-                            Trending
-                          </Badge>
-                        </div>
-                      )}
 
                       {stage.featured && (
                         <div className="absolute top-3 left-3">
@@ -375,7 +343,7 @@ export default function BabyFoodHub() {
                     </CardHeader>
 
                     <CardContent>
-                      <div className="grid grid-cols-3 gap-3 mb-4">
+                      <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="text-center">
                           <div className="flex items-center justify-center gap-1 mb-1">
                             <Flame className="h-4 w-4 text-orange-500" />
@@ -390,14 +358,6 @@ export default function BabyFoodHub() {
                             <span className="text-sm font-bold">{stage.avgTime}</span>
                           </div>
                           <div className="text-xs text-gray-500">Prep Time</div>
-                        </div>
-
-                        <div className="text-center">
-                          <div className="flex items-center justify-center gap-1 mb-1">
-                            <Trophy className="h-4 w-4 text-yellow-500" />
-                            <span className="text-sm font-bold">4.9</span>
-                          </div>
-                          <div className="text-xs text-gray-500">Rating</div>
                         </div>
                       </div>
 
@@ -425,14 +385,6 @@ export default function BabyFoodHub() {
               <Card key={recipe.id} className="overflow-hidden hover:shadow-lg transition-shadow">
                 <div className="relative h-48 bg-gradient-to-br from-pink-100 to-purple-100 flex items-center justify-center">
                   <Baby className="h-20 w-20 text-purple-400 opacity-30" />
-                  {recipe.organic && (
-                    <div className="absolute top-3 left-3">
-                      <Badge className="bg-green-500 text-white">
-                        <Leaf className="h-3 w-3 mr-1" />
-                        Organic
-                      </Badge>
-                    </div>
-                  )}
                   {recipe.freezable && (
                     <div className="absolute top-3 right-3">
                       <Badge className="bg-blue-500 text-white">
@@ -464,11 +416,7 @@ export default function BabyFoodHub() {
                   </div>
 
                   <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium text-sm">{recipe.rating}</span>
-                      <span className="text-gray-500 text-sm">({recipe.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline" className="text-xs">{recipe.difficulty}</Badge>
                   </div>
 

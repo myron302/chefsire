@@ -17,6 +17,7 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { energyDrinks } from '@/data/drinks/caffeinated/energy';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -84,194 +85,6 @@ const parseIngredient = (ingredient: string): Measured => {
 
 // Energy coffee drinks data
 // Energy drinks data
-export const energyDrinks = [
-  {
-    id: 'classic-energy-coffee',
-    name: 'Classic Energy Coffee',
-    description: 'Strong coffee with energy blend',
-    ingredients: [
-      '2 cup strong brewed coffee',
-      '1 scoop energy powder',
-      '1 tbsp honey',
-      '1 cup ice'
-    ],
-    benefits: ['High caffeine', 'B-vitamins', 'Energy boost', 'Focus'],
-    nutrition: { calories: 80, protein: 1, carbs: 18, fiber: 0, sugar: 16, added_sugar: 12 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 1432,
-    drinkType: 'Classic Energy',
-    caffeineLevel: 'Very High',
-    featured: true,
-    trending: true,
-    bestTime: 'Pre-Workout',
-    estimatedCost: 2.50
-  },
-  {
-    id: 'preworkout-coffee',
-    name: 'Pre-Workout Coffee',
-    description: 'Coffee with pre-workout blend',
-    ingredients: [
-      '2 cup cold brew coffee',
-      '1 scoop pre-workout',
-      '½ cup coconut water',
-      '1 cup ice'
-    ],
-    benefits: ['Workout energy', 'Performance', 'Endurance', 'Focus'],
-    nutrition: { calories: 90, protein: 2, carbs: 20, fiber: 0, sugar: 10, added_sugar: 8 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.8,
-    reviews: 2341,
-    drinkType: 'Pre-Workout',
-    caffeineLevel: 'Very High',
-    featured: true,
-    trending: true,
-    bestTime: 'Pre-Workout',
-    estimatedCost: 3.00
-  },
-  {
-    id: 'guarana-coffee',
-    name: 'Guarana Coffee',
-    description: 'Coffee with natural guarana extract',
-    ingredients: [
-      '2 cup brewed coffee',
-      '1 tbsp guarana powder',
-      '1 tbsp agave syrup',
-      '1 cup ice'
-    ],
-    benefits: ['Natural energy', 'Sustained release', 'Mental clarity', 'Antioxidants'],
-    nutrition: { calories: 70, protein: 0, carbs: 17, fiber: 0, sugar: 14, added_sugar: 12 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.5,
-    reviews: 876,
-    drinkType: 'Natural Energy',
-    caffeineLevel: 'Very High',
-    featured: true,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 2.80
-  },
-  {
-    id: 'taurine-coffee',
-    name: 'Taurine Coffee Blend',
-    description: 'Coffee enhanced with taurine',
-    ingredients: [
-      '2 cup cold brew coffee',
-      '1000 mg taurine',
-      '1 tbsp simple syrup',
-      '1 cup ice'
-    ],
-    benefits: ['Enhanced focus', 'Energy', 'Performance', 'Alertness'],
-    nutrition: { calories: 60, protein: 0, carbs: 15, fiber: 0, sugar: 14, added_sugar: 14 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.7,
-    reviews: 1234,
-    drinkType: 'Enhanced',
-    caffeineLevel: 'Very High',
-    featured: false,
-    trending: true,
-    bestTime: 'Pre-Workout',
-    estimatedCost: 2.60
-  },
-  {
-    id: 'green-tea-energy',
-    name: 'Green Tea Energy Blend',
-    description: 'Matcha and coffee energy combo',
-    ingredients: [
-      '1 tsp matcha powder',
-      '1 shot espresso',
-      '1 cup almond milk',
-      '1 tbsp honey',
-      '1 cup ice'
-    ],
-    benefits: ['Double caffeine', 'L-theanine', 'Smooth energy', 'Antioxidants'],
-    nutrition: { calories: 100, protein: 2, carbs: 18, fiber: 1, sugar: 15, added_sugar: 12 },
-    difficulty: 'Medium',
-    prepTime: 5,
-    rating: 4.8,
-    reviews: 1543,
-    drinkType: 'Hybrid',
-    caffeineLevel: 'Very High',
-    featured: false,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 3.20
-  },
-  {
-    id: 'bcaa-coffee',
-    name: 'BCAA Coffee',
-    description: 'Coffee with branched-chain amino acids',
-    ingredients: [
-      '2 cup cold brew coffee',
-      '1 scoop BCAA powder',
-      '1 tbsp coconut oil',
-      '1 cup ice'
-    ],
-    benefits: ['Muscle recovery', 'Energy', 'Protein synthesis', 'Performance'],
-    nutrition: { calories: 150, protein: 5, carbs: 8, fiber: 0, sugar: 2, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 765,
-    drinkType: 'Recovery',
-    caffeineLevel: 'High',
-    featured: false,
-    trending: false,
-    bestTime: 'Post-Workout',
-    estimatedCost: 3.50
-  },
-  {
-    id: 'rocket-fuel-coffee',
-    name: 'Rocket Fuel Coffee',
-    description: 'Maximum caffeine coffee blend',
-    ingredients: [
-      '3 shot espresso',
-      '1 cup cold brew coffee',
-      '1 scoop energy powder',
-      '1 cup ice'
-    ],
-    benefits: ['Extreme energy', 'Maximum caffeine', 'Long-lasting', 'Intense focus'],
-    nutrition: { calories: 50, protein: 1, carbs: 12, fiber: 0, sugar: 10, added_sugar: 10 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.9,
-    reviews: 2156,
-    drinkType: 'Extreme',
-    caffeineLevel: 'Extreme',
-    featured: false,
-    trending: true,
-    bestTime: 'Early Morning',
-    estimatedCost: 3.80
-  },
-  {
-    id: 'yerba-mate-coffee',
-    name: 'Yerba Mate Coffee',
-    description: 'Coffee and yerba mate fusion',
-    ingredients: [
-      '1 cup brewed coffee',
-      '1 cup yerba mate tea',
-      '1 tbsp honey',
-      '1 cup ice'
-    ],
-    benefits: ['Dual caffeine', 'Natural energy', 'Smooth boost', 'Antioxidants'],
-    nutrition: { calories: 55, protein: 0, carbs: 14, fiber: 0, sugar: 12, added_sugar: 12 },
-    difficulty: 'Easy',
-    prepTime: 5,
-    rating: 4.7,
-    reviews: 987,
-    drinkType: 'Hybrid',
-    caffeineLevel: 'Very High',
-    featured: false,
-    trending: false,
-    bestTime: 'Afternoon',
-    estimatedCost: 2.40
-  }
-];
-
 const energyTypes = [
   {
     id: 'classic-energy',
@@ -364,7 +177,7 @@ export default function EnergyPage() {
   const [selectedBenefit, setSelectedBenefit] = useState('');
   const [maxCalories, setMaxCalories] = useState<number | 'all'>('all');
   const [onlyNaturalSweetener, setOnlyNaturalSweetener] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'cost' | 'calories'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'cost' | 'calories'>('name');
   const [activeTab, setActiveTab] = useState<'browse'|'drink-types'|'benefits'|'featured'|'trending'>('browse');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
@@ -434,6 +247,12 @@ export default function EnergyPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -474,7 +293,7 @@ export default function EnergyPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.nutrition.protein || 0) - (a.nutrition.protein || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
@@ -601,7 +420,7 @@ export default function EnergyPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -625,7 +444,7 @@ export default function EnergyPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Drinks</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {allCaffeinatedSubcategories.map((subcategory) => {
+              {[...allCaffeinatedSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -680,12 +499,6 @@ export default function EnergyPage() {
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-orange-400">4.4g</div>
               <div className="text-sm text-gray-600">Avg Protein</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-orange-400">4.7★</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
             </CardContent>
           </Card>
           <Card>
@@ -787,7 +600,7 @@ export default function EnergyPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="protein">Sort by Protein</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -836,7 +649,7 @@ export default function EnergyPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-orange-100 text-orange-600 border-orange-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.caffeineLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -859,11 +672,7 @@ export default function EnergyPage() {
 
                       {/* RATING & DIFFICULTY - Immediately above recipe card */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -1003,7 +812,7 @@ export default function EnergyPage() {
                           onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                         >
                           <Coffee className="h-4 w-4 mr-2" />
-                          Make Drink (+20 XP)
+                          Open Recipe (+20 XP)
                         </Button>
                       </div>
                     </CardContent>
@@ -1038,18 +847,6 @@ export default function EnergyPage() {
                     <Button className="w-full bg-orange-400 hover:bg-orange-500 text-white" onClick={() => setActiveTab('browse')}>
                       Explore {type.name}
                     </Button>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );
@@ -1108,7 +905,7 @@ export default function EnergyPage() {
                     onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                   >
                     <Coffee className="h-4 w-4 mr-2" />
-                    Make This Energy Drink
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>

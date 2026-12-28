@@ -20,7 +20,6 @@ const pureeRecipes = [
     prepTime: 25,
     servings: 8,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -61,7 +60,6 @@ const pureeRecipes = [
     prepTime: 3,
     servings: 2,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -102,7 +100,6 @@ const pureeRecipes = [
     prepTime: 2,
     servings: 2,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -142,7 +139,6 @@ const pureeRecipes = [
     prepTime: 30,
     servings: 10,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -183,7 +179,6 @@ const pureeRecipes = [
     prepTime: 15,
     servings: 6,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -224,7 +219,6 @@ const pureeRecipes = [
     prepTime: 20,
     servings: 8,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -265,7 +259,6 @@ const pureeRecipes = [
     prepTime: 25,
     servings: 8,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -306,7 +299,6 @@ const pureeRecipes = [
     prepTime: 15,
     servings: 6,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -342,13 +334,6 @@ const pureeRecipes = [
 
 const dietaryCategories = [
   {
-    id: 'organic',
-    name: 'Organic',
-    icon: Leaf,
-    color: 'bg-green-100 text-green-800',
-    description: 'Made with certified organic ingredients'
-  },
-  {
     id: 'vegetarian',
     name: 'Vegetarian',
     icon: Apple,
@@ -373,26 +358,24 @@ const introductionOrder = [
 export default function PureesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [showOrganic, setShowOrganic] = useState(false);
   const [showVegetarian, setShowVegetarian] = useState(false);
   const [showVegan, setShowVegan] = useState(false);
-  const [sortBy, setSortBy] = useState('rating');
+  const [sortBy, setSortBy] = useState('name');
 
   const getFilteredRecipes = () => {
     let filtered = pureeRecipes.filter(recipe => {
       const matchesSearch = recipe.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                            recipe.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesCategory = !selectedCategory || recipe.category === selectedCategory;
-      const matchesOrganic = !showOrganic || recipe.organic;
       const matchesVegetarian = !showVegetarian || recipe.vegetarian;
       const matchesVegan = !showVegan || recipe.vegan;
       
-      return matchesSearch && matchesCategory && matchesOrganic && matchesVegetarian && matchesVegan;
+      return matchesSearch && matchesCategory && matchesVegetarian && matchesVegan;
     });
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'prepTime': return (a.prepTime || 0) - (b.prepTime || 0);
         case 'name': return a.name.localeCompare(b.name);
         default: return 0;
@@ -432,17 +415,11 @@ export default function PureesPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
         {/* Quick Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
           <Card>
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-pink-600">{pureeRecipes.length}</div>
               <div className="text-sm text-gray-600">Total Recipes</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-green-600">{pureeRecipes.filter(r => r.organic).length}</div>
-              <div className="text-sm text-gray-600">Organic Options</div>
             </CardContent>
           </Card>
           <Card>
@@ -485,15 +462,6 @@ export default function PureesPage() {
               
               <div className="flex gap-2">
                 <Button
-                  variant={showOrganic ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setShowOrganic(!showOrganic)}
-                  className={showOrganic ? 'bg-green-600' : ''}
-                >
-                  <Leaf className="h-4 w-4 mr-1" />
-                  Organic
-                </Button>
-                <Button
                   variant={showVegetarian ? "default" : "outline"}
                   size="sm"
                   onClick={() => setShowVegetarian(!showVegetarian)}
@@ -518,7 +486,7 @@ export default function PureesPage() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
-                <option value="rating">Sort by Rating</option>
+                <option value="name">Sort by Name</option>
                 <option value="prepTime">Sort by Prep Time</option>
                 <option value="name">Sort by Name</option>
               </select>
@@ -571,12 +539,6 @@ export default function PureesPage() {
                 <div className="relative h-48 bg-gradient-to-br from-pink-100 to-purple-100 flex items-center justify-center">
                   <Baby className="h-20 w-20 text-purple-300 opacity-40" />
                   <div className="absolute top-3 left-3 flex flex-col gap-2">
-                    {recipe.organic && (
-                      <Badge className="bg-green-500 text-white text-xs">
-                        <Leaf className="h-3 w-3 mr-1" />
-                        Organic
-                      </Badge>
-                    )}
                     {recipe.vegan && (
                       <Badge className="bg-purple-500 text-white text-xs">
                         <Leaf className="h-3 w-3 mr-1" />
@@ -623,11 +585,7 @@ export default function PureesPage() {
                   </div>
 
                   <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium text-sm">{recipe.rating}</span>
-                      <span className="text-gray-500 text-xs">({recipe.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline" className="text-xs">{recipe.difficulty}</Badge>
                   </div>
 

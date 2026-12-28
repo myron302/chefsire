@@ -11,6 +11,13 @@ type SearchParams = {
   pageSize?: number;
   offset?: number;
   source?: ContentSourceFilter;
+  /** Signed-in viewer (if any); decides whether club-created recipes of private clubs are included. */
+  viewerId?: string | null;
+  /**
+   * `/api/recipes/random`: with no search term and only ChefSire's own recipes in play, a random sample of at most `pageSize`
+   * visible recipes instead of the fixed-order page. It has no next page. Ignored once the provider is included.
+   */
+  random?: boolean;
 };
 
 // Fisher-Yates shuffle algorithm for randomizing arrays
@@ -48,6 +55,13 @@ export type RecipeItem = {
   source: "chefsire" | "external";
   externalProvider?: "mealdb";
   averageRating?: string | number | null;
+  ingredients?: any[];
+  calories?: number | null;
+  protein?: number | string | null;
+  carbs?: number | string | null;
+  fat?: number | string | null;
+  fiber?: number | string | null;
+  nutrition?: Record<string, unknown> | null;
 };
 
 const EXTERNAL_PROVIDER: "mealdb" = "mealdb";
@@ -123,29 +137,70 @@ function filterMeals(
   });
 }
 
+/**
+ * The whole browse page's budget for TheMealDB. Each call already had its own timeout, but nothing bounded the loop: up to
+ * `target * 5` sequential calls (120 for a page of 24), each allowed 10 seconds, so a provider that accepted connections and never
+ * answered kept the browse page waiting about twenty minutes, and one that refused them was asked 120 times per page view.
+ * The page now stops asking once the budget is spent or the provider has failed a few times in a row, and serves what it has.
+ */
+export const RANDOM_MEALS_BUDGET_MS = 6000;
+export const RANDOM_MEALS_MAX_CONSECUTIVE_FAILURES = 3;
+
 // True-random set by calling TheMealDB's random endpoint repeatedly
 async function getRandomMeals(target = 24): Promise<MealDBMeal[]> {
   const out: MealDBMeal[] = [];
   const seen = new Set<string>();
+  const deadline = Date.now() + RANDOM_MEALS_BUDGET_MS;
   let attempts = 0;
+  let consecutiveFailures = 0;
 
   while (out.length < target && attempts < target * 5) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || consecutiveFailures >= RANDOM_MEALS_MAX_CONSECUTIVE_FAILURES) break;
     attempts++;
     try {
       const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(
         "https://www.themealdb.com/api/json/v1/1/random.php",
-        10000
+        Math.min(10000, remaining)
       );
+      consecutiveFailures = 0;
       const m = json.meals?.[0];
       if (m && !seen.has(m.idMeal)) {
         out.push(m);
         seen.add(m.idMeal);
       }
     } catch {
-      // ignore transient upstream failures
+      // A transient upstream failure is skipped; a provider that keeps failing is given up on for this page.
+      consecutiveFailures++;
     }
   }
   return out;
+}
+
+/** A ChefSire recipe row (RecipeService's shape) as a list item. */
+function localRecipeItem(recipe: any): RecipeItem {
+  return {
+    id: recipe.id,
+    title: recipe.title,
+    image: recipe.imageUrl,
+    imageUrl: recipe.imageUrl,
+    cuisine: recipe.cuisine || null,
+    mealType: recipe.mealType || null,
+    dietTags: recipe.dietTags,
+    instructions: Array.isArray(recipe.instructions) ? recipe.instructions.join("\n") : null,
+    ratingSpoons: recipe.averageRating ? Number(recipe.averageRating) : null,
+    cookTime: recipe.cookTime,
+    servings: recipe.servings,
+    ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
+    calories: recipe.calories ?? null,
+    protein: recipe.protein ?? null,
+    carbs: recipe.carbs ?? null,
+    fat: recipe.fat ?? null,
+    fiber: recipe.fiber ?? null,
+    nutrition: recipe.nutrition ?? null,
+    source: "chefsire",
+    averageRating: recipe.averageRating,
+  };
 }
 
 export async function searchRecipes(params: SearchParams): Promise<{
@@ -159,6 +214,23 @@ export async function searchRecipes(params: SearchParams): Promise<{
   const sourceFilter = params.source ?? "all";
   const includeChefsire = sourceFilter === "all" || sourceFilter === "chefsire";
   const includeExternal = EXTERNAL_RECIPES_ENABLED && (sourceFilter === "all" || sourceFilter === "external");
+
+  // Empty query, ChefSire's own recipes only (the source chosen, or the provider switched off): a finite list. Every visible
+  // recipe that matches the filters, picture or not, in one fixed order, `pageSize` at a time from `offset`, with the true total, so
+  // the list's scroll reaches its end with no repeats. Before this it fell into the provider branch below: three random recipes
+  // with pictures, or none, whatever `pageSize`, and nothing past `offset` 0 (GPT, #1536, 2026-12-26 03:38 ET).
+  if ((!params.q || params.q.trim() === "") && includeChefsire && !includeExternal) {
+    const { total, recipes } = await RecipeService.browseLocalRecipes(db, {
+      viewerId: params.viewerId,
+      cuisines: params.cuisines,
+      diets: params.diets,
+      mealTypes: params.mealTypes,
+      pageSize,
+      offset,
+      random: params.random === true,
+    });
+    return { total, source: sourceFilter, results: recipes.map(localRecipeItem) };
+  }
 
   // Empty query => serve a fresh random page every request (original behavior)
   if (!params.q || params.q.trim() === "") {
@@ -182,6 +254,7 @@ export async function searchRecipes(params: SearchParams): Promise<{
     if (offset === 0 && includeChefsire) {
       try {
         const localRecipes = await RecipeService.searchLocalRecipes(db, {
+          viewerId: params.viewerId,
           cuisines: params.cuisines,
           diets: params.diets,
           mealTypes: params.mealTypes,
@@ -210,6 +283,13 @@ export async function searchRecipes(params: SearchParams): Promise<{
             ratingSpoons: recipe.averageRating ? Number(recipe.averageRating) : null,
             cookTime: recipe.cookTime,
             servings: recipe.servings,
+            ingredients: Array.isArray(recipe.ingredients) ? recipe.ingredients : [],
+            calories: recipe.calories ?? null,
+            protein: recipe.protein ?? null,
+            carbs: recipe.carbs ?? null,
+            fat: recipe.fat ?? null,
+            fiber: recipe.fiber ?? null,
+            nutrition: recipe.nutrition ?? null,
             source: "chefsire",
             averageRating: recipe.averageRating,
           }));
@@ -238,6 +318,7 @@ export async function searchRecipes(params: SearchParams): Promise<{
 
   // Search local database
   const localRecipes = await RecipeService.searchLocalRecipes(db, {
+    viewerId: params.viewerId,
     q,
     cuisines: params.cuisines,
     diets: params.diets,
@@ -246,28 +327,22 @@ export async function searchRecipes(params: SearchParams): Promise<{
     offset: 0,
   });
 
-  const localResults: RecipeItem[] = localRecipes.map((recipe) => ({
-    id: recipe.id,
-    title: recipe.title,
-    image: recipe.imageUrl,
-    imageUrl: recipe.imageUrl,
-    cuisine: recipe.cuisine || null,
-    mealType: recipe.mealType || null,
-    dietTags: recipe.dietTags,
-    instructions: Array.isArray(recipe.instructions) ? recipe.instructions.join("\n") : null,
-    ratingSpoons: recipe.averageRating ? Number(recipe.averageRating) : null,
-    cookTime: recipe.cookTime,
-    servings: recipe.servings,
-    source: "chefsire",
-    averageRating: recipe.averageRating,
-  }));
+  const localResults: RecipeItem[] = localRecipes.map(localRecipeItem);
 
   let externalResults: RecipeItem[] = [];
 
   if (includeExternal) {
+    // The provider's results are an addition to ChefSire's own. A provider that is down, slow or answering garbage must not take
+    // the member's own catalogue down with it: before this, any failure here turned the whole search into a 500, local results
+    // and all.
     const url = `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(q)}`;
-    const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(url, 12000);
-    const meals = json.meals ?? [];
+    let meals: MealDBMeal[] = [];
+    try {
+      const json = await fetchJSON<{ meals: MealDBMeal[] | null }>(url, 12000);
+      meals = Array.isArray(json?.meals) ? json.meals : [];
+    } catch (error) {
+      console.warn("recipe search: external provider unavailable, serving ChefSire results only:", (error as Error)?.name ?? "error");
+    }
 
     const filtered = filterMeals(meals, {
       cuisines: params.cuisines ?? [],

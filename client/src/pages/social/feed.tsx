@@ -1,4 +1,5 @@
 // client/src/pages/social/feed.tsx
+import { PolicyImg } from "@/components/ui/policy-img";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -7,16 +8,64 @@ import PostCard from "@/components/post-card";
 import { BitesRow } from "@/components/BitesRow";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Heart, Clock, X, MessageCircle } from "lucide-react";
+import { Heart, Clock, X, MessageCircle, ChefHat, Utensils, Users, Trophy, Sparkles, BookOpen } from "lucide-react";
 import CommentsSection from "./CommentsSection";
 import { useQuery as useQueryClientLikes } from "@tanstack/react-query";
 import type { PostWithUser, User, Recipe } from "@shared/schema";
 import DailyQuests from "@/components/DailyQuests";
 import AISuggestions from "@/components/AISuggestions";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import CommentsSection from "./CommentsSection";
 import { useUser } from "@/contexts/UserContext";
+import { fetchTrendingRecipes, trendingQueryKey } from "@/lib/trending-recipes";
 import { Link } from "wouter";
+import MediaCarousel from "@/components/posts/MediaCarousel";
+import { MEDIA_PLACEHOLDER, onMediaImageError } from "@/lib/image-fallback";
+
+// ─── Demo data — shown to guests when the DB has no real posts yet ───────────
+// These make the site feel alive for new visitors before the community grows. Like and comment counts are 0:
+// demo content never claims popularity it doesn't have.
+// Once real posts exist they are replaced automatically.
+
+const DEMO_USER_BASE = {
+  password: "",
+  firstName: null,
+  lastName: null,
+  royalTitle: null,
+  showFullName: false as const,
+  bio: null,
+  isPrivate: false as const,
+  isChef: true as const,
+  followersCount: 0,
+  followingCount: 0,
+  postsCount: 0,
+  cateringEnabled: false as const,
+  cateringLocation: null,
+  cateringRadius: 25,
+  cateringBio: null,
+  cateringAvailable: true as const,
+  subscriptionTier: "free",
+  subscriptionStatus: "active",
+  subscriptionEndsAt: null,
+  monthlyRevenue: "0",
+  nutritionPremium: false as const,
+  nutritionTrialEndsAt: null,
+  weddingTier: "free",
+  weddingStatus: "inactive",
+  weddingEndsAt: null,
+  vendorTier: "free",
+  vendorStatus: "inactive",
+  vendorEndsAt: null,
+  dailyCalorieGoal: null,
+  macroGoals: null,
+  dietaryRestrictions: [] as string[],
+  googleId: null,
+  facebookId: null,
+  instagramId: null,
+  tiktokId: null,
+  provider: null,
+  emailVerifiedAt: null,
+  createdAt: new Date(),
+};
 
 const demoTrendingRecipes = [
   {
@@ -25,10 +74,9 @@ const demoTrendingRecipes = [
     cookTime: 35,
     post: {
       id: "post-1",
-      imageUrl:
-        "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=400&h=400&fit=crop&auto=format",
+      imageUrl: "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=400&h=400&fit=crop&auto=format",
       user: { id: "chef-1", displayName: "Marco Romano" },
-      likesCount: 245,
+      likesCount: 0,
     },
   },
   {
@@ -37,10 +85,9 @@ const demoTrendingRecipes = [
     cookTime: 25,
     post: {
       id: "post-2",
-      imageUrl:
-        "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=400&h=400&fit=crop&auto=format",
-      user: { id: "chef-2", displayName: "Emma Watson" },
-      likesCount: 189,
+      imageUrl: "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=400&h=400&fit=crop&auto=format",
+      user: { id: "chef-2", displayName: "Emma Whitfield" },
+      likesCount: 0,
     },
   },
   {
@@ -49,10 +96,9 @@ const demoTrendingRecipes = [
     cookTime: 30,
     post: {
       id: "post-3",
-      imageUrl:
-        "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=400&h=400&fit=crop&auto=format",
+      imageUrl: "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=400&h=400&fit=crop&auto=format",
       user: { id: "chef-3", displayName: "Anong Siriporn" },
-      likesCount: 312,
+      likesCount: 0,
     },
   },
   {
@@ -61,10 +107,9 @@ const demoTrendingRecipes = [
     cookTime: 20,
     post: {
       id: "post-4",
-      imageUrl:
-        "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=400&fit=crop&auto=format",
+      imageUrl: "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=400&fit=crop&auto=format",
       user: { id: "chef-4", displayName: "Pierre Dubois" },
-      likesCount: 567,
+      likesCount: 0,
     },
   },
   {
@@ -73,290 +118,92 @@ const demoTrendingRecipes = [
     cookTime: 15,
     post: {
       id: "post-5",
-      imageUrl:
-        "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=400&h=400&fit=crop&auto=format",
+      imageUrl: "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=400&h=400&fit=crop&auto=format",
       user: { id: "chef-5", displayName: "Julia Green" },
-      likesCount: 134,
+      likesCount: 0,
     },
   },
 ];
 
-const demoSuggestedUsers = [
-  {
-    id: "chef-6",
-    displayName: "Gordon Ramsay",
-    specialty: "Fine Dining",
-    avatar:
-      "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?w=100&h=100&fit=crop&auto=format",
-  },
-  {
-    id: "chef-7",
-    displayName: "Nadia Singh",
-    specialty: "Indian Cuisine",
-    avatar:
-      "https://images.unsplash.com/photo-1494790108755-2616b612b786?w=100&h=100&fit=crop&auto=format",
-  },
-  {
-    id: "chef-8",
-    displayName: "Carlos Rodriguez",
-    specialty: "Mexican Street Food",
-    avatar:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop&auto=format",
-  },
-  {
-    id: "chef-9",
-    displayName: "Sakura Tanaka",
-    specialty: "Japanese Fusion",
-    avatar:
-      "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop&auto=format",
-  },
-  {
-    id: "chef-10",
-    displayName: "Oliver Bennett",
-    specialty: "Plant-Based",
-    avatar:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop&auto=format",
-  },
-];
 
-// Demo posts fallback (5)
 const demoPosts: PostWithUser[] = [
   {
-    id: "demo-post-1",
-    caption: "Creamy Mushroom Risotto",
-    imageUrl:
-      "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=400&h=400&fit=crop&auto=format",
-    isRecipe: true,
-    likesCount: 245,
-    commentsCount: 0,
-    tags: [],
-    userId: "chef-1",
-    createdAt: new Date(),
-    user: {
-      id: "chef-1",
-      username: "marco.romano",
-      email: "marco@example.com",
-      password: "",
-      displayName: "Marco Romano",
-      firstName: null,
-      lastName: null,
-      royalTitle: null,
-      showFullName: false,
-      bio: null,
-      avatar:
-        "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=100&h=100&fit=crop&auto=format",
-      specialty: "Italian",
-      isChef: true,
-      followersCount: 0,
-      followingCount: 0,
-      postsCount: 0,
-      cateringEnabled: false,
-      cateringLocation: null,
-      cateringRadius: 25,
-      cateringBio: null,
-      cateringAvailable: true,
-      subscriptionTier: "free",
-      subscriptionStatus: "active",
-      subscriptionEndsAt: null,
-      monthlyRevenue: "0",
-      nutritionPremium: false,
-      nutritionTrialEndsAt: null,
-      dailyCalorieGoal: null,
-      macroGoals: null,
-      dietaryRestrictions: [],
-      emailVerifiedAt: null,
-      createdAt: new Date(),
-    },
+    id: "demo-post-1", caption: "Creamy Mushroom Risotto", imageUrl: "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=400&h=400&fit=crop&auto=format",
+    isRecipe: true, likesCount: 0, commentsCount: 0, tags: [], userId: "chef-1", createdAt: new Date(),
+    user: { ...DEMO_USER_BASE, id: "chef-1", username: "marco.romano", email: "marco@example.com", displayName: "Marco Romano", specialty: "Italian", avatar: "https://images.unsplash.com/photo-1476124369491-e7addf5db371?w=100&h=100&fit=crop&auto=format" },
   },
   {
-    id: "demo-post-2",
-    caption: "Classic Fish & Chips",
-    imageUrl:
-      "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=400&h=400&fit=crop&auto=format",
-    isRecipe: true,
-    likesCount: 189,
-    commentsCount: 0,
-    tags: [],
-    userId: "chef-2",
-    createdAt: new Date(),
-    user: {
-      id: "chef-2",
-      username: "emma.w",
-      email: "emma@example.com",
-      password: "",
-      displayName: "Emma Watson",
-      firstName: null,
-      lastName: null,
-      royalTitle: null,
-      showFullName: false,
-      bio: null,
-      avatar:
-        "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=100&h=100&fit=crop&auto=format",
-      specialty: "British",
-      isChef: true,
-      followersCount: 0,
-      followingCount: 0,
-      postsCount: 0,
-      cateringEnabled: false,
-      cateringLocation: null,
-      cateringRadius: 25,
-      cateringBio: null,
-      cateringAvailable: true,
-      subscriptionTier: "free",
-      subscriptionStatus: "active",
-      subscriptionEndsAt: null,
-      monthlyRevenue: "0",
-      nutritionPremium: false,
-      nutritionTrialEndsAt: null,
-      dailyCalorieGoal: null,
-      macroGoals: null,
-      dietaryRestrictions: [],
-      emailVerifiedAt: null,
-      createdAt: new Date(),
-    },
+    id: "demo-post-2", caption: "Classic Fish & Chips", imageUrl: "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=400&h=400&fit=crop&auto=format",
+    isRecipe: true, likesCount: 0, commentsCount: 0, tags: [], userId: "chef-2", createdAt: new Date(),
+    user: { ...DEMO_USER_BASE, id: "chef-2", username: "emma.whitfield", email: "emma@example.com", displayName: "Emma Whitfield", specialty: "British", avatar: "https://images.unsplash.com/photo-1544982503-9f984c14501a?w=100&h=100&fit=crop&auto=format" },
   },
   {
-    id: "demo-post-3",
-    caption: "Spicy Thai Green Curry",
-    imageUrl:
-      "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=400&h=400&fit=crop&auto=format",
-    isRecipe: true,
-    likesCount: 312,
-    commentsCount: 0,
-    tags: [],
-    userId: "chef-3",
-    createdAt: new Date(),
-    user: {
-      id: "chef-3",
-      username: "anong",
-      email: "anong@example.com",
-      password: "",
-      displayName: "Anong Siriporn",
-      firstName: null,
-      lastName: null,
-      royalTitle: null,
-      showFullName: false,
-      bio: null,
-      avatar:
-        "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=100&h=100&fit=crop&auto=format",
-      specialty: "Thai",
-      isChef: true,
-      followersCount: 0,
-      followingCount: 0,
-      postsCount: 0,
-      cateringEnabled: false,
-      cateringLocation: null,
-      cateringRadius: 25,
-      cateringBio: null,
-      cateringAvailable: true,
-      subscriptionTier: "free",
-      subscriptionStatus: "active",
-      subscriptionEndsAt: null,
-      monthlyRevenue: "0",
-      nutritionPremium: false,
-      nutritionTrialEndsAt: null,
-      dailyCalorieGoal: null,
-      macroGoals: null,
-      dietaryRestrictions: [],
-      emailVerifiedAt: null,
-      createdAt: new Date(),
-    },
+    id: "demo-post-3", caption: "Spicy Thai Green Curry", imageUrl: "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=400&h=400&fit=crop&auto=format",
+    isRecipe: true, likesCount: 0, commentsCount: 0, tags: [], userId: "chef-3", createdAt: new Date(),
+    user: { ...DEMO_USER_BASE, id: "chef-3", username: "anong", email: "anong@example.com", displayName: "Anong Siriporn", specialty: "Thai", avatar: "https://images.unsplash.com/photo-1455619452474-d2be8b1e70cd?w=100&h=100&fit=crop&auto=format" },
   },
   {
-    id: "demo-post-4",
-    caption: "Chocolate Lava Cake",
-    imageUrl:
-      "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=400&fit=crop&auto=format",
-    isRecipe: true,
-    likesCount: 567,
-    commentsCount: 0,
-    tags: [],
-    userId: "chef-4",
-    createdAt: new Date(),
-    user: {
-      id: "chef-4",
-      username: "pierre",
-      email: "pierre@example.com",
-      password: "",
-      displayName: "Pierre Dubois",
-      firstName: null,
-      lastName: null,
-      royalTitle: null,
-      showFullName: false,
-      bio: null,
-      avatar:
-        "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=100&h=100&fit=crop&auto=format",
-      specialty: "Pastry",
-      isChef: true,
-      followersCount: 0,
-      followingCount: 0,
-      postsCount: 0,
-      cateringEnabled: false,
-      cateringLocation: null,
-      cateringRadius: 25,
-      cateringBio: null,
-      cateringAvailable: true,
-      subscriptionTier: "free",
-      subscriptionStatus: "active",
-      subscriptionEndsAt: null,
-      monthlyRevenue: "0",
-      nutritionPremium: false,
-      nutritionTrialEndsAt: null,
-      dailyCalorieGoal: null,
-      macroGoals: null,
-      dietaryRestrictions: [],
-      emailVerifiedAt: null,
-      createdAt: new Date(),
-    },
+    id: "demo-post-4", caption: "Chocolate Lava Cake", imageUrl: "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=400&fit=crop&auto=format",
+    isRecipe: true, likesCount: 0, commentsCount: 0, tags: [], userId: "chef-4", createdAt: new Date(),
+    user: { ...DEMO_USER_BASE, id: "chef-4", username: "pierre", email: "pierre@example.com", displayName: "Pierre Dubois", specialty: "Pastry", avatar: "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=100&h=100&fit=crop&auto=format" },
   },
   {
-    id: "demo-post-5",
-    caption: "Fresh Caesar Salad",
-    imageUrl:
-      "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=400&h=400&fit=crop&auto=format",
-    isRecipe: true,
-    likesCount: 134,
-    commentsCount: 0,
-    tags: [],
-    userId: "chef-5",
-    createdAt: new Date(),
-    user: {
-      id: "chef-5",
-      username: "julia.green",
-      email: "julia@example.com",
-      password: "",
-      displayName: "Julia Green",
-      firstName: null,
-      lastName: null,
-      royalTitle: null,
-      showFullName: false,
-      bio: null,
-      avatar:
-        "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=100&h=100&fit=crop&auto=format",
-      specialty: "Salads",
-      isChef: true,
-      followersCount: 0,
-      followingCount: 0,
-      postsCount: 0,
-      cateringEnabled: false,
-      cateringLocation: null,
-      cateringRadius: 25,
-      cateringBio: null,
-      cateringAvailable: true,
-      subscriptionTier: "free",
-      subscriptionStatus: "active",
-      subscriptionEndsAt: null,
-      monthlyRevenue: "0",
-      nutritionPremium: false,
-      nutritionTrialEndsAt: null,
-      dailyCalorieGoal: null,
-      macroGoals: null,
-      dietaryRestrictions: [],
-      emailVerifiedAt: null,
-      createdAt: new Date(),
-    },
+    id: "demo-post-5", caption: "Fresh Caesar Salad", imageUrl: "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=400&h=400&fit=crop&auto=format",
+    isRecipe: true, likesCount: 0, commentsCount: 0, tags: [], userId: "chef-5", createdAt: new Date(),
+    user: { ...DEMO_USER_BASE, id: "chef-5", username: "julia.green", email: "julia@example.com", displayName: "Julia Green", specialty: "Salads", avatar: "https://images.unsplash.com/photo-1551248429-40975aa4de74?w=100&h=100&fit=crop&auto=format" },
   },
 ];
+
+// ─── Guest welcome banner ─────────────────────────────────────────────────────
+
+function GuestBanner() {
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-orange-50 via-amber-50 to-yellow-50 dark:from-orange-950/30 dark:via-amber-950/20 dark:to-yellow-950/10 border border-orange-100 dark:border-orange-900/30 p-6 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex-shrink-0 flex items-center justify-center w-12 h-12 bg-orange-100 dark:bg-orange-900/40 rounded-xl">
+          <ChefHat className="w-6 h-6 text-orange-500" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-gray-50 mb-0.5">
+            Welcome to ChefSire
+          </h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Share recipes, join cook-off battles, discover drinks, and connect with chefs worldwide.
+          </p>
+        </div>
+        <div className="flex gap-2 flex-shrink-0">
+          <Link href="/signup">
+            <a>
+              <Button size="sm" className="bg-orange-500 hover:bg-orange-600 text-white">
+                Join free
+              </Button>
+            </a>
+          </Link>
+          <Link href="/login">
+            <a>
+              <Button size="sm" variant="outline">Sign in</Button>
+            </a>
+          </Link>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 mt-4">
+        {[
+          { icon: <BookOpen className="w-3 h-3" />, label: "Recipes" },
+          { icon: <Utensils className="w-3 h-3" />, label: "Drinks Hub" },
+          { icon: <Trophy className="w-3 h-3" />, label: "Cook-Off Arena" },
+          { icon: <Users className="w-3 h-3" />, label: "Chef Clubs" },
+          { icon: <Sparkles className="w-3 h-3" />, label: "Quests & XP" },
+        ].map((f) => (
+          <span key={f.label} className="inline-flex items-center gap-1 text-xs bg-white/70 dark:bg-white/10 text-gray-700 dark:text-gray-300 border border-orange-100 dark:border-orange-900/40 rounded-full px-2.5 py-1">
+            {f.icon}{f.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── SimpleRecipeCard ─────────────────────────────────────────────────────────
 
 function SimpleRecipeCard({
   post,
@@ -369,16 +216,9 @@ function SimpleRecipeCard({
 }) {
   return (
     <Card className="overflow-hidden">
-      <div
-        className="relative cursor-pointer"
-        onClick={() => onCardClick?.(post)}
-      >
+      <div className="relative cursor-pointer" onClick={() => onCardClick?.(post)}>
         {post.imageUrl ? (
-          <img
-            src={post.imageUrl}
-            alt={post.caption || "Recipe"}
-            className="w-full h-64 object-cover"
-          />
+          <PolicyImg field="post" src={post.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt={post.caption || "Recipe"} className="w-full h-64 object-cover" loading="lazy" decoding="async" onError={onMediaImageError} />
         ) : (
           <div className="w-full h-64 bg-gray-200 flex items-center justify-center">
             <Heart className="w-8 h-8 text-gray-400" />
@@ -390,13 +230,8 @@ function SimpleRecipeCard({
           <Link href={`/profile/${post.user?.id}`}>
             <a>
               <Avatar className="w-10 h-10 cursor-pointer hover:opacity-80 transition-opacity">
-                <AvatarImage
-                  src={post.user?.avatar || ""}
-                  alt={post.user?.displayName}
-                />
-                <AvatarFallback>
-                  {post.user?.displayName?.[0] || "U"}
-                </AvatarFallback>
+                <AvatarImage src={post.user?.avatar || ""} alt={post.user?.displayName} />
+                <AvatarFallback>{post.user?.displayName?.[0] || "U"}</AvatarFallback>
               </Avatar>
             </a>
           </Link>
@@ -407,17 +242,12 @@ function SimpleRecipeCard({
             <p className="text-sm text-gray-500">Recipe</p>
           </div>
         </div>
-
-        <h3 className="text-xl font-semibold mb-2">
-          {post.caption || "Recipe"}
-        </h3>
-
+        <h3 className="text-xl font-semibold mb-2">{post.caption || "Recipe"}</h3>
         {post.caption ? (
           <p className="text-gray-600 mb-4">{post.caption}</p>
         ) : (
           <p className="text-gray-500 mb-4">Delicious home-cooked recipe.</p>
         )}
-
         <div className="flex items-center justify-between text-sm text-gray-500">
           <span className="flex items-center gap-1">
             <Heart className="w-4 h-4" />
@@ -439,35 +269,27 @@ async function fetchJSON<T>(url: string): Promise<T> {
   return res.json();
 }
 
-// Helper to validate dates and prevent crashes
-function isValidDate(dateStr: string | undefined | null): boolean {
-  if (!dateStr) return false;
-  const date = new Date(dateStr);
-  return !isNaN(date.getTime()) && date.getFullYear() >= 1900 && date.getFullYear() <= 2100;
-}
+// ─── Feed ─────────────────────────────────────────────────────────────────────
 
 export default function Feed() {
   const { user } = useUser();
   const currentUserId = user?.id || "";
+  const isGuest = !currentUserId;
   const [selectedPost, setSelectedPost] = useState<PostWithUser | null>(null);
 
-  // Fetch list of users who liked the currently selected post (for modal)
-  const { data: selectedPostLikes = [] } = useQueryClientLikes<{ id: string; displayName: string; avatar?: string }[]>({
+  const { data: selectedPostLikes = [], isSuccess: selectedPostLikesLoaded } = useQueryClientLikes<{ id: string; displayName: string; avatar?: string }[]>({
     queryKey: ["/api/posts", selectedPost?.id, "likes"],
     queryFn: async () => {
       if (!selectedPost?.id) return [];
-      const response = await fetch(`/api/posts/${selectedPost.id}/likes`, {
-        credentials: "include",
-      });
+      const response = await fetch(`/api/posts/${selectedPost.id}/likes`, { credentials: "include" });
       if (!response.ok) throw new Error("Failed to fetch post likes");
       return response.json();
     },
     enabled: !!selectedPost?.id,
   });
 
-  // Posts feed
-  // - If logged in: /api/posts/feed?userId=... returns your posts + followed users
-  // - If logged out: /api/posts/feed falls back to explore
+  // Logged in:  personal feed (followed users + own posts)
+  // Guest:      explore fallback (all public posts)
   const {
     data: posts,
     isLoading: postsLoading,
@@ -476,39 +298,41 @@ export default function Feed() {
     queryKey: ["/api/posts/feed", currentUserId],
     queryFn: () =>
       fetchJSON<PostWithUser[]>(
-        `/api/posts/feed?offset=0&limit=25${currentUserId ? `&userId=${encodeURIComponent(currentUserId)}` : ""}`
+        // No userId: the feed belongs to the authenticated session.
+        `/api/posts/feed?offset=0&limit=10`
       ),
     retry: false,
   });
 
-  // Suggested users (sidebar) — falls back to demo if error
-  const {
-    data: suggestedUsers,
-    error: usersError,
-  } = useQuery<User[]>({
+  const { data: suggestedUsers, error: usersError } = useQuery<User[]>({
     queryKey: ["/api/users", currentUserId, "suggested"],
-    queryFn: () => fetchJSON<User[]>("/api/users/suggested?limit=5"),
+    queryFn: () => fetchJSON<User[]>(`/api/users/me/suggested?limit=5`),
+    enabled: !!currentUserId,
     retry: false,
   });
 
-  // Trending recipes (sidebar) — falls back to demo if error
-  const {
-    data: trendingRecipes,
-    error: recipesError,
-  } = useQuery<(Recipe & { post: PostWithUser })[]>({
-    queryKey: ["/api/recipes/trending"],
-    queryFn: async () => {
-      const response = await fetchJSON<{ ok: boolean; recipes: (Recipe & { post: PostWithUser })[] }>("/api/recipes/trending?limit=5");
-      return response.recipes;
-    },
+  const { data: trendingRecipes, error: recipesError } = useQuery<(Recipe & { post: PostWithUser })[]>({
+    // Per viewer: keyed by the member, and sent without a cookie while the page believes nobody is signed in (lib/trending-recipes.ts).
+    queryKey: trendingQueryKey(currentUserId),
+    queryFn: () => fetchTrendingRecipes<Recipe & { post: PostWithUser }>(currentUserId),
     retry: false,
   });
 
-  // Prefer real posts; fall back to demo posts if the API returns nothing or errors
+  // For guests: fall back to demo content when the DB has no real posts yet.
+  // Once real posts exist they replace the demo automatically.
   const realPosts = posts ?? [];
-  const displayPosts = postsError || realPosts.length === 0 ? demoPosts : realPosts;
+  const usingDemoFeed = isGuest && (!!postsError || realPosts.length === 0);
+  const displayPosts = usingDemoFeed ? demoPosts : realPosts;
   const displaySuggestedUsers = suggestedUsers ?? [];
-  const displayTrendingRecipes = trendingRecipes ?? [];
+  const displayTrendingRecipes: any[] = trendingRecipes ?? (isGuest ? demoTrendingRecipes : []);
+  // Guests see real ChefSire members who have posted, never placeholder or celebrity names.
+  const featuredChefs = Array.from(
+    new Map(
+      realPosts
+        .filter((post) => post.user?.id && (post.user.displayName || post.user.username))
+        .map((post) => [post.user.id, post.user] as const)
+    ).values()
+  ).slice(0, 5);
 
   if (postsLoading) {
     return (
@@ -536,11 +360,11 @@ export default function Feed() {
   return (
     <div className="flex max-w-7xl mx-auto">
       <div className="flex-1 max-w-4xl px-4 py-6">
-        <BitesRow />
+        {/* Guests see welcome banner; logged-in users see bites row */}
+        {isGuest ? <GuestBanner /> : <BitesRow />}
 
         {/* Posts */}
         <div className="space-y-8">
-          {/* Removed the visible error banner; we silently fall back */}
           {displayPosts.map((post) =>
             post.isRecipe ? (
               <SimpleRecipeCard key={post.id} post={post} currentUserId={currentUserId} onCardClick={setSelectedPost} />
@@ -548,9 +372,10 @@ export default function Feed() {
               <PostCard key={post.id} post={post} currentUserId={currentUserId} onCardClick={setSelectedPost} />
             )
           )}
-
-          {displayPosts.length === 0 && !postsLoading && !postsError && (
-            <p className="text-center text-muted-foreground py-8">No posts yet. Start following chefs!</p>
+          {displayPosts.length === 0 && !postsLoading && (
+            <p className="text-center text-muted-foreground py-8">
+              {isGuest ? "Be the first to share a recipe!" : "No posts yet. Start following chefs!"}
+            </p>
           )}
         </div>
 
@@ -559,65 +384,93 @@ export default function Feed() {
             Load More Posts
           </Button>
         </div>
+
+        {/* Bottom CTA for guests who scrolled the feed */}
+        {isGuest && (
+          <div className="mt-10 rounded-2xl border border-orange-100 dark:border-orange-900/30 bg-orange-50 dark:bg-orange-950/20 p-6 text-center">
+            <p className="font-semibold text-gray-900 dark:text-gray-100 mb-1">Ready to join the kitchen?</p>
+            <p className="text-sm text-muted-foreground mb-4">Sign up free to like, comment, save recipes, and more.</p>
+            <Link href="/signup">
+              <a>
+                <Button className="bg-orange-500 hover:bg-orange-600 text-white px-8">
+                  Create your free account
+                </Button>
+              </a>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* Sidebar */}
       <aside className="hidden xl:block w-80 bg-card border-l border-border overflow-y-auto max-h-screen no-scrollbar">
         <div className="p-6 space-y-8">
-          {/* Phase 1: Daily Addiction Features */}
-          <section>
-            <ErrorBoundary>
-              <DailyQuests />
-            </ErrorBoundary>
-          </section>
 
-          <section>
-            <ErrorBoundary>
-              <AISuggestions />
-            </ErrorBoundary>
-          </section>
-
-          <section className="mb-8">
-            <h3 className="font-semibold mb-4">Suggested Chefs</h3>
-            <div className="space-y-3">
-              {displaySuggestedUsers.slice(0, 5).map((user) => (
-                <div key={user.id} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <Link href={`/profile/${user.id}`}>
-                      <a>
-                        <Avatar className="w-10 h-10 cursor-pointer hover:opacity-80 transition-opacity">
-                          <AvatarImage src={user.avatar || ""} alt={user.displayName} />
-                          <AvatarFallback>{user.displayName[0]}</AvatarFallback>
-                        </Avatar>
-                      </a>
-                    </Link>
-                    <div>
-                      <Link href={`/profile/${user.id}`}>
-                        <a>
-                          <p className="text-sm font-medium cursor-pointer hover:underline" data-testid={`text-suggested-chef-${user.id}`}>
-                            {user.displayName}
-                          </p>
-                        </a>
-                      </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {(user as any).specialty || "Expert Chef"}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    className="bg-primary text-primary-foreground hover:opacity-90"
-                    data-testid={`button-follow-${user.id}`}
-                  >
-                    Follow
+          {isGuest && (
+            <section className="rounded-xl bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/20 border border-orange-100 dark:border-orange-900/30 p-4 text-center">
+              <ChefHat className="w-7 h-7 text-orange-500 mx-auto mb-2" />
+              <p className="font-semibold text-sm text-gray-900 dark:text-gray-100 mb-1">Join ChefSire</p>
+              <p className="text-xs text-muted-foreground mb-3">Free to join. Start sharing your recipes today.</p>
+              <Link href="/signup">
+                <a>
+                  <Button size="sm" className="bg-orange-500 hover:bg-orange-600 text-white w-full">
+                    Sign up free
                   </Button>
+                </a>
+              </Link>
+            </section>
+          )}
+
+          {!isGuest && (
+            <>
+              <section>
+                <ErrorBoundary><DailyQuests /></ErrorBoundary>
+              </section>
+              <section>
+                <ErrorBoundary><AISuggestions /></ErrorBoundary>
+              </section>
+              <section className="mb-8">
+                <h3 className="font-semibold mb-4">Suggested Chefs</h3>
+                {usersError && (
+                  <p className="mb-3 text-xs text-muted-foreground">Suggested chefs are unavailable right now.</p>
+                )}
+                <div className="space-y-3">
+                  {displaySuggestedUsers.slice(0, 5).map((u) => (
+                    <div key={u.id} className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <Link href={`/profile/${u.id}`}>
+                          <a>
+                            <Avatar className="w-10 h-10 cursor-pointer hover:opacity-80 transition-opacity">
+                              <AvatarImage src={u.avatar || ""} alt={u.displayName} />
+                              <AvatarFallback>{u.displayName[0]}</AvatarFallback>
+                            </Avatar>
+                          </a>
+                        </Link>
+                        <div>
+                          <Link href={`/profile/${u.id}`}>
+                            <a>
+                              <p className="text-sm font-medium cursor-pointer hover:underline" data-testid={`text-suggested-chef-${u.id}`}>
+                                {u.displayName}
+                              </p>
+                            </a>
+                          </Link>
+                          <p className="text-xs text-muted-foreground">{(u as any).specialty || "Expert Chef"}</p>
+                        </div>
+                      </div>
+                      <Button size="sm" className="bg-primary text-primary-foreground hover:opacity-90" data-testid={`button-follow-${u.id}`}>
+                        Follow
+                      </Button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </section>
+              </section>
+            </>
+          )}
 
           <section className="mb-8">
-            <h3 className="font-semibold mb-4">Trending Recipes</h3>
+            <h3 className="font-semibold mb-4">{isGuest ? "Trending Recipes" : "Trending Recipes"}</h3>
+            {recipesError && (
+              <p className="mb-3 text-xs text-muted-foreground">Trending recipes are unavailable right now.</p>
+            )}
             <div className="space-y-4">
               {displayTrendingRecipes.slice(0, 5).map((recipe) => (
                 <div
@@ -625,11 +478,7 @@ export default function Feed() {
                   className="flex space-x-3 cursor-pointer hover:bg-muted/50 p-2 rounded-lg transition-colors"
                   data-testid={`trending-recipe-${recipe.id}`}
                 >
-                  <img
-                    src={recipe.post.imageUrl}
-                    alt={recipe.title}
-                    className="w-12 h-12 rounded-lg object-cover flex-shrink-0"
-                  />
+                  <PolicyImg field="post" src={recipe.post.imageUrl} fallbackSrc={MEDIA_PLACEHOLDER} alt={recipe.title} className="w-12 h-12 rounded-lg object-cover flex-shrink-0" loading="lazy" decoding="async" onError={onMediaImageError} />
                   <div className="flex-1">
                     <p className="text-sm font-medium">{recipe.title}</p>
                     <p className="text-xs text-muted-foreground">
@@ -648,16 +497,36 @@ export default function Feed() {
             </div>
           </section>
 
+          {isGuest && featuredChefs.length > 0 && (
+            <section className="mb-8">
+              <h3 className="font-semibold mb-4">Featured Chefs</h3>
+              <div className="space-y-3">
+                {featuredChefs.map((u) => (
+                  <div key={u.id} className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <Avatar className="w-10 h-10">
+                        <AvatarImage src={u.avatar ?? undefined} alt={u.displayName || u.username} />
+                        <AvatarFallback>{(u.displayName || u.username || "C")[0]}</AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <Link href={`/profile/${u.id}`}><a className="text-sm font-medium hover:underline">{u.displayName || u.username}</a></Link>
+                        {u.specialty && <p className="text-xs text-muted-foreground">{u.specialty}</p>}
+                      </div>
+                    </div>
+                    <Link href="/login">
+                      <a><Button size="sm" variant="outline">Follow</Button></a>
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section>
             <h3 className="font-semibold mb-4">Popular Categories</h3>
             <div className="flex flex-wrap gap-2">
               {["Italian", "Healthy", "Desserts", "Quick", "Vegan"].map((category) => (
-                <Badge
-                  key={category}
-                  variant="outline"
-                  className="cursor-pointer hover:bg-primary/20 transition-colors"
-                  data-testid={`category-${category.toLowerCase()}`}
-                >
+                <Badge key={category} variant="outline" className="cursor-pointer hover:bg-primary/20 transition-colors" data-testid={`category-${category.toLowerCase()}`}>
                   #{category}
                 </Badge>
               ))}
@@ -668,97 +537,59 @@ export default function Feed() {
 
       {/* Expandable Post Modal */}
       {selectedPost && (
-        <div
-          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
-          onClick={() => setSelectedPost(null)}
-        >
-          <div
-            className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={() => setSelectedPost(null)}>
+          <div className="bg-white rounded-lg max-w-6xl w-full max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex flex-col md:flex-row h-full max-h-[90vh]">
-              {/* Image section - 2/3 width */}
               <div className="md:w-2/3 bg-black flex items-center justify-center relative">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="absolute top-4 right-4 text-white hover:bg-white/20"
-                  onClick={() => setSelectedPost(null)}
-                >
+                <Button variant="ghost" size="sm" className="absolute top-4 right-4 z-10 text-white hover:bg-white/20" onClick={() => setSelectedPost(null)}>
                   <X className="h-6 w-6" />
                 </Button>
-                {selectedPost.imageUrl?.includes("video") ||
-                selectedPost.imageUrl?.includes(".mp4") ? (
-                  <video
-                    src={selectedPost.imageUrl}
-                    controls
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <img
-                    src={selectedPost.imageUrl}
-                    alt={selectedPost.caption || "Post"}
-                    className="w-full h-full object-contain"
-                  />
-                )}
+                <MediaCarousel
+                  imageUrl={selectedPost.imageUrl}
+                  additionalImages={selectedPost.additionalImages}
+                  alt={selectedPost.caption || "Post"}
+                  className="w-full h-full"
+                  mediaClassName="w-full h-full object-contain"
+                />
               </div>
 
-              {/* Details section - 1/3 width */}
               <div className="md:w-1/3 p-6 overflow-y-auto">
-                {/* User info */}
                 <div className="flex items-center space-x-3 mb-4">
                   <Link href={`/profile/${selectedPost.user.id}`}>
                     <a>
                       <Avatar className="w-10 h-10 cursor-pointer hover:opacity-80 transition-opacity">
-                        <AvatarImage
-                          src={selectedPost.user.avatar || ""}
-                          alt={selectedPost.user.displayName}
-                        />
-                        <AvatarFallback>
-                          {(selectedPost.user.displayName || "U")[0]}
-                        </AvatarFallback>
+                        <AvatarImage src={selectedPost.user.avatar || ""} alt={selectedPost.user.displayName} />
+                        <AvatarFallback>{(selectedPost.user.displayName || "U")[0]}</AvatarFallback>
                       </Avatar>
                     </a>
                   </Link>
                   <div>
                     <Link href={`/profile/${selectedPost.user.id}`}>
-                      <a className="font-semibold text-sm hover:underline cursor-pointer">
-                        {selectedPost.user.displayName}
-                      </a>
+                      <a className="font-semibold text-sm hover:underline cursor-pointer">{selectedPost.user.displayName}</a>
                     </Link>
-                    {selectedPost.isRecipe && (
-                      <Badge variant="secondary" className="mt-1">
-                        Recipe
-                      </Badge>
-                    )}
+                    {selectedPost.isRecipe && <Badge variant="secondary" className="mt-1">Recipe</Badge>}
                   </div>
                 </div>
 
-                {/* Caption */}
                 <div className="mb-4">
                   <p className="text-sm">{selectedPost.caption}</p>
                 </div>
 
-                {/* Tags */}
                 {selectedPost.tags && selectedPost.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mb-4">
                     {selectedPost.tags.map((tag, index) => (
-                      <Badge
-                        key={index}
-                        variant="outline"
-                        className="text-xs text-secondary bg-secondary/10 border-secondary/20"
-                      >
+                      <Badge key={index} variant="outline" className="text-xs text-secondary bg-secondary/10 border-secondary/20">
                         #{tag}
                       </Badge>
                     ))}
                   </div>
                 )}
 
-                {/* Engagement stats */}
                 <div className="flex flex-col space-y-2 text-sm text-muted-foreground border-t pt-4">
                   <div className="flex items-center space-x-1">
                     <Heart className="h-4 w-4" />
-                    <span>{selectedPost.likesCount || 0} likes</span>
+                    {/* The liker list is fetched fresh when the post opens; the feed's copy of the count can be stale. */}
+                    <span>{selectedPostLikesLoaded ? selectedPostLikes.length : selectedPost.likesCount || 0} likes</span>
                   </div>
                   {selectedPostLikes.length > 0 && (
                     <span className="text-xs text-muted-foreground">
@@ -780,10 +611,8 @@ export default function Feed() {
                   </div>
                 </div>
 
-                {/* Comments section */}
                 <CommentsSection postId={selectedPost.id} currentUserId={currentUserId} />
 
-                {/* Delete button for post owner */}
                 {currentUserId === selectedPost.user?.id && (
                   <div className="mt-6 pt-4 border-t">
                     <Button
@@ -793,44 +622,22 @@ export default function Feed() {
                       onClick={async () => {
                         if (!confirm("Delete this post? This action cannot be undone.")) return;
                         try {
-                          console.log("=== DELETE POST DEBUG ===");
-                          console.log("Post ID:", selectedPost.id);
-                          console.log("Current User ID:", currentUserId);
-                          console.log("Post Owner ID:", selectedPost.user?.id);
-                          console.log("Auth token cookie:", document.cookie);
-
-                          const res = await fetch(`/api/posts/${selectedPost.id}`, {
-                            method: "DELETE",
-                            credentials: "include",
-                          });
-
-                          console.log("Response status:", res.status);
-                          console.log("Response headers:", Object.fromEntries(res.headers.entries()));
-
+                          const res = await fetch(`/api/posts/${selectedPost.id}`, { method: "DELETE", credentials: "include" });
                           const responseText = await res.text();
-                          console.log("Response body:", responseText);
-
                           if (!res.ok) {
-                            let errorMsg = `HTTP Status: ${res.status}\n\nResponse Body:\n${responseText}\n\nCookies:\n${document.cookie}`;
+                            let errorMsg = `HTTP Status: ${res.status}\n\nResponse Body:\n${responseText}`;
                             try {
                               const err = JSON.parse(responseText);
-                              errorMsg = `HTTP Status: ${res.status}\n\nError Message: ${err.message || err.error || 'Unknown'}\n\nFull Response:\n${JSON.stringify(err, null, 2)}\n\nAuth Cookie:\n${document.cookie}`;
-                            } catch (e) {
-                              // Response wasn't JSON, use text
-                            }
-                            console.error("DELETE FAILED:", errorMsg);
+                              errorMsg = `HTTP Status: ${res.status}\n\nError: ${err.message || err.error || "Unknown"}`;
+                            } catch (_) {}
                             alert(`❌ DELETE FAILED\n\n${errorMsg}`);
                             return;
                           }
-
-                          console.log("✅ Delete successful");
                           setSelectedPost(null);
                           window.location.reload();
                         } catch (error) {
                           const errorMsg = error instanceof Error ? error.message : String(error);
-                          const stack = error instanceof Error ? error.stack : 'N/A';
-                          console.error("DELETE EXCEPTION:", error);
-                          alert(`❌ DELETE EXCEPTION\n\nError: ${errorMsg}\n\nStack:\n${stack}\n\nCookies:\n${document.cookie}`);
+                          alert(`❌ DELETE EXCEPTION\n\nError: ${errorMsg}`);
                         }
                       }}
                     >

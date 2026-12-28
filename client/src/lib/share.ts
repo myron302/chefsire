@@ -80,20 +80,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-/**
- * Generate shareable URL for a post
- * @param postId - Post ID
- * @returns Full URL to the post
- */
-export function getPostShareUrl(postId: string): string {
-  return `${window.location.origin}/posts/${postId}`;
-}
-
-/**
- * Generate shareable URL for a recipe
- * @param recipeId - Recipe ID
- * @returns Full URL to the recipe
- */
-export function getRecipeShareUrl(recipeId: string): string {
-  return `${window.location.origin}/recipes/${recipeId}`;
-}
+// There is deliberately no getPostShareUrl or getRecipeShareUrl. Both built addresses the app has no page for: /posts/<id>
+// opened ChefSire's 404 (GPT, #1536, 2026-12-20 13:36 ET), and /recipes/<id> redirects to the plain recipe list. Feed and
+// profile open a post only from in-page state. Build a share link only to a route App.tsx really renders, and only to a page that applies
+// the same visibility rules as the place it was shared from; post-share-links.browser.test.ts checks every such link.

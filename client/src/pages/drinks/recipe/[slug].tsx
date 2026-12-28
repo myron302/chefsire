@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Share2 } from "lucide-react";
 import RequireAgeGate from "@/components/RequireAgeGate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { addItemsToShoppingList } from "@/lib/shopping-list";
 import { addRecentlyViewedDrinkSlug } from "@/components/drinks/RecentlyViewedDrinks";
+import { recordDrinkViewActivity } from "@/lib/drinks-activity";
+import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
 import { getCanonicalDrinkRecipeBySlug } from "@/data/drinks/canonical";
+import { DRINK_FALLBACK_IMAGES, getPotentPotablesAssetByRoute, getPotentPotablesRichAssetByRoute } from "@/constants/drink-images";
 import { postEngagementEvent } from "@/lib/engagement-events";
 import CreatorFollowButton from "@/components/drinks/CreatorFollowButton";
+import SaveToCollectionDialog from "@/components/drinks/SaveToCollectionDialog";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type UserDrinkRecipe = {
   slug: string;
@@ -82,6 +87,28 @@ function resolveRecipeRoute(node: { slug: string; route?: string | null }): stri
   return fallback;
 }
 
+function CreatorHandleLink({
+  creatorId,
+  creatorUsername,
+}: {
+  creatorId?: string | null;
+  creatorUsername?: string | null;
+}) {
+  if (!creatorUsername) return null;
+
+  const label = `@${creatorUsername}`;
+
+  if (!creatorId) {
+    return <span>{label}</span>;
+  }
+
+  return (
+    <Link href={`/drinks/creator/${encodeURIComponent(creatorId)}`} className="underline underline-offset-2">
+      {label}
+    </Link>
+  );
+}
+
 
 function asList(value: unknown): string[] {
   if (Array.isArray(value)) {
@@ -116,6 +143,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
   const [userRecipeLoaded, setUserRecipeLoaded] = useState(false);
   const [remixes, setRemixes] = useState<DrinkRemixItem[]>([]);
   const [remixesLoading, setRemixesLoading] = useState(false);
+  const [remixesError, setRemixesError] = useState("");
   const [remixChain, setRemixChain] = useState<RemixChainResponse | null>(null);
   const [remixChainLoading, setRemixChainLoading] = useState(false);
 
@@ -132,14 +160,23 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
   }, [canonicalRecipe, slug]);
 
   const trackedDrinkSlug = canonicalRecipe?.slug ?? userRecipe?.slug ?? "";
+  // A canonical detox record shows its display name; a member's own recipe is never renamed (GPT, #1536, 2026-12-26 17:37 UTC).
+  const displayName = (canonicalRecipe ? detoxRecordDisplayName(canonicalRecipe) : null) ?? userRecipe?.name ?? "Drink Recipe";
+  const sourceRoute = canonicalRecipe?.sourceRoute ?? `/drinks/${userRecipe?.category ?? "smoothies"}`;
+  const sourceTitle = canonicalRecipe?.sourceTitle ?? "Community Recipes";
 
   useEffect(() => {
     if (!trackedDrinkSlug) return;
 
     addRecentlyViewedDrinkSlug(trackedDrinkSlug);
+    recordDrinkViewActivity({
+      slug: trackedDrinkSlug,
+      sourceRoute,
+      creatorUsername: userRecipe?.creatorUsername ?? null,
+    });
 
     void logDrinkEvent(trackedDrinkSlug, "view");
-  }, [trackedDrinkSlug]);
+  }, [trackedDrinkSlug, sourceRoute, userRecipe?.creatorUsername]);
 
   useEffect(() => {
     if (!canonicalRecipe?.slug) {
@@ -149,12 +186,27 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
     }
 
     setRemixesLoading(true);
+    setRemixesError("");
     fetch(`/api/drinks/remixes/${encodeURIComponent(canonicalRecipe.slug)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        setRemixes(Array.isArray(payload?.items) ? payload.items : []);
+      .then(async (res) => {
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(payload?.error || `Failed to fetch remixes (${res.status})`);
+        }
+        return payload;
       })
-      .catch(() => setRemixes([]))
+      .then((payload) => {
+        const items = Array.isArray(payload?.items)
+          ? payload.items
+          : Array.isArray(payload?.remixes)
+            ? payload.remixes
+            : [];
+        setRemixes(items);
+      })
+      .catch((error) => {
+        setRemixes([]);
+        setRemixesError(error instanceof Error ? error.message : "Failed to fetch remixes");
+      })
       .finally(() => setRemixesLoading(false));
   }, [canonicalRecipe?.slug]);
 
@@ -199,12 +251,11 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
     return <div className="container mx-auto px-4 py-10 max-w-3xl text-muted-foreground">Loading recipe...</div>;
   }
 
-  const displayName = canonicalRecipe?.name ?? userRecipe?.name ?? "Drink Recipe";
-  const sourceRoute = canonicalRecipe?.sourceRoute ?? `/drinks/${userRecipe?.category ?? "smoothies"}`;
-  const sourceTitle = canonicalRecipe?.sourceTitle ?? "Community Recipes";
-
   const recipe = canonicalRecipe?.recipe;
-  const imageUrl = (typeof recipe?.image === "string" ? recipe.image : typeof recipe?.imageUrl === "string" ? recipe.imageUrl : "") || userRecipe?.image || "";
+  const categoryRicherImage = canonicalRecipe ? getPotentPotablesRichAssetByRoute(canonicalRecipe.sourceRoute) : "";
+  const categoryFallbackImage = canonicalRecipe ? getPotentPotablesAssetByRoute(canonicalRecipe.sourceRoute) : "";
+  const genericCocktailFallbackImage = DRINK_FALLBACK_IMAGES.cocktail;
+  const imageUrl = (typeof recipe?.image === "string" ? recipe.image : typeof recipe?.imageUrl === "string" ? recipe.imageUrl : "") || userRecipe?.image || categoryRicherImage || categoryFallbackImage || genericCocktailFallbackImage;
   const ingredients = asList(recipe?.ingredients ?? userRecipe?.ingredients ?? []);
   const instructionSteps = asList(recipe?.instructions ?? userRecipe?.instructions ?? []);
   const description = recipe?.description ?? userRecipe?.description;
@@ -213,6 +264,18 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
   const remixChainChildren = Array.isArray(remixChain?.children) ? remixChain.children : [];
   const remixChainDescendants = Array.isArray(remixChain?.descendants) ? remixChain.descendants : [];
   const hasLineage = remixChainAncestors.length > 0 || remixChainChildren.length > 0;
+
+  const shareRecipe = async () => {
+    const shareUrl = `${window.location.origin}/drinks/recipe/${encodeURIComponent(trackedDrinkSlug)}`;
+    const shareText = `Check out this drink on ChefSire: ${shareUrl}`;
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      toast({ title: "Link copied" });
+    } catch {
+      toast({ title: "Unable to copy link", variant: "destructive" });
+    }
+  };
 
   const addAllIngredients = async () => {
     const payload = ingredients
@@ -236,6 +299,8 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl space-y-6">
+      <DrinksPlatformNav current="recipe" />
+
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Link href={sourceRoute}>
           <Button variant="outline" size="sm">
@@ -248,11 +313,23 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
 
       {remixSourceSlug ? (
         <div className="flex flex-wrap gap-2">
+          {canonicalRecipe && !remixesLoading ? (
+            <Badge variant="secondary" className="px-3">
+              {remixes.length > 0
+                ? `${remixes.length} people remixed this`
+                : "Be the first to remix this drink"}
+            </Badge>
+          ) : null}
           <Link href={`/drinks/submit?remix=${encodeURIComponent(remixSourceSlug)}`} onClick={() => void logDrinkEvent(trackedDrinkSlug, "remix")}>
-            <Button>Remix</Button>
+            <Button size="default" className="font-semibold">Remix</Button>
           </Link>
           <Button variant="outline" onClick={addAllIngredients}>
             Add Ingredients to Shopping List
+          </Button>
+          <SaveToCollectionDialog drinkSlug={trackedDrinkSlug} />
+          <Button variant="outline" onClick={shareRecipe}>
+            <Share2 className="h-4 w-4 mr-2" />
+            Share
           </Button>
         </div>
       ) : null}
@@ -269,7 +346,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
           </div>
           {userRecipe?.creatorUsername ? (
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <span>By @{userRecipe.creatorUsername}</span>
+              <span>By <CreatorHandleLink creatorId={userRecipe.creatorId} creatorUsername={userRecipe.creatorUsername} /></span>
               <CreatorFollowButton creatorId={userRecipe.creatorId ?? null} />
             </div>
           ) : null}
@@ -281,6 +358,21 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
               alt={displayName}
               className="w-full max-h-[360px] object-cover rounded-lg border"
               loading="lazy"
+              onError={(event) => {
+                if (categoryRicherImage && !event.currentTarget.src.endsWith(categoryRicherImage)) {
+                  event.currentTarget.src = categoryRicherImage;
+                  return;
+                }
+
+                if (categoryFallbackImage && !event.currentTarget.src.endsWith(categoryFallbackImage)) {
+                  event.currentTarget.src = categoryFallbackImage;
+                  return;
+                }
+
+                if (!event.currentTarget.src.endsWith(genericCocktailFallbackImage)) {
+                  event.currentTarget.src = genericCocktailFallbackImage;
+                }
+              }}
             />
           ) : null}
 
@@ -325,7 +417,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
                       <Link href={resolveRecipeRoute(ancestor)} className="underline underline-offset-2 hover:text-primary">
                         {ancestor.name}
                       </Link>
-                      {ancestor.creatorUsername ? <span className="text-muted-foreground">by @{ancestor.creatorUsername}</span> : null}
+                      {ancestor.creatorUsername ? <span className="text-muted-foreground">by <CreatorHandleLink creatorId={ancestor.creatorId} creatorUsername={ancestor.creatorUsername} /></span> : null}
                       <CreatorFollowButton creatorId={ancestor.creatorId ?? null} />
                     </li>
                   ))}
@@ -342,7 +434,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
                       <Link href={resolveRecipeRoute(child)} className="underline underline-offset-2 hover:text-primary">
                         {child.name}
                       </Link>
-                      {child.creatorUsername ? <span className="text-muted-foreground">by @{child.creatorUsername}</span> : null}
+                      {child.creatorUsername ? <span className="text-muted-foreground">by <CreatorHandleLink creatorId={child.creatorId} creatorUsername={child.creatorUsername} /></span> : null}
                       <CreatorFollowButton creatorId={child.creatorId ?? null} />
                     </li>
                   ))}
@@ -357,7 +449,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
             ) : null}
 
             {!remixChainLoading && !hasLineage ? (
-              <p className="text-sm text-muted-foreground">No remix lineage yet. Be the first to remix this drink.</p>
+              <p className="text-sm text-muted-foreground">No remix lineage yet. Be the first to remix this drink</p>
             ) : null}
           </section>
 
@@ -371,9 +463,15 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
               </div>
 
               {remixesLoading ? <p className="text-sm text-muted-foreground">Loading remixes...</p> : null}
+              {!remixesLoading && remixesError ? (
+                <p className="text-sm text-destructive">Unable to fetch remixes right now.</p>
+              ) : null}
+              {!remixesLoading && remixesError && import.meta.env.DEV ? (
+                <p className="text-xs text-muted-foreground break-all">{remixesError}</p>
+              ) : null}
 
-              {!remixesLoading && remixes.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No remixes yet. Be the first to remix this drink.</p>
+              {!remixesLoading && !remixesError && remixes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Be the first to remix this drink</p>
               ) : null}
 
               {!remixesLoading && remixes.length > 0 ? (
@@ -403,7 +501,7 @@ function CanonicalDrinkRecipeContent({ slug }: { slug: string }) {
                             </Link>
                             <p className="text-xs text-muted-foreground">Remixed from {displayName}</p>
                             <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
-                              {remix.creatorName ? <span>By @{remix.creatorName}</span> : null}
+                              {remix.creatorName ? <span>By <CreatorHandleLink creatorId={remix.creatorId} creatorUsername={remix.creatorName} /></span> : null}
                               {createdAtLabel ? <span>{createdAtLabel}</span> : null}
                               <CreatorFollowButton creatorId={remix.creatorId ?? null} />
                             </div>

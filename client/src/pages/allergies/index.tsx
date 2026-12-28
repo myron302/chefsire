@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
-  Heart, Plus, AlertTriangle, Shield, User, Crown, Edit, Trash2,
+  Heart, Plus, AlertTriangle, Info, Shield, User, Crown, Edit, Trash2,
   Calendar, Stethoscope, FileText, ChevronRight
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { ALLERGY_PROFILES_INFO, ALLERGY_PROFILES_INFO_TITLE, ALLERGY_PROFILES_SUBTITLE } from "@/lib/allergen-warning-copy";
 
 type FamilyMember = {
   id: string;
@@ -107,14 +108,11 @@ export default function AllergiesDashboard() {
   const { data: membersData, isLoading, error: membersError } = useQuery({
     queryKey: ["/api/allergies/family-members"],
     queryFn: async () => {
-      console.log("Fetching family members...");
       const res = await fetch("/api/allergies/family-members", {
         credentials: "include",
       });
-      console.log("Family members response status:", res.status);
       if (!res.ok) throw new Error("Failed to fetch family members");
       const data = await res.json();
-      console.log("Family members data received:", data);
       return data;
     },
     staleTime: 0, // Always fetch fresh data
@@ -127,12 +125,6 @@ export default function AllergiesDashboard() {
 
   const members: FamilyMember[] = membersData?.members || [];
 
-  console.log("=== ALLERGIES PAGE DEBUG ===");
-  console.log("Is loading:", isLoading);
-  console.log("Members data:", membersData);
-  console.log("Members array:", members);
-  console.log("Members count:", members.length);
-  console.log("Selected member:", selectedMember);
 
   // Fetch allergen profiles for selected member
   const { data: profilesData } = useQuery({
@@ -152,8 +144,6 @@ export default function AllergiesDashboard() {
   // Add family member mutation
   const addMemberMutation = useMutation({
     mutationFn: async (data: typeof memberForm & { householdMemberId: string | null }) => {
-      console.log("=== ADD FAMILY MEMBER DEBUG ===");
-      console.log("Form data:", data);
 
       const res = await fetch("/api/allergies/family-members", {
         method: "POST",
@@ -162,11 +152,8 @@ export default function AllergiesDashboard() {
         body: JSON.stringify(data),
       });
 
-      console.log("Response status:", res.status);
-      console.log("Response ok:", res.ok);
 
       const responseText = await res.text();
-      console.log("Response text:", responseText);
 
       if (!res.ok) {
         let errorMessage = "Failed to add family member";
@@ -249,17 +236,13 @@ export default function AllergiesDashboard() {
   // Add allergen profile mutation
   const addAllergenMutation = useMutation({
     mutationFn: async (data: any) => {
-      console.log("=== ADD ALLERGEN MUTATION ===");
-      console.log("Data being sent:", data);
       const res = await fetch("/api/allergies/profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify(data),
       });
-      console.log("Response status:", res.status);
       const responseData = await res.json();
-      console.log("Response data:", responseData);
       if (!res.ok) {
         // Throw error with full server response
         const error: any = new Error(responseData.message || "Failed to add allergen");
@@ -345,10 +328,6 @@ export default function AllergiesDashboard() {
 
   // Handle add allergen
   const handleAddAllergen = () => {
-    console.log("=== HANDLE ADD ALLERGEN ===");
-    console.log("Selected member:", selectedMember);
-    console.log("Allergen form:", allergenForm);
-    console.log("Selected allergen value:", selectedAllergenValue);
 
     if (!selectedMember) {
       console.error("No selected member!");
@@ -370,7 +349,6 @@ export default function AllergiesDashboard() {
       notes: allergenForm.notes || null,
     };
 
-    console.log("Data to send:", dataToSend);
     addAllergenMutation.mutate(dataToSend);
   };
 
@@ -389,14 +367,14 @@ export default function AllergiesDashboard() {
     <div className="max-w-7xl mx-auto px-4 py-8">
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
             <h1 className="text-4xl font-bold flex items-center gap-3">
               <Heart className="w-10 h-10 text-red-500" />
               Allergy Profiles
             </h1>
             <p className="text-muted-foreground mt-2">
-              Manage allergen profiles for your family and check recipe safety
+              {ALLERGY_PROFILES_SUBTITLE}
             </p>
           </div>
           <Dialog open={showAddMemberDialog} onOpenChange={setShowAddMemberDialog}>
@@ -539,13 +517,10 @@ export default function AllergiesDashboard() {
         <Card className="bg-gradient-to-r from-red-50 to-pink-50 border-red-200">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
-              <Shield className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-              <div className="text-sm">
-                <p className="font-medium text-red-900 mb-1">Safety First</p>
-                <p className="text-red-800">
-                  Add family members and their allergen profiles to get safety warnings when viewing recipes
-                  or scanning product barcodes. We'll highlight ingredients that may cause allergic reactions.
-                </p>
+              <Info className="w-5 h-5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-sm" data-allergy-info>
+                <p className="font-medium text-red-900 mb-1">{ALLERGY_PROFILES_INFO_TITLE}</p>
+                <p className="text-red-800">{ALLERGY_PROFILES_INFO}</p>
               </div>
             </div>
           </CardContent>
@@ -635,7 +610,6 @@ export default function AllergiesDashboard() {
                       </div>
                       <div className="flex gap-2">
                         <Dialog open={showAllergenDialog} onOpenChange={(open) => {
-                          console.log("Dialog opening:", open);
                           if (open) {
                             // Reset state when opening dialog
                             setSelectedAllergenValue("");
@@ -671,8 +645,6 @@ export default function AllergiesDashboard() {
                                 <Select
                                   value={selectedAllergenValue}
                                   onValueChange={(val) => {
-                                    console.log("Allergen dropdown value changed to:", val);
-                                    console.log("Current selectedAllergenValue before update:", selectedAllergenValue);
                                     setSelectedAllergenValue(val);
                                     if (val === "custom") {
                                       setShowCustomAllergen(true);
@@ -682,10 +654,8 @@ export default function AllergiesDashboard() {
                                       setCustomAllergen("");
                                       // Set the label as the allergen name
                                       const selected = commonAllergens.find(a => a.value === val);
-                                      console.log("Setting allergen form to:", selected?.label || val);
                                       setAllergenForm({ ...allergenForm, allergen: selected?.label || val });
                                     }
-                                    console.log("selectedAllergenValue updated to:", val);
                                   }}
                                 >
                                   <SelectTrigger id="allergen" className="bg-white text-black">

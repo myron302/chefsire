@@ -3,10 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 /**
  * Google Maps loader (BiteMap-compatible)
  * - Reuses existing window.google if BiteMap already injected it
- * - Otherwise tries, in order:
- *   1) window.GMAPS_KEY
- *   2) import.meta.env.VITE_GOOGLE_MAPS_API_KEY
- *   3) GET /api/google/maps-script
+ * - Otherwise gets the browser key from GET /api/google/maps-script (only there; see getGmapsKey)
  *
  * IMPORTANT FIXES:
  * - Map is created ONCE (no reset on rerenders)
@@ -37,7 +34,6 @@ type Props = {
 declare global {
   interface Window {
     google?: any;
-    GMAPS_KEY?: string;
     GMAPS_MAP_ID?: string;
   }
 }
@@ -45,17 +41,12 @@ declare global {
 const GMAPS_SCRIPT_SELECTOR = 'script[src*="maps.googleapis.com/maps/api/js"]';
 let gmapsLoadPromise: Promise<void> | null = null;
 
+/*
+ * The key comes from /api/google/maps-script and nowhere else. Until 2026-12-27 a key on `window.GMAPS_KEY` or a build-time
+ * `VITE_GOOGLE_MAPS_API_KEY` came first; .env.example told builders to put the SERVER key in the latter, which Vite builds into the public
+ * JavaScript. maps-script serves only the separate browser key and refuses without one (#1991), so the map then says it is unavailable.
+ */
 async function getGmapsKey(): Promise<string | null> {
-  if (typeof window !== "undefined") {
-    const k = window.GMAPS_KEY;
-    if (k && String(k).trim()) return String(k).trim();
-  }
-  try {
-    const viteKey = (import.meta as any)?.env?.VITE_GOOGLE_MAPS_API_KEY;
-    if (viteKey && String(viteKey).trim()) return String(viteKey).trim();
-  } catch {
-    /* ignore */
-  }
   try {
     const resp = await fetch("/api/google/maps-script");
     if (resp.ok) {
@@ -273,12 +264,7 @@ export default function MapView({
       {error && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/70 backdrop-blur-sm">
           <div className="max-w-md text-center p-6 rounded-lg border bg-card shadow-sm">
-            <h3 className="font-semibold mb-2">Google Maps not detected</h3>
-            <p className="text-sm text-muted-foreground">
-              Make sure either <code>window.GMAPS_KEY</code> or <code>VITE_GOOGLE_MAPS_API_KEY</code> is set,
-              or that <code>/api/google/maps-script</code> returns your key. Then refresh.
-            </p>
-            <p className="text-xs text-muted-foreground mt-3">Error: {error}</p>
+            <h3 className="font-semibold mb-2">The map is not available right now.</h3>
           </div>
         </div>
       )}

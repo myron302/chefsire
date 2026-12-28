@@ -4,10 +4,12 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useUser } from "@/contexts/UserContext";
 import type { PostWithUser, Recipe } from "@shared/schema";
+import { isSamplePost, SAMPLE_POST_LABEL, SAMPLE_POST_NOTE } from "@shared/social-sample";
 import { MoreHorizontal, Plus, Minus, CalendarDays } from "lucide-react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { shareContent, getPostShareUrl } from "@/lib/share";
 import { Link } from "wouter";
+import { normalizeMediaUrl } from "@/lib/mediaUrl";
+import MediaCarousel from "@/components/posts/MediaCarousel";
 
 // Import UI primitives from their individual modules (do not import the directory)
 import { Card } from "@/components/ui/card";
@@ -141,6 +143,10 @@ export default function PostCard({
   const { user } = useUser();
   const effectiveUserId = currentUserId ?? user?.id;
 
+  // Demonstration content, labelled so nobody mistakes it for a real member's work. The marker is
+  // the seeded id pair, never the caption, so a real post can never be labelled a sample.
+  const isSample = isSamplePost(post);
+
   const [isLiked, setIsLiked] = useState(post.isLiked || false);
   const [isSaved, setIsSaved] = useState(post.isSaved || false);
   // NEW STATE for the Edit Modal
@@ -187,6 +193,7 @@ export default function PostCard({
     if (menuOpen) document.addEventListener("click", onDocClick);
     return () => document.removeEventListener("click", onDocClick);
   }, [menuOpen]);
+
 
   const editMutation = useMutation({
     mutationFn: async (updatedData: { caption: string }) => {
@@ -304,8 +311,8 @@ export default function PostCard({
       }
 
       if (shouldLike) {
+        // The server takes the liker from the session; the client never nominates an actor.
         const res = await apiRequest("POST", `/api/posts/likes`, {
-          userId: effectiveUserId,
           postId: post.id,
         });
         if (!res.ok) throw new Error("Failed to like post");
@@ -313,7 +320,7 @@ export default function PostCard({
       } else {
         const res = await apiRequest(
           "DELETE",
-          `/api/posts/likes/${effectiveUserId}/${post.id}`
+          `/api/posts/likes/${post.id}`
         );
         if (!res.ok) throw new Error("Failed to unlike post");
         return res.json();
@@ -415,26 +422,6 @@ export default function PostCard({
     saveRecipeMutation.mutate(!isSaved);
   };
 
-  const handleShare = async () => {
-    const shareUrl = getPostShareUrl(post.id);
-    const result = await shareContent({
-      title: post.caption || "Check out this post!",
-      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-      url: shareUrl,
-    });
-
-    if (result.success) {
-      if (result.method === "share") {
-        toast({ description: "Post shared successfully!" });
-      } else if (result.method === "clipboard") {
-        toast({ description: "Link copied to clipboard!" });
-      }
-    } else if (result.method !== "cancelled") {
-      toast({ variant: "destructive", description: "Failed to share" });
-    }
-    setMenuOpen(false);
-  };
-
   const handleEdit = () => {
     setIsEditing(true);
   };
@@ -491,8 +478,6 @@ export default function PostCard({
     setMenuOpen((s) => !s);
   };
 
-  const isVideo =
-    post.imageUrl?.includes("video") || post.imageUrl?.includes(".mp4");
 
   return (
     <Card className="w-full bg-card border border-border shadow-sm">
@@ -503,7 +488,7 @@ export default function PostCard({
             <a>
               <Avatar className="w-10 h-10 cursor-pointer hover:opacity-80 transition-opacity">
                 <AvatarImage
-                  src={post.user.avatar || ""}
+                  src={normalizeMediaUrl(post.user.avatar)}
                   alt={post.user.displayName}
                 />
                 <AvatarFallback>
@@ -525,17 +510,33 @@ export default function PostCard({
             </Link>
             <p className="text-xs text-muted-foreground">
               {formatDistanceToNow(new Date(post.createdAt ?? Date.now()), { addSuffix: true })}
+              {isSample && (
+                <>
+                  {" · "}
+                  <span
+                    className="font-medium text-amber-700"
+                    title={SAMPLE_POST_NOTE}
+                    data-testid={`text-sample-post-${post.id}`}
+                  >
+                    {SAMPLE_POST_LABEL}
+                  </span>
+                </>
+              )}
             </p>
           </div>
         </div>
 
-        {/* More menu */}
+        {/* More menu: only the owner has anything in it (Edit, Delete). It used to hold "Share" for everyone, which
+            copied a /posts/<id> link the app has no page for (GPT, #1536, 2026-12-20 13:36 ET). */}
+        {effectiveUserId === post.user.id && (
         <div className="relative" ref={menuRef}>
           <Button
             variant="ghost"
             size="sm"
             onClick={handleMoreClick}
             className="p-2"
+            aria-label="Post options"
+            data-testid={`button-post-menu-${post.id}`}
           >
             <MoreHorizontal className="h-5 w-5" />
           </Button>
@@ -543,19 +544,6 @@ export default function PostCard({
           {menuOpen && (
             <div className="absolute right-0 top-10 bg-white border border-slate-200 rounded-md shadow-lg z-50 w-44">
               <ul className="py-1 text-sm">
-                <li>
-                  <button
-                    className="w-full text-left px-3 py-2 hover:bg-slate-100"
-                    onClick={() => {
-                      handleShare();
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Share
-                  </button>
-                </li>
-
-                {effectiveUserId === post.user.id && (
                   <>
                     <li>
                       <button
@@ -582,30 +570,48 @@ export default function PostCard({
                       </button>
                     </li>
                   </>
-                )}
               </ul>
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Post Image/Video */}
-      <div className="relative cursor-pointer" onClick={() => onCardClick?.(post)}>
-        {isVideo ? (
-          <video
-            src={post.imageUrl}
-            controls
-            className="w-full h-96 object-cover"
-          />
-        ) : (
-          <img
-            src={post.imageUrl}
-            alt="Post content"
-            className="w-full h-96 object-cover"
-            data-testid={`img-post-${post.id}`}
-          />
-        )}
-      </div>
+      <MediaCarousel
+        imageUrl={post.imageUrl}
+        additionalImages={post.additionalImages}
+        alt="Post content"
+        mediaClassName="w-full h-96 object-cover"
+        // Video is PILLARBOXED, not shrunk to fit.
+        //
+        // Photos are cropped to a uniform h-96 band so the feed reads as a column, which is a fair trade for a
+        // still. A video is different: the viewer cannot re-frame it, so object-contain shows the whole frame.
+        //
+        // The card keeps its full width while doing it. A portrait clip therefore sits full-height in the
+        // middle of a landscape frame with black to either side -- which is what every social feed does with
+        // vertical video, and what people expect to see. An earlier version of this let the box shrink to hug
+        // the video instead, on the grounds that 289px of picture inside 862px of black looked wasteful. That
+        // was taste overruling a correct result: hugging makes the video smaller and the card ragged, and it is
+        // not what the format looks like anywhere else.
+        //
+        // The bars are bg-muted rather than pure black. #000 against a light card reads as a hole punched in
+        // it, and it did not match the panel shown for a video that cannot be played, which already used the
+        // theme's muted tone -- so two posts in the same feed framed their video in flatly different colours.
+        // bg-muted follows the theme in both light and dark, and the two states now look like one design.
+        // 85vh rather than 70vh. A 9:16 clip's width is locked to its height -- 0.5625 of it -- so the only way
+        // to widen the picture without cropping is to let it grow taller. 70vh gave 290px of picture in an
+        // 862px card; 85vh gives 353px, and still leaves the card's header and caption on screen with it.
+        // Full width would need 1532px of height, which is why no cap short of cropping can fill the card.
+        videoClassName="h-auto max-h-[85vh] object-contain"
+        // The frame fills like a photo while the video stays whole: the bars either side are a blurred,
+        // zoomed copy of the clip rather than flat colour. Pictures already filled the card; this is what
+        // makes video read the same way without cutting anything off it.
+        videoBackdrop
+        testId={`img-post-${post.id}`}
+        onClick={() => onCardClick?.(post)}
+        mutedVideo
+      />
 
       {/* Post body / caption */}
       <div className="px-4 pt-3 pb-2">
@@ -638,7 +644,7 @@ export default function PostCard({
       {/* Action buttons - Instagram-inspired layout */}
       <div className="px-4 pb-2">
         <div className="flex items-center justify-between">
-          {/* Left side: Like, Comment, Share icons with counts */}
+          {/* Left side: Like and Comment, with counts. There is no Share: see the More menu note above. */}
           <div className="flex items-center space-x-4">
             <Button
               variant="ghost"
@@ -659,15 +665,6 @@ export default function PostCard({
             >
               <span className="text-2xl">💬</span>
               <span className="text-sm font-semibold">{post.commentsCount || 0}</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleShare}
-              className="p-0 h-auto hover:bg-transparent hover:opacity-70 transition-opacity flex items-center gap-1"
-            >
-              <span className="text-2xl">📤</span>
-              <span className="text-sm font-semibold">0</span>
             </Button>
           </div>
 

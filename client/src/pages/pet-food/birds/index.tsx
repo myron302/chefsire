@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { openCanonicalFirstRecipe } from '@/lib/recipe-interactions';
+import { buildFallbackRecipeSlug, redirectToRecipeWithFallback } from '@/lib/canonical-routing';
 import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -345,7 +345,7 @@ export const birdRecipes = [
 export default function BirdsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'calories' | 'time'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'calories' | 'time'>('name');
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
   const [showKit, setShowKit] = useState(false);
   const [servingsById, setServingsById] = useState<Record<string, number>>({});
@@ -363,7 +363,7 @@ export default function BirdsPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.nutrition?.protein || 0) - (a.nutrition?.protein || 0);
         case 'calories': return (a.nutrition?.calories || 0) - (b.nutrition?.calories || 0);
         case 'time': return (a.prepTime || 0) - (b.prepTime || 0);
@@ -375,15 +375,23 @@ export default function BirdsPage() {
   }, [searchQuery, selectedCategory, sortBy]);
 
   const openRecipeModal = (recipe: any) => {
-    openCanonicalFirstRecipe({
-      recipeName: recipe?.name || '',
-      resolveCanonicalSlug: resolveCanonicalPetFoodSlug,
-      recipeBasePath: '/pet-food/recipe',
-      onFallback: () => {
-        setSelectedRecipe(recipe);
-        setShowKit(true);
-      },
-    });
+    const canonicalSlug = resolveCanonicalPetFoodSlug(recipe?.name || '');
+    const fallbackSlug = recipe?.slug || recipe?.name;
+
+    if (redirectToRecipeWithFallback(canonicalSlug, fallbackSlug, '/pet-food/recipe')) {
+      return;
+    }
+
+    setSelectedRecipe(recipe);
+    setShowKit(true);
+  };
+
+  const getCanonicalRecipePath = (recipe: any) => {
+    const canonicalSlug = resolveCanonicalPetFoodSlug(recipe?.name || '');
+    const fallbackSlug = buildFallbackRecipeSlug(recipe?.slug || recipe?.name);
+    const resolvedSlug = canonicalSlug || fallbackSlug;
+
+    return resolvedSlug ? `/pet-food/recipe/${encodeURIComponent(resolvedSlug)}` : null;
   };
 
   const handleRecipeCardNavigation = (recipe: any) => {
@@ -424,6 +432,29 @@ export default function BirdsPage() {
     }
   };
 
+  const handleSharePage = async () => {
+    const shareData = {
+      title: 'Bird Food Recipes',
+      text: 'Seed mixes, fruits, and treats for your feathered friends — browse bird food recipes on ChefSire.',
+      url: typeof window !== 'undefined' ? window.location.href : ''
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert('Unable to share on this device.');
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-cyan-50 via-blue-50 to-sky-50">
       {/* RecipeKit Modal */}
@@ -457,7 +488,7 @@ export default function BirdsPage() {
               </Button>
             </Link>
             <div className="flex gap-2">
-              <Button variant="ghost" size="sm" className="text-white hover:bg-white/20">
+              <Button variant="ghost" size="sm" className="text-white hover:bg-white/20" onClick={handleSharePage}>
                 <Share2 className="h-4 w-4" />
               </Button>
               <Button variant="ghost" size="sm" className="text-white hover:bg-white/20">
@@ -499,8 +530,8 @@ export default function BirdsPage() {
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4">
               <Shield className="h-8 w-8 mb-2" />
-              <div className="text-2xl font-bold">Fresh & Safe</div>
-              <div className="text-sm text-cyan-100">Quality Ingredients</div>
+              <div className="text-2xl font-bold">Fresh Foods</div>
+              <div className="text-sm text-cyan-100">Recipe Focus</div>
             </div>
           </div>
         </div>
@@ -513,7 +544,7 @@ export default function BirdsPage() {
           <CardContent className="p-6">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Other Pet Food Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {sisterPetFoodPages.map((page) => {
+              {[...sisterPetFoodPages].sort((a,b) => a.name.localeCompare(b.name)).map((page) => {
                 const Icon = page.icon;
                 return (
                   <Link key={page.id} href={page.path}>
@@ -544,7 +575,7 @@ export default function BirdsPage() {
               {categories.filter(c => c !== 'All').map(cat => (<option key={cat} value={cat}>{cat}</option>))}
             </select>
             <select className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm w-full sm:w-auto" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)}>
-              <option value="rating">Sort by Rating</option>
+              <option value="name">Sort by Name</option>
               <option value="protein">Sort by Protein</option>
               <option value="calories">Sort by Calories</option>
               <option value="time">Sort by Prep Time</option>
@@ -654,11 +685,7 @@ export default function BirdsPage() {
 
                   {/* Difficulty & Reviews */}
                   <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium">{recipe.rating}</span>
-                      <span className="text-gray-500 text-sm">({recipe.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline" className="text-xs">{recipe.difficulty}</Badge>
                   </div>
 
@@ -721,6 +748,15 @@ export default function BirdsPage() {
                       <Badge key={tag} variant="secondary" className="text-xs bg-cyan-100 text-cyan-800 hover:bg-cyan-200">{tag}</Badge>
                     ))}
                   </div>
+                  <Button
+                    className="w-full"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleRecipeCardNavigation(recipe);
+                    }}
+                  >
+                    Open Recipe
+                  </Button>
 
                 </CardContent>
               </Card>

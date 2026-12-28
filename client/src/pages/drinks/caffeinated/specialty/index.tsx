@@ -17,6 +17,7 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { specialtyDrinks } from '@/data/drinks/caffeinated/specialty';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -84,187 +85,6 @@ const parseIngredient = (ingredient: string): Measured => {
 
 // Specialty coffee drinks data
 // Specialty drinks data
-export const specialtyDrinks = [
-  {
-    id: 'affogato',
-    name: 'Affogato',
-    description: 'Espresso poured over vanilla ice cream',
-    ingredients: [
-      '2 shot espresso',
-      '2 scoop vanilla ice cream'
-    ],
-    benefits: ['Dessert coffee', 'Indulgent', 'Italian classic', 'Sweet treat'],
-    nutrition: { calories: 220, protein: 5, carbs: 28, fiber: 0, sugar: 24, added_sugar: 18 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.9,
-    reviews: 1876,
-    drinkType: 'Dessert',
-    caffeineLevel: 'Medium',
-    featured: true,
-    trending: true,
-    bestTime: 'Dessert',
-    estimatedCost: 3.50
-  },
-  {
-    id: 'turkish-coffee',
-    name: 'Turkish Coffee',
-    description: 'Finely ground coffee brewed in cezve',
-    ingredients: [
-      '2 tbsp finely ground coffee',
-      '1 cup cold water',
-      '1 tsp sugar',
-      '¼ tsp cardamom'
-    ],
-    benefits: ['Traditional', 'Strong flavor', 'Cultural experience', 'Aromatic'],
-    nutrition: { calories: 20, protein: 0, carbs: 5, fiber: 0, sugar: 5, added_sugar: 4 },
-    difficulty: 'Medium',
-    prepTime: 8,
-    rating: 4.7,
-    reviews: 956,
-    drinkType: 'Traditional',
-    caffeineLevel: 'Very High',
-    featured: true,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 1.50
-  },
-  {
-    id: 'vietnamese-coffee',
-    name: 'Vietnamese Coffee',
-    description: 'Dark roast with sweetened condensed milk',
-    ingredients: [
-      '3 tbsp coarse ground coffee',
-      '¾ cup hot water',
-      '2 tbsp sweetened condensed milk',
-      '1 cup ice'
-    ],
-    benefits: ['Sweet & strong', 'Unique flavor', 'Refreshing', 'Energizing'],
-    nutrition: { calories: 140, protein: 3, carbs: 22, fiber: 0, sugar: 22, added_sugar: 18 },
-    difficulty: 'Medium',
-    prepTime: 10,
-    rating: 4.8,
-    reviews: 1234,
-    drinkType: 'International',
-    caffeineLevel: 'Very High',
-    featured: true,
-    trending: true,
-    bestTime: 'Afternoon',
-    estimatedCost: 2.20
-  },
-  {
-    id: 'cortado',
-    name: 'Cortado',
-    description: 'Equal parts espresso and steamed milk',
-    ingredients: [
-      '2 shot espresso',
-      '2 oz steamed milk'
-    ],
-    benefits: ['Balanced', 'Smooth', 'Spanish classic', 'Not too milky'],
-    nutrition: { calories: 40, protein: 2, carbs: 3, fiber: 0, sugar: 3, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.7,
-    reviews: 876,
-    drinkType: 'Traditional',
-    caffeineLevel: 'Medium',
-    featured: false,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 2.50
-  },
-  {
-    id: 'red-eye',
-    name: 'Red Eye',
-    description: 'Drip coffee with a shot of espresso',
-    ingredients: [
-      '1 cup drip coffee',
-      '1 shot espresso'
-    ],
-    benefits: ['Extra caffeine', 'Bold', 'Wake-up call', 'Energizing'],
-    nutrition: { calories: 10, protein: 1, carbs: 1, fiber: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.5,
-    reviews: 654,
-    drinkType: 'High Caffeine',
-    caffeineLevel: 'Very High',
-    featured: false,
-    trending: false,
-    bestTime: 'Early Morning',
-    estimatedCost: 2.00
-  },
-  {
-    id: 'nitro-cold-brew',
-    name: 'Nitro Cold Brew',
-    description: 'Cold brew infused with nitrogen',
-    ingredients: [
-      '2 cup cold brew coffee',
-      'nitrogen infusion'
-    ],
-    benefits: ['Creamy texture', 'No milk needed', 'Smooth', 'Low acidity'],
-    nutrition: { calories: 5, protein: 0, carbs: 1, fiber: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Hard',
-    prepTime: 2,
-    rating: 4.8,
-    reviews: 1543,
-    drinkType: 'Modern',
-    caffeineLevel: 'High',
-    featured: false,
-    trending: true,
-    bestTime: 'Anytime',
-    estimatedCost: 3.50
-  },
-  {
-    id: 'dalgona-coffee',
-    name: 'Dalgona Coffee',
-    description: 'Whipped instant coffee over milk',
-    ingredients: [
-      '2 tbsp instant coffee',
-      '2 tbsp sugar',
-      '2 tbsp hot water',
-      '1 cup milk',
-      '1 cup ice'
-    ],
-    benefits: ['Trendy', 'Whipped texture', 'Sweet', 'Instagram-worthy'],
-    nutrition: { calories: 150, protein: 8, carbs: 24, fiber: 0, sugar: 24, added_sugar: 12 },
-    difficulty: 'Medium',
-    prepTime: 10,
-    rating: 4.6,
-    reviews: 2341,
-    drinkType: 'Trendy',
-    caffeineLevel: 'Medium',
-    featured: false,
-    trending: true,
-    bestTime: 'Afternoon',
-    estimatedCost: 1.50
-  },
-  {
-    id: 'cafe-de-olla',
-    name: 'Café de Olla',
-    description: 'Mexican coffee with cinnamon and piloncillo',
-    ingredients: [
-      '¼ cup coarse ground coffee',
-      '4 cup water',
-      '2 oz piloncillo',
-      '2 cinnamon stick',
-      '2 star anise'
-    ],
-    benefits: ['Spiced', 'Traditional', 'Warming', 'Sweet & aromatic'],
-    nutrition: { calories: 60, protein: 0, carbs: 15, fiber: 0, sugar: 14, added_sugar: 14 },
-    difficulty: 'Medium',
-    prepTime: 15,
-    rating: 4.7,
-    reviews: 543,
-    drinkType: 'International',
-    caffeineLevel: 'Medium',
-    featured: false,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 2.00
-  }
-];
-
 const specialtyTypes = [
   {
     id: 'classic-specialty',
@@ -357,7 +177,7 @@ export default function SpecialtyPage() {
   const [selectedBenefit, setSelectedBenefit] = useState('');
   const [maxCalories, setMaxCalories] = useState<number | 'all'>('all');
   const [onlyNaturalSweetener, setOnlyNaturalSweetener] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'cost' | 'calories'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'cost' | 'calories'>('name');
   const [activeTab, setActiveTab] = useState<'browse'|'drink-types'|'benefits'|'featured'|'trending'>('browse');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
@@ -427,6 +247,12 @@ export default function SpecialtyPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -467,7 +293,7 @@ export default function SpecialtyPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.nutrition.protein || 0) - (a.nutrition.protein || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
@@ -594,7 +420,7 @@ export default function SpecialtyPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -618,7 +444,7 @@ export default function SpecialtyPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Drinks</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {allCaffeinatedSubcategories.map((subcategory) => {
+              {[...allCaffeinatedSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -673,12 +499,6 @@ export default function SpecialtyPage() {
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-purple-400">4.4g</div>
               <div className="text-sm text-gray-600">Avg Protein</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-purple-400">4.7★</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
             </CardContent>
           </Card>
           <Card>
@@ -780,7 +600,7 @@ export default function SpecialtyPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="protein">Sort by Protein</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -829,7 +649,7 @@ export default function SpecialtyPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-purple-100 text-purple-600 border-purple-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.caffeineLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -852,11 +672,7 @@ export default function SpecialtyPage() {
 
                       {/* RATING & DIFFICULTY - Immediately above recipe card */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -996,7 +812,7 @@ export default function SpecialtyPage() {
                           onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                         >
                           <Coffee className="h-4 w-4 mr-2" />
-                          Make Drink (+20 XP)
+                          Open Recipe (+20 XP)
                         </Button>
                       </div>
                     </CardContent>
@@ -1031,18 +847,6 @@ export default function SpecialtyPage() {
                     <Button className="w-full bg-purple-400 hover:bg-purple-500 text-white" onClick={() => setActiveTab('browse')}>
                       Explore {type.name}
                     </Button>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );
@@ -1101,7 +905,7 @@ export default function SpecialtyPage() {
                     onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                   >
                     <Coffee className="h-4 w-4 mr-2" />
-                    Make This Specialty Drink
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>

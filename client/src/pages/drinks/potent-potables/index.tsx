@@ -17,6 +17,8 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { otherDrinkHubs } from '../data/detoxes';
+import { sortByName } from '@/lib/sort-by-name';
+import { getDrinkCategoryHeroVisual, POTENT_POTABLES_CATEGORY_ASSET_PATHS, WHISKEY_BOURBON_RECIPE_PHOTOS, TEQUILA_MEZCAL_RECIPE_PHOTOS, RUM_RECIPE_PHOTOS } from '@/constants/drink-images';
 
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
 const m = (amount: number | string, unit: string, item: string, note: string = ''): Measured => ({ amount, unit, item, note });
@@ -40,7 +42,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/vodka',
     description: 'Clean & versatile',
-    image: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/vodka').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/vodka').fallbackImage,
     bgColor: 'bg-cyan-50',
     borderColor: 'border-cyan-200',
     textColor: 'text-cyan-600',
@@ -56,7 +59,8 @@ const potentPotablesSubcategories = [
     count: 10,
     route: '/drinks/potent-potables/gin',
     description: 'Botanical spirits',
-    image: 'https://images.unsplash.com/photo-1551538827-9c037cb4f32a?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/gin').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/gin').fallbackImage,
     bgColor: 'bg-teal-50',
     borderColor: 'border-teal-200',
     textColor: 'text-teal-600',
@@ -72,7 +76,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/whiskey-bourbon',
     description: 'Kentucky classics',
-    image: 'https://images.unsplash.com/photo-1527281400098-808424fc2815?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/whiskey-bourbon').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/whiskey-bourbon').fallbackImage,
     bgColor: 'bg-amber-50',
     borderColor: 'border-amber-200',
     textColor: 'text-amber-600',
@@ -88,7 +93,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/tequila-mezcal',
     description: 'Agave spirits',
-    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/tequila-mezcal').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/tequila-mezcal').fallbackImage,
     bgColor: 'bg-lime-50',
     borderColor: 'border-lime-200',
     textColor: 'text-lime-600',
@@ -103,7 +109,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/rum',
     description: 'Caribbean vibes',
-    image: 'https://images.unsplash.com/photo-1551024506-0bccd828d307?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/rum').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/rum').fallbackImage,
     bgColor: 'bg-orange-50',
     borderColor: 'border-orange-200',
     textColor: 'text-orange-600',
@@ -119,7 +126,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/cognac-brandy',
     description: 'French elegance',
-    image: 'https://images.unsplash.com/photo-1569529465841-dfecdab7503b?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/cognac-brandy').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/cognac-brandy').fallbackImage,
     bgColor: 'bg-red-50',
     borderColor: 'border-red-200',
     textColor: 'text-red-600',
@@ -134,7 +142,8 @@ const potentPotablesSubcategories = [
     count: 8,
     route: '/drinks/potent-potables/daiquiri',
     description: 'Rum classics',
-    image: 'https://images.unsplash.com/photo-1536935338788-846bb9981813?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/daiquiri').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/daiquiri').fallbackImage,
     bgColor: 'bg-cyan-50',
     borderColor: 'border-cyan-200',
     textColor: 'text-cyan-600',
@@ -149,7 +158,8 @@ const potentPotablesSubcategories = [
     count: 8,
     route: '/drinks/potent-potables/martinis',
     description: 'Timeless classics',
-    image: 'https://images.unsplash.com/photo-1470337458703-46ad1756a187?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/martinis').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/martinis').fallbackImage,
     bgColor: 'bg-purple-50',
     borderColor: 'border-purple-200',
     textColor: 'text-purple-600',
@@ -165,7 +175,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/scotch-irish-whiskey',
     description: 'UK whiskeys',
-    image: 'https://images.unsplash.com/photo-1582946526295-02e0d3a8fdd0?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/scotch-irish-whiskey').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/scotch-irish-whiskey').fallbackImage,
     bgColor: 'bg-yellow-50',
     borderColor: 'border-yellow-200',
     textColor: 'text-yellow-600',
@@ -180,7 +191,8 @@ const potentPotablesSubcategories = [
     count: 15,
     route: '/drinks/potent-potables/liqueurs',
     description: 'Sweet spirits',
-    image: 'https://images.unsplash.com/photo-1560508801-bbaf5f39cb6a?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/liqueurs').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/liqueurs').fallbackImage,
     bgColor: 'bg-pink-50',
     borderColor: 'border-pink-200',
     textColor: 'text-pink-600',
@@ -195,7 +207,8 @@ const potentPotablesSubcategories = [
     count: 10,
     route: '/drinks/potent-potables/spritz',
     description: 'Bubbly brunch',
-    image: 'https://images.unsplash.com/photo-1558346490-a72e53ae2d4f?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/spritz').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/spritz').fallbackImage,
     bgColor: 'bg-yellow-50',
     borderColor: 'border-yellow-200',
     textColor: 'text-yellow-600',
@@ -211,7 +224,8 @@ const potentPotablesSubcategories = [
     count: 8,
     route: '/drinks/potent-potables/hot-drinks',
     description: 'Warm cocktails',
-    image: 'https://images.unsplash.com/photo-1574271143515-e7a6c1d6511c?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/hot-drinks').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/hot-drinks').fallbackImage,
     bgColor: 'bg-red-50',
     borderColor: 'border-red-200',
     textColor: 'text-red-600',
@@ -226,7 +240,8 @@ const potentPotablesSubcategories = [
     count: 15,
     route: '/drinks/potent-potables/cocktails',
     description: 'Timeless recipes',
-    image: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/cocktails').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/cocktails').fallbackImage,
     bgColor: 'bg-indigo-50',
     borderColor: 'border-indigo-200',
     textColor: 'text-indigo-600',
@@ -241,7 +256,8 @@ const potentPotablesSubcategories = [
     count: 10,
     route: '/drinks/potent-potables/seasonal',
     description: 'Holiday specials',
-    image: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/seasonal').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/seasonal').fallbackImage,
     bgColor: 'bg-teal-50',
     borderColor: 'border-teal-200',
     textColor: 'text-teal-600',
@@ -256,7 +272,8 @@ const potentPotablesSubcategories = [
     count: 12,
     route: '/drinks/potent-potables/mocktails',
     description: 'Zero-proof',
-    image: 'https://images.unsplash.com/photo-1544145945-f90425340c7e?w=600&h=400&fit=crop',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/mocktails').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/mocktails').fallbackImage,
     bgColor: 'bg-emerald-50',
     borderColor: 'border-emerald-200',
     textColor: 'text-emerald-600',
@@ -264,13 +281,31 @@ const potentPotablesSubcategories = [
     avgCalories: 120,
     avgTime: '4 min',
     topBenefit: 'Guilt Free'
+  },
+  {
+    id: 'virgin-cocktails',
+    name: 'Virgin Cocktails',
+    icon: Sparkles,
+    count: 12,
+    route: '/drinks/potent-potables/virgin-cocktails',
+    description: 'Spirit-free classics',
+    image: getDrinkCategoryHeroVisual('/drinks/potent-potables/virgin-cocktails').image,
+    fallbackImage: getDrinkCategoryHeroVisual('/drinks/potent-potables/virgin-cocktails').fallbackImage,
+    bgColor: 'bg-sky-50',
+    borderColor: 'border-sky-200',
+    textColor: 'text-sky-600',
+    avgCalories: 95,
+    avgTime: '4 min',
+    topBenefit: 'Party-Ready Zero Proof'
   }
 ];
+
+const sortedPotentPotablesSubcategories = sortByName(potentPotablesSubcategories);
 
 const featuredCocktails = [
   {
     id: 'featured-1', name: "Old Fashioned", spirit: "Whiskey", difficulty: "Easy", rating: 4.9, reviews: 5234, time: "5 min", prepTime: 5,
-    image: "https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=400&h=300&fit=crop",
+    image: WHISKEY_BOURBON_RECIPE_PHOTOS.oldFashioned,
     tags: ['Classic', 'Strong', 'Sophisticated'],
     ingredients: ['2 oz Bourbon', '1 Sugar Cube', '2 dashes Angostura Bitters', 'Orange Peel', 'Maraschino Cherry', '1 Large Ice Cube'],
     instructions: 'Muddle sugar cube with bitters in glass. Add bourbon and large ice cube. Stir gently. Express orange peel over drink and garnish with cherry.',
@@ -278,7 +313,7 @@ const featuredCocktails = [
   },
   {
     id: 'featured-2', name: "Margarita", spirit: "Tequila", difficulty: "Easy", rating: 4.8, reviews: 4892, time: "3 min", prepTime: 3,
-    image: "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=400&h=300&fit=crop",
+    image: TEQUILA_MEZCAL_RECIPE_PHOTOS.classicMargarita,
     tags: ['Citrus', 'Refreshing', 'Party'],
     ingredients: ['2 oz Tequila', '1 oz Fresh Lime Juice', '0.75 oz Triple Sec', '0.5 oz Simple Syrup', 'Salt for rim', 'Lime Wheel'],
     instructions: 'Rim glass with salt. Shake tequila, lime juice, triple sec, and simple syrup with ice. Strain into glass with fresh ice. Garnish with lime wheel.',
@@ -286,7 +321,7 @@ const featuredCocktails = [
   },
   {
     id: 'featured-3', name: "Mojito", spirit: "Rum", difficulty: "Medium", rating: 4.7, reviews: 3654, time: "7 min", prepTime: 7,
-    image: "https://images.unsplash.com/photo-1551538827-9c037cb4f32a?w=400&h=300&fit=crop",
+    image: RUM_RECIPE_PHOTOS.mojito,
     tags: ['Minty', 'Refreshing', 'Summer'],
     ingredients: ['2 oz White Rum', '10 Fresh Mint Leaves', '0.75 oz Fresh Lime Juice', '0.5 oz Simple Syrup', 'Soda Water', 'Mint Sprig', 'Lime Wedge'],
     instructions: 'Muddle mint leaves with lime juice and simple syrup. Add rum and ice. Top with soda water. Stir gently. Garnish with mint sprig and lime wedge.',
@@ -314,6 +349,12 @@ export default function PotentPotablesPage() {
     });
 
     if (redirectToCanonicalRecipe(canonicalSlug, '/drinks/recipe')) {
+      return;
+    }
+
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
       return;
     }
 
@@ -472,7 +513,7 @@ export default function PotentPotablesPage() {
               Browse Spirit Categories
             </h2>
             <div className="grid md:grid-cols-3 gap-6">
-              {potentPotablesSubcategories.map((category) => {
+              {sortedPotentPotablesSubcategories.map((category) => {
                 const Icon = category.icon;
                 return (
                   <Link key={category.id} href={category.route}>
@@ -489,18 +530,16 @@ export default function PotentPotablesPage() {
                             className={`w-full h-full object-cover transition-transform duration-300 ${
                               hoveredCard === category.id ? 'scale-110' : 'scale-100'
                             }`}
+                            onError={(event) => {
+                              const fallbackImage = 'fallbackImage' in category ? category.fallbackImage : undefined;
+                              if (fallbackImage && !event.currentTarget.src.endsWith(fallbackImage)) {
+                                event.currentTarget.src = fallbackImage;
+                              }
+                            }}
                           />
                         )}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                        {category.trending && (
-                          <div className="absolute top-3 left-3">
-                            <Badge className="bg-orange-500 text-white border-0">
-                              <TrendingUp className="h-3 w-3 mr-1" />
-                              Trending
-                            </Badge>
-                          </div>
-                        )}
 
                         {category.featured && (
                           <div className="absolute top-3 left-3">
@@ -527,7 +566,7 @@ export default function PotentPotablesPage() {
                       </CardHeader>
 
                       <CardContent>
-                        <div className="grid grid-cols-3 gap-3 mb-4">
+                        <div className="grid grid-cols-2 gap-3 mb-4">
                           <div className="text-center">
                             <div className="flex items-center justify-center gap-1 mb-1">
                               <Flame className="h-4 w-4 text-orange-500" />
@@ -542,14 +581,6 @@ export default function PotentPotablesPage() {
                               <span className="text-sm font-bold">{category.avgTime}</span>
                             </div>
                             <div className="text-xs text-gray-500">Prep Time</div>
-                          </div>
-
-                          <div className="text-center">
-                            <div className="flex items-center justify-center gap-1 mb-1">
-                              <Trophy className="h-4 w-4 text-yellow-500" />
-                              <span className="text-sm font-bold">4.9</span>
-                            </div>
-                            <div className="text-xs text-gray-500">Rating</div>
                           </div>
                         </div>
 
@@ -610,7 +641,7 @@ export default function PotentPotablesPage() {
                     </div>
                     <div className="absolute top-2 right-2">
                       <Button variant="ghost" size="sm" className="bg-white/80 hover:bg-white text-gray-600"
-                        onClick={(e) => { e.stopPropagation(); addToFavorites({ id: cocktail.id, name: cocktail.name, category: 'cocktails', timestamp: Date.now() }); }}>
+                        onClick={(e) => { e.stopPropagation(); addToFavorites({ id: cocktail.id, name: cocktail.name, category: 'potent-potables', timestamp: Date.now() }); }}>
                         <Heart className={`h-4 w-4 ${isFavorite(cocktail.id) ? 'fill-red-500 text-red-500' : ''}`} />
                       </Button>
                     </div>
@@ -618,33 +649,18 @@ export default function PotentPotablesPage() {
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <h3 className="text-xl font-bold group-hover:text-purple-600 transition-colors">{cocktail.name}</h3>
-                      <div className="flex items-center gap-1">
-                        <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                        <span className="text-sm font-bold">{cocktail.rating}</span>
-                      </div>
                     </div>
                     <p className="text-sm text-gray-600 mb-3">{cocktail.description}</p>
                     <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
                       <div className="flex items-center gap-1"><Clock className="w-4 h-4" /><span>{cocktail.time}</span></div>
-                      <div className="flex items-center gap-1"><Users className="w-4 h-4" /><span>{cocktail.reviews.toLocaleString()}</span></div>
                       <Badge variant="outline">{cocktail.difficulty}</Badge>
                     </div>
                     <div className="flex flex-wrap gap-1 mb-3">
                       {cocktail.tags.map(tag => <Badge key={tag} variant="outline" className="text-xs">{tag}</Badge>)}
                     </div>
                     <Button className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 group-hover:scale-105 transition-transform">
-                      View Recipe
+                      Open Recipe
                     </Button>
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground" onClick={(e) => e.stopPropagation()}>
-                          Canonical Recipe
-                        </Link>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground" onClick={(e) => e.stopPropagation()}>
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
                 );

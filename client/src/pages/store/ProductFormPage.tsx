@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useRoute } from 'wouter';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/contexts/UserContext';
+import { getMarketplaceProduct, saveMarketplaceProduct } from '@/lib/store/marketplaceApi';
+import { buildMarketplaceProductPayload, ProductFormData, toProductFormData } from '@/lib/store/productPayload';
+import NotifyFollowersDialog from '@/components/store/products/NotifyFollowersDialog';
+import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { PRODUCT_PLACEHOLDER } from "@/lib/image-fallback";
 
 export default function ProductFormPage() {
   const { user } = useUser();
@@ -20,7 +26,9 @@ export default function ProductFormPage() {
   const [loading, setLoading] = useState(false);
   const [loadingProduct, setLoadingProduct] = useState(!!productId);
   const [uploadingFile, setUploadingFile] = useState(false);
-  const [formData, setFormData] = useState({
+  const [showNotifyDialog, setShowNotifyDialog] = useState(false);
+  const [storeInfo, setStoreInfo] = useState<{ id: string; followerCount: number } | null>(null);
+  const [formData, setFormData] = useState<ProductFormData>({
     name: '',
     description: '',
     price: '',
@@ -57,23 +65,26 @@ export default function ProductFormPage() {
     }
   }, [productId]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    fetch(`/api/stores/user/${user.id}`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.store) {
+          setStoreInfo({
+            id: data.store.id,
+            followerCount: data.socialProof?.followerCount ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [user?.id]);
+
   const loadProduct = async () => {
     try {
-      const response = await fetch(`/api/marketplace/products/${productId}`);
-      if (response.ok) {
-        const data = await response.json();
-        setFormData({
-          name: data.name || '',
-          description: data.description || '',
-          price: data.price?.toString() || '',
-          inventory: data.inventory?.toString() || '',
-          category: data.category || '',
-          images: data.images || [],
-          productCategory: data.productCategory || 'physical',
-          deliveryMethods: data.deliveryMethods || ['shipped'],
-          digitalFileUrl: data.digitalFileUrl || '',
-          digitalFileName: data.digitalFileName || ''
-        });
+      const data = await getMarketplaceProduct(productId!);
+      if (data) {
+        setFormData(toProductFormData(data));
       }
     } catch (error) {
       console.error('Error loading product:', error);
@@ -214,7 +225,7 @@ export default function ProductFormPage() {
       const uploadFormData = new FormData();
       uploadFormData.append('file', file);
 
-      const response = await fetch('/api/upload', {
+      const response = await fetch('/api/upload/marketplace-digital', {
         method: 'POST',
         credentials: 'include',
         body: uploadFormData
@@ -318,45 +329,18 @@ export default function ProductFormPage() {
     setLoading(true);
 
     try {
-      const url = productId
-        ? `/api/marketplace/products/${productId}`
-        : '/api/marketplace/products';
+      const result = await saveMarketplaceProduct(buildMarketplaceProductPayload(formData), productId);
 
-      const method = productId ? 'PUT' : 'POST';
-
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          name: formData.name.trim(),
-          description: formData.description.trim(),
-          price: formData.price.trim(),
-          inventory: inventory,
-          category: formData.category.trim() || 'other',
-          images: formData.images,
-          productCategory: formData.productCategory,
-          deliveryMethods: formData.deliveryMethods,
-          digitalFileUrl: formData.digitalFileUrl.trim() || null,
-          digitalFileName: formData.digitalFileName.trim() || null,
-          isDigital: formData.productCategory === 'digital' || formData.productCategory === 'cookbook',
-          inStoreOnly: formData.deliveryMethods.length === 1 &&
-                       (formData.deliveryMethods[0] === 'pickup' || formData.deliveryMethods[0] === 'in_store')
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        const errorDetails = data.details ?
-          `\n${data.details.map((d: any) => `${d.path?.join('.')}: ${d.message}`).join('\n')}` :
+      if (!result.ok) {
+        const errorDetails = result.data?.details ?
+          `\n${result.data.details.map((d: any) => `${d.path?.join('.')}: ${d.message}`).join('\n')}` :
           '';
         toast({
           title: "Error",
-          description: `${data.error || 'Failed to save product'}${errorDetails}`,
+          description: `${result.data?.error || 'Failed to save product'}${errorDetails}`,
           variant: "destructive"
         });
-        console.error('Product save error:', data);
+        console.error('Product save error:', result.data);
         return;
       }
 
@@ -391,6 +375,7 @@ export default function ProductFormPage() {
   }
 
   return (
+    <>
     <div className="min-h-screen bg-gray-50 py-8 px-4">
       <div className="max-w-2xl mx-auto">
         {/* Back Button */}
@@ -670,8 +655,10 @@ export default function ProductFormPage() {
                   <div className="mt-2 grid grid-cols-2 md:grid-cols-3 gap-3">
                     {formData.images.map((imageUrl, index) => (
                       <div key={index} className="relative group">
-                        <img
+                        <PolicyImg
+                          field="product"
                           src={imageUrl}
+                          fallbackSrc={PRODUCT_PLACEHOLDER}
                           alt={`Product ${index + 1}`}
                           className="w-full h-32 object-cover rounded-lg border"
                           onError={(e) => {
@@ -733,7 +720,7 @@ export default function ProductFormPage() {
                       <input
                         id="imageFileUpload"
                         type="file"
-                        accept="image/*"
+                        accept={IMAGE_UPLOAD_ACCEPT}
                         onChange={handleImageFileUpload}
                         disabled={uploadingFile}
                         className="hidden"
@@ -768,10 +755,41 @@ export default function ProductFormPage() {
                   )}
                 </Button>
               </div>
+
+              {/* Notify followers — only available on saved products */}
+              {productId && storeInfo && (
+                <div className="pt-2 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full border-orange-200 text-orange-600 hover:bg-orange-50"
+                    onClick={() => setShowNotifyDialog(true)}
+                  >
+                    <Megaphone className="mr-2 h-4 w-4" />
+                    Notify my followers
+                  </Button>
+                </div>
+              )}
             </form>
           </CardContent>
         </Card>
       </div>
     </div>
+
+    {productId && storeInfo && showNotifyDialog && (
+      <NotifyFollowersDialog
+        open={showNotifyDialog}
+        onOpenChange={setShowNotifyDialog}
+        storeId={storeInfo.id}
+        product={{
+          id: productId,
+          name: formData.name,
+          price: formData.price,
+          images: formData.images,
+        }}
+        followerCount={storeInfo.followerCount}
+      />
+    )}
+    </>
   );
 }

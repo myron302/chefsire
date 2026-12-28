@@ -24,6 +24,7 @@ type CreatorLeaderboardItem = {
     image: string | null;
     route: string;
     score: number;
+    remixesCount: number;
   } | null;
 };
 
@@ -74,10 +75,15 @@ export default function TopDrinkCreators() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
           <Trophy className="h-5 w-5 text-amber-500" />
           Top Drink Creators
-        </CardTitle>
+          </CardTitle>
+          <Link href="/drinks/creators/trending">
+            <Button size="sm" variant="outline">View trending creators</Button>
+          </Link>
+        </div>
         <CardDescription>
           Rising creators ranked by 7-day views, remixes, grocery adds, and drink output.
         </CardDescription>
@@ -86,7 +92,20 @@ export default function TopDrinkCreators() {
         {loading ? (
           <p className="text-sm text-muted-foreground">Loading top creators...</p>
         ) : leaderboard.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No creator leaderboard data yet.</p>
+          <div className="space-y-3 rounded-lg border border-dashed p-4">
+            <p className="text-sm font-medium">Top creators will appear here soon.</p>
+            <p className="text-sm text-muted-foreground">
+              No leaderboard data is available yet. Be one of the first to publish drinks and build momentum.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/drinks/submit">
+                <Button size="sm">Submit a Drink Recipe</Button>
+              </Link>
+              <Link href="/drinks/creator-dashboard">
+                <Button size="sm" variant="outline">Open Creator Dashboard</Button>
+              </Link>
+            </div>
+          </div>
         ) : (
           <div className="space-y-3">
             {leaderboard.map((creator, index) => (
@@ -100,7 +119,7 @@ export default function TopDrinkCreators() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">#{index + 1}</span>
-                      <span>{creator.username ?? "Unnamed creator"}</span>
+                      <Link href={`/drinks/creator/${encodeURIComponent(creator.userId)}`} className="underline underline-offset-2 hover:text-primary">{creator.username ?? "Unnamed creator"}</Link>
                       <Badge variant="secondary">Score {metricNumber(Math.round(creator.creatorScore))}</Badge>
                     </div>
 
@@ -109,19 +128,22 @@ export default function TopDrinkCreators() {
                     </p>
 
                     {creator.topDrink ? (
-                      <p className="text-xs text-muted-foreground">
-                        Top drink: <Link className="underline" href={creator.topDrink.route}>{creator.topDrink.name}</Link>
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>
+                          Top drink: <Link className="underline" href={creator.topDrink.route}>{creator.topDrink.name}</Link>
+                        </span>
+                        <Badge variant="secondary">🔥 {metricNumber(creator.topDrink.remixesCount)} remixes</Badge>
+                      </div>
                     ) : null}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <CreatorFollowButton creatorId={creator.userId} />
-                  <Link href={`/profile/${encodeURIComponent(creator.userId)}`}>
+                  <Link href={`/drinks/creator/${encodeURIComponent(creator.userId)}`}>
                     <Button variant="outline" size="sm" className="gap-1">
                       <Users className="h-4 w-4" />
-                      Profile
+                      Creator
                     </Button>
                   </Link>
                 </div>

@@ -16,6 +16,10 @@ import {
 import UniversalSearch from '@/components/UniversalSearch';
 import { useDrinks } from '@/contexts/DrinksContext';
 import { otherDrinkHubs } from '../data/detoxes';
+import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { getCanonicalFirstPath } from '@/lib/recipe-interactions';
+import { caffeinatedBuilderPayload, caffeinatedPremadePayload } from '../custom-drink-payload';
+import { sortByName } from '@/lib/sort-by-name';
 
 const caffeinatedSubcategories = [
   {
@@ -88,7 +92,7 @@ const caffeinatedSubcategories = [
     count: 24,
     route: '/drinks/caffeinated/energy',
     description: 'Natural energy boosters',
-    image: 'https://images.unsplash.com/photo-1622484211443-76c4deea5047?w=600&h=400&fit=crop',
+    image: '/images/drinks/caffeinated/energy-drinks.webp',
     bgColor: 'bg-yellow-50',
     borderColor: 'border-yellow-200',
     textColor: 'text-yellow-600',
@@ -134,7 +138,7 @@ const caffeinatedSubcategories = [
     count: 22,
     route: '/drinks/caffeinated/iced',
     description: 'Refreshing iced coffee drinks',
-    image: 'https://images.unsplash.com/photo-1571091718767-18b5b1457add?w=600&h=400&fit=crop',
+    image: '/images/drinks/caffeinated/iced-coffee.webp',
     bgColor: 'bg-cyan-50',
     borderColor: 'border-cyan-200',
     textColor: 'text-cyan-600',
@@ -180,6 +184,8 @@ const caffeineGoals = [
   { id: 'social', name: 'Social Drink', icon: '🤝', color: 'bg-purple-500', focus: 'flavor' },
   { id: 'evening', name: 'Light Caffeine', icon: '🌙', color: 'bg-indigo-500', focus: 'low-caffeine' }
 ];
+
+const sortedCaffeinatedSubcategories = sortByName(caffeinatedSubcategories);
 
 const premadeRecipes = [
   {
@@ -299,25 +305,10 @@ export default function CaffeinatedDrinksPage() {
   const createDrink = async () => {
     if (customDrink.ingredients.length >= 2) {
       try {
-        const response = await fetch('/api/custom-drinks', {
+        const response = await fetch('/api/drinks/custom-drinks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: `Custom ${selectedGoal.name} Drink`,
-            category: 'caffeinated',
-            drinkType: selectedGoal.id,
-            ingredients: customDrink.ingredients,
-            calories: Math.round(customDrink.calories),
-            caffeine: Math.round(customDrink.caffeine),
-            carbs: Math.round(customDrink.carbs * 10) / 10,
-            sugar: Math.round(customDrink.sugar * 10) / 10,
-            protein: 2,
-            fitnessGoal: selectedGoal.name,
-            difficulty: 'Custom',
-            prepTime: 4,
-            rating: 5,
-            isPublic: false
-          })
+          body: JSON.stringify(caffeinatedBuilderPayload(selectedGoal, customDrink))
         });
 
         if (!response.ok) {
@@ -351,33 +342,10 @@ export default function CaffeinatedDrinksPage() {
 
   const makePremadeRecipe = async (recipe) => {
     try {
-      const response = await fetch('/api/custom-drinks', {
+      const response = await fetch('/api/drinks/custom-drinks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: recipe.name,
-          category: 'caffeinated',
-          drinkType: recipe.goalType,
-          ingredients: recipe.ingredients.map(name => ({
-            name,
-            category: 'ingredient',
-            calories: 0,
-            caffeine: 0,
-            carbs: 0,
-            sugar: 0,
-            icon: '☕'
-          })),
-          calories: recipe.calories,
-          caffeine: recipe.caffeine,
-          carbs: Math.round(recipe.calories * 0.5 / 4),
-          sugar: 10,
-          protein: 2,
-          fitnessGoal: recipe.goalType,
-          difficulty: recipe.difficulty,
-          prepTime: parseInt(recipe.time),
-          rating: recipe.rating,
-          isPublic: false
-        })
+        body: JSON.stringify(caffeinatedPremadePayload(recipe))
       });
 
       if (!response.ok) {
@@ -564,7 +532,7 @@ export default function CaffeinatedDrinksPage() {
               Explore Other Drink Categories
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {otherDrinkHubs.filter(hub => hub.id !== 'caffeinated').map((hub) => {
+              {[...otherDrinkHubs].filter((hub) => hub.id !== 'caffeinated').sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -607,7 +575,7 @@ export default function CaffeinatedDrinksPage() {
             Browse Caffeinated Drink Types
           </h2>
           <div className="grid md:grid-cols-3 gap-6">
-            {caffeinatedSubcategories.map((category) => {
+            {sortedCaffeinatedSubcategories.map((category) => {
               const Icon = category.icon;
               return (
                 <Link key={category.id} href={category.route}>
@@ -628,14 +596,6 @@ export default function CaffeinatedDrinksPage() {
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                      {category.trending && (
-                        <div className="absolute top-3 left-3">
-                          <Badge className="bg-orange-500 text-white border-0">
-                            <TrendingUp className="h-3 w-3 mr-1" />
-                            Trending
-                          </Badge>
-                        </div>
-                      )}
 
                       {category.featured && (
                         <div className="absolute top-3 left-3">
@@ -662,7 +622,7 @@ export default function CaffeinatedDrinksPage() {
                     </CardHeader>
 
                     <CardContent>
-                      <div className="grid grid-cols-3 gap-3 mb-4">
+                      <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="text-center">
                           <div className="flex items-center justify-center gap-1 mb-1">
                             <Flame className="h-4 w-4 text-orange-500" />
@@ -677,14 +637,6 @@ export default function CaffeinatedDrinksPage() {
                             <span className="text-sm font-bold">{category.avgTime}</span>
                           </div>
                           <div className="text-xs text-gray-500">Prep Time</div>
-                        </div>
-
-                        <div className="text-center">
-                          <div className="flex items-center justify-center gap-1 mb-1">
-                            <Trophy className="h-4 w-4 text-yellow-500" />
-                            <span className="text-sm font-bold">4.7</span>
-                          </div>
-                          <div className="text-xs text-gray-500">Rating</div>
                         </div>
                       </div>
 
@@ -713,7 +665,7 @@ export default function CaffeinatedDrinksPage() {
                 <div className="flex items-center gap-4 text-sm">
                   <span className="flex items-center gap-1">
                     <Users className="w-4 h-4" />
-                    {dailyChallenge.participants.toLocaleString()} participating
+                    {Number(dailyChallenge.participants ?? 0).toLocaleString()} participating
                   </span>
                   <span className="flex items-center gap-1">
                     <Clock className="w-4 h-4" />
@@ -981,20 +933,34 @@ export default function CaffeinatedDrinksPage() {
                   Popular Caffeinated Drinks
                 </h3>
                 <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {premadeRecipes.map((recipe) => (
-                    <Card key={recipe.id} className="overflow-hidden hover:shadow-xl transition-shadow">
+                  {premadeRecipes.map((recipe) => {
+                    const targetPath = getCanonicalFirstPath({
+                      recipeName: recipe.name,
+                      fallbackPath: `/drinks/recipe/${encodeURIComponent(recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))}`,
+                      resolveCanonicalSlug: resolveCanonicalDrinkSlug,
+                      recipeBasePath: '/drinks/recipe',
+                    });
+
+                    return (
+                    <Card
+                      key={recipe.id}
+                      className="overflow-hidden hover:shadow-xl transition-shadow cursor-pointer"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => { window.location.href = targetPath; }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          window.location.href = targetPath;
+                        }
+                      }}
+                    >
                       <div className="relative h-48">
                         <img
                           src={recipe.image}
                           alt={recipe.name}
                           className="w-full h-full object-cover"
                         />
-                        <div className="absolute top-3 right-3">
-                          <Badge className="bg-white text-gray-900">
-                            <Star className="w-3 h-3 mr-1 text-yellow-400 fill-current" />
-                            {recipe.rating}
-                          </Badge>
-                        </div>
                       </div>
 
                       <CardContent className="p-4">
@@ -1037,16 +1003,30 @@ export default function CaffeinatedDrinksPage() {
                           </div>
                         </div>
 
-                        <Button
-                          className="w-full bg-gradient-to-r from-amber-600 to-orange-600"
-                          onClick={() => makePremadeRecipe(recipe)}
-                        >
-                          <Coffee className="w-4 h-4 mr-2" />
-                          Make It
-                        </Button>
+                        <div className="pt-2 border-t flex gap-2">
+                          <Button
+                            className="flex-1 bg-gradient-to-r from-amber-600 to-orange-600"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              window.location.href = targetPath;
+                            }}
+                          >
+                            <Coffee className="w-4 h-4 mr-2" />
+                            Open Recipe
+                          </Button>
+                          <Button
+                            variant="outline"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              makePremadeRecipe(recipe);
+                            }}
+                          >
+                            +100 XP
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
-                  ))}
+                  )})}
                 </div>
               </CardContent>
             </Card>

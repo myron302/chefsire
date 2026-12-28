@@ -15,11 +15,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Camera, Upload, Plus, Minus, X, Video } from "lucide-react";
+import {
+  Camera,
+  Upload,
+  Plus,
+  Minus,
+  X,
+  Video,
+  GripVertical,
+  ChevronLeft,
+  ChevronRight,
+  Radio,
+} from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useUser } from "@/contexts/UserContext";
 import { useGoogleMaps } from "@/hooks/useGoogleMaps";
+import GoLiveModal from "@/components/GoLiveModal";
+import CameraModal from "@/components/CameraModal";
+import { uploadMediaUrl } from "@/lib/uploadMedia";
+import { MEDIA_UPLOAD_ACCEPT } from "@shared/media-types";
+import { buildRecipePostPayload } from "@/lib/recipe-post-payload";
 
 const EMPTY_SELECT = "__empty__";
 
@@ -58,9 +74,30 @@ const UNIT_OPTIONS = [
   "piece",
 ];
 
-type PostType = "post" | "recipe" | "review";
+type PostType = "post" | "recipe" | "review" | "bite" | "clip" | "live";
 type IngredientRow = { amount: string; unit: string; name: string };
 type MediaKind = "image" | "video" | "";
+type PostImage = { id: string; url: string };
+
+function buildPostImages(
+  imageUrl: string,
+  additionalImages: string[] = [],
+): PostImage[] {
+  return [imageUrl, ...additionalImages]
+    .map((url, index) => ({
+      id: `${index}-${url}`,
+      url: String(url ?? "").trim(),
+    }))
+    .filter((image) => image.url);
+}
+
+function splitPostImages(images: PostImage[]) {
+  const [primaryImage, ...otherImages] = images;
+  return {
+    imageUrl: primaryImage?.url ?? "",
+    additionalImages: otherImages.map((image) => image.url),
+  };
+}
 
 function ingredientRowsToStrings(rows: IngredientRow[]): string[] {
   return rows
@@ -69,7 +106,7 @@ function ingredientRowsToStrings(rows: IngredientRow[]): string[] {
         .map((x) => String(x ?? "").trim())
         .filter(Boolean)
         .join(" ")
-        .trim()
+        .trim(),
     )
     .filter(Boolean);
 }
@@ -90,10 +127,10 @@ function isVideoUrl(url: string) {
   );
 }
 
-function getCityStateLabelFromPlace(place: google.maps.places.PlaceResult) {
+function getCityStateLabelFromPlace(place: any) {
   const comps = place.address_components || [];
   const find = (type: string) =>
-    comps.find((c) => c.types?.includes(type))?.long_name || "";
+    comps.find((c: any) => c.types?.includes(type))?.long_name || "";
   const city =
     find("locality") ||
     find("sublocality") ||
@@ -165,6 +202,7 @@ export default function CreatePost() {
     postType: "post" as PostType,
     caption: "",
     imageUrl: "",
+    additionalImages: [] as string[],
     tags: [""],
 
     // Recipe fields
@@ -186,6 +224,140 @@ export default function CreatePost() {
     reviewVerdict: "",
     reviewNotes: "",
   });
+
+  const [showCamera, setShowCamera] = useState(false);
+
+  const handleCameraCapture = async (dataUrl: string, type: "image" | "video") => {
+    const kind: MediaKind = type;
+    if (formData.postType === "bite" || formData.postType === "clip") {
+      const token = ++biteSelectToken.current;
+      setBiteMediaType(type);
+      setBiteMediaUrl("");
+      setBiteMediaPreview(dataUrl);
+      setIsBiteUploading(true);
+      try {
+        const url = await uploadMediaUrl(dataUrl);
+        if (biteSelectToken.current !== token) return;
+        setBiteMediaUrl(url);
+      } catch {
+        if (biteSelectToken.current !== token) return;
+        setBiteMediaPreview("");
+        setBiteMediaUrl("");
+        toast({ variant: "destructive", description: "Upload failed" });
+      } finally {
+        if (biteSelectToken.current === token) setIsBiteUploading(false);
+      }
+      return;
+    }
+    const token = ++imageSelectToken.current;
+    setMediaPreview(dataUrl);
+    setMediaKind(kind);
+    setFormData((prev) => ({ ...prev, imageUrl: "", additionalImages: [] }));
+    setIsUploading(true);
+    try {
+      const url = await uploadMediaUrl(dataUrl);
+      if (imageSelectToken.current !== token) return;
+      setFormData((prev) => ({ ...prev, imageUrl: url, additionalImages: [] }));
+    } catch {
+      if (imageSelectToken.current !== token) return;
+      setMediaPreview("");
+      setMediaKind("");
+      setFormData((prev) => ({ ...prev, imageUrl: "", additionalImages: [] }));
+      toast({ variant: "destructive", description: "Upload failed" });
+    } finally {
+      if (imageSelectToken.current === token) setIsUploading(false);
+    }
+  };
+
+  // Bite / Clip state
+  const [biteExpiry, setBiteExpiry] = useState<"24h" | "permanent">("24h");
+  const [showGoLive, setShowGoLive] = useState(false);
+  const biteFileRef = useRef<HTMLInputElement>(null);
+  const [biteMediaUrl, setBiteMediaUrl] = useState("");
+  const [biteMediaType, setBiteMediaType] = useState<"image" | "video">(
+    "video",
+  );
+  const [biteSubmitting, setBiteSubmitting] = useState(false);
+  const imageSelectToken = useRef(0);
+  const biteSelectToken = useRef(0);
+  const [biteMediaPreview, setBiteMediaPreview] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const [isBiteUploading, setIsBiteUploading] = useState(false);
+
+  const handleBiteFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const token = ++biteSelectToken.current;
+    const isVideo = file.type.startsWith("video/");
+    setBiteMediaType(isVideo ? "video" : "image");
+    setBiteMediaUrl("");
+    setBiteMediaPreview("");
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (biteSelectToken.current !== token) return;
+      setBiteMediaPreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+    setIsBiteUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(isVideo ? "/api/upload" : "/api/upload/image", {
+        method: "POST",
+        credentials: "include",
+        body: fd,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error ?? "Upload failed");
+      }
+      const data = await res.json();
+      if (biteSelectToken.current !== token) return;
+      setBiteMediaUrl(data.url);
+    } catch (err: any) {
+      if (biteSelectToken.current !== token) return;
+      setBiteMediaPreview("");
+      setBiteMediaUrl("");
+      toast({ variant: "destructive", description: err.message || "Upload failed" });
+    } finally {
+      if (biteSelectToken.current === token) setIsBiteUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleBiteSubmit = async () => {
+    if (!user?.id || !biteMediaUrl) return;
+    setBiteSubmitting(true);
+    try {
+      const expiresAt =
+        biteExpiry === "permanent"
+          ? new Date(Date.now() + 100 * 365 * 24 * 60 * 60 * 1000).toISOString()
+          : undefined;
+      const res = await fetch("/api/bites", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.id,
+          imageUrl: biteMediaUrl,
+          mediaType: biteMediaType,
+          caption: formData.caption || undefined,
+          expiresAt,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create bite");
+      await queryClient.invalidateQueries({ queryKey: ["/api/bites/active"] });
+      toast({
+        description:
+          formData.postType === "clip" ? "Clip shared!" : "Bite shared!",
+      });
+      setLocation("/feed");
+    } catch (err: any) {
+      toast({ variant: "destructive", description: err.message });
+    } finally {
+      setBiteSubmitting(false);
+    }
+  };
 
   const reviewCaptionPreview = useMemo(() => {
     if (formData.postType !== "review") return "";
@@ -234,10 +406,18 @@ export default function CreatePost() {
 
     // Location autocomplete (cities / regions)
     if (locationInputRef.current) {
-      const lac = new google.maps.places.Autocomplete(locationInputRef.current, {
-        types: ["(cities)"],
-        fields: ["name", "formatted_address", "address_components", "geometry"],
-      });
+      const lac = new google.maps.places.Autocomplete(
+        locationInputRef.current,
+        {
+          types: ["(cities)"],
+          fields: [
+            "name",
+            "formatted_address",
+            "address_components",
+            "geometry",
+          ],
+        },
+      );
 
       lac.addListener("place_changed", () => {
         const place = lac.getPlace();
@@ -282,13 +462,28 @@ export default function CreatePost() {
             })
           : formData.caption;
 
-      const postData = {
-        userId: user.id,
+      // No userId: the server always makes the authenticated session the post's author.
+      const postData: Record<string, unknown> = {
         caption: captionToSend,
         imageUrl: formData.imageUrl,
+        additionalImages: formData.additionalImages,
         tags,
         isRecipe,
       };
+      // The server creates the post and its recipe together from this one request (POST /api/posts requires
+      // `recipe` when isRecipe is true). Sending it separately afterwards made every recipe post fail with
+      // "Recipe details are required for recipe posts".
+      if (isRecipe) {
+        postData.recipe = buildRecipePostPayload({
+          title: formData.recipeTitle,
+          ingredients: ingredientRowsToStrings(formData.ingredients),
+          instructions: normalizeSteps(formData.instructions),
+          cookTime: formData.cookTime,
+          servings: formData.servings,
+          difficulty: formData.difficulty,
+          imageUrl: formData.imageUrl,
+        });
+      }
 
       const postResponse = await apiRequest("POST", "/api/posts", postData);
       if (!postResponse.ok) {
@@ -296,29 +491,6 @@ export default function CreatePost() {
         throw new Error(err?.message || "Failed to create post");
       }
       const post = await postResponse.json();
-
-      // Recipe row (linked to post.id)
-      if (isRecipe && formData.recipeTitle) {
-        const ingredients = ingredientRowsToStrings(formData.ingredients);
-        const instructions = normalizeSteps(formData.instructions);
-
-        const recipeData = {
-          postId: post.id,
-          title: formData.recipeTitle,
-          ingredients,
-          instructions,
-          cookTime: formData.cookTime ? parseInt(formData.cookTime) : null,
-          servings: formData.servings ? parseInt(formData.servings) : null,
-          difficulty: formData.difficulty,
-          imageUrl: formData.imageUrl || null,
-        };
-
-        const recipeRes = await apiRequest("POST", "/api/recipes", recipeData);
-        if (!recipeRes.ok) {
-          const err = await recipeRes.json().catch(() => ({}));
-          throw new Error(err?.message || "Failed to create recipe");
-        }
-      }
 
       return post;
     },
@@ -329,8 +501,8 @@ export default function CreatePost() {
           formData.postType === "recipe"
             ? "Recipe shared successfully!"
             : formData.postType === "review"
-            ? "Review posted successfully!"
-            : "Post created successfully!",
+              ? "Review posted successfully!"
+              : "Post created successfully!",
       });
       setLocation("/feed");
     },
@@ -345,17 +517,37 @@ export default function CreatePost() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (formData.postType === "live") {
+      setShowGoLive(true);
+      return;
+    }
+
+    if (formData.postType === "bite" || formData.postType === "clip") {
+      if (!biteMediaUrl) {
+        toast({
+          variant: "destructive",
+          description: "Please pick a video or photo",
+        });
+        return;
+      }
+      handleBiteSubmit();
+      return;
+    }
+
     if (!formData.imageUrl.trim()) {
       toast({
         variant: "destructive",
-        description: "Please add a photo/video (upload or URL)",
+        description: "Please upload a photo or video",
       });
       return;
     }
 
     if (formData.postType === "recipe") {
       if (!formData.recipeTitle.trim()) {
-        toast({ variant: "destructive", description: "Please add a recipe title" });
+        toast({
+          variant: "destructive",
+          description: "Please add a recipe title",
+        });
         return;
       }
 
@@ -363,22 +555,34 @@ export default function CreatePost() {
       const instructions = normalizeSteps(formData.instructions);
 
       if (ingredients.length === 0) {
-        toast({ variant: "destructive", description: "Please add at least one ingredient" });
+        toast({
+          variant: "destructive",
+          description: "Please add at least one ingredient",
+        });
         return;
       }
       if (instructions.length === 0) {
-        toast({ variant: "destructive", description: "Please add at least one instruction step" });
+        toast({
+          variant: "destructive",
+          description: "Please add at least one instruction step",
+        });
         return;
       }
     }
 
     if (formData.postType === "review") {
       if (!formData.reviewBusinessName.trim()) {
-        toast({ variant: "destructive", description: "Please choose a business" });
+        toast({
+          variant: "destructive",
+          description: "Please choose a business",
+        });
         return;
       }
       if (!formData.reviewRating.trim()) {
-        toast({ variant: "destructive", description: "Please select a rating" });
+        toast({
+          variant: "destructive",
+          description: "Please select a rating",
+        });
         return;
       }
     }
@@ -390,41 +594,195 @@ export default function CreatePost() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (!files.length) return;
 
-    setMediaFile(file);
-
-    const kind: MediaKind = file.type.startsWith("video/")
-      ? "video"
-      : file.type.startsWith("image/")
-      ? "image"
-      : "";
-
-    if (!kind) {
-      toast({ variant: "destructive", description: "Please select an image or video file" });
+    const invalidFile = files.find(
+      (file) =>
+        !file.type.startsWith("image/") && !file.type.startsWith("video/"),
+    );
+    if (invalidFile) {
+      toast({
+        variant: "destructive",
+        description: "Please select image or video files only",
+      });
       return;
     }
 
+    const containsVideo = files.some((file) => file.type.startsWith("video/"));
+    if (containsVideo && files.length > 1) {
+      toast({
+        variant: "destructive",
+        description:
+          "Videos can only be uploaded one at a time. Use images for multi-photo posts.",
+      });
+      return;
+    }
+
+    const token = ++imageSelectToken.current;
+    const firstFile = files[0];
+    const kind: MediaKind = firstFile.type.startsWith("video/") ? "video" : "image";
+
+    setMediaFile(firstFile);
+    setMediaKind(kind);
+    setFormData((prev) => ({ ...prev, imageUrl: "", additionalImages: [] }));
+
     const reader = new FileReader();
     reader.onloadend = () => {
-      const result = reader.result as string;
-      setMediaPreview(result);
-      setMediaKind(kind);
-      handleChange("imageUrl", result);
+      if (imageSelectToken.current !== token) return;
+      setMediaPreview(reader.result as string);
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(firstFile);
+
+    setIsUploading(true);
+    try {
+      if (kind === "video") {
+        const fd = new FormData();
+        fd.append("file", firstFile);
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          credentials: "include",
+          body: fd,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error ?? "Video upload failed");
+        }
+        const data = await res.json();
+        if (imageSelectToken.current !== token) return;
+        setFormData((prev) => ({ ...prev, imageUrl: data.url, additionalImages: [] }));
+      } else {
+        const urls = await Promise.all(
+          files.map(async (file) => {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await fetch("/api/upload/image", {
+              method: "POST",
+              credentials: "include",
+              body: fd,
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              throw new Error(err?.error ?? `Failed to upload ${file.name}`);
+            }
+            return (await res.json()).url as string;
+          }),
+        );
+        if (imageSelectToken.current !== token) return;
+        const [{ imageUrl, additionalImages }] = [
+          splitPostImages(urls.map((url, index) => ({ id: `${index}-${url}`, url }))),
+        ];
+        setFormData((prev) => ({ ...prev, imageUrl, additionalImages }));
+      }
+    } catch (error: any) {
+      if (imageSelectToken.current !== token) return;
+      setMediaPreview("");
+      setMediaKind("");
+      setMediaFile(null);
+      setFormData((prev) => ({ ...prev, imageUrl: "", additionalImages: [] }));
+      toast({
+        variant: "destructive",
+        description: error.message || "Failed to upload file",
+      });
+    } finally {
+      if (imageSelectToken.current === token) setIsUploading(false);
+      e.target.value = "";
+    }
   };
 
   const clearMedia = () => {
+    ++imageSelectToken.current;
+    setIsUploading(false);
     setMediaFile(null);
     setMediaPreview("");
     setMediaKind("");
     handleChange("imageUrl", "");
+    handleChange("additionalImages", []);
   };
 
-  const addTag = () => setFormData((prev) => ({ ...prev, tags: [...prev.tags, ""] }));
+  const orderedImages = buildPostImages(
+    formData.imageUrl,
+    formData.additionalImages,
+  );
+
+  const syncImages = (images: PostImage[]) => {
+    const { imageUrl, additionalImages } = splitPostImages(images);
+    setFormData((prev) => ({
+      ...prev,
+      imageUrl,
+      additionalImages,
+    }));
+
+    if (!imageUrl) {
+      setMediaFile(null);
+      setMediaPreview("");
+      setMediaKind("");
+      return;
+    }
+
+    setMediaPreview(imageUrl);
+    setMediaKind(isVideoUrl(imageUrl) ? "video" : "image");
+  };
+
+  const removeImageAt = (index: number) => {
+    syncImages(orderedImages.filter((_, imageIndex) => imageIndex !== index));
+  };
+
+  const moveImage = (index: number, direction: -1 | 1) => {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= orderedImages.length) return;
+
+    const nextImages = [...orderedImages];
+    [nextImages[index], nextImages[nextIndex]] = [
+      nextImages[nextIndex],
+      nextImages[index],
+    ];
+    syncImages(nextImages);
+  };
+
+  // More gallery images are UPLOADED, like the first ones: the server accepts only ChefSire upload addresses for post
+  // images (server/lib/member-media-url), so a pasted outside link would only be refused at submit.
+  const addUploadedImagesToGallery = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    if (files.some((file) => !file.type.startsWith("image/"))) {
+      toast({ variant: "destructive", description: "Additional gallery items must be images." });
+      return;
+    }
+    // The same selection token as the main upload: clearing or replacing the media while this runs discards its result and
+    // leaves the newer upload's loading state alone (Codex, #1807).
+    const token = ++imageSelectToken.current;
+    setIsUploading(true);
+    try {
+      const urls = await Promise.all(files.map(async (file) => {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/upload/image", { method: "POST", credentials: "include", body: fd });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.error ?? `Failed to upload ${file.name}`);
+        }
+        return (await res.json()).url as string;
+      }));
+      if (imageSelectToken.current !== token) return;
+      // Appended to the gallery as it is NOW, not as it was when the upload started.
+      setFormData((prev) => {
+        const current = buildPostImages(prev.imageUrl, prev.additionalImages);
+        const added = urls.map((url, index) => ({ id: `${Date.now()}-${index}-${url}`, url }));
+        return { ...prev, ...splitPostImages([...current, ...added]) };
+      });
+    } catch (error: any) {
+      if (imageSelectToken.current !== token) return;
+      toast({ variant: "destructive", description: error.message || "Failed to upload file" });
+    } finally {
+      if (imageSelectToken.current === token) setIsUploading(false);
+    }
+  };
+
+  const addTag = () =>
+    setFormData((prev) => ({ ...prev, tags: [...prev.tags, ""] }));
 
   const removeTag = (index: number) => {
     setFormData((prev) => ({
@@ -461,13 +819,16 @@ export default function CreatePost() {
     setFormData((prev) => ({
       ...prev,
       ingredients: prev.ingredients.map((row, i) =>
-        i === index ? { ...row, ...patch } : row
+        i === index ? { ...row, ...patch } : row,
       ),
     }));
   };
 
   const addInstruction = () => {
-    setFormData((prev) => ({ ...prev, instructions: [...prev.instructions, ""] }));
+    setFormData((prev) => ({
+      ...prev,
+      instructions: [...prev.instructions, ""],
+    }));
   };
 
   const removeInstruction = (index: number) => {
@@ -484,10 +845,12 @@ export default function CreatePost() {
     setFormData((prev) => ({
       ...prev,
       instructions: prev.instructions.map((instruction, i) =>
-        i === index ? value : instruction
+        i === index ? value : instruction,
       ),
     }));
   };
+
+  const bitePreviewSrc = biteMediaPreview || biteMediaUrl;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
@@ -503,7 +866,10 @@ export default function CreatePost() {
               <Label>Post type</Label>
               <Select
                 value={formData.postType}
-                onValueChange={(v) => handleChange("postType", v as PostType)}
+                onValueChange={(v) => {
+                  handleChange("postType", v as PostType);
+                  if (v === "live") setShowGoLive(true);
+                }}
               >
                 <SelectTrigger data-testid="select-post-type">
                   <SelectValue placeholder="Choose type" />
@@ -512,12 +878,137 @@ export default function CreatePost() {
                   <SelectItem value="post">Post</SelectItem>
                   <SelectItem value="recipe">Recipe</SelectItem>
                   <SelectItem value="review">Review</SelectItem>
+                  <SelectItem value="bite">Bite (24h story)</SelectItem>
+                  <SelectItem value="clip">Clip (video)</SelectItem>
+                  <SelectItem value="live">Go Live</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {/* Media Upload */}
-            <div className="space-y-2">
+            {/* Go Live — direct launch */}
+            {formData.postType === "live" && (
+              <div className="flex flex-col items-center gap-4 py-8">
+                <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-950 flex items-center justify-center">
+                  <Radio className="w-8 h-8 text-red-500" />
+                </div>
+                <p className="text-sm text-muted-foreground text-center">
+                  Your camera preview will open. Start streaming when you're
+                  ready.
+                </p>
+                <Button
+                  type="button"
+                  className="w-48 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-full"
+                  onClick={() => setShowGoLive(true)}
+                >
+                  <Radio className="w-4 h-4 mr-2" />
+                  Open Camera
+                </Button>
+              </div>
+            )}
+
+            {/* Bite / Clip media picker */}
+            {(formData.postType === "bite" || formData.postType === "clip") && (
+              <div className="space-y-3">
+                <input
+                  ref={biteFileRef}
+                  type="file"
+                  accept={MEDIA_UPLOAD_ACCEPT}
+                  className="hidden"
+                  onChange={handleBiteFileSelect}
+                />
+                <div className="w-full aspect-video bg-muted rounded-xl overflow-hidden border-2 border-dashed border-border">
+                  {bitePreviewSrc && biteMediaType === "video" ? (
+                    <video
+                      src={bitePreviewSrc}
+                      className="w-full h-full object-cover"
+                      controls
+                      muted
+                      playsInline
+                    />
+                  ) : bitePreviewSrc ? (
+                    <img
+                      src={bitePreviewSrc}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                      <Video className="w-10 h-10" />
+                      <span className="text-sm font-medium">
+                        Add video or photo
+                      </span>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setShowCamera(true)}
+                        >
+                          <Camera className="w-4 h-4 mr-1" />
+                          Camera
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => biteFileRef.current?.click()}
+                        >
+                          <Upload className="w-4 h-4 mr-1" />
+                          Upload
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Expiry toggle */}
+                <div className="flex items-center gap-3 p-3 bg-muted/40 rounded-lg">
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">
+                      {biteExpiry === "permanent"
+                        ? "Add to Bites profile tab (permanent)"
+                        : "Show in Bites row for 24 hours only"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {biteExpiry === "permanent"
+                        ? "Stays on your profile Bites tab forever"
+                        : "Disappears after 24 hours"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={biteExpiry === "permanent"}
+                    onClick={() =>
+                      setBiteExpiry(biteExpiry === "24h" ? "permanent" : "24h")
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${biteExpiry === "permanent" ? "bg-primary" : "bg-input"}`}
+                  >
+                    <span
+                      className={`block h-5 w-5 rounded-full bg-white shadow-lg transition-transform ${biteExpiry === "permanent" ? "translate-x-5" : "translate-x-0"}`}
+                    />
+                  </button>
+                </div>
+
+                {/* Go Live — clips only */}
+                {formData.postType === "clip" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full border-red-500 text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
+                    onClick={() => setShowGoLive(true)}
+                  >
+                    <Radio className="w-4 h-4 mr-2" />
+                    Go Live Instead
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Media Upload — hidden for bite/clip/live */}
+            <div
+              className={`space-y-2 ${formData.postType === "bite" || formData.postType === "clip" || formData.postType === "live" ? "hidden" : ""}`}
+            >
               <Label htmlFor="imageUrl">Photo/Video *</Label>
               <div className="border-2 border-dashed border-border rounded-lg p-8 text-center">
                 {mediaPreview ? (
@@ -538,6 +1029,99 @@ export default function CreatePost() {
                           target.style.display = "none";
                         }}
                       />
+                    )}
+                    {mediaKind === "image" && orderedImages.length > 0 && (
+                      <div className="space-y-3 text-left">
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-medium">Photo order</p>
+                          <p className="text-xs text-muted-foreground">
+                            The first image is the cover photo shown in the
+                            feed.
+                          </p>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {orderedImages.map((image, index) => (
+                            <div
+                              key={image.id}
+                              className="flex items-center gap-3 rounded-lg border bg-background p-2"
+                            >
+                              <GripVertical className="h-4 w-4 text-muted-foreground" />
+                              <img
+                                src={image.url}
+                                alt={`Selected image ${index + 1}`}
+                                className="h-16 w-16 rounded-md object-cover"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium">
+                                  {index === 0
+                                    ? "Cover image"
+                                    : `Image ${index + 1}`}
+                                </p>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {image.url}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => moveImage(index, -1)}
+                                  disabled={isUploading || index === 0}
+                                  aria-label={`Move image ${index + 1} earlier`}
+                                >
+                                  <ChevronLeft className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => moveImage(index, 1)}
+                                  disabled={isUploading || index === orderedImages.length - 1}
+                                  aria-label={`Move image ${index + 1} later`}
+                                >
+                                  <ChevronRight className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => removeImageAt(index)}
+                                  disabled={isUploading}
+                                  aria-label={`Remove image ${index + 1}`}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isUploading}
+                            onClick={() => document.getElementById("gallery-file-input")?.click()}
+                          >
+                            <Plus className="mr-2 h-4 w-4" />
+                            Add image
+                          </Button>
+                          <input
+                            id="gallery-file-input"
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            onChange={addUploadedImagesToGallery}
+                            className="hidden"
+                            data-testid="input-gallery-file"
+                          />
+                        </div>
+                      </div>
                     )}
                     <Button
                       type="button"
@@ -564,7 +1148,7 @@ export default function CreatePost() {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => document.getElementById("camera-input")?.click()}
+                        onClick={() => setShowCamera(true)}
                         className="flex-1"
                       >
                         <Camera className="h-4 w-4 mr-2" />
@@ -574,7 +1158,9 @@ export default function CreatePost() {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => document.getElementById("file-input")?.click()}
+                        onClick={() =>
+                          document.getElementById("file-input")?.click()
+                        }
                         className="flex-1"
                       >
                         <Upload className="h-4 w-4 mr-2" />
@@ -583,44 +1169,15 @@ export default function CreatePost() {
                     </div>
 
                     <input
-                      id="camera-input"
-                      type="file"
-                      accept="image/*,video/*"
-                      capture="environment"
-                      onChange={handleFileSelect}
-                      className="hidden"
-                      data-testid="input-camera"
-                    />
-                    <input
                       id="file-input"
                       type="file"
-                      accept="image/*,video/*"
+                      accept={MEDIA_UPLOAD_ACCEPT}
+                      multiple
                       onChange={handleFileSelect}
                       className="hidden"
                       data-testid="input-file"
                     />
 
-                    <p className="text-xs text-muted-foreground mb-2">
-                      or paste a media URL
-                    </p>
-                    <Input
-                      id="imageUrl"
-                      type="url"
-                      placeholder="https://example.com/image.jpg or .mp4"
-                      value={formData.imageUrl}
-                      onChange={(e) => {
-                        const url = e.target.value;
-                        handleChange("imageUrl", url);
-                        if (!url) {
-                          setMediaPreview("");
-                          setMediaKind("");
-                          return;
-                        }
-                        setMediaPreview(url);
-                        setMediaKind(isVideoUrl(url) ? "video" : "image");
-                      }}
-                      data-testid="input-image-url"
-                    />
                   </>
                 )}
               </div>
@@ -640,7 +1197,9 @@ export default function CreatePost() {
                       ref={businessInputRef}
                       placeholder="Search a business (Google Places)…"
                       value={formData.reviewBusinessName}
-                      onChange={(e) => handleChange("reviewBusinessName", e.target.value)}
+                      onChange={(e) =>
+                        handleChange("reviewBusinessName", e.target.value)
+                      }
                     />
                     <p className="text-xs text-muted-foreground">
                       Start typing to use Google Places suggestions.
@@ -654,18 +1213,24 @@ export default function CreatePost() {
                         id="reviewFullAddress"
                         placeholder="Auto-filled from selection"
                         value={formData.reviewFullAddress}
-                        onChange={(e) => handleChange("reviewFullAddress", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("reviewFullAddress", e.target.value)
+                        }
                       />
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="reviewLocationLabel">Location (City/State)</Label>
+                      <Label htmlFor="reviewLocationLabel">
+                        Location (City/State)
+                      </Label>
                       <Input
                         id="reviewLocationLabel"
                         ref={locationInputRef}
                         placeholder="City, State (Google Places)…"
                         value={formData.reviewLocationLabel}
-                        onChange={(e) => handleChange("reviewLocationLabel", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("reviewLocationLabel", e.target.value)
+                        }
                       />
                     </div>
                   </div>
@@ -706,7 +1271,9 @@ export default function CreatePost() {
                             onClick={() =>
                               handleChange(
                                 "reviewPriceLevel",
-                                formData.reviewPriceLevel === value ? "" : value
+                                formData.reviewPriceLevel === value
+                                  ? ""
+                                  : value,
                               )
                             }
                             className={`px-3 py-1.5 rounded border text-sm font-semibold transition-colors ${
@@ -729,7 +1296,9 @@ export default function CreatePost() {
                       id="reviewVerdict"
                       placeholder="e.g., Def recommend"
                       value={formData.reviewVerdict}
-                      onChange={(e) => handleChange("reviewVerdict", e.target.value)}
+                      onChange={(e) =>
+                        handleChange("reviewVerdict", e.target.value)
+                      }
                     />
                   </div>
 
@@ -740,7 +1309,9 @@ export default function CreatePost() {
                         id="reviewPros"
                         placeholder="e.g., Great flavor; friendly staff"
                         value={formData.reviewPros}
-                        onChange={(e) => handleChange("reviewPros", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("reviewPros", e.target.value)
+                        }
                       />
                       <p className="text-xs text-muted-foreground">
                         Separate multiple with a semicolon (;)
@@ -752,7 +1323,9 @@ export default function CreatePost() {
                         id="reviewCons"
                         placeholder="e.g., Parking; long wait"
                         value={formData.reviewCons}
-                        onChange={(e) => handleChange("reviewCons", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("reviewCons", e.target.value)
+                        }
                       />
                       <p className="text-xs text-muted-foreground">
                         Separate multiple with a semicolon (;)
@@ -766,7 +1339,9 @@ export default function CreatePost() {
                       id="reviewNotes"
                       placeholder="e.g., Try the stewed chicken"
                       value={formData.reviewNotes}
-                      onChange={(e) => handleChange("reviewNotes", e.target.value)}
+                      onChange={(e) =>
+                        handleChange("reviewNotes", e.target.value)
+                      }
                     />
                   </div>
 
@@ -798,8 +1373,8 @@ export default function CreatePost() {
               </>
             )}
 
-            {/* Caption (Post/Recipe only) */}
-            {formData.postType !== "review" && (
+            {/* Caption (Post/Recipe/Bite/Clip only) */}
+            {formData.postType !== "review" && formData.postType !== "live" && (
               <div className="space-y-2">
                 <Label htmlFor="caption">Caption</Label>
                 <Textarea
@@ -815,7 +1390,9 @@ export default function CreatePost() {
             )}
 
             {/* Tags */}
-            <div className="space-y-2">
+            <div
+              className={`space-y-2 ${formData.postType === "bite" || formData.postType === "clip" || formData.postType === "live" ? "hidden" : ""}`}
+            >
               <Label>Tags</Label>
               <div className="space-y-2">
                 {formData.tags.map((tag, index) => (
@@ -867,7 +1444,9 @@ export default function CreatePost() {
                       id="recipeTitle"
                       placeholder="Enter the recipe name"
                       value={formData.recipeTitle}
-                      onChange={(e) => handleChange("recipeTitle", e.target.value)}
+                      onChange={(e) =>
+                        handleChange("recipeTitle", e.target.value)
+                      }
                       data-testid="input-recipe-title"
                     />
                   </div>
@@ -881,7 +1460,9 @@ export default function CreatePost() {
                         inputMode="numeric"
                         placeholder="30"
                         value={formData.cookTime}
-                        onChange={(e) => handleChange("cookTime", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("cookTime", e.target.value)
+                        }
                         data-testid="input-cook-time"
                       />
                     </div>
@@ -893,7 +1474,9 @@ export default function CreatePost() {
                         inputMode="numeric"
                         placeholder="4"
                         value={formData.servings}
-                        onChange={(e) => handleChange("servings", e.target.value)}
+                        onChange={(e) =>
+                          handleChange("servings", e.target.value)
+                        }
                         data-testid="input-servings"
                       />
                     </div>
@@ -901,7 +1484,9 @@ export default function CreatePost() {
                       <Label htmlFor="difficulty">Difficulty</Label>
                       <Select
                         value={formData.difficulty}
-                        onValueChange={(value) => handleChange("difficulty", value)}
+                        onValueChange={(value) =>
+                          handleChange("difficulty", value)
+                        }
                       >
                         <SelectTrigger data-testid="select-difficulty">
                           <SelectValue />
@@ -993,7 +1578,9 @@ export default function CreatePost() {
                               placeholder="Ingredient"
                               value={row.name}
                               onChange={(e) =>
-                                updateIngredient(index, { name: e.target.value })
+                                updateIngredient(index, {
+                                  name: e.target.value,
+                                })
                               }
                               className="h-9"
                               data-testid={`input-ingredient-name-${index}`}
@@ -1034,7 +1621,10 @@ export default function CreatePost() {
 
                     <div className="space-y-2">
                       {formData.instructions.map((instruction, index) => (
-                        <div key={index} className="flex items-center space-x-2">
+                        <div
+                          key={index}
+                          className="flex items-center space-x-2"
+                        >
                           <Input
                             placeholder={`Step ${index + 1}`}
                             value={instruction}
@@ -1061,18 +1651,35 @@ export default function CreatePost() {
               </>
             )}
 
-            {/* Submit */}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={createPostMutation.isPending}
-              data-testid="button-submit-post"
-            >
-              {createPostMutation.isPending ? "Posting..." : "Post"}
-            </Button>
+            {/* Submit — hidden for Go Live (camera opens directly) */}
+            {formData.postType !== "live" && (
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={createPostMutation.isPending || biteSubmitting || isUploading || isBiteUploading}
+                data-testid="button-submit-post"
+              >
+                {isUploading || isBiteUploading
+                  ? "Uploading..."
+                  : createPostMutation.isPending || biteSubmitting
+                    ? "Posting..."
+                    : formData.postType === "bite"
+                      ? "Share Bite"
+                      : formData.postType === "clip"
+                        ? "Share Clip"
+                        : "Post"}
+              </Button>
+            )}
           </form>
         </CardContent>
       </Card>
+
+      <GoLiveModal open={showGoLive} onOpenChange={setShowGoLive} />
+      <CameraModal
+        open={showCamera}
+        onOpenChange={setShowCamera}
+        onCapture={handleCameraCapture}
+      />
     </div>
   );
 }

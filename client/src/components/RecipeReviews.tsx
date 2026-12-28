@@ -8,6 +8,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { ThumbsUp, Camera, X, Loader2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
+import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 interface ReviewPhoto {
   id: string;
@@ -35,6 +38,25 @@ interface Review {
   user: ReviewUser;
   photos: ReviewPhoto[];
   isHelpful?: boolean;
+}
+
+function normalizeReview(rawReview: any): Review {
+  const safeRawReview = (rawReview && typeof rawReview === "object") ? rawReview : {};
+  const safeUser = (safeRawReview.user && typeof safeRawReview.user === "object")
+    ? safeRawReview.user
+    : {};
+
+  return {
+    ...safeRawReview,
+    user: {
+      id: typeof safeUser.id === "string" ? safeUser.id : "",
+      username: typeof safeUser.username === "string" ? safeUser.username : "Unknown",
+      displayName: typeof safeUser.displayName === "string" ? safeUser.displayName : null,
+      avatar: typeof safeUser.avatar === "string" ? safeUser.avatar : null,
+      royalTitle: typeof safeUser.royalTitle === "string" ? safeUser.royalTitle : null,
+    },
+    photos: Array.isArray(safeRawReview.photos) ? safeRawReview.photos : [],
+  };
 }
 
 interface RecipeReviewsProps {
@@ -65,7 +87,7 @@ export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeRe
       });
       if (response.ok) {
         const data = await response.json();
-        setReviews(data);
+        setReviews(Array.isArray(data) ? data.map(normalizeReview) : []);
       }
     } catch (error) {
       console.error("Error fetching reviews:", error);
@@ -102,16 +124,42 @@ export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeRe
       console.log("📥 Response status:", response.status, response.statusText);
 
       if (response.ok) {
-        const newReview = await response.json();
+        const successPayloadText = await response.text();
+        let successPayload: unknown = {};
+        try {
+          successPayload = successPayloadText ? JSON.parse(successPayloadText) : {};
+        } catch (parseError) {
+          console.error("❌ Failed to parse success response JSON:", {
+            parseError,
+            successPayloadText,
+          });
+          throw new Error("Server returned an invalid success payload");
+        }
+
+        const newReview = normalizeReview(successPayload);
         console.log("✅ Review created successfully:", newReview);
-        setReviews([newReview, ...reviews]);
+        setReviews((prev) => [newReview, ...prev]);
         setNewRating(5);
         setNewReviewText("");
         setShowReviewForm(false);
         // Trigger a page refresh or emit event to update recipe rating
         window.location.reload();
       } else {
-        const errorData = await response.json().catch(() => ({ error: "Unknown error" }));
+        const rawErrorText = await response.text();
+        let parsedErrorData: unknown = { error: "Unknown error" };
+        try {
+          parsedErrorData = rawErrorText ? JSON.parse(rawErrorText) : { error: "Unknown error" };
+        } catch {
+          parsedErrorData = {
+            error: "Unknown error",
+            details: rawErrorText || "No error body returned",
+          };
+        }
+        const errorData = (parsedErrorData && typeof parsedErrorData === "object")
+          ? parsedErrorData
+          : { error: "Unknown error" };
+        console.error("❌ Parsed review error object:", parsedErrorData);
+        console.error("❌ Raw review error payload:", rawErrorText || "<empty>");
         console.error("❌ Review submission failed:", {
           status: response.status,
           statusText: response.statusText,
@@ -354,8 +402,10 @@ Check browser console (F12) for full details.`;
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mt-3">
                         {review.photos.map((photo) => (
                           <div key={photo.id} className="relative aspect-square">
-                            <img
+                            <PolicyImg
+                              field="reviewPhoto"
                               src={photo.photoUrl}
+                              fallbackSrc={MEDIA_PLACEHOLDER}
                               alt={photo.caption || "Review photo"}
                               className="w-full h-full object-cover rounded-lg"
                             />
@@ -370,7 +420,7 @@ Check browser console (F12) for full details.`;
                         <label className="cursor-pointer">
                           <input
                             type="file"
-                            accept="image/*"
+                            accept={IMAGE_UPLOAD_ACCEPT}
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];

@@ -17,6 +17,7 @@ import { useDrinks } from '@/contexts/DrinksContext';
 import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { coldBrewDrinks } from '@/data/drinks/caffeinated/cold-brew';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -83,198 +84,6 @@ const parseIngredient = (ingredient: string): Measured => {
 };
 
 // Enhanced cold brew drinks data
-export const coldBrewDrinks = [
-  {
-    id: 'classic-cold-brew',
-    name: 'Classic Cold Brew',
-    description: 'Smooth, low-acid coffee steeped for 12-24 hours',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '8 oz filtered water',
-      '1 cup ice'
-    ],
-    benefits: ['Smooth flavor', 'Low acidity', 'High caffeine', 'Less bitter'],
-    nutrition: { calories: 5, caffeine: 200, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.9,
-    reviews: 1234,
-    drinkType: 'Pure Cold Brew',
-    energyLevel: 'High',
-    featured: true,
-    trending: false,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 2.50
-  },
-  {
-    id: 'vanilla-cold-brew',
-    name: 'Vanilla Sweet Cream Cold Brew',
-    description: 'Cold brew with house-made vanilla sweet cream',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '4 oz filtered water',
-      '2 oz vanilla sweet cream',
-      '1 cup ice'
-    ],
-    benefits: ['Creamy', 'Sweet', 'Energizing', 'Indulgent'],
-    nutrition: { calories: 110, caffeine: 200, carbs: 12, sugar: 11, added_sugar: 10 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.8,
-    reviews: 892,
-    drinkType: 'Flavored',
-    energyLevel: 'High',
-    featured: true,
-    trending: true,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1461023058943-07fcbe16d735?w=400&h=300&fit=crop',
-    estimatedCost: 3.50
-  },
-  {
-    id: 'nitro-cold-brew',
-    name: 'Nitro Cold Brew',
-    description: 'Cold brew infused with nitrogen for a creamy texture',
-    ingredients: [
-      '12 oz nitro cold brew',
-      'Nitrogen infusion'
-    ],
-    benefits: ['Creamy texture', 'Smooth', 'No sugar needed', 'Rich'],
-    nutrition: { calories: 5, caffeine: 280, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Medium',
-    prepTime: 2,
-    rating: 4.9,
-    reviews: 678,
-    drinkType: 'Specialty',
-    energyLevel: 'Very High',
-    featured: true,
-    trending: true,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 4.50
-  },
-  {
-    id: 'caramel-cold-brew',
-    name: 'Salted Caramel Cold Brew',
-    description: 'Cold brew with salted caramel and cream',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '4 oz milk',
-      '2 tbsp caramel syrup',
-      '1 pinch sea salt',
-      '1 cup ice'
-    ],
-    benefits: ['Sweet & salty', 'Energizing', 'Indulgent', 'Balanced'],
-    nutrition: { calories: 150, caffeine: 200, carbs: 20, sugar: 18, added_sugar: 16 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.7,
-    reviews: 567,
-    drinkType: 'Flavored',
-    energyLevel: 'High',
-    featured: false,
-    trending: false,
-    bestTime: 'Afternoon',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 3.75
-  },
-  {
-    id: 'mocha-cold-brew',
-    name: 'Mocha Cold Brew',
-    description: 'Cold brew with chocolate and milk',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '4 oz milk',
-      '2 tbsp chocolate syrup',
-      '1 cup ice'
-    ],
-    benefits: ['Chocolatey', 'Sweet', 'Energizing', 'Indulgent'],
-    nutrition: { calories: 140, caffeine: 200, carbs: 22, sugar: 20, added_sugar: 18 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.8,
-    reviews: 723,
-    drinkType: 'Flavored',
-    energyLevel: 'High',
-    featured: false,
-    trending: true,
-    bestTime: 'Afternoon',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 3.50
-  },
-  {
-    id: 'protein-cold-brew',
-    name: 'Protein Cold Brew',
-    description: 'Cold brew with protein powder for post-workout',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '4 oz almond milk',
-      '1 scoop vanilla protein powder',
-      '1 cup ice'
-    ],
-    benefits: ['High protein', 'Energizing', 'Muscle recovery', 'Filling'],
-    nutrition: { calories: 180, caffeine: 200, carbs: 8, sugar: 3, added_sugar: 2 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 445,
-    drinkType: 'Functional',
-    energyLevel: 'High',
-    featured: false,
-    trending: false,
-    bestTime: 'Post-Workout',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 4.00
-  },
-  {
-    id: 'oat-milk-cold-brew',
-    name: 'Oat Milk Cold Brew',
-    description: 'Cold brew with creamy oat milk',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '6 oz oat milk',
-      '1 cup ice'
-    ],
-    benefits: ['Creamy', 'Plant-based', 'Smooth', 'Energizing'],
-    nutrition: { calories: 90, caffeine: 200, carbs: 14, sugar: 4, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.7,
-    reviews: 556,
-    drinkType: 'Plant-Based',
-    energyLevel: 'High',
-    featured: false,
-    trending: true,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 3.25
-  },
-  {
-    id: 'coconut-cold-brew',
-    name: 'Coconut Cream Cold Brew',
-    description: 'Cold brew with coconut cream topping',
-    ingredients: [
-      '8 oz cold brew concentrate',
-      '4 oz filtered water',
-      '2 oz coconut cream',
-      '1 cup ice'
-    ],
-    benefits: ['Tropical', 'Creamy', 'Energizing', 'Rich'],
-    nutrition: { calories: 120, caffeine: 200, carbs: 8, sugar: 6, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.8,
-    reviews: 389,
-    drinkType: 'Plant-Based',
-    energyLevel: 'High',
-    featured: false,
-    trending: false,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1517487881594-2787fef5ebf7?w=400&h=300&fit=crop',
-    estimatedCost: 3.75
-  }
-];
-
 const drinkTypes = [
   {
     id: 'pure',
@@ -356,7 +165,7 @@ export default function ColdBrewDrinksPage() {
   const [selectedBenefit, setSelectedBenefit] = useState('');
   const [maxCalories, setMaxCalories] = useState<number | 'all'>('all');
   const [onlyZeroSugar, setOnlyZeroSugar] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'caffeine' | 'cost' | 'calories'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'caffeine' | 'cost' | 'calories'>('name');
   const [activeTab, setActiveTab] = useState<'browse'|'drink-types'|'benefits'|'featured'|'trending'>('browse');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
@@ -426,6 +235,12 @@ export default function ColdBrewDrinksPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -466,7 +281,7 @@ export default function ColdBrewDrinksPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'caffeine': return (b.nutrition.caffeine || 0) - (a.nutrition.caffeine || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
@@ -593,7 +408,7 @@ export default function ColdBrewDrinksPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -617,7 +432,7 @@ export default function ColdBrewDrinksPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Drink Types</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {allCaffeinatedSubcategories.map((subcategory) => {
+              {[...allCaffeinatedSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -672,12 +487,6 @@ export default function ColdBrewDrinksPage() {
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-rose-400">200mg</div>
               <div className="text-sm text-gray-600">Avg Caffeine</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-rose-400">4.8★</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
             </CardContent>
           </Card>
           <Card>
@@ -780,7 +589,7 @@ export default function ColdBrewDrinksPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="caffeine">Sort by Caffeine</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -829,7 +638,7 @@ export default function ColdBrewDrinksPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-rose-100 text-rose-600 border-rose-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.energyLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -852,11 +661,7 @@ export default function ColdBrewDrinksPage() {
 
                       {/* RATING & DIFFICULTY - Immediately above recipe card */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -996,7 +801,7 @@ export default function ColdBrewDrinksPage() {
                           onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                         >
                           <Droplets className="h-4 w-4 mr-2" />
-                          Make Drink (+25 XP)
+                          Open Recipe (+25 XP)
                         </Button>
                       </div>
                     </CardContent>
@@ -1031,18 +836,6 @@ export default function ColdBrewDrinksPage() {
                     <Button className="w-full bg-rose-400 hover:bg-rose-500 text-white" onClick={() => setActiveTab('browse')}>
                       Explore {type.name}
                     </Button>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );
@@ -1107,7 +900,7 @@ export default function ColdBrewDrinksPage() {
                     onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                   >
                     <Droplets className="h-4 w-4 mr-2" />
-                    Make This Drink
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>

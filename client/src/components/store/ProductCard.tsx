@@ -3,6 +3,8 @@ import { ShoppingCart, Heart, Eye } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { isSampleProduct } from "@shared/marketplace-sample";
+import { PolicyImg } from '@/components/ui/policy-img';
 
 export interface ProductCardProps {
   product: {
@@ -11,12 +13,16 @@ export interface ProductCardProps {
     description?: string;
     price: number;
     image_url?: string;
-    inventory?: number;
+    inventory?: number | null;
     category?: string;
     is_active?: boolean;
+    sellerId?: string;
+    isSample?: boolean;
   };
   onView?: (id: string) => void;
   onAddToCart?: (id: string) => void;
+  /** Label for the action button; defaults to "Add". */
+  actionLabel?: string;
   onToggleFavorite?: (id: string) => void;
   showActions?: boolean;
 }
@@ -25,29 +31,34 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   onView,
   onAddToCart,
+  actionLabel = "Add",
   onToggleFavorite,
   showActions = true,
 }) => {
-  const isOutOfStock = product.inventory !== undefined && product.inventory <= 0;
+  const isOutOfStock = product.inventory != null && product.inventory <= 0;
+  const isSample = product.isSample === true || isSampleProduct(product);
 
   return (
     <Card className="overflow-hidden hover:shadow-lg transition-shadow duration-300">
       {/* Product Image */}
       <div className="relative h-48 bg-gray-200">
-        {(product.image_url || (product as any).images?.[0]) ? (
-          <img
-            src={product.image_url || (product as any).images?.[0]}
-            alt={product.name}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-gray-400">
-            <ShoppingCart size={48} />
-          </div>
-        )}
+        <PolicyImg
+          field="product"
+          src={product.image_url || (product as any).images?.[0]}
+          alt={product.name}
+          className="w-full h-full object-cover"
+          fallback={
+            <div className="w-full h-full flex items-center justify-center text-gray-400">
+              <ShoppingCart size={48} />
+            </div>
+          }
+        />
 
         {/* Status Badges */}
         <div className="absolute top-2 right-2 flex flex-col gap-1">
+          {isSample && (
+            <Badge className="bg-amber-100 text-amber-900 border border-amber-400">Sample listing</Badge>
+          )}
           {isOutOfStock && (
             <Badge variant="destructive" className="bg-red-500">
               Out of Stock
@@ -108,7 +119,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             ${parseFloat(String(product.price)).toFixed(2)}
           </span>
 
-          {showActions && onAddToCart && (
+          {showActions && onAddToCart && !isSample && (
             <Button
               size="sm"
               disabled={isOutOfStock}
@@ -119,13 +130,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="bg-orange-500 hover:bg-orange-600"
             >
               <ShoppingCart size={16} className="mr-1" />
-              Add
+              {actionLabel}
             </Button>
           )}
         </div>
 
         {/* Inventory Info */}
-        {product.inventory !== undefined && product.inventory > 0 && product.inventory <= 5 && (
+        {product.inventory != null && product.inventory > 0 && product.inventory <= 5 && (
           <p className="text-xs text-orange-600 mt-2">
             Only {product.inventory} left in stock!
           </p>

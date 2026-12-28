@@ -1,9 +1,19 @@
 // server/index.ts
-import "dotenv/config";
+//
+// Startup order below is load-bearing; ES module imports are evaluated top to bottom, so these
+// three lines are the boot sequence:
+//   1. load every supported environment source (process env, <cwd>/.env, server/.env)
+//   2. validate the JWT/auth configuration against what was loaded, exiting if production is unsafe
+//   3. only then construct the app, routes, database runtime and sockets
+import "./lib/load-env";
+import "./boot/verify-auth-config";
+import "./lib/async-error-forwarding.install";
 import app from "./app";
 import { attachDmRealtime } from "./realtime/dmSocket";
 import { attachNotificationRealtime } from "./realtime/notificationSocket";
 import { initializeCronJobs } from "./cron";
+import { pool } from "./db/index";
+import { sweepStaleUploadsOnStartup } from "./services/upload-staging";
 
 const HAS_PASSENGER_PORT = !!process.env.PORT;
 const PORT = Number(process.env.PORT || 3001);
@@ -36,6 +46,17 @@ if (!process.env.OPENAI_API_KEY) {
 
 const server = app.listen(PORT, HOST, () => {
   console.log(`[ChefSire] Listening on http://${HOST}:${PORT}`);
+  // Wake up Neon (free tier suspends after inactivity — warm it now so the
+  // first real user request isn't delayed by a cold-start).
+  if (pool) {
+    pool.query("SELECT 1").catch(() => {/* non-fatal */});
+  }
+  // Remove upload leftovers from a previous process that died mid-request. The per-request cleanup covers every
+  // outcome a request can reach, but not a crash, an OOM kill or a deploy restart. It runs once, never on a
+  // timer, and can never prevent startup: every failure is counted and logged rather than thrown.
+  sweepStaleUploadsOnStartup().catch((error) => {
+    console.warn("[uploads] startup sweep failed:", error instanceof Error ? error.message : error);
+  });
 });
 
 // Attach WebSocket handlers

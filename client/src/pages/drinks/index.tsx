@@ -1,6 +1,6 @@
 // client/src/pages/drinks/index.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import {
   Sparkles, Clock, Users, Trophy, Heart, Star, Calendar, 
   CheckCircle, Target, Flame, Droplets, Leaf, Apple,
   Timer, Award, TrendingUp, ChefHat, Zap, Gift, Plus,
-  Coffee, GlassWater, FlaskConical, Beaker, ArrowRight,
+  Coffee, GlassWater, FlaskConical, Beaker, ArrowRight, Dumbbell,
   PlayCircle, BookOpen, Share2, Eye, ThumbsUp, MessageCircle,
   X
 } from 'lucide-react';
@@ -17,6 +17,9 @@ import TrendingDrinks from "@/components/drinks/TrendingDrinks";
 import RecentlyViewedDrinks from "@/components/drinks/RecentlyViewedDrinks";
 import ForYouDrinks from "@/components/drinks/ForYouDrinks";
 import TopDrinkCreators from "@/components/drinks/TopDrinkCreators";
+import RemixStreakBadge from "@/components/drinks/RemixStreakBadge";
+import BecauseOfYourActivity from "@/components/drinks/BecauseOfYourActivity";
+import { sortByName } from '@/lib/sort-by-name';
 
 const drinkCategories = [
   {
@@ -32,7 +35,7 @@ const drinkCategories = [
     recipeCount: 847,
     features: ['Interactive Builder', 'Nutrition Analysis', 'Workout Goals'],
     trending: true,
-    image: 'https://images.unsplash.com/photo-1553530979-451d0aa3ad9f?w=300&h=200&fit=crop'
+    image: '/images/drinks/hub/smoothies-and-bowls.webp'
   },
   {
     id: 'protein-shakes',
@@ -47,6 +50,21 @@ const drinkCategories = [
     recipeCount: 523,
     features: ['Fitness Integration', 'Timing Optimization', 'Macro Tracking'],
     trending: false,
+    image: '/images/drinks/hub/protein-shakes.webp'
+  },
+  {
+    id: 'workout-drinks',
+    name: 'Workout Drinks',
+    description: 'Pre-workout fuel, post-workout recovery, hydration, and adaptogens',
+    icon: Dumbbell,
+    color: 'from-orange-500 to-red-500',
+    textColor: 'text-orange-600',
+    bgColor: 'bg-orange-50',
+    borderColor: 'border-orange-200',
+    route: '/drinks/workout-drinks',
+    recipeCount: 24,
+    features: ['Pre & Post Workout', 'Electrolytes', 'Adaptogens'],
+    trending: true,
     image: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=300&h=200&fit=crop'
   },
   {
@@ -62,7 +80,7 @@ const drinkCategories = [
     recipeCount: 234,
     features: ['Guided Programs', 'Progress Tracking', 'Community Challenges'],
     trending: false,
-    image: 'https://images.unsplash.com/photo-1622597467836-f3285f2131b8?w=300&h=200&fit=crop'
+    image: '/images/drinks/hub/detoxes-and-cleanses.webp'
   },
   {
     id: 'caffeinated',
@@ -77,7 +95,7 @@ const drinkCategories = [
     recipeCount: 186,
     features: ['Caffeine Tracker', 'Custom Brews', 'Energy Goals'],
     trending: true,
-    image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=300&h=200&fit=crop'
+    image: '/images/drinks/hub/caffeinated-drinks.webp'
   },
   {
     id: 'potent-potables',
@@ -94,7 +112,7 @@ const drinkCategories = [
     trending: true,
     premium: true,
     ageRestricted: true,
-    image: 'https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=300&h=200&fit=crop'
+    image: '/images/drinks/hub/potent-potables.webp'
   }
 ];
 
@@ -167,27 +185,21 @@ const featuredRecipes = [
   }
 ];
 
-const userStats = {
-  recipesCreated: 23,
-  favoritesSaved: 89,
-  totalViews: 2431,
-  streak: 7
-};
+const sortedDrinkCategories = sortByName(drinkCategories);
 
 export default function DrinksPage() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
+  // Query-driven filter: /drinks?q=rum. wouter's useLocation() is the pathname alone, so splitting it on "?" never found a query
+  // and /drinks?q=tea showed the unfiltered hub (Codex and Greptile, #1924). useSearch() is the query string, without its "?".
+  const search = useSearch();
 
-  // ✅ NEW: query-driven filter support: /drinks?q=rum
   const urlQ = useMemo(() => {
     try {
-      const qs = location.split("?")[1] || "";
-      if (!qs) return "";
-      const params = new URLSearchParams(qs);
-      return (params.get("q") || "").trim();
+      return (new URLSearchParams(search).get("q") || "").trim();
     } catch {
       return "";
     }
-  }, [location]);
+  }, [search]);
 
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -205,8 +217,8 @@ export default function DrinksPage() {
   const normalizedQ = searchQuery.trim().toLowerCase();
 
   const filteredCategories = useMemo(() => {
-    if (!normalizedQ) return drinkCategories;
-    return drinkCategories.filter((c) => {
+    if (!normalizedQ) return sortedDrinkCategories;
+    return sortedDrinkCategories.filter((c) => {
       const hay = [
         c.id,
         c.name,
@@ -237,13 +249,7 @@ export default function DrinksPage() {
   }, [normalizedQ]);
 
   const [hoveredCategory, setHoveredCategory] = useState(null);
-  const [showStats, setShowStats] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShowStats(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
 
   const clearSearch = () => {
     setSearchQuery("");
@@ -253,13 +259,61 @@ export default function DrinksPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-purple-50">
       <div className="container mx-auto px-4 pt-6">
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Link href="/drinks/submit">
-            <Button>Submit a Drink Recipe</Button>
-          </Link>
-          <Link href="/drinks/following">
-            <Button variant="outline">Following Feed</Button>
-          </Link>
+        <div className="mb-6 rounded-xl border bg-white/70 p-3 shadow-sm backdrop-blur-sm">
+          <div className="mb-3">
+            <RemixStreakBadge />
+          </div>
+          <p className="mb-3 text-sm font-medium text-muted-foreground">Quick actions</p>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/drinks/submit">
+              <Button>Submit a Drink Recipe</Button>
+            </Link>
+            <Link href="/drinks/discover">
+              <Button variant="secondary">Explore the Drinks Community</Button>
+            </Link>
+            <Link href="/drinks/search">
+              <Button variant="outline">Community Search</Button>
+            </Link>
+            <Link href="/drinks/following">
+              <Button variant="outline">Following Feed</Button>
+            </Link>
+            <Link href="/drinks/whats-new">
+              <Button variant="outline">What's New</Button>
+            </Link>
+            <Link href="/drinks/creator-dashboard">
+              <Button variant="outline">Creator Dashboard</Button>
+            </Link>
+            <Link href="/drinks/roadmap">
+              <Button variant="outline">Roadmap + Archive</Button>
+            </Link>
+            <Link href="/drinks/alerts">
+              <Button variant="outline">Alerts</Button>
+            </Link>
+            <Link href="/drinks/collections/explore">
+              <Button variant="outline">Collections</Button>
+            </Link>
+            <Link href="/drinks/collections">
+              <Button variant="outline">Explore Public Collections</Button>
+            </Link>
+            <Link href="/drinks/purchased-collections">
+              <Button variant="ghost">Browse Premium Collections</Button>
+            </Link>
+            <Link href="/drinks/creators/trending">
+              <Button variant="ghost">Support Creators</Button>
+            </Link>
+            <Link href="/drinks/challenges">
+              <Button variant="outline">Active Challenges</Button>
+            </Link>
+            <Link href="/drinks/remixes">
+              <Button variant="ghost">Discover Remixes</Button>
+            </Link>
+            <Link href="/drinks/most-remixed">
+              <Button variant="ghost">Most Remixed Drinks</Button>
+            </Link>
+            <Link href="/drinks/creators/trending">
+              <Button variant="ghost">Trending Creators</Button>
+            </Link>
+          </div>
         </div>
       </div>
       
@@ -307,11 +361,6 @@ export default function DrinksPage() {
                     <Target className="h-5 w-5 mx-auto mb-1 text-green-600" />
                     <div className="font-bold">{selectedRecipe.protein}g</div>
                     <div className="text-xs text-gray-600">Protein</div>
-                  </div>
-                  <div className="text-center p-3 bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg">
-                    <Star className="h-5 w-5 mx-auto mb-1 text-purple-600" />
-                    <div className="font-bold">{selectedRecipe.rating}</div>
-                    <div className="text-xs text-gray-600">Rating</div>
                   </div>
                 </div>
 
@@ -361,41 +410,8 @@ export default function DrinksPage() {
             </p>
           </div>
 
-          {showStats && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto">
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <ChefHat className="h-8 w-8 mx-auto mb-2 text-yellow-300" />
-                  <div className="text-2xl font-bold">{userStats.recipesCreated}</div>
-                  <div className="text-sm text-blue-100">Recipes Created</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Heart className="h-8 w-8 mx-auto mb-2 text-pink-300" />
-                  <div className="text-2xl font-bold">{userStats.favoritesSaved}</div>
-                  <div className="text-sm text-blue-100">Favorites Saved</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Eye className="h-8 w-8 mx-auto mb-2 text-purple-300" />
-                  <div className="text-2xl font-bold">{userStats.totalViews.toLocaleString()}</div>
-                  <div className="text-sm text-blue-100">Recipe Views</div>
-                </CardContent>
-              </Card>
-
-              <Card className="bg-white/10 backdrop-blur border-white/20 hover:bg-white/20 transition-all">
-                <CardContent className="p-4 text-center">
-                  <Flame className="h-8 w-8 mx-auto mb-2 text-orange-300" />
-                  <div className="text-2xl font-bold">{userStats.streak}</div>
-                  <div className="text-sm text-blue-100">Day Streak</div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
+          {/* A "your stats" row stood here: Recipes Created 23, Favorites Saved 89, Recipe Views 2,431, Day Streak 7, the same
+              invented numbers for every visitor, signed in or not. Nothing on the hub knows a member's drink stats. */}
         </div>
       </div>
 
@@ -442,12 +458,6 @@ export default function DrinksPage() {
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
                       <div className="absolute top-3 left-3 flex gap-2">
-                        {category.trending && (
-                          <Badge className="bg-red-500 text-white text-xs">
-                            <Flame className="h-3 w-3 mr-1" />
-                            Trending
-                          </Badge>
-                        )}
                         {category.premium && (
                           <Badge className="bg-yellow-500 text-white text-xs">
                             <Star className="h-3 w-3 mr-1" />
@@ -499,6 +509,7 @@ export default function DrinksPage() {
 
         <TrendingDrinks />
         <RecentlyViewedDrinks />
+        <BecauseOfYourActivity />
         <ForYouDrinks />
         <div className="mb-12">
           <TopDrinkCreators />
@@ -538,12 +549,6 @@ export default function DrinksPage() {
                       <Badge className="bg-white/90 text-gray-900 text-xs">
                         {recipe.category}
                       </Badge>
-                    </div>
-                    <div className="absolute top-3 right-3">
-                      <div className="bg-white/90 px-2 py-1 rounded-full flex items-center gap-1">
-                        <Star className="h-3 w-3 text-yellow-500 fill-yellow-500" />
-                        <span className="text-xs font-bold">{recipe.rating}</span>
-                      </div>
                     </div>
                   </div>
                   <CardContent className="p-6">

@@ -18,7 +18,6 @@ const toddlerRecipes = [
     prepTime: 20,
     servings: 4,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -60,7 +59,6 @@ const toddlerRecipes = [
     prepTime: 30,
     servings: 16,
     difficulty: 'Medium',
-    organic: true,
     vegetarian: false,
     vegan: false,
     allergens: ['Wheat', 'Eggs'],
@@ -102,7 +100,6 @@ const toddlerRecipes = [
     prepTime: 25,
     servings: 6,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -144,7 +141,6 @@ const toddlerRecipes = [
     prepTime: 25,
     servings: 12,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -186,7 +182,6 @@ const toddlerRecipes = [
     prepTime: 35,
     servings: 20,
     difficulty: 'Medium',
-    organic: false,
     vegetarian: false,
     vegan: false,
     allergens: ['Eggs'],
@@ -228,7 +223,6 @@ const toddlerRecipes = [
     prepTime: 15,
     servings: 4,
     difficulty: 'Easy',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Wheat', 'Dairy'],
@@ -270,7 +264,6 @@ const toddlerRecipes = [
     prepTime: 40,
     servings: 8,
     difficulty: 'Easy',
-    organic: true,
     vegetarian: true,
     vegan: true,
     allergens: [],
@@ -312,7 +305,6 @@ const toddlerRecipes = [
     prepTime: 45,
     servings: 6,
     difficulty: 'Medium',
-    organic: false,
     vegetarian: true,
     vegan: false,
     allergens: ['Dairy'],
@@ -372,26 +364,24 @@ const transitionTips = [
 export default function ToddlerMealsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [showOrganic, setShowOrganic] = useState(false);
   const [showVegetarian, setShowVegetarian] = useState(false);
   const [showVegan, setShowVegan] = useState(false);
-  const [sortBy, setSortBy] = useState('rating');
+  const [sortBy, setSortBy] = useState('name');
 
   const getFilteredRecipes = () => {
     let filtered = toddlerRecipes.filter(recipe => {
       const matchesSearch = recipe.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                            recipe.description.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesCategory = !selectedCategory || recipe.category === selectedCategory;
-      const matchesOrganic = !showOrganic || recipe.organic;
       const matchesVegetarian = !showVegetarian || recipe.vegetarian;
       const matchesVegan = !showVegan || recipe.vegan;
       
-      return matchesSearch && matchesCategory && matchesOrganic && matchesVegetarian && matchesVegan;
+      return matchesSearch && matchesCategory && matchesVegetarian && matchesVegan;
     });
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'prepTime': return (a.prepTime || 0) - (b.prepTime || 0);
         case 'protein': return (b.nutrition.protein || 0) - (a.nutrition.protein || 0);
         default: return 0;
@@ -481,15 +471,6 @@ export default function ToddlerMealsPage() {
               
               <div className="flex gap-2">
                 <Button
-                  variant={showOrganic ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setShowOrganic(!showOrganic)}
-                  className={showOrganic ? 'bg-green-600' : ''}
-                >
-                  <Leaf className="h-4 w-4 mr-1" />
-                  Organic
-                </Button>
-                <Button
                   variant={showVegetarian ? "default" : "outline"}
                   size="sm"
                   onClick={() => setShowVegetarian(!showVegetarian)}
@@ -514,7 +495,7 @@ export default function ToddlerMealsPage() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
-                <option value="rating">Sort by Rating</option>
+                <option value="name">Sort by Name</option>
                 <option value="prepTime">Sort by Prep Time</option>
                 <option value="protein">Sort by Protein</option>
               </select>
@@ -561,12 +542,6 @@ export default function ToddlerMealsPage() {
                 <div className="relative h-48 bg-gradient-to-br from-blue-100 to-cyan-100 flex items-center justify-center">
                   <Baby className="h-20 w-20 text-blue-300 opacity-40" />
                   <div className="absolute top-3 left-3 flex flex-col gap-2">
-                    {recipe.organic && (
-                      <Badge className="bg-green-500 text-white text-xs">
-                        <Leaf className="h-3 w-3 mr-1" />
-                        Organic
-                      </Badge>
-                    )}
                     {recipe.vegan && (
                       <Badge className="bg-purple-500 text-white text-xs">
                         <Leaf className="h-3 w-3 mr-1" />
@@ -632,11 +607,7 @@ export default function ToddlerMealsPage() {
                   </div>
 
                   <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium text-sm">{recipe.rating}</span>
-                      <span className="text-gray-500 text-xs">({recipe.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline" className="text-xs">{recipe.difficulty}</Badge>
                   </div>
 

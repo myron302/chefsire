@@ -2,29 +2,41 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
-import { orders, users, payouts, commissions, paymentMethods } from "../../shared/schema";
-import { eq, and, inArray, isNull } from "drizzle-orm";
-import { requireAuth } from "../middleware";
-// Square is a CommonJS module - import it properly
-import square from "square";
-const { Client, Environment } = square;
+import { pool } from "../db";
+import { payouts } from "../../shared/schema";
+import { eq } from "drizzle-orm";
+import { requireAuth, requireAdmin } from "../middleware";
+import { PAYOUTS_UNAVAILABLE_ERROR, rejectUnavailablePayout } from "../lib/payout-safety";
+import { squareOauthInitiationLimiter } from "../middleware/rate-limit";
+import {
+  createSquareOauthBrowserBinding,
+  createSquareOauthClaimId,
+  createSquareOauthState,
+  hashSquareOauthBrowserBinding,
+  hashSquareOauthState,
+  SQUARE_OAUTH_BROWSER_BINDING_COOKIE,
+  SQUARE_OAUTH_BROWSER_BINDING_COOKIE_PATH,
+  SQUARE_OAUTH_STATE_TTL_MS,
+  squareOauthBrowserBindingCookieOptions,
+} from "../lib/square-oauth-state";
+import { squareConnections } from "../lib/square-connection";
+import { SquareAuthorizationSupersededError, SquareAuthorizationUnconfirmedError, SquareCredentialDiscardBlockedError, type AuthorizationFailure } from "../lib/square-connection-service";
+import { isSecretBoxConfigured } from "../lib/secret-box";
+import { SQUARE_CONNECTION_SCOPES, squareOauthApplication, squareOauthAuthorizeUrl } from "../lib/square-integration";
+
+type PayoutRecord = typeof payouts.$inferSelect;
+
+/** Fixed local destinations only: nothing from the request or from Square is ever placed in a redirect. */
+const SQUARE_CALLBACK_FAILURE_REDIRECTS: Record<AuthorizationFailure, string> = {
+  provider_rejected: "/settings/payouts?error=square_auth_failed",
+  unavailable: "/settings/payouts?error=square_auth_failed",
+  merchant_mismatch: "/settings/payouts?error=merchant_mismatch",
+  scopes_insufficient: "/settings/payouts?error=scopes_insufficient",
+  not_configured: "/settings/payouts?error=square_not_configured",
+};
 
 const router = Router();
 
-// Initialize Square client
-const getSquareClient = () => {
-  const accessToken = process.env.SQUARE_ACCESS_TOKEN;
-  if (!accessToken) {
-    throw new Error("SQUARE_ACCESS_TOKEN not configured");
-  }
-
-  return new Client({
-    accessToken,
-    environment: process.env.NODE_ENV === 'production'
-      ? Environment.Production
-      : Environment.Sandbox
-  });
-};
 /**
  * SELLER PAYOUT SYSTEM
  * --------------------
@@ -42,222 +54,16 @@ const getSquareClient = () => {
  * Process payout to a seller for completed orders
  * (Admin only or automated cron job)
  */
-router.post("/process-seller-payout", requireAuth, async (req, res) => {
+router.post("/process-seller-payout", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const schema = z.object({
-      sellerId: z.string(),
-      orderIds: z.array(z.string()).optional(), // Specific orders, or all pending
-    });
-
-    const { sellerId, orderIds } = schema.parse(req.body);
-
-    // TODO: Add admin check
-    // if (!req.user!.isAdmin) {
-    //   return res.status(403).json({ ok: false, error: "Admin only" });
-    // }
-
-    // Get seller info
-    const [seller] = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, sellerId))
-      .limit(1);
-
-    if (!seller) {
-      return res.status(404).json({ ok: false, error: "Seller not found" });
+    // Square Connect account linkage is not a transfer API. Until a provider can
+    // submit and verify a transfer, do not calculate, claim, or persist anything.
+    const rejection = rejectUnavailablePayout(req.body);
+    return res.status(rejection.status).json(rejection.body);
+  } catch (error: unknown) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ ok: false, error: "Invalid payout request" });
     }
-
-    // Get orders ready for payout
-    let ordersQuery = db
-      .select()
-      .from(orders)
-      .where(
-        and(
-          eq(orders.sellerId, sellerId),
-          eq(orders.status, "delivered"), // Only pay for delivered orders
-          // Add a check for orders not already paid out
-          // eq(orders.payoutStatus, 'pending')
-        )
-      );
-
-    if (orderIds && orderIds.length > 0) {
-      ordersQuery = db
-        .select()
-        .from(orders)
-        .where(
-          and(
-            eq(orders.sellerId, sellerId),
-            inArray(orders.id, orderIds),
-            eq(orders.status, "delivered")
-          )
-        ) as any;
-    }
-
-    const ordersToPayout = await ordersQuery;
-
-    if (ordersToPayout.length === 0) {
-      return res.json({
-        ok: true,
-        message: "No orders ready for payout",
-        amount: 0,
-      });
-    }
-
-    // Calculate total payout amount
-    const totalPayout = ordersToPayout.reduce(
-      (sum, order) => sum + parseFloat(order.sellerAmount),
-      0
-    );
-    const totalCommission = ordersToPayout.reduce(
-      (sum, order) => sum + parseFloat(order.platformFee),
-      0
-    );
-
-    // Check if seller has a payment method connected
-    let paymentMethod: any;
-    try {
-      [paymentMethod] = await db
-        .select()
-        .from(paymentMethods)
-        .where(
-          and(
-            eq(paymentMethods.userId, sellerId),
-            eq(paymentMethods.isDefault, true),
-            eq(paymentMethods.accountStatus, 'active')
-          )
-        )
-        .limit(1);
-    } catch (error: any) {
-      // Table doesn't exist yet - return error indicating migration needed
-      return res.status(503).json({
-        ok: false,
-        error: "Payment system not fully configured. Please run database migration.",
-        details: "Run: npm run db:migrate"
-      });
-    }
-
-    if (!paymentMethod) {
-      return res.status(400).json({
-        ok: false,
-        error: "Seller must connect a payment account to receive payouts"
-      });
-    }
-
-    let payoutResult: any;
-    const useSquare = process.env.SQUARE_ACCESS_TOKEN && paymentMethod.provider === 'square';
-
-    // Create payout record first
-    const [payoutRecord] = await db.insert(payouts).values({
-      sellerId,
-      paymentMethodId: paymentMethod.id,
-      amount: totalPayout.toFixed(2),
-      currency: 'USD',
-      provider: paymentMethod.provider,
-      status: 'processing',
-      scheduledFor: new Date(),
-      metadata: {
-        ordersCount: ordersToPayout.length,
-        dateRange: {
-          from: new Date(Math.min(...ordersToPayout.map(o => new Date(o.createdAt!).getTime()))).toISOString(),
-          to: new Date().toISOString()
-        }
-      }
-    }).returning();
-
-    if (useSquare && paymentMethod.accountDetails) {
-      // Real Square payout processing
-      try {
-        const squareClient = getSquareClient();
-        const accountDetails = paymentMethod.accountDetails as any;
-
-        // Note: Square Connect payouts require special merchant setup
-        // For now, this is a placeholder for the actual Square payout API
-        // In production, you'd use Square's Transfer API or similar
-
-        payoutResult = {
-          id: `sq_payout_${Date.now()}`,
-          status: "SENT",
-          amount: totalPayout,
-          createdAt: new Date().toISOString(),
-        };
-
-        // Update payout record
-        await db.update(payouts).set({
-          providerPayoutId: payoutResult.id,
-          status: 'completed',
-          processedAt: new Date(),
-          completedAt: new Date(),
-        }).where(eq(payouts.id, payoutRecord.id));
-
-      } catch (squareError: any) {
-        console.error("Square payout error:", squareError);
-
-        // Mark payout as failed
-        await db.update(payouts).set({
-          status: 'failed',
-          failureReason: squareError.message || 'Square payout failed',
-          processedAt: new Date(),
-        }).where(eq(payouts.id, payoutRecord.id));
-
-        if (process.env.NODE_ENV === 'development') {
-          console.warn("Square payout failed, using simulation");
-          payoutResult = {
-            id: `sq_payout_sim_${Date.now()}`,
-            status: "SENT",
-            amount: totalPayout,
-            createdAt: new Date().toISOString(),
-          };
-        } else {
-          throw squareError;
-        }
-      }
-    } else {
-      // Simulated payout for development/testing
-      console.warn("Square not configured - using simulated payout");
-      payoutResult = {
-        id: `payout_sim_${Date.now()}`,
-        status: "SENT",
-        amount: totalPayout,
-        createdAt: new Date().toISOString(),
-      };
-
-      // Update payout record
-      await db.update(payouts).set({
-        providerPayoutId: payoutResult.id,
-        status: 'completed',
-        processedAt: new Date(),
-        completedAt: new Date(),
-      }).where(eq(payouts.id, payoutRecord.id));
-    }
-
-    // Update commissions to mark as paid
-    await db
-      .update(commissions)
-      .set({
-        payoutId: payoutRecord.id,
-        status: 'paid',
-        paidAt: new Date(),
-      })
-      .where(
-        inArray(commissions.orderId, ordersToPayout.map((o) => o.id))
-      );
-
-    res.json({
-      ok: true,
-      message: `Payout processed for ${ordersToPayout.length} orders`,
-      payout: {
-        id: payoutRecord.id,
-        providerPayoutId: payoutResult.id,
-        sellerId,
-        sellerUsername: seller.username,
-        amount: totalPayout.toFixed(2),
-        commission: totalCommission.toFixed(2),
-        orderCount: ordersToPayout.length,
-        status: payoutResult.status,
-        provider: paymentMethod.provider,
-      },
-    });
-  } catch (error: any) {
     console.error("Payout error:", error);
     res.status(500).json({ ok: false, error: "Failed to process payout" });
   }
@@ -272,14 +78,14 @@ router.get("/my-payouts", requireAuth, async (req, res) => {
     const sellerId = req.user!.id;
 
     // Query payouts table
-    let sellerPayouts: any[];
+    let sellerPayouts: PayoutRecord[];
     try {
       sellerPayouts = await db
         .select()
         .from(payouts)
         .where(eq(payouts.sellerId, sellerId))
         .orderBy(payouts.createdAt);
-    } catch (error: any) {
+    } catch (_error: unknown) {
       // Table doesn't exist yet - return empty state
       return res.json({
         ok: true,
@@ -293,9 +99,10 @@ router.get("/my-payouts", requireAuth, async (req, res) => {
       });
     }
 
-    const totalPaidOut = sellerPayouts
-      .filter(p => p.status === 'completed')
-      .reduce((sum, payout) => sum + parseFloat(payout.amount), 0);
+    // This application has never had a provider-confirmation implementation.
+    // Preserve legacy rows, but do not present their local `completed` value as
+    // proof that money moved.
+    const totalPaidOut = 0;
 
     const pendingPayouts = sellerPayouts
       .filter(p => ['pending', 'processing'].includes(p.status!))
@@ -306,12 +113,12 @@ router.get("/my-payouts", requireAuth, async (req, res) => {
       summary: {
         totalPaidOut: totalPaidOut.toFixed(2),
         pendingPayouts: pendingPayouts.toFixed(2),
-        payoutCount: sellerPayouts.filter(p => p.status === 'completed').length,
+        payoutCount: 0,
       },
       payouts: sellerPayouts.map(payout => ({
         id: payout.id,
         amount: payout.amount,
-        status: payout.status,
+        status: payout.status === "completed" ? "unverified_legacy" : payout.status,
         provider: payout.provider,
         scheduledFor: payout.scheduledFor,
         completedAt: payout.completedAt,
@@ -329,68 +136,217 @@ router.get("/my-payouts", requireAuth, async (req, res) => {
  * Get seller's pending payout amount
  */
 router.get("/pending-balance", requireAuth, async (req, res) => {
+  // Marketplace orders have a nullable Square ID but no provider-verified
+  // capture lifecycle. Delivery alone therefore cannot prove payout eligibility.
+  res.status(503).json({
+    ok: false,
+    code: "PAYOUT_ELIGIBILITY_UNVERIFIABLE",
+    error: PAYOUTS_UNAVAILABLE_ERROR,
+    pendingBalance: "0.00",
+    orderCount: 0,
+    orders: [],
+  });
+});
+
+/**
+ * GET /api/payouts/connect-square
+ * Initiate Square OAuth flow — returns the auth URL for the seller to visit.
+ *
+ * Two independent 256-bit CSPRNG secrets are minted: the OAuth `state` nonce
+ * (round-tripped through Square) and a browser-binding secret (held only in a
+ * host-only, path-scoped cookie on this browser). Only their SHA-256 digests
+ * are persisted. Binding the callback to the initiating browser prevents a
+ * forwarded authorization URL from letting a different browser's Square
+ * authorization complete this ChefSire account's connection.
+ *
+ * Exactly one transaction row is kept per authenticated user (upsert on
+ * user_id), so repeated initiations cannot grow the table, and a stale nonce
+ * from an earlier attempt stops matching as soon as a newer one replaces it.
+ */
+router.get("/connect-square", squareOauthInitiationLimiter, requireAuth, async (req, res) => {
   try {
     const sellerId = req.user!.id;
 
-    // Orders that are delivered but not yet paid out
-    const pendingOrders = await db
-      .select()
-      .from(orders)
-      .where(
-        and(
-          eq(orders.sellerId, sellerId),
-          eq(orders.status, "delivered")
-          // eq(orders.payoutStatus, 'pending')
-        )
-      );
+    // Refuse to start an authorization ChefSire could not complete or could not store safely: without the
+    // application secret the code cannot be exchanged, and without the encryption key the token cannot be sealed.
+    const application = squareOauthApplication();
+    if (!application || !isSecretBoxConfigured() || !pool) {
+      return res.status(503).json({ ok: false, error: "Square not configured" });
+    }
 
-    const pendingAmount = pendingOrders.reduce(
-      (sum, order) => sum + parseFloat(order.sellerAmount),
-      0
+    const state = createSquareOauthState();
+    const nonceHash = hashSquareOauthState(state)!;
+    const browserBinding = createSquareOauthBrowserBinding();
+    const browserBindingHash = hashSquareOauthBrowserBinding(browserBinding)!;
+    const expiresAt = new Date(Date.now() + SQUARE_OAUTH_STATE_TTL_MS);
+
+    await pool.query(
+      `INSERT INTO square_oauth_transactions
+         (user_id, nonce_hash, browser_binding_hash, expires_at, claim_id, claimed_at, consumed_at)
+       VALUES ($1, $2, $3, $4, NULL, NULL, NULL)
+       ON CONFLICT (user_id) DO UPDATE
+       SET nonce_hash = EXCLUDED.nonce_hash,
+           browser_binding_hash = EXCLUDED.browser_binding_hash,
+           expires_at = EXCLUDED.expires_at,
+           claim_id = NULL,
+           claimed_at = NULL,
+           consumed_at = NULL,
+           created_at = now()`,
+      [sellerId, nonceHash, browserBindingHash, expiresAt],
     );
 
-    res.json({
-      ok: true,
-      pendingBalance: pendingAmount.toFixed(2),
-      orderCount: pendingOrders.length,
-      orders: pendingOrders.map((order) => ({
-        id: order.id,
-        amount: order.sellerAmount,
-        deliveredAt: order.updatedAt,
-      })),
-    });
+    res.cookie(SQUARE_OAUTH_BROWSER_BINDING_COOKIE, browserBinding, squareOauthBrowserBindingCookieOptions());
+
+    const authUrl = new URL(squareOauthAuthorizeUrl());
+    authUrl.searchParams.set("client_id", application.clientId);
+    authUrl.searchParams.set("scope", SQUARE_CONNECTION_SCOPES.join(" "));
+    authUrl.searchParams.set("session", "false");
+    authUrl.searchParams.set("state", state);
+
+    res.json({ ok: true, authUrl: authUrl.toString(), expiresAt: expiresAt.toISOString() });
   } catch (error) {
-    console.error("Error fetching pending balance:", error);
-    res.status(500).json({ ok: false, error: "Failed to fetch balance" });
+    console.error("Square connect error:", error);
+    res.status(500).json({ ok: false, error: "Failed to initiate Square connection" });
   }
 });
 
 /**
- * POST /api/payouts/connect-square
- * Connect seller's Square account for receiving payouts
+ * GET /api/payouts/square-callback
+ * Square OAuth callback — exchanges auth code for access token and stores it.
+ *
+ * The claim below requires BOTH the state digest and the browser-binding
+ * digest to match, in the same conditional write. A forwarded authorization
+ * URL opened in a different browser carries the correct `state` but that
+ * browser never received this session's binding cookie (host-only, scoped to
+ * this path), so its binding digest cannot match and the WHERE clause simply
+ * excludes the legitimate row: zero rows are claimed, nothing is consumed,
+ * and the attacker's own initiation remains usable. A wrong or missing
+ * binding therefore fails before any authorization-code exchange, merchant
+ * lookup, or credential persistence — and never destroys another seller's
+ * valid in-flight OAuth attempt.
+ *
+ * The browser-binding cookie is cleared only once a claim on THIS exact
+ * cookie's digest has succeeded (see below). A different/newer OAuth attempt
+ * in the same browser may already own the current cookie; clearing it before
+ * a matching claim would let a stale, forged, or otherwise invalid callback
+ * silently break that other, still-legitimate in-flight attempt.
  */
-router.post("/connect-square", requireAuth, async (req, res) => {
+router.get("/square-callback", async (req, res) => {
   try {
-    const sellerId = req.user!.id;
+    const { code, state, error: oauthError } = req.query as Record<string, string>;
+    const nonceHash = typeof state === "string" ? hashSquareOauthState(state) : null;
+    const browserBindingCookie = req.cookies?.[SQUARE_OAUTH_BROWSER_BINDING_COOKIE];
+    const browserBindingHash =
+      typeof browserBindingCookie === "string" ? hashSquareOauthBrowserBinding(browserBindingCookie) : null;
 
-    // TODO: Implement Square OAuth flow
-    // 1. Redirect seller to Square OAuth
-    // 2. Square redirects back with auth code
-    // 3. Exchange code for access token
-    // 4. Store seller's Square account ID
+    if (!nonceHash || !browserBindingHash || !pool) {
+      // Do not clear the cookie: it may belong to a different, still-active
+      // transaction in this browser (e.g. an older tab whose flow was
+      // replaced by a newer initiation).
+      return res.status(400).json({ ok: false, error: "Missing or invalid OAuth state" });
+    }
 
-    const authUrl = `https://connect.squareup.com/oauth2/authorize?client_id=${
-      process.env.SQUARE_APPLICATION_ID
-    }&scope=MERCHANT_PROFILE_READ PAYMENTS_WRITE&session=false&state=${sellerId}`;
+    // Claim is a single conditional write requiring both digests together.
+    // Exactly one callback can cross this boundary; failures intentionally
+    // require the seller to start again. `expires_at > now()` is enforced
+    // here, at the point the callback is allowed to start/claim — not below,
+    // after provider round-trips, where ordinary Square latency crossing the
+    // deadline must not retroactively invalidate an already-valid claim.
+    const claimId = createSquareOauthClaimId();
+    const claim = await pool.query(
+      `UPDATE square_oauth_transactions
+       SET claim_id = $3, claimed_at = now()
+       WHERE nonce_hash = $1
+         AND browser_binding_hash = $2
+         AND claimed_at IS NULL
+         AND consumed_at IS NULL
+         AND expires_at > now()
+       RETURNING user_id`,
+      [nonceHash, browserBindingHash, claimId],
+    ) as { rowCount: number; rows: Array<{ user_id: string }> };
+    if (claim.rowCount !== 1) {
+      // Same reasoning: an invalid, stale, forged, wrong-binding, or expired
+      // claim attempt must not delete the browser-binding cookie for a
+      // different, still-valid transaction that may share this browser.
+      return res.status(400).json({ ok: false, error: "Invalid or expired OAuth state" });
+    }
+    const sellerId = claim.rows[0].user_id;
 
-    res.json({
-      ok: true,
-      message: "Redirect seller to Square OAuth",
-      authUrl,
-    });
+    // The claim above matched this exact cookie's digest, so we now know it
+    // belongs to the transaction being terminated. Clear it here regardless
+    // of how the rest of this callback resolves (provider denial, exchange
+    // failure, merchant mismatch, or success) — a later reconnect mints a
+    // fresh cookie of its own, and this transaction can never be reclaimed
+    // once claimed_at is set.
+    res.clearCookie(SQUARE_OAUTH_BROWSER_BINDING_COOKIE, { path: SQUARE_OAUTH_BROWSER_BINDING_COOKIE_PATH });
+
+    if (oauthError || !code) {
+      await pool.query(
+        `UPDATE square_oauth_transactions SET consumed_at = now()
+         WHERE nonce_hash = $1 AND claim_id = $2 AND consumed_at IS NULL`,
+        [nonceHash, claimId],
+      );
+      return res.redirect("/settings/payouts?error=square_auth_failed");
+    }
+
+    // Exchange the code and PROVE the identity behind the token (merchant profile, token status, scopes and
+    // payment locations) with the installed SDK, before anything is stored. Any mismatch fails closed.
+    const verification = await squareConnections.verifyAuthorizationCode(code);
+    if (!verification.ok) {
+      return res.redirect(SQUARE_CALLBACK_FAILURE_REDIRECTS[verification.reason]);
+    }
+
+    // A reconnect to a DIFFERENT merchant would discard the credential that can read and close this seller's outstanding checkouts. They are
+    // wound down FIRST, with that old credential; if that cannot be done the new connection is not stored and the old one stays exactly as it was.
+    if (!(await squareConnections.guardCredentialReplacement(sellerId, verification.verified.merchantId)).allowed) {
+      return res.redirect("/settings/payouts?error=connection_in_use");
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [sellerId]);
+      // Ownership of the exact claimed attempt is verified by immutable
+      // identifiers (nonce digest, user, claim id) plus consumed_at IS NULL.
+      // expires_at is intentionally NOT re-checked here: expiration gates
+      // whether a callback may START/CLAIM (enforced above), not whether an
+      // already-claimed attempt may finish after ordinary Square round-trip
+      // latency. claim_id is only ever set by the atomic claim UPDATE above,
+      // so a match here already proves this row was validly claimed.
+      const transaction = await client.query(
+        `SELECT id FROM square_oauth_transactions
+         WHERE nonce_hash = $1 AND user_id = $2 AND claim_id = $3
+           AND claimed_at IS NOT NULL AND consumed_at IS NULL
+         FOR UPDATE`,
+        [nonceHash, sellerId, claimId],
+      );
+      if (transaction.rowCount !== 1) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ ok: false, error: "OAuth transaction is no longer current" });
+      }
+
+      // Tokens are sealed (AES-256-GCM) before they reach the database; see server/lib/secret-box.ts.
+      await squareConnections.persistVerifiedConnection(client, sellerId, verification.verified);
+      await client.query(
+        `UPDATE square_oauth_transactions SET consumed_at = now()
+         WHERE nonce_hash = $1 AND claim_id = $2`,
+        [nonceHash, claimId],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    res.redirect("/settings/payouts?connected=true");
   } catch (error) {
-    console.error("Square connect error:", error);
-    res.status(500).json({ ok: false, error: "Failed to connect Square account" });
+    console.error("Square callback error:", error instanceof Error ? error.name : "unknown"); // never the error object: a database error can echo the row it rejected
+    if (error instanceof SquareCredentialDiscardBlockedError) return res.redirect("/settings/payouts?error=connection_in_use");
+    if (error instanceof SquareAuthorizationSupersededError) return res.redirect("/settings/payouts?error=authorization_superseded");
+    if (error instanceof SquareAuthorizationUnconfirmedError) return res.redirect("/settings/payouts?error=square_auth_failed");
+    res.redirect("/settings/payouts?error=callback_failed");
   }
 });
 

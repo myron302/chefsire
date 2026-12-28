@@ -1,4 +1,8 @@
-import React, { useState } from "react";
+import type { WeddingSubscription } from "./services/wedding-planning/weddingSubscription";
+import { WeddingSquareSandboxCheckout } from "@/components/wedding/WeddingSquareSandboxCheckout";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { WeddingSquarePaymentMethod } from "@/components/wedding/WeddingSquarePaymentMethod";
+import React, { useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -41,6 +45,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
 
 const FOOD_CATEGORIES = [
   "Italian",
@@ -131,57 +136,12 @@ function AccountPrivacySection({
   );
 }
 
-export default function SettingsPage() {
+// Keep component identity stable across Settings/session updates so checkout
+// and Square-hosted card fields remain mounted until the user closes them.
+function SubscriptionSettingsPanel() {
   const { user, updateUser } = useUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-
-  const [profile, setProfile] = useState({
-    username: user?.username || "",
-    displayName: user?.displayName || "",
-    bio: user?.bio || "",
-    avatar: user?.avatar || "",
-    isPrivate: user?.isPrivate || false,
-  });
-
-  const [isSaving, setIsSaving] = useState(false);
-
-  const [accountType, setAccountType] = useState<"personal" | "business">(user?.isChef ? "business" : "personal");
-
-  const [businessInfo, setBusinessInfo] = useState({
-    businessName: "",
-    businessCategory: "",
-  });
-
-  const [password, setPassword] = useState({
-    current: "",
-    new: "",
-    confirm: "",
-  });
-
-  const [showPasswords, setShowPasswords] = useState({
-    current: false,
-    new: false,
-    confirm: false,
-  });
-
-  const [privacy, setPrivacy] = useState({
-    profilePublic: true,
-    showEmail: false,
-    allowMessages: true,
-  });
-
-  const [notifications, setNotifications] = useState({
-    emailLikes: true,
-    emailComments: true,
-    emailFollows: true,
-    emailMessages: true,
-    emailNewsletter: false,
-    pushEnabled: true,
-  });
-
-  const [interests, setInterests] = useState<string[]>([]);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const subscriptionTierOrder = ["free", "starter", "professional", "enterprise", "premium_plus"] as const;
 
@@ -239,6 +199,7 @@ export default function SettingsPage() {
             limits?: Record<string, unknown>;
           }
         >;
+        paidUpgradesAvailable?: boolean;
       };
     },
   });
@@ -277,7 +238,7 @@ export default function SettingsPage() {
   const updateSubscriptionMutation = useMutation({
   mutationFn: async (tier: string) => {
     const currentTier = String(
-      mySubscriptionQuery.data?.currentTier || user?.subscriptionTier || user?.subscription || "free"
+      mySubscriptionQuery.data?.currentTier || "free"
     );
     const currentIdx = subscriptionTierOrder.indexOf(currentTier as (typeof subscriptionTierOrder)[number]);
     const targetIdx = subscriptionTierOrder.indexOf(tier as (typeof subscriptionTierOrder)[number]);
@@ -308,10 +269,13 @@ export default function SettingsPage() {
 
       const nextEndsAt = data?.endsAt ? new Date(data.endsAt).toISOString() : user?.subscriptionEndsAt;
 
+      // Deliberately NOT writing subscriptionStatus here. This response carries a tier and an end
+      // date but no status, so "active" was the client's invention -- the same assumption that let
+      // the store dashboard claim a paid plan before payment. The invalidation below refetches
+      // /my-tier, which is the authoritative status.
       updateUser({
         subscriptionTier: data.tier,
         subscription: data.tier,
-        subscriptionStatus: "active",
         subscriptionEndsAt: nextEndsAt || undefined,
         trialEndDate: nextEndsAt || user?.trialEndDate,
       } as any);
@@ -374,149 +338,7 @@ export default function SettingsPage() {
     },
   });
 
-  const getPasswordStrength = (value: string): { strength: number; label: string; color: string } => {
-    let strength = 0;
-    if (value.length >= 8) strength++;
-    if (value.length >= 12) strength++;
-    if (/[a-z]/.test(value) && /[A-Z]/.test(value)) strength++;
-    if (/\d/.test(value)) strength++;
-    if (/[^a-zA-Z0-9]/.test(value)) strength++;
 
-    if (strength <= 1) return { strength: 20, label: "Weak", color: "bg-red-500" };
-    if (strength <= 3) return { strength: 50, label: "Fair", color: "bg-yellow-500" };
-    if (strength <= 4) return { strength: 75, label: "Good", color: "bg-blue-500" };
-    return { strength: 100, label: "Strong", color: "bg-green-500" };
-  };
-
-  function FollowRequestsPanel() {
-    const { data, isLoading, error } = useQuery({
-      queryKey: ["/api/follows/requests/incoming"],
-      enabled: !!user,
-      queryFn: async () => {
-        const res = await fetch("/api/follows/requests/incoming?limit=50", {
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to load follow requests");
-        return res.json() as Promise<{
-          requests: { id: string; createdAt: string; requester: any }[];
-        }>;
-      },
-      retry: false,
-    });
-
-    const accept = useMutation({
-      mutationFn: async (requestId: string) => {
-        const res = await fetch(`/api/follows/requests/${requestId}/accept`, {
-          method: "POST",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to accept request");
-        return res.json();
-      },
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["/api/follows/requests/incoming"] });
-        toast({ title: "Accepted", description: "They can now follow you." });
-      },
-      onError: () =>
-        toast({
-          title: "Error",
-          description: "Could not accept request",
-          variant: "destructive",
-        }),
-    });
-
-    const decline = useMutation({
-      mutationFn: async (requestId: string) => {
-        const res = await fetch(`/api/follows/requests/${requestId}/decline`, {
-          method: "POST",
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to decline request");
-        return res.json();
-      },
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["/api/follows/requests/incoming"] });
-        toast({ title: "Declined", description: "Request declined." });
-      },
-      onError: () =>
-        toast({
-          title: "Error",
-          description: "Could not decline request",
-          variant: "destructive",
-        }),
-    });
-
-    const requests = data?.requests || [];
-
-    return (
-      <div>
-        <h4 className="font-semibold mb-2">Follow Requests</h4>
-        <div className="border rounded-lg p-4 bg-white">
-          {isLoading ? (
-            <div className="text-sm text-gray-600">Loading…</div>
-          ) : error ? (
-            <div className="text-sm text-red-600">Could not load requests.</div>
-          ) : requests.length === 0 ? (
-            <div className="text-sm text-gray-600">No pending requests.</div>
-          ) : (
-            <div className="space-y-3">
-              {requests.map((r) => (
-                <div key={r.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={r.requester?.avatar || "/images/placeholder-avatar.svg"}
-                      alt=""
-                      className="w-9 h-9 rounded-full object-cover border"
-                    />
-                    <div>
-                      <div className="font-medium">
-                        {r.requester?.displayName || r.requester?.username || "User"}
-                      </div>
-                      <div className="text-sm text-gray-600">@{r.requester?.username}</div>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => accept.mutate(r.id)} disabled={accept.isPending}>
-                      Accept
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => decline.mutate(r.id)}
-                      disabled={decline.isPending}
-                    >
-                      Decline
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  function SharedSocialControls({
-    includeRecipeImports = false,
-  }: {
-    includeRecipeImports?: boolean;
-  }) {
-    return (
-      <>
-        <AccountPrivacySection
-          isPrivate={profile.isPrivate}
-          onToggle={() => setProfile((prev) => ({ ...prev, isPrivate: !prev.isPrivate }))}
-          onSave={handleSaveProfile}
-          isSaving={isSaving}
-        />
-        <FollowRequestsPanel />
-        {includeRecipeImports ? <RecipeImportsSection /> : null}
-      </>
-    );
-  }
-
-function SubscriptionSettingsPanel() {
   // ---------- Marketplace (Seller) ----------
   const marketplaceTiersMap = (subscriptionTiersQuery.data?.tiers || {}) as Record<
     string,
@@ -524,13 +346,21 @@ function SubscriptionSettingsPanel() {
   >;
 
   const marketplaceCurrentTier =
-    mySubscriptionQuery.data?.currentTier || user?.subscriptionTier || user?.subscription || "free";
+    mySubscriptionQuery.data?.currentTier || "free";
 
-  const marketplaceStatus =
-    mySubscriptionQuery.data?.status || user?.subscriptionStatus || (marketplaceCurrentTier === "free" ? "inactive" : "active");
+  /**
+   * A paid tier whose status the server did not state is shown as unknown, not as active. The
+   * display had the same fallback the mutation handlers did: `data?.status || "active"` told a
+   * member their paid plan was live on the strength of an absent field. Free is still shown as
+   * inactive, because that is what free means.
+   */
+  const marketplaceStatus = marketplaceCurrentTier === "free"
+    ? "inactive"
+    : mySubscriptionQuery.data?.status || "unknown";
 
-  const marketplaceEndsAt =
-    mySubscriptionQuery.data?.endsAt || user?.subscriptionEndsAt || user?.trialEndDate || null;
+  const marketplaceEndsAt = marketplaceCurrentTier === "free"
+    ? null
+    : mySubscriptionQuery.data?.endsAt || null;
 
   const marketplaceTierIndex = subscriptionTierOrder.indexOf(
     marketplaceCurrentTier as (typeof subscriptionTierOrder)[number]
@@ -573,7 +403,66 @@ function SubscriptionSettingsPanel() {
         currentTier: "free" | "premium" | "elite";
         status: "active" | "inactive" | "cancelled" | "expired";
         endsAt?: string | null;
+        trial?: WeddingSubscription["trial"];
         tierInfo?: { name?: string; price?: number; trialDays?: number; features?: string[] };
+      };
+    },
+  });
+
+  // The server—not the tier card—determines the approved monthly quote and
+  // the earliest first-charge date after any remaining cardless trial.
+  const [weddingQuoteTier, setWeddingQuoteTier] = useState<"premium" | "elite" | null>(null);
+  const weddingBillingQuoteQuery = useQuery({
+    queryKey: ["/api/wedding/subscription/billing-quote", user?.id, weddingQuoteTier],
+    enabled: !!user?.id && weddingQuoteTier !== null,
+    retry: false,
+    staleTime: 0,
+    queryFn: async () => {
+      const res = await fetch("/api/wedding/subscription/billing-quote?tier=" + encodeURIComponent(weddingQuoteTier!), {
+        credentials: "include", cache: "no-store",
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || payload.ok !== true || payload.tier !== weddingQuoteTier) {
+        throw new Error("We could not verify the Wedding billing quote.");
+      }
+      return payload as {
+        ok: true; billingAvailable: boolean; tier: "premium" | "elite";
+        amountCents: number; currency: "USD"; cadence: "MONTHLY"; consentVersion: string;
+        automaticRenewal: true; trialExpiresAt: string | null;
+        firstChargeStartDate: string | null; firstChargePolicy: string;
+        requiresExplicitConsent: true; message: string;
+      };
+    },
+  });
+
+  // Separate, owner-scoped Square billing record. This never derives a next
+  // charge date from trial or paid-through entitlement and does not reveal
+  // Square card/customer IDs. Key by owner to avoid cross-login cache reuse.
+  const weddingBillingStatusQuery = useQuery({
+    queryKey: ["/api/wedding/subscription/billing-status", user?.id],
+    enabled: !!user?.id,
+    retry: false,
+    staleTime: 0,
+    queryFn: async () => {
+      const res = await fetch("/api/wedding/subscription/billing-status", {
+        credentials: "include", cache: "no-store",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok !== true) throw new Error("Unable to verify Wedding billing status.");
+      return data as {
+        ok: true;
+        billingMode: "disabled" | "sandbox";
+        enrollmentStatus: "unavailable" | "not_enrolled" | "needs_reconciliation" | "pending" |
+          "active" | "paused" | "cancellation_requested" | "canceled" | "ended";
+        billingLive: false;
+        tier: "premium" | "elite" | null;
+        monthlyAmountCents: number | null;
+        currency: "USD" | null;
+        requestedFirstChargeDate: string | null;
+        cancellationRequestedAt: string | null;
+        providerCancellationRecordedAt: string | null;
+        lastProviderCheckAt: string | null;
+        verifiedPaidAccessThrough: string | null;
       };
     },
   });
@@ -597,9 +486,16 @@ function SubscriptionSettingsPanel() {
       };
     },
     onSuccess: (data) => {
+      // Only the server's own status is written. Where it omits one for a PAID tier, nothing is
+      // assumed -- "active" there would be the client granting entitlement the server never
+      // stated. A downgrade to free still writes "inactive", because removing access is safe.
       updateUser({
         weddingTier: data.currentTier,
-        weddingStatus: data.status || (data.currentTier === "free" ? "inactive" : "active"),
+        ...(data.status
+          ? { weddingStatus: data.status }
+          : data.currentTier === "free"
+            ? { weddingStatus: "inactive" as const }
+            : {}),
         weddingEndsAt: data.endsAt || null,
       } as any);
       myWeddingSubscriptionQuery.refetch();
@@ -658,6 +554,37 @@ function SubscriptionSettingsPanel() {
     },
   });
 
+  // Sandbox-only provider cancellation. Do not reuse the legacy trial endpoint:
+  // it cannot stop an existing recurring provider subscription.
+  const cancelWeddingSquareMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/wedding/subscription/sandbox/cancel", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (res.status !== 202 || payload?.ok !== true ||
+          payload?.status !== "cancellation_scheduled" ||
+          payload?.paidEntitlementChanged !== false) {
+        throw new Error("Square cancellation could not be confirmed. Check billing status before taking further action.");
+      }
+      return payload;
+    },
+    onSuccess: () => {
+      weddingBillingStatusQuery.refetch();
+      myWeddingSubscriptionQuery.refetch();
+      subscriptionHistoryQuery.refetch();
+      toast({ title: "Square cancellation scheduled",
+        description: "Square confirmed the cancellation request. Verified paid coverage remains unchanged until its paid-through date." });
+    },
+    onError: () => {
+      weddingBillingStatusQuery.refetch();
+      toast({ title: "Cancellation requires verification",
+        description: "We cannot confirm that Square stopped future charges. Check the refreshed billing status or contact support. Do not assume cancellation succeeded.",
+        variant: "destructive" });
+    },
+  });
+
   const weddingTiersMap = (weddingTiersQuery.data?.tiers || {}) as Record<
     string,
     { name?: string; price?: number; trialDays?: number; features?: string[] }
@@ -669,13 +596,27 @@ function SubscriptionSettingsPanel() {
   });
 
   const weddingCurrentTier =
-    myWeddingSubscriptionQuery.data?.currentTier || ((user as any)?.weddingTier as any) || "free";
+    myWeddingSubscriptionQuery.data?.currentTier || "free";
 
-  const weddingStatus =
-    myWeddingSubscriptionQuery.data?.status || ((user as any)?.weddingStatus as any) || (weddingCurrentTier === "free" ? "inactive" : "active");
+  const canUseLegacyWeddingTrialCancel =
+    myWeddingSubscriptionQuery.data?.trial?.status === "active" &&
+    ["not_enrolled"].includes(
+      weddingBillingStatusQuery.data?.enrollmentStatus || ""
+    );
 
-  const weddingEndsAt =
-    myWeddingSubscriptionQuery.data?.endsAt || ((user as any)?.weddingEndsAt as any) || null;
+  const weddingStatus = weddingCurrentTier === "free"
+    ? "inactive"
+    : myWeddingSubscriptionQuery.data?.status || "unknown";
+
+  const weddingEndsAt = weddingCurrentTier === "free"
+    ? null
+    : myWeddingSubscriptionQuery.data?.endsAt || null;
+  // Effective access can extend beyond the separate 336-hour cardless trial.
+  // Never label that later paid-through date as the trial expiration.
+  const weddingTrialEndsAt = myWeddingSubscriptionQuery.data?.trial?.status === "active"
+    ? myWeddingSubscriptionQuery.data.trial.expiresAt || null
+    : null;
+  const weddingDisplayEndsAt = weddingTrialEndsAt || weddingEndsAt;
 
   // ---------- Vendors (Wedding Vendors plans) ----------
   const vendorTiersQuery = useQuery({
@@ -690,6 +631,7 @@ function SubscriptionSettingsPanel() {
       return data as {
         ok: boolean;
         tiers: Record<string, { name?: string; price?: number; features?: string[] }>;
+        paidUpgradesAvailable?: boolean;
       };
     },
   });
@@ -732,9 +674,16 @@ function SubscriptionSettingsPanel() {
       };
     },
     onSuccess: (data) => {
+      // Only the server's own status is written. Where it omits one for a PAID tier, nothing is
+      // assumed -- "active" there would be the client granting entitlement the server never
+      // stated. A downgrade to free still writes "inactive", because removing access is safe.
       updateUser({
         vendorTier: data.currentTier,
-        vendorStatus: data.status || (data.currentTier === "free" ? "inactive" : "active"),
+        ...(data.status
+          ? { vendorStatus: data.status }
+          : data.currentTier === "free"
+            ? { vendorStatus: "inactive" as const }
+            : {}),
         vendorEndsAt: data.endsAt || null,
       } as any);
       myVendorSubscriptionQuery.refetch();
@@ -803,13 +752,15 @@ function SubscriptionSettingsPanel() {
   });
 
   const vendorCurrentTier =
-    myVendorSubscriptionQuery.data?.currentTier || ((user as any)?.vendorTier as any) || "free";
+    myVendorSubscriptionQuery.data?.currentTier || "free";
 
-  const vendorStatus =
-    myVendorSubscriptionQuery.data?.status || ((user as any)?.vendorStatus as any) || (vendorCurrentTier === "free" ? "inactive" : "active");
+  const vendorStatus = vendorCurrentTier === "free"
+    ? "inactive"
+    : myVendorSubscriptionQuery.data?.status || "unknown";
 
-  const vendorEndsAt =
-    myVendorSubscriptionQuery.data?.endsAt || ((user as any)?.vendorEndsAt as any) || null;
+  const vendorEndsAt = vendorCurrentTier === "free"
+    ? null
+    : myVendorSubscriptionQuery.data?.endsAt || null;
 
   // ---------- Nutrition ----------
   const nutritionTiersQuery = useQuery({
@@ -824,6 +775,7 @@ function SubscriptionSettingsPanel() {
       return data as {
         ok: boolean;
         tiers: Record<string, { name?: string; price?: number; features?: string[] }>;
+        paidUpgradesAvailable?: boolean;
       };
     },
   });
@@ -843,6 +795,14 @@ function SubscriptionSettingsPanel() {
         status: "active" | "inactive" | "expired" | "cancelled";
         endsAt?: string | null;
         tierInfo?: { name?: string; price?: number; features?: string[] };
+        // The one-per-account cardless trial, as the server records it. `eligible` is true only
+        // while this account has never started one.
+        trial?: {
+          eligible?: boolean;
+          status?: "eligible" | "active" | "expired" | "cancelled";
+          expiresAt?: string | null;
+          remainingDays?: number;
+        };
       };
     },
   });
@@ -936,17 +896,15 @@ function SubscriptionSettingsPanel() {
   });
 
   const nutritionCurrentTier =
-    myNutritionSubscriptionQuery.data?.currentTier ||
-    ((user as any)?.nutritionPremium ? "premium" : "free");
+    myNutritionSubscriptionQuery.data?.currentTier || "free";
 
-  const nutritionStatus =
-    myNutritionSubscriptionQuery.data?.status ||
-    ((user as any)?.nutritionPremium ? "active" : "inactive");
+  const nutritionStatus = nutritionCurrentTier === "free"
+    ? "inactive"
+    : myNutritionSubscriptionQuery.data?.status || "unknown";
 
-  const nutritionEndsAt =
-    myNutritionSubscriptionQuery.data?.endsAt ||
-    (user as any)?.nutritionTrialEndsAt ||
-    null;
+  const nutritionEndsAt = nutritionCurrentTier === "free"
+    ? null
+    : myNutritionSubscriptionQuery.data?.endsAt || null;
 
   // ---------- Combined History ----------
   const subscriptionHistoryQuery = useQuery({
@@ -986,6 +944,7 @@ function SubscriptionSettingsPanel() {
   const isWeddingBusy =
     updateWeddingSubscriptionMutation.isPending ||
     cancelWeddingSubscriptionMutation.isPending ||
+    cancelWeddingSquareMutation.isPending ||
     weddingTiersQuery.isLoading ||
     myWeddingSubscriptionQuery.isLoading;
 
@@ -1006,6 +965,7 @@ function SubscriptionSettingsPanel() {
     mySubscriptionQuery.refetch();
     weddingTiersQuery.refetch();
     myWeddingSubscriptionQuery.refetch();
+    weddingBillingStatusQuery.refetch();
     vendorTiersQuery.refetch();
     myVendorSubscriptionQuery.refetch();
     nutritionTiersQuery.refetch();
@@ -1020,27 +980,49 @@ function SubscriptionSettingsPanel() {
       return;
     }
     if (tierKey === marketplaceCurrentTier) return;
+    if (!marketplacePaidUpgradesAvailable) return;
     updateSubscriptionMutation.mutate(tierKey);
   };
 
   const renderMarketplaceActionLabel = (tierKey: string) => {
     if (tierKey === marketplaceCurrentTier) return "Current Plan";
     if (tierKey === "free") return marketplaceCurrentTier === "free" ? "Current Plan" : "Cancel / Free";
+    if (!marketplacePaidUpgradesAvailable) return "Not available yet";
     const targetIdx = subscriptionTierOrder.indexOf(tierKey as (typeof subscriptionTierOrder)[number]);
     if (marketplaceTierIndex !== -1 && targetIdx !== -1 && targetIdx < marketplaceTierIndex) return "Downgrade";
     return "Upgrade";
   };
 
+  // Current cardless access is not an existing recurring subscription. Let
+  // that owner review the same paid tier without changing the trial clock.
+  // The quote and checkout still enforce server-side tester/consent gates.
+  const canReviewCurrentWeddingTrial = (tierKey: string) =>
+    (tierKey === "premium" || tierKey === "elite") &&
+    tierKey === weddingCurrentTier &&
+    myWeddingSubscriptionQuery.data?.trial?.status === "active" &&
+    weddingBillingStatusQuery.data?.enrollmentStatus === "not_enrolled";
+
   const onSelectWeddingTier = (tierKey: "free" | "premium" | "elite") => {
-    if (tierKey === weddingCurrentTier) return;
+    if (tierKey === weddingCurrentTier && !canReviewCurrentWeddingTrial(tierKey)) return;
     if (tierKey === "free") {
+      if (!canUseLegacyWeddingTrialCancel) {
+        toast({
+          title: "Recurring billing requires separate cancellation",
+          description: "Verify your Square billing status before changing your cardless trial.",
+          variant: "destructive",
+        });
+        return;
+      }
       cancelWeddingSubscriptionMutation.mutate();
       return;
     }
-    updateWeddingSubscriptionMutation.mutate(tierKey);
+    // Never POST an upgrade to the disabled legacy endpoint. Show a fresh
+    // authoritative quote without treating the quote as recurring consent.
+    setWeddingQuoteTier(tierKey);
   };
 
   const renderWeddingActionLabel = (tierKey: "free" | "premium" | "elite") => {
+    if (canReviewCurrentWeddingTrial(tierKey)) return "Review recurring billing";
     if (tierKey === weddingCurrentTier) return "Current Plan";
     if (tierKey === "free") return weddingCurrentTier === "free" ? "Current Plan" : "Cancel / Free";
     const order = ["free", "premium", "elite"];
@@ -1050,18 +1032,30 @@ function SubscriptionSettingsPanel() {
     return "Upgrade";
   };
 
+  /**
+   * Whether a paid plan change can actually succeed, as reported by the server from the same
+   * predicate its refusals use. Fail closed while the tiers query is loading or failed: offering an
+   * upgrade that is about to be refused hands the member a red error, which reads as broken rather
+   * than as not yet available.
+   */
+  const vendorPaidUpgradesAvailable = vendorTiersQuery.data?.paidUpgradesAvailable === true;
+  const marketplacePaidUpgradesAvailable = subscriptionTiersQuery.data?.paidUpgradesAvailable === true;
+  const nutritionPaidUpgradesAvailable = nutritionTiersQuery.data?.paidUpgradesAvailable === true;
+
   const onSelectVendorTier = (tierKey: "free" | "professional" | "premium") => {
     if (tierKey === vendorCurrentTier) return;
     if (tierKey === "free") {
       cancelVendorSubscriptionMutation.mutate();
       return;
     }
+    if (!vendorPaidUpgradesAvailable) return;
     updateVendorSubscriptionMutation.mutate(tierKey);
   };
 
   const renderVendorActionLabel = (tierKey: "free" | "professional" | "premium") => {
     if (tierKey === vendorCurrentTier) return "Current Plan";
     if (tierKey === "free") return vendorCurrentTier === "free" ? "Current Plan" : "Cancel / Free";
+    if (!vendorPaidUpgradesAvailable) return "Not available yet";
     const order = ["free", "professional", "premium"];
     const cur = order.indexOf(vendorCurrentTier);
     const tgt = order.indexOf(tierKey);
@@ -1069,18 +1063,32 @@ function SubscriptionSettingsPanel() {
     return "Upgrade";
   };
 
+  /**
+   * The one Nutrition path that actually works today is the cardless trial, and this account only
+   * ever gets one. The server reports whether it is still available, so an eligible member gets
+   * offered the trial rather than a purchase that is going to be refused.
+   */
+  const nutritionTrialEligible = myNutritionSubscriptionQuery.data?.trial?.eligible === true;
+
   const onSelectNutritionTier = (tierKey: "free" | "premium") => {
     if (tierKey === nutritionCurrentTier) return;
     if (tierKey === "free") {
       cancelNutritionSubscriptionMutation.mutate();
       return;
     }
+    if (nutritionTrialEligible) {
+      subscriptionTrialMutation.mutate({ module: "nutrition", tier: "premium", days: 30 });
+      return;
+    }
+    if (!nutritionPaidUpgradesAvailable) return;
     updateNutritionSubscriptionMutation.mutate("premium");
   };
 
   const renderNutritionActionLabel = (tierKey: "free" | "premium") => {
     if (tierKey === nutritionCurrentTier) return "Current Plan";
     if (tierKey === "free") return "Downgrade to Free";
+    if (nutritionTrialEligible) return "Start 30-day free trial";
+    if (!nutritionPaidUpgradesAvailable) return "Not available yet";
     return nutritionCurrentTier === "free" ? "Upgrade" : "Switch to Premium";
   };
 
@@ -1202,7 +1210,7 @@ function SubscriptionSettingsPanel() {
       if (action === "change" && targetTier) updateSubscriptionMutation.mutate(targetTier as any);
     } else if (module === "wedding") {
       if (action === "cancel") cancelWeddingSubscriptionMutation.mutate();
-      if (action === "change" && targetTier) updateWeddingSubscriptionMutation.mutate(targetTier as any);
+      if (action === "change" && targetTier) onSelectWeddingTier(targetTier as "free" | "premium" | "elite");
     } else if (module === "vendors") {
       if (action === "cancel") cancelVendorSubscriptionMutation.mutate();
       if (action === "change" && targetTier) updateVendorSubscriptionMutation.mutate(targetTier as any);
@@ -1218,6 +1226,50 @@ function SubscriptionSettingsPanel() {
 
   return (
     <div className="space-y-6">
+          <Dialog open={weddingQuoteTier !== null} onOpenChange={(open) => { if (!open) setWeddingQuoteTier(null); }}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Wedding recurring billing quote</DialogTitle>
+                <DialogDescription>
+                  Review the verified price and first-charge policy. A quote alone does not enroll you; sandbox card authorization requires your explicit consent below.
+                </DialogDescription>
+              </DialogHeader>
+              {weddingBillingQuoteQuery.isLoading ? (
+                <p className="text-sm">Verifying the monthly billing terms…</p>
+              ) : weddingBillingQuoteQuery.isError ? (
+                <p role="alert" className="text-sm text-red-700">Unable to load a verified billing quote. No payment has been started.</p>
+              ) : weddingBillingQuoteQuery.data ? (
+                <div className="space-y-3 text-sm">
+                  <p><strong>{titleCase(weddingBillingQuoteQuery.data.tier)}</strong> —
+                    {" "}${(weddingBillingQuoteQuery.data.amountCents / 100).toFixed(2)} USD per month, with automatic renewal subject to explicit billing consent.</p>
+                  {weddingBillingQuoteQuery.data.trialExpiresAt ? (
+                    <p>Cardless trial expires: {new Date(weddingBillingQuoteQuery.data.trialExpiresAt).toUTCString()}</p>
+                  ) : null}
+                  <p>{weddingBillingQuoteQuery.data.firstChargeStartDate
+                    ? "Earliest requested Square first-charge date: " + weddingBillingQuoteQuery.data.firstChargeStartDate + " (UTC). This does not confirm a charge."
+                    : "First charge would require separate checkout authorization."}</p>
+                  <p className="text-amber-800" role="status">
+                    {weddingBillingQuoteQuery.data.billingAvailable
+                      ? "Checkout availability must still be confirmed before payment."
+                      : "Recurring checkout is not yet available. No card or payment is collected."}
+                  </p>
+                </div>
+              ) : null}
+              {weddingBillingQuoteQuery.data?.billingAvailable === true ? (
+                <WeddingSquareSandboxCheckout
+                  quote={weddingBillingQuoteQuery.data}
+                  onRefresh={() => {
+                    weddingBillingStatusQuery.refetch();
+                    myWeddingSubscriptionQuery.refetch();
+                    subscriptionHistoryQuery.refetch();
+                  }}
+                />
+              ) : null}
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setWeddingQuoteTier(null)}>Close</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
       <Card>
         <CardHeader>
           <CardTitle>My Active Subscriptions</CardTitle>
@@ -1242,10 +1294,13 @@ function SubscriptionSettingsPanel() {
             <div className="text-sm text-gray-500">Wedding Planner</div>
             <div className="mt-1 font-semibold">{titleCase(weddingCurrentTier)}</div>
             <div className="text-sm text-gray-600">{titleCase(weddingStatus)}</div>
+            {myWeddingSubscriptionQuery.data?.trial?.status === "active" &&
+              ["not_enrolled"].includes(weddingBillingStatusQuery.data?.enrollmentStatus || "") &&
+              <p className="text-xs">Cardless trial. No recurring Square enrollment on file.</p>}
             {weddingEndsAt ? (
               <div className="text-xs text-gray-500 mt-1">
-                {String(weddingStatus).toLowerCase() === "cancelled" ? "Ends" : "Renews"}: {" "}
-                {formatDateTime(weddingEndsAt) || "—"}
+                {weddingTrialEndsAt ? "Trial ends" : "Verified access through"}: {" "}
+                {formatDateTime(weddingDisplayEndsAt) || "—"}
               </div>
             ) : null}
           </div>
@@ -1466,9 +1521,9 @@ function SubscriptionSettingsPanel() {
                       {weddingEndsAt ? (
                         <div className="text-xs text-gray-600 mt-2 flex items-center gap-1">
                           <CalendarDays size={13} />
-                          {String(weddingStatus).toLowerCase() === "cancelled" ? "Ends" : "Renews"}: {" "}
-                          {formatDateTime(weddingEndsAt) || "—"}{" "}
-                          <span className="text-gray-500">({relativeTimeFromNow(weddingEndsAt)})</span>
+                          {weddingTrialEndsAt ? "Trial ends" : "Verified access through"}: {" "}
+                          {formatDateTime(weddingDisplayEndsAt) || "—"}{" "}
+                          <span className="text-gray-500">({relativeTimeFromNow(weddingDisplayEndsAt)})</span>
                         </div>
                       ) : null}
                     </div>
@@ -1959,9 +2014,13 @@ function SubscriptionSettingsPanel() {
                           )}
 
                           <Button
-                            className={isCurrent ? "" : "bg-orange-500 hover:bg-orange-600"}
-                            variant={isCurrent ? "outline" : "default"}
-                            disabled={isMarketplaceBusy || isCurrent}
+                            className={isCurrent || !marketplacePaidUpgradesAvailable ? "" : "bg-orange-500 hover:bg-orange-600"}
+                            variant={isCurrent || !marketplacePaidUpgradesAvailable ? "outline" : "default"}
+                            disabled={
+                              isMarketplaceBusy ||
+                              isCurrent ||
+                              (tierKey !== "free" && !marketplacePaidUpgradesAvailable)
+                            }
                             onClick={() => onSelectMarketplaceTier(tierKey)}
                           >
                             {renderMarketplaceActionLabel(tierKey)}
@@ -1978,6 +2037,7 @@ function SubscriptionSettingsPanel() {
 
         {/* Wedding Planner */}
         <TabsContent value="wedding" className="space-y-6">
+
           <Card>
             <CardHeader>
               <CardTitle>Wedding Planner Subscription</CardTitle>
@@ -2001,12 +2061,12 @@ function SubscriptionSettingsPanel() {
                 {weddingEndsAt ? (
                   <div className="mt-1 text-xs text-gray-600 flex items-center gap-1">
                     <CalendarDays size={13} />
-                    {String(weddingStatus).toLowerCase() === "cancelled" ? "Ends" : "Renews"}: {" "}
-                    {formatDateTime(weddingEndsAt) || "—"}
+                    {weddingTrialEndsAt ? "Trial ends" : "Verified access through"}: {" "}
+                    {formatDateTime(weddingDisplayEndsAt) || "—"}
                   </div>
                 ) : null}
 
-                {weddingCurrentTier !== "free" ? (
+                {weddingCurrentTier !== "free" && canUseLegacyWeddingTrialCancel ? (
                   <div className="mt-3">
                     <Button
                       variant="destructive"
@@ -2017,6 +2077,92 @@ function SubscriptionSettingsPanel() {
                       Cancel Wedding Subscription
                     </Button>
                   </div>
+                ) : null}
+              </div>
+
+              <div className="rounded-lg border bg-white p-4 space-y-2" aria-label="Wedding Square billing status">
+                <div className="font-semibold text-sm">Recurring Billing Status</div>
+                {weddingBillingStatusQuery.isLoading ? (
+                  <p className="text-sm text-gray-600">Checking your saved billing record…</p>
+                ) : weddingBillingStatusQuery.error ? (
+                  <p className="text-sm text-red-700" role="alert">
+                    Billing verification is temporarily unavailable. We cannot confirm a payment or cancellation.
+                  </p>
+                ) : weddingBillingStatusQuery.data?.enrollmentStatus === "unavailable" ? (
+                  <p className="text-sm text-gray-600">
+                    Square recurring billing is not enabled. Your existing cardless trial remains separate.
+                  </p>
+                ) : weddingBillingStatusQuery.data?.enrollmentStatus === "not_enrolled" ? (
+                  <p className="text-sm text-gray-600">
+                    No recurring Square subscription is enrolled. Your cardless trial will not automatically charge you.
+                  </p>
+                ) : weddingBillingStatusQuery.data ? (
+                  <>
+                    <p className="text-sm">
+                      <span className="font-medium">{weddingBillingStatusQuery.data.tier
+                        ? titleCase(weddingBillingStatusQuery.data.tier)
+                        : "Enrollment verification pending"}</span>
+                      {" · "}
+                      {titleCase(weddingBillingStatusQuery.data.enrollmentStatus.replaceAll("_", " "))}
+                      {typeof weddingBillingStatusQuery.data.monthlyAmountCents === "number"
+                        ? " · $" + (weddingBillingStatusQuery.data.monthlyAmountCents / 100).toFixed(2) + "/month"
+                        : ""}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      Sandbox billing record. This is not confirmation of a live charge.
+                    </p>
+                    {weddingBillingStatusQuery.data.requestedFirstChargeDate ? (
+                      <p className="text-xs text-gray-600">
+                        Requested first billing date: {weddingBillingStatusQuery.data.requestedFirstChargeDate}
+                        {" "}(not a confirmed charge).
+                      </p>
+                    ) : null}
+                    {weddingBillingStatusQuery.data.verifiedPaidAccessThrough ? (
+                      <p className="text-xs text-gray-600">
+                        Independently verified paid access through: {" "}
+                        {formatDateTime(weddingBillingStatusQuery.data.verifiedPaidAccessThrough)}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-gray-600">
+                        No independently verified paid coverage is currently available.
+                      </p>
+                    )}
+                    {weddingBillingStatusQuery.data.billingMode === "sandbox" &&
+                      ["active","pending"].includes(weddingBillingStatusQuery.data.enrollmentStatus) &&
+                      !weddingBillingStatusQuery.data.cancellationRequestedAt ? (
+                      <WeddingSquarePaymentMethod onRefresh={() => {void weddingBillingStatusQuery.refetch();}} />
+                    ) : null}
+                    {weddingBillingStatusQuery.data.billingMode === "sandbox" &&
+                      weddingBillingStatusQuery.data.enrollmentStatus === "active" &&
+                      !weddingBillingStatusQuery.data.cancellationRequestedAt ? (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        disabled={cancelWeddingSquareMutation.isPending || weddingBillingStatusQuery.isFetching}
+                        onClick={() => {
+                          if (window.confirm("Request cancellation of your Square sandbox Wedding subscription? Square must confirm before future billing is considered stopped.")) {
+                            cancelWeddingSquareMutation.mutate();
+                          }
+                        }}
+                      >
+                        {cancelWeddingSquareMutation.isPending ? "Contacting Square…" : "Cancel Square Recurring Billing"}
+                      </Button>
+                    ) : null}
+                    {["pending", "paused"].includes(weddingBillingStatusQuery.data.enrollmentStatus) ? (
+                      <p className="text-xs text-amber-700" role="status">
+                        Square cancellation is not available in this subscription state. Contact support to resolve billing; do not assume future charges have stopped.
+                      </p>
+                    ) : null}
+                    {weddingBillingStatusQuery.data.cancellationRequestedAt ? (
+                      <p className="text-xs text-gray-600">
+                        Cancellation request saved: {" "}
+                        {formatDateTime(weddingBillingStatusQuery.data.cancellationRequestedAt)}
+                        {weddingBillingStatusQuery.data.providerCancellationRecordedAt
+                          ? " · Provider cancellation recorded"
+                          : " · Awaiting provider reconciliation"}
+                      </p>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
 
@@ -2076,7 +2222,8 @@ function SubscriptionSettingsPanel() {
                           <Button
                             className={isCurrent ? "" : "bg-orange-500 hover:bg-orange-600"}
                             variant={isCurrent ? "outline" : "default"}
-                            disabled={isWeddingBusy || isCurrent}
+                            disabled={isWeddingBusy || (isCurrent && !canReviewCurrentWeddingTrial(tierKey)) ||
+                              (tierKey === "free" && !canUseLegacyWeddingTrialCancel)}
                             onClick={() => onSelectWeddingTier(tierKey as any)}
                           >
                             {renderWeddingActionLabel(tierKey as any)}
@@ -2186,9 +2333,13 @@ function SubscriptionSettingsPanel() {
                           )}
 
                           <Button
-                            className={isCurrent ? "" : "bg-orange-500 hover:bg-orange-600"}
-                            variant={isCurrent ? "outline" : "default"}
-                            disabled={isVendorBusy || isCurrent}
+                            className={isCurrent || !vendorPaidUpgradesAvailable ? "" : "bg-orange-500 hover:bg-orange-600"}
+                            variant={isCurrent || !vendorPaidUpgradesAvailable ? "outline" : "default"}
+                            disabled={
+                              isVendorBusy ||
+                              isCurrent ||
+                              (tierKey !== "free" && !vendorPaidUpgradesAvailable)
+                            }
                             onClick={() => onSelectVendorTier(tierKey as any)}
                           >
                             {renderVendorActionLabel(tierKey as any)}
@@ -2299,7 +2450,13 @@ function SubscriptionSettingsPanel() {
                           <Button
                             className={isCurrent ? "" : "bg-orange-500 hover:bg-orange-600"}
                             variant={isCurrent ? "outline" : "default"}
-                            disabled={isNutritionBusy || isCurrent}
+                            disabled={
+                              isNutritionBusy ||
+                              isCurrent ||
+                              // The cardless trial is a working path, so an eligible member keeps
+                              // a live button even while paid upgrades are unavailable.
+                              (tierKey !== "free" && !nutritionTrialEligible && !nutritionPaidUpgradesAvailable)
+                            }
                             onClick={() => onSelectNutritionTier(tierKey as any)}
                           >
                             {renderNutritionActionLabel(tierKey as any)}
@@ -2468,6 +2625,210 @@ function SubscriptionSettingsPanel() {
   );
 }
 
+export default function SettingsPage() {
+  const { user, updateUser } = useUser();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [profile, setProfile] = useState({
+    username: user?.username || "",
+    displayName: user?.displayName || "",
+    bio: user?.bio || "",
+    avatar: user?.avatar || "",
+    isPrivate: user?.isPrivate || false,
+    phone: user?.phone || "",
+  });
+
+  const [isSaving, setIsSaving] = useState(false);
+  const avatarSelectToken = useRef(0);
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar || "");
+  const [isAvatarUploading, setIsAvatarUploading] = useState(false);
+
+  const [accountType, setAccountType] = useState<"personal" | "business">(user?.isChef ? "business" : "personal");
+
+  const [businessInfo, setBusinessInfo] = useState({
+    businessName: "",
+    businessCategory: "",
+  });
+
+  const [password, setPassword] = useState({
+    current: "",
+    new: "",
+    confirm: "",
+  });
+
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  });
+
+  const [privacy, setPrivacy] = useState({
+    profilePublic: true,
+    showEmail: false,
+    allowMessages: true,
+  });
+
+  const [notifications, setNotifications] = useState({
+    emailLikes: true,
+    emailComments: true,
+    emailFollows: true,
+    emailMessages: true,
+    emailNewsletter: false,
+    pushEnabled: true,
+  });
+
+  const [interests, setInterests] = useState<string[]>([]);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
+
+  const getPasswordStrength = (value: string): { strength: number; label: string; color: string } => {
+    let strength = 0;
+    if (value.length >= 8) strength++;
+    if (value.length >= 12) strength++;
+    if (/[a-z]/.test(value) && /[A-Z]/.test(value)) strength++;
+    if (/\d/.test(value)) strength++;
+    if (/[^a-zA-Z0-9]/.test(value)) strength++;
+
+    if (strength <= 1) return { strength: 20, label: "Weak", color: "bg-red-500" };
+    if (strength <= 3) return { strength: 50, label: "Fair", color: "bg-yellow-500" };
+    if (strength <= 4) return { strength: 75, label: "Good", color: "bg-blue-500" };
+    return { strength: 100, label: "Strong", color: "bg-green-500" };
+  };
+
+  function FollowRequestsPanel() {
+    const { data, isLoading, error } = useQuery({
+      queryKey: ["/api/follows/requests/incoming"],
+      enabled: !!user,
+      queryFn: async () => {
+        const res = await fetch("/api/follows/requests/incoming?limit=50", {
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to load follow requests");
+        return res.json() as Promise<{
+          requests: { id: string; createdAt: string; requester: any }[];
+        }>;
+      },
+      retry: false,
+    });
+
+    const accept = useMutation({
+      mutationFn: async (requestId: string) => {
+        const res = await fetch(`/api/follows/requests/${requestId}/accept`, {
+          method: "POST",
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to accept request");
+        return res.json();
+      },
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["/api/follows/requests/incoming"] });
+        toast({ title: "Accepted", description: "They can now follow you." });
+      },
+      onError: () =>
+        toast({
+          title: "Error",
+          description: "Could not accept request",
+          variant: "destructive",
+        }),
+    });
+
+    const decline = useMutation({
+      mutationFn: async (requestId: string) => {
+        const res = await fetch(`/api/follows/requests/${requestId}/decline`, {
+          method: "POST",
+          credentials: "include",
+        });
+        if (!res.ok) throw new Error("Failed to decline request");
+        return res.json();
+      },
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["/api/follows/requests/incoming"] });
+        toast({ title: "Declined", description: "Request declined." });
+      },
+      onError: () =>
+        toast({
+          title: "Error",
+          description: "Could not decline request",
+          variant: "destructive",
+        }),
+    });
+
+    const requests = data?.requests || [];
+
+    return (
+      <div>
+        <h4 className="font-semibold mb-2">Follow Requests</h4>
+        <div className="border rounded-lg p-4 bg-white">
+          {isLoading ? (
+            <div className="text-sm text-gray-600">Loading…</div>
+          ) : error ? (
+            <div className="text-sm text-red-600">Could not load requests.</div>
+          ) : requests.length === 0 ? (
+            <div className="text-sm text-gray-600">No pending requests.</div>
+          ) : (
+            <div className="space-y-3">
+              {requests.map((r) => (
+                <div key={r.id} className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <PolicyImg
+                      field="avatar"
+                      src={r.requester?.avatar}
+                      fallbackSrc="/images/placeholder-avatar.svg"
+                      alt=""
+                      className="w-9 h-9 rounded-full object-cover border"
+                    />
+                    <div>
+                      <div className="font-medium">
+                        {r.requester?.displayName || r.requester?.username || "User"}
+                      </div>
+                      <div className="text-sm text-gray-600">@{r.requester?.username}</div>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => accept.mutate(r.id)} disabled={accept.isPending}>
+                      Accept
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => decline.mutate(r.id)}
+                      disabled={decline.isPending}
+                    >
+                      Decline
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function SharedSocialControls({
+    includeRecipeImports = false,
+  }: {
+    includeRecipeImports?: boolean;
+  }) {
+    return (
+      <>
+        <AccountPrivacySection
+          isPrivate={profile.isPrivate}
+          onToggle={() => setProfile((prev) => ({ ...prev, isPrivate: !prev.isPrivate }))}
+          onSave={handleSaveProfile}
+          isSaving={isSaving}
+        />
+        <FollowRequestsPanel />
+        {includeRecipeImports ? <RecipeImportsSection /> : null}
+      </>
+    );
+  }
+
+
+
 
   const passwordStrength = getPasswordStrength(password.new);
 
@@ -2485,6 +2846,15 @@ function SubscriptionSettingsPanel() {
       return;
     }
 
+    if (isAvatarUploading) {
+      toast({
+        title: "Avatar upload in progress",
+        description: "Please wait for your profile picture to finish uploading before saving.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSaving(true);
     try {
       const response = await fetch(`/api/users/${user.id}`, {
@@ -2497,6 +2867,8 @@ function SubscriptionSettingsPanel() {
           bio: profile.bio,
           avatar: profile.avatar,
           isPrivate: profile.isPrivate,
+          // Sent only when changed, so saving other fields never touches the phone. Blank removes it.
+          ...(profile.phone.trim() !== (user.phone || "") ? { phone: profile.phone.trim() } : {}),
         }),
       });
 
@@ -2512,7 +2884,9 @@ function SubscriptionSettingsPanel() {
         displayName: data.user.displayName,
         bio: data.user.bio,
         avatar: data.user.avatar,
+        phone: data.user.phone ?? null,
       } as any);
+      setProfile((current) => ({ ...current, phone: data.user.phone || "" }));
 
       toast({
         title: "✓ Profile updated",
@@ -2579,7 +2953,7 @@ function SubscriptionSettingsPanel() {
 
       toast({
         title: "✓ Password changed",
-        description: "Your password has been updated successfully",
+        description: "Your password has been updated, and any other device signed in to your account has been signed out.",
       });
     } catch (error: any) {
       console.error("Password change error:", error);
@@ -2624,10 +2998,26 @@ function SubscriptionSettingsPanel() {
     } catch (error: any) {
       console.error("Account deletion error:", error);
       toast({
-        title: "Failed to delete account",
+        title: "Your account wasn't deleted",
         description: error.message || "An error occurred",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleDeactivateAccount = async () => {
+    if (!user?.id) return;
+    setDeactivating(true);
+    try {
+      const response = await fetch(`/api/users/${user.id}/deactivate`, { method: "POST", credentials: "include" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error((data as any)?.message || "We couldn't deactivate your account right now.");
+      toast({ title: "Account deactivated", description: "Sign in any time to reactivate it. Everything will be there." });
+      setTimeout(() => { window.location.href = "/"; }, 1500);
+    } catch (error: any) {
+      toast({ title: "Your account wasn't deactivated", description: error.message, variant: "destructive" });
+    } finally {
+      setDeactivating(false);
     }
   };
 
@@ -2665,8 +3055,12 @@ function SubscriptionSettingsPanel() {
                   <Label>Profile Picture</Label>
                   <div className="flex items-center gap-4 mt-2">
                     <div className="w-20 h-20 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden">
-                      {profile.avatar ? (
-                        <img src={profile.avatar} alt="Avatar" className="w-full h-full object-cover" />
+                      {avatarPreview || profile.avatar ? (
+                        // A data: preview is the member's own picked file, read locally: no request leaves. Anything else is a stored
+                        // address and goes through the image-source policy (an older outside avatar shows the placeholder).
+                        avatarPreview?.startsWith("data:")
+                          ? <img src={avatarPreview} alt="Avatar" className="w-full h-full object-cover" />
+                          : <PolicyImg field="avatar" src={avatarPreview || profile.avatar} fallbackSrc="/images/placeholder-avatar.svg" alt="Avatar" className="w-full h-full object-cover" />
                       ) : (
                         <User size={32} className="text-gray-400" />
                       )}
@@ -2676,23 +3070,48 @@ function SubscriptionSettingsPanel() {
                         type="button"
                         variant="outline"
                         onClick={() => document.getElementById("avatar-upload")?.click()}
+                        disabled={isAvatarUploading}
                       >
                         <Upload size={16} className="mr-2" />
-                        Upload Photo
+                        {isAvatarUploading ? "Uploading..." : "Upload Photo"}
                       </Button>
                       <input
                         id="avatar-upload"
                         type="file"
-                        accept="image/*"
+                        accept={IMAGE_UPLOAD_ACCEPT}
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
-                          if (file) {
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                              setProfile({ ...profile, avatar: reader.result as string });
-                            };
-                            reader.readAsDataURL(file);
+                          if (!file) return;
+                          const token = ++avatarSelectToken.current;
+                          const prevAvatar = profile.avatar;
+                          setIsAvatarUploading(true);
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            if (avatarSelectToken.current !== token) return;
+                            setAvatarPreview(reader.result as string);
+                          };
+                          reader.readAsDataURL(file);
+                          try {
+                            const fd = new FormData();
+                            fd.append("file", file);
+                            const res = await fetch("/api/upload/image", {
+                              method: "POST",
+                              credentials: "include",
+                              body: fd,
+                            });
+                            if (!res.ok) throw new Error("Upload failed");
+                            const data = await res.json();
+                            if (avatarSelectToken.current !== token) return;
+                            setAvatarPreview(data.url);
+                            setProfile((p) => ({ ...p, avatar: data.url }));
+                          } catch {
+                            if (avatarSelectToken.current !== token) return;
+                            setAvatarPreview(prevAvatar);
+                            setProfile((p) => ({ ...p, avatar: prevAvatar }));
+                          } finally {
+                            if (avatarSelectToken.current === token) setIsAvatarUploading(false);
+                            e.target.value = "";
                           }
                         }}
                       />
@@ -2715,9 +3134,25 @@ function SubscriptionSettingsPanel() {
                   <Label htmlFor="displayName">Display Name</Label>
                   <Input
                     id="displayName"
+                    maxLength={100}
                     value={profile.displayName}
                     onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
                   />
+                </div>
+
+                {/* Phone (optional): lets the owner sign in with it; never shown on the profile */}
+                <div>
+                  <Label htmlFor="phone">Phone (optional)</Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={profile.phone}
+                    onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                    placeholder="(860) 555-1234"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Private. Lets you sign in with your phone number instead of your email or username. Leave blank to remove.</p>
                 </div>
 
                 {/* Bio */}
@@ -2733,9 +3168,9 @@ function SubscriptionSettingsPanel() {
                   <p className="text-xs text-gray-500 mt-1">{profile.bio.length}/500 characters</p>
                 </div>
 
-                <Button onClick={handleSaveProfile} className="bg-orange-500 hover:bg-orange-600" disabled={isSaving}>
+                <Button onClick={handleSaveProfile} className="bg-orange-500 hover:bg-orange-600" disabled={isSaving || isAvatarUploading}>
                   <Save size={16} className="mr-2" />
-                  {isSaving ? "Saving..." : "Save Profile"}
+                  {isAvatarUploading ? "Uploading avatar..." : isSaving ? "Saving..." : "Save Profile"}
                 </Button>
               </CardContent>
             </Card>
@@ -2842,7 +3277,7 @@ function SubscriptionSettingsPanel() {
 
           {/* Subscription Tab */}
           <TabsContent value="subscription">
-            <SubscriptionSettingsPanel />
+            <SubscriptionSettingsPanel key={user?.id || "signed-out"} />
           </TabsContent>
 
           {/* Password Tab */}
@@ -3125,13 +3560,38 @@ function SubscriptionSettingsPanel() {
             <CardTitle className="text-red-600">Danger Zone</CardTitle>
             <CardDescription>Irreversible and destructive actions</CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between p-4 border border-red-200 rounded-lg bg-red-50">
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <div className="font-semibold text-red-600">Delete Account</div>
-                <div className="text-sm text-gray-600">Permanently delete your account and all associated data</div>
+                <div className="font-semibold">Deactivate Account</div>
+                <div className="text-sm text-gray-600">
+                  Take a break: your profile, posts and store are hidden and you're signed out everywhere. Nothing is
+                  deleted. Sign in any time to come back, and your wedding planner, meal plans, pantry and everything else
+                  will be exactly as you left them.
+                </div>
               </div>
-              <Button variant="destructive" onClick={() => setShowDeleteConfirm(true)}>
+              <Button variant="outline" onClick={() => setShowDeactivateConfirm(true)}>Deactivate</Button>
+            </div>
+
+            {showDeactivateConfirm && (
+              <div className="rounded-lg border-2 border-amber-400 bg-amber-50 p-4">
+                <p className="mb-3 text-sm text-gray-700">
+                  Deactivate your account now? You'll be signed out. To come back, just sign in again.
+                  Paid plans aren't cancelled by deactivating; manage them on the Subscription tab.
+                </p>
+                <div className="flex gap-3">
+                  <Button onClick={handleDeactivateAccount} disabled={deactivating}>{deactivating ? "Deactivating…" : "Yes, deactivate"}</Button>
+                  <Button variant="outline" onClick={() => setShowDeactivateConfirm(false)}>Cancel</Button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 p-4 border border-red-200 rounded-lg bg-red-50 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="font-semibold text-red-600">Permanently close account</div>
+                <div className="text-sm text-gray-600">Temporarily unavailable while privacy and financial-record retention safeguards are finalized. You can deactivate your account now or contact support@chefsire.com about a closure request.</div>
+              </div>
+              <Button variant="destructive" disabled title="Permanent closure is not available yet">
                 <Trash2 size={16} className="mr-2" />
                 Delete Account
               </Button>

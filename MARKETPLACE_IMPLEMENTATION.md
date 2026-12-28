@@ -1,5 +1,35 @@
 # Marketplace Monetization Implementation
 
+> **Financial trust boundary:** order `status` describes fulfillment only.
+> `delivered` is not customer-payment capture, verified seller earnings, or
+> payout eligibility. Only the authenticated server payment route may persist
+> a Square payment ID, exact `COMPLETED` provider status, matched USD amount,
+> and capture timestamp. If that evidence is unavailable, payment remains
+> `unverified`; no commission is created and financial summaries exclude it.
+> Seller payout transfer remains unavailable and fails closed separately.
+> Capture/refund operations persist a pending reconciliation state and stable
+> idempotency key before contacting Square. Provider success followed by local
+> database failure therefore remains explicit and safely retryable without a
+> duplicate charge or refund.
+> Ambiguous captures are reconciled by their Square reference rather than by
+> replaying a new card token under an old key. Historical possibly-paid orders
+> fail closed, and only provider-confirmed terminal refund failure releases a
+> failed refund attempt for a new idempotency identity.
+> Capture reconciliation follows Square pagination and accepts only the unique
+> stored reference, never an amount-only match. Provider-confirmed refunded
+> orders may subsequently be cancelled in the independent fulfillment state;
+> captured and refund-pending orders may not.
+> An `unverified` legacy order with old `paid` status or a stored Square payment
+> ID is neither verified nor safely unpaid: the shared legacy predicate blocks
+> both a new charge and unpaid-style fulfillment cancellation.
+> Refund retries are likewise reconstructed only from a persisted immutable
+> request snapshot (key, payment ID, cents, currency, and canonical reason),
+> never from replacement HTTP input.
+> Capture completes all fallible local preparation before entering
+> `capture_pending`. Order-level `uncredited`/`credited`/`reversed` markers make
+> monthly revenue changes idempotent; pre-P1-03 rows remain
+> `legacy_unverified` and require accounting reconciliation before charging.
+
 ## Overview
 This document outlines the complete marketplace monetization system implemented for ChefSire. The system enables vendors (chefs, butchers, spice sellers, etc.) to sell physical products through the platform, with automatic commission deduction and seller payouts.
 
@@ -74,17 +104,14 @@ Every payment automatically creates a commission record:
 - Total amount, commission amount, seller amount
 - Status (pending → paid after payout)
 
-### 3. Seller Payout System (✅ Complete)
+### 3. Seller Payout System (Unavailable — fail closed)
 
-Implemented automated seller payout processing with Square Connect.
+Square account linking exists, but ChefSire does not have a provider-confirmed transfer implementation. Payout execution and pending-earnings calculation are therefore intentionally unavailable; neither endpoint indicates that funds moved.
 
 #### Features
-- Payout processing to connected Square accounts
-- Batch payouts for multiple orders
-- Payout status tracking (pending/processing/completed/failed)
-- Commission marking as "paid" when payout completes
-- Payout history and pending balance queries
-- Provider-agnostic design (supports Square, Stripe, PayPal)
+- Payout history remains available to the authenticated seller.
+- Legacy locally completed records are reported conservatively as unverified.
+- No order or commission is claimed while transfer and payment eligibility cannot be verified.
 
 #### Implementation Details
 **File**: `server/routes/payouts.ts`
@@ -92,11 +119,8 @@ Implemented automated seller payout processing with Square Connect.
 ```javascript
 // Enabled endpoints:
 - POST /api/payouts/process-seller-payout
-  - Verifies seller has connected payment method
-  - Creates payout record
-  - Processes transfer via Square
-  - Marks commissions as paid
-  - Returns payout details
+  - Returns HTTP 503 with `PAYOUT_PROVIDER_UNAVAILABLE`
+  - Does not create a payout or change commission state
 
 - GET /api/payouts/my-payouts
   - Shows seller's payout history
@@ -104,8 +128,9 @@ Implemented automated seller payout processing with Square Connect.
   - Individual payout details
 
 - GET /api/payouts/pending-balance
-  - Shows earnings waiting for payout
-  - List of delivered but unpaid orders
+  - Returns HTTP 503 with `PAYOUT_ELIGIBILITY_UNVERIFIABLE`
+  - Returns no successful pending balance or eligible-order list
+  - Consumers must not interpret this response as a successful zero balance
 
 - POST /api/payouts/connect-square
   - Initiates Square OAuth flow for seller
@@ -113,13 +138,7 @@ Implemented automated seller payout processing with Square Connect.
 ```
 
 #### Payout Workflow
-1. Orders are marked as "delivered"
-2. Admin/automated system calls `/process-seller-payout`
-3. System checks for connected payment method
-4. Creates payout record (status: processing)
-5. Transfers funds via Square Connect
-6. Updates payout status to completed
-7. Marks all related commissions as "paid"
+There is no enabled payout workflow. Delivery alone cannot prove that payment was captured, and Square account linking is not a transfer API. Both payout execution and eligibility therefore fail closed until provider submission and verification are implemented.
 
 ### 4. Subscription Tier Enforcement (✅ Complete)
 
@@ -240,9 +259,9 @@ SQUARE_LOCATION_ID=your_location_id
 - `GET /api/payments/square-config` - Get Square config for frontend
 
 ### Payouts
-- `POST /api/payouts/process-seller-payout` - Process payout to seller
+- `POST /api/payouts/process-seller-payout` - Payout unavailable (`503 PAYOUT_PROVIDER_UNAVAILABLE`)
 - `GET /api/payouts/my-payouts` - Get seller's payout history
-- `GET /api/payouts/pending-balance` - Get pending earnings
+- `GET /api/payouts/pending-balance` - Eligibility unavailable (`503 PAYOUT_ELIGIBILITY_UNVERIFIABLE`); not a successful balance
 - `POST /api/payouts/connect-square` - Connect Square account
 
 ### Products (with tier enforcement)

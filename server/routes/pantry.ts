@@ -1,15 +1,36 @@
 // server/routes/pantry.ts
 import { Router } from "express";
-import { z } from "zod";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
-import { randomBytes, randomUUID } from "crypto";
+import { randomUUID } from "crypto";
+import { ensureHouseholdSchema } from "./pantry/household-schema";
+import { getHouseholdInfoForUser, makeInviteCode } from "./pantry/household-utils";
+import { parseDaysWithDefault, parseOptionalDateTime, parseOptionalQuantity } from "./pantry/parsers";
+import {
+  householdCreateSchema,
+  householdInviteSchema,
+  householdJoinSchema,
+  householdLeaveSchema,
+  householdResolveDuplicatesSchema,
+  legacyPantryItemSchema,
+  pantryItemSchema,
+  pantryItemUpdateSchema,
+  pantrySuggestionsQuerySchema,
+} from "./pantry/schemas";
+import { serializeHouseholdInviteRow, serializeHouseholdPayload } from "./pantry/serializers";
+import {
+  getUserDisplayName,
+  isHouseholdManagerRole,
+  partitionPersonalItemsForHouseholdSync,
+} from "./pantry/feature-helpers";
 import { storage } from "../storage";
 import { requireAuth } from "../middleware/auth";
+import { resolveSelfUserId } from "../lib/self-scope";
 import {
   sendHouseholdInviteNotification,
   sendHouseholdInviteAcceptedNotification,
 } from "../services/notification-service";
+import { hideServerError } from "../lib/server-error";
 
 const r = Router();
 
@@ -38,31 +59,15 @@ r.post("/items", requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ message: "Not authenticated" });
 
-    const schema = z.object({
-      name: z.string().min(1),
-      category: z.string().optional(),
-      quantity: z.union([z.string(), z.number()]).optional(),
-      unit: z.string().optional(),
-      expirationDate: z.string().datetime().optional(),
-      notes: z.string().optional(),
-      imageUrl: z.string().optional(),
-    });
-
-    const body = schema.parse(req.body);
-
-    // Convert quantity to number if it's a string
-    let quantityNum: number | undefined;
-    if (body.quantity !== undefined) {
-      quantityNum = typeof body.quantity === 'string' ? parseFloat(body.quantity) : body.quantity;
-      if (isNaN(quantityNum)) quantityNum = undefined;
-    }
+    const body = pantryItemSchema.parse(req.body);
+    const quantityNum = parseOptionalQuantity(body.quantity);
 
     const created = await storage.addPantryItem(userId, {
       name: body.name,
       category: body.category,
       quantity: quantityNum,
       unit: body.unit,
-      expirationDate: body.expirationDate ? new Date(body.expirationDate) : undefined,
+      expirationDate: parseOptionalDateTime(body.expirationDate),
       notes: body.notes,
     });
 
@@ -80,8 +85,8 @@ r.get("/expiring-soon", requireAuth, async (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ message: "Not authenticated" });
 
-    const days = Number(req.query.days ?? 7);
-    const items = await storage.getExpiringItems(userId, isNaN(days) ? 7 : days);
+    const days = parseDaysWithDefault(req.query.days, 7);
+    const items = await storage.getExpiringItems(userId, days);
     res.json({ items }); // Wrap in object to match frontend expectations
   } catch (error) {
     console.error("pantry/expiring-soon error", error);
@@ -92,6 +97,19 @@ r.get("/expiring-soon", requireAuth, async (req, res) => {
 // Delete pantry item by ID
 r.delete("/items/:itemId", requireAuth, async (req, res) => {
   try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Not authenticated" });
+
+    const ownership = await db.execute(sql`
+      SELECT id
+      FROM pantry_items
+      WHERE id = ${req.params.itemId} AND user_id = ${userId}
+      LIMIT 1
+    `);
+    if (!(ownership as any)?.rows?.[0]?.id) {
+      return res.status(404).json({ message: "Pantry item not found" });
+    }
+
     const ok = await storage.deletePantryItem(req.params.itemId);
     if (!ok) return res.status(404).json({ message: "Pantry item not found" });
     res.json({ message: "Pantry item deleted" });
@@ -102,10 +120,12 @@ r.delete("/items/:itemId", requireAuth, async (req, res) => {
 });
 
 // User-ID based endpoints (for backwards compatibility)
-// Get a user's pantry
-r.get("/users/:id/pantry", async (req, res) => {
+// Get the signed-in user's pantry. The path id is only the actor (or "me"); see lib/self-scope.
+r.get("/users/:id/pantry", requireAuth, async (req, res) => {
   try {
-    const items = await storage.getPantryItems(req.params.id);
+    const userId = resolveSelfUserId(req, res, req.params.id);
+    if (!userId) return;
+    const items = await storage.getPantryItems(userId);
     res.json({ pantryItems: items, total: items.length });
   } catch (error) {
     console.error("pantry/list error", error);
@@ -114,24 +134,19 @@ r.get("/users/:id/pantry", async (req, res) => {
 });
 
 // Add pantry item
-r.post("/users/:id/pantry", async (req, res) => {
+r.post("/users/:id/pantry", requireAuth, async (req, res) => {
   try {
-    const schema = z.object({
-      name: z.string().min(1),
-      category: z.string().optional(),
-      quantity: z.number().min(0).optional(),
-      unit: z.string().optional(),
-      expirationDate: z.string().datetime().optional(),
-      notes: z.string().optional(),
-    });
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Not authenticated" });
+    if (userId !== req.params.id) return res.status(403).json({ message: "Forbidden" });
 
-    const body = schema.parse(req.body);
+    const body = legacyPantryItemSchema.parse(req.body);
     const created = await storage.addPantryItem(req.params.id, {
       name: body.name,
       category: body.category,
       quantity: body.quantity,
       unit: body.unit,
-      expirationDate: body.expirationDate ? new Date(body.expirationDate) : undefined,
+      expirationDate: parseOptionalDateTime(body.expirationDate),
       notes: body.notes,
     });
 
@@ -146,24 +161,21 @@ r.post("/users/:id/pantry", async (req, res) => {
 // Update pantry item
 r.put("/pantry/:itemId", requireAuth, async (req, res) => {
   try {
-    const schema = z.object({
-      name: z.string().min(1).optional(),
-      category: z.string().optional(),
-      quantity: z.union([z.number(), z.string()]).optional(),
-      unit: z.string().optional(),
-      location: z.string().optional(),
-      expirationDate: z.string().datetime().optional(),
-      notes: z.string().optional(),
-      isRunningLow: z.boolean().optional(),
-    });
-    const body = schema.parse(req.body);
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Not authenticated" });
 
-    // Convert quantity to number if it's a string
-    let quantityNum: number | undefined;
-    if (body.quantity !== undefined) {
-      quantityNum = typeof body.quantity === 'string' ? parseFloat(body.quantity) : body.quantity;
-      if (isNaN(quantityNum)) quantityNum = undefined;
+    const ownership = await db.execute(sql`
+      SELECT id
+      FROM pantry_items
+      WHERE id = ${req.params.itemId} AND user_id = ${userId}
+      LIMIT 1
+    `);
+    if (!(ownership as any)?.rows?.[0]?.id) {
+      return res.status(404).json({ message: "Pantry item not found" });
     }
+
+    const body = pantryItemUpdateSchema.parse(req.body);
+    const quantityNum = parseOptionalQuantity(body.quantity);
 
     const updated = await storage.updatePantryItem(req.params.itemId, {
       name: body.name,
@@ -171,7 +183,7 @@ r.put("/pantry/:itemId", requireAuth, async (req, res) => {
       quantity: quantityNum,
       unit: body.unit,
       location: body.location,
-      expirationDate: body.expirationDate ? new Date(body.expirationDate) : undefined,
+      expirationDate: parseOptionalDateTime(body.expirationDate),
       notes: body.notes,
       isRunningLow: body.isRunningLow,
     });
@@ -186,8 +198,21 @@ r.put("/pantry/:itemId", requireAuth, async (req, res) => {
 });
 
 // Delete pantry item
-r.delete("/pantry/:itemId", async (req, res) => {
+r.delete("/pantry/:itemId", requireAuth, async (req, res) => {
   try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: "Not authenticated" });
+
+    const ownership = await db.execute(sql`
+      SELECT id
+      FROM pantry_items
+      WHERE id = ${req.params.itemId} AND user_id = ${userId}
+      LIMIT 1
+    `);
+    if (!(ownership as any)?.rows?.[0]?.id) {
+      return res.status(404).json({ message: "Pantry item not found" });
+    }
+
     const ok = await storage.deletePantryItem(req.params.itemId);
     if (!ok) return res.status(404).json({ message: "Pantry item not found" });
     res.json({ message: "Pantry item deleted" });
@@ -198,10 +223,12 @@ r.delete("/pantry/:itemId", async (req, res) => {
 });
 
 // Expiring soon
-r.get("/users/:id/pantry/expiring", async (req, res) => {
+r.get("/users/:id/pantry/expiring", requireAuth, async (req, res) => {
   try {
+    const userId = resolveSelfUserId(req, res, req.params.id);
+    if (!userId) return;
     const days = Number(req.query.days ?? 7);
-    const items = await storage.getExpiringItems(req.params.id, isNaN(days) ? 7 : days);
+    const items = await storage.getExpiringItems(userId, parseDaysWithDefault(req.query.days, 7));
     res.json({ expiringItems: items, daysAhead: days, total: items.length });
   } catch (error) {
     console.error("pantry/expiring error", error);
@@ -210,17 +237,13 @@ r.get("/users/:id/pantry/expiring", async (req, res) => {
 });
 
 // Pantry-based recipe suggestions
-r.get("/users/:id/pantry/recipe-suggestions", async (req, res) => {
+r.get("/users/:id/pantry/recipe-suggestions", requireAuth, async (req, res) => {
   try {
-    const schema = z.object({
-      requireAllIngredients: z.coerce.boolean().default(false),
-      maxMissingIngredients: z.coerce.number().min(0).max(10).default(3),
-      includeExpiringSoon: z.coerce.boolean().default(true),
-      limit: z.coerce.number().min(1).max(50).default(20),
-    });
-    const opts = schema.parse(req.query);
+    const userId = resolveSelfUserId(req, res, req.params.id);
+    if (!userId) return;
+    const opts = pantrySuggestionsQuerySchema.parse(req.query);
 
-    const suggestions = await storage.getRecipesFromPantryItems(req.params.id, opts);
+    const suggestions = await storage.getRecipesFromPantryItems(userId, opts);
     res.json({
       suggestions,
       options: opts,
@@ -247,129 +270,6 @@ r.get("/users/:id/pantry/recipe-suggestions", async (req, res) => {
  *  - POST   /api/pantry/household/leave    { householdId? }  (if omitted, leaves all)
  * ========================= */
 
-let _householdSchemaReady: Promise<void> | null = null;
-
-async function ensureHouseholdSchema() {
-  if (_householdSchemaReady) return _householdSchemaReady;
-
-  _householdSchemaReady = (async () => {
-    // These tables are created without gen_random_uuid() so we don't depend on pgcrypto.
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS pantry_households (
-        id varchar PRIMARY KEY,
-        name text NOT NULL,
-        owner_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        invite_code text NOT NULL UNIQUE,
-        created_at timestamp DEFAULT now()
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS pantry_household_members (
-        id varchar PRIMARY KEY,
-        household_id varchar NOT NULL REFERENCES pantry_households(id) ON DELETE CASCADE,
-        user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        role text NOT NULL DEFAULT 'member',
-        created_at timestamp DEFAULT now(),
-        UNIQUE (household_id, user_id)
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE INDEX IF NOT EXISTS pantry_household_members_user_idx
-      ON pantry_household_members(user_id);
-    `);
-
-    await db.execute(sql`
-      CREATE INDEX IF NOT EXISTS pantry_household_members_household_idx
-      ON pantry_household_members(household_id);
-    `);
-
-    // Household invites table for pending invitations
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS pantry_household_invites (
-        id varchar PRIMARY KEY,
-        household_id varchar NOT NULL REFERENCES pantry_households(id) ON DELETE CASCADE,
-        invited_user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        invited_by_user_id varchar NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        status text NOT NULL DEFAULT 'pending',
-        created_at timestamp DEFAULT now(),
-        UNIQUE (household_id, invited_user_id)
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE INDEX IF NOT EXISTS pantry_household_invites_user_idx
-      ON pantry_household_invites(invited_user_id);
-    `);
-
-    // Add household_id to pantry_items if missing (nullable; personal pantry items stay null)
-    await db.execute(sql`
-      ALTER TABLE pantry_items
-      ADD COLUMN IF NOT EXISTS household_id varchar REFERENCES pantry_households(id) ON DELETE SET NULL;
-    `);
-  })();
-
-  return _householdSchemaReady;
-}
-
-function makeInviteCode() {
-  // Short-ish code, URL-safe enough
-  return randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
-}
-
-async function getHouseholdInfoForUser(userId: string) {
-  // If the user is in multiple households, return the most recent membership (created_at)
-  const m = await db.execute(sql`
-    SELECT m.household_id, m.role
-    FROM pantry_household_members m
-    WHERE m.user_id = ${userId}
-    ORDER BY m.created_at DESC
-    LIMIT 1;
-  `);
-  const row = (m as any)?.rows?.[0];
-  if (!row?.household_id) return null;
-
-  const householdId = String(row.household_id);
-  const role = String(row.role || "member");
-
-  const h = await db.execute(sql`
-    SELECT id, name, owner_id, invite_code, created_at
-    FROM pantry_households
-    WHERE id = ${householdId}
-    LIMIT 1;
-  `);
-  const hh = (h as any)?.rows?.[0];
-  if (!hh?.id) {
-    // Stale membership; clean it up
-    await db.execute(sql`DELETE FROM pantry_household_members WHERE household_id = ${householdId} AND user_id = ${userId};`);
-    return null;
-  }
-
-  const members = await db.execute(sql`
-    SELECT m.user_id, m.role, u.username, u.email
-    FROM pantry_household_members m
-    JOIN users u ON u.id = m.user_id
-    WHERE m.household_id = ${householdId}
-    ORDER BY m.created_at ASC;
-  `);
-
-  return {
-    id: String(hh.id),
-    name: String(hh.name),
-    ownerUserId: String(hh.owner_id),
-    inviteCode: String(hh.invite_code),
-    createdAt: hh.created_at,
-    myRole: role,
-    members: ((members as any)?.rows || []).map((r: any) => ({
-      userId: String(r.user_id),
-      role: String(r.role),
-      username: r.username ?? null,
-      email: r.email ?? null,
-    })),
-  };
-}
-
 /**
  * GET /api/pantry/household
  * Returns the household for the current user (or null).
@@ -388,20 +288,10 @@ r.get("/household", requireAuth, async (req, res) => {
     }
 
     // Restructure to match frontend expectations
-    res.json({
-      household: {
-        id: householdInfo.id,
-        name: householdInfo.name,
-        inviteCode: householdInfo.inviteCode,
-        ownerId: householdInfo.ownerUserId,
-        createdAt: householdInfo.createdAt,
-      },
-      userRole: householdInfo.myRole,
-      members: householdInfo.members,
-    });
+    res.json(serializeHouseholdPayload(householdInfo));
   } catch (e: any) {
     console.error("pantry/household get error", e);
-    res.status(500).json({ message: "Failed to load household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to load household") });
   }
 });
 
@@ -416,8 +306,7 @@ r.post("/household", requireAuth, async (req, res) => {
 
     await ensureHouseholdSchema();
 
-    const schema = z.object({ name: z.string().min(2).max(80) });
-    const body = schema.parse(req.body);
+    const body = householdCreateSchema.parse(req.body);
 
     // Clean up any stale memberships (household deleted but member row still exists)
     await db.execute(sql`
@@ -456,21 +345,11 @@ r.post("/household", requireAuth, async (req, res) => {
     }
 
     // Return same structure as GET /household
-    res.json({
-      household: {
-        id: householdInfo.id,
-        name: householdInfo.name,
-        inviteCode: householdInfo.inviteCode,
-        ownerId: householdInfo.ownerUserId,
-        createdAt: householdInfo.createdAt,
-      },
-      userRole: householdInfo.myRole,
-      members: householdInfo.members,
-    });
+    res.json(serializeHouseholdPayload(householdInfo));
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household create error", e);
-    res.status(500).json({ message: "Failed to create household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to create household") });
   }
 });
 
@@ -484,8 +363,7 @@ r.post("/household/join", requireAuth, async (req, res) => {
 
     await ensureHouseholdSchema();
 
-    const schema = z.object({ inviteCode: z.string().min(4) });
-    const body = schema.parse(req.body);
+    const body = householdJoinSchema.parse(req.body);
 
     // Clean stale memberships
     await db.execute(sql`
@@ -522,21 +400,11 @@ r.post("/household/join", requireAuth, async (req, res) => {
     }
 
     // Return same structure as GET /household
-    res.json({
-      household: {
-        id: householdInfo.id,
-        name: householdInfo.name,
-        inviteCode: householdInfo.inviteCode,
-        ownerId: householdInfo.ownerUserId,
-        createdAt: householdInfo.createdAt,
-      },
-      userRole: householdInfo.myRole,
-      members: householdInfo.members,
-    });
+    res.json(serializeHouseholdPayload(householdInfo));
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household join error", e);
-    res.status(500).json({ message: "Failed to join household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to join household") });
   }
 });
 
@@ -552,8 +420,7 @@ r.post("/household/leave", requireAuth, async (req, res) => {
 
     await ensureHouseholdSchema();
 
-    const schema = z.object({ householdId: z.string().optional() }).optional();
-    const body = schema?.parse(req.body ?? {}) as any;
+    const body = householdLeaveSchema?.parse(req.body ?? {}) as any;
     const targetHouseholdId = body?.householdId ? String(body.householdId) : null;
 
     const mems = await db.execute(sql`
@@ -605,7 +472,7 @@ r.post("/household/leave", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household leave error", e);
-    res.status(500).json({ message: "Failed to leave household", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to leave household") });
   }
 });
 
@@ -621,8 +488,7 @@ r.post("/household/invite", requireAuth, async (req, res) => {
 
     await ensureHouseholdSchema();
 
-    const schema = z.object({ emailOrUserId: z.string().min(1) });
-    const body = schema.parse(req.body);
+    const body = householdInviteSchema.parse(req.body);
     const emailOrUserId = body.emailOrUserId.trim();
 
     // Get inviter's household
@@ -632,13 +498,13 @@ r.post("/household/invite", requireAuth, async (req, res) => {
     }
 
     // Check if inviter is owner or admin
-    if (myHousehold.myRole !== "owner" && myHousehold.myRole !== "admin") {
+    if (!isHouseholdManagerRole(myHousehold.myRole)) {
       return res.status(403).json({ message: "Only owners and admins can invite members" });
     }
 
     // Find the target user by email, userId, or username
     const userSearch = await db.execute(sql`
-      SELECT id, username, email
+      SELECT id, username
       FROM users
       WHERE id = ${emailOrUserId} OR email = ${emailOrUserId} OR username = ${emailOrUserId}
       LIMIT 1
@@ -657,7 +523,7 @@ r.post("/household/invite", requireAuth, async (req, res) => {
     const targetHousehold = await getHouseholdInfoForUser(targetUserId);
     if (targetHousehold) {
       return res.status(400).json({
-        message: `${targetUser.username || targetUser.email} is already in a household`,
+        message: `${getUserDisplayName(targetUser)} is already in a household`,
       });
     }
 
@@ -670,7 +536,7 @@ r.post("/household/invite", requireAuth, async (req, res) => {
     const existing = (existingInvite as any)?.rows?.[0];
     if (existing && existing.status === 'pending') {
       return res.status(400).json({
-        message: `${targetUser.username || targetUser.email} already has a pending invite`,
+        message: `${getUserDisplayName(targetUser)} already has a pending invite`,
       });
     }
 
@@ -700,17 +566,18 @@ r.post("/household/invite", requireAuth, async (req, res) => {
 
     res.json({
       ok: true,
-      message: `Invite sent to ${targetUser.username || targetUser.email}`,
+      message: `Invite sent to ${getUserDisplayName(targetUser)}`,
+      // Never the email: any member can create a household and become its owner, so returning it turned any username or id into
+      // that member's email address (2026-12-25, `…KhTCM4`).
       user: {
         id: targetUser.id,
         username: targetUser.username,
-        email: targetUser.email,
       },
     });
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household invite error", e);
-    res.status(500).json({ message: "Failed to invite user", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to invite user") });
   }
 });
 
@@ -732,8 +599,7 @@ r.get("/household/invites", requireAuth, async (req, res) => {
         i.status,
         i.created_at,
         h.name AS household_name,
-        u.username AS invited_by_username,
-        u.email AS invited_by_email
+        u.username AS invited_by_username
       FROM pantry_household_invites i
       JOIN pantry_households h ON h.id = i.household_id
       JOIN users u ON u.id = i.invited_by_user_id
@@ -743,20 +609,11 @@ r.get("/household/invites", requireAuth, async (req, res) => {
 
     const rows = (invites as any)?.rows || [];
     res.json({
-      invites: rows.map((r: any) => ({
-        id: String(r.id),
-        householdId: String(r.household_id),
-        householdName: String(r.household_name),
-        invitedBy: {
-          username: r.invited_by_username,
-          email: r.invited_by_email,
-        },
-        createdAt: r.created_at,
-      })),
+      invites: rows.map(serializeHouseholdInviteRow),
     });
   } catch (e: any) {
     console.error("pantry/household/invites get error", e);
-    res.status(500).json({ message: "Failed to fetch invites", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to fetch invites") });
   }
 });
 
@@ -841,7 +698,7 @@ r.post("/household/invites/:inviteId/accept", requireAuth, async (req, res) => {
     res.json({ ok: true, message: "Invite accepted" });
   } catch (e: any) {
     console.error("pantry/household/invites/accept error", e);
-    res.status(500).json({ message: "Failed to accept invite", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to accept invite") });
   }
 });
 
@@ -885,7 +742,7 @@ r.post("/household/invites/:inviteId/decline", requireAuth, async (req, res) => 
     res.json({ ok: true, message: "Invite declined" });
   } catch (e: any) {
     console.error("pantry/household/invites/decline error", e);
-    res.status(500).json({ message: "Failed to decline invite", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to decline invite") });
   }
 });
 
@@ -909,7 +766,7 @@ r.delete("/household/members/:userId", requireAuth, async (req, res) => {
     }
 
     // Check if current user is owner or admin
-    if (myHousehold.myRole !== "owner" && myHousehold.myRole !== "admin") {
+    if (!isHouseholdManagerRole(myHousehold.myRole)) {
       return res.status(403).json({ message: "Only owners and admins can remove members" });
     }
 
@@ -933,7 +790,7 @@ r.delete("/household/members/:userId", requireAuth, async (req, res) => {
     res.json({ ok: true, message: "Member removed from household" });
   } catch (e: any) {
     console.error("pantry/household/members/remove error", e);
-    res.status(500).json({ message: "Failed to remove member", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to remove member") });
   }
 });
 
@@ -975,43 +832,18 @@ r.post("/household/sync", requireAuth, async (req, res) => {
     `);
 
     const existingItems = (householdItems as any)?.rows || [];
-    const duplicates: any[] = [];
-    const itemsToMove: any[] = [];
-
-    for (const item of items) {
-      const existing = existingItems.find((e: any) =>
-        e.name.toLowerCase().trim() === item.name.toLowerCase().trim()
-      );
-
-      if (existing) {
-        duplicates.push({
-          existing: {
-            id: String(existing.id),
-            name: existing.name,
-            category: existing.category,
-            quantity: existing.quantity,
-            unit: existing.unit,
-          },
-          incoming: {
-            id: String(item.id),
-            name: item.name,
-            category: item.category,
-            quantity: item.quantity,
-            unit: item.unit,
-          },
-        });
-      } else {
-        itemsToMove.push(item.id);
-      }
-    }
+    const { duplicates, itemsToMove } = partitionPersonalItemsForHouseholdSync(items, existingItems);
 
     // Move non-duplicate items to household
     if (itemsToMove.length > 0) {
-      for (const itemId of itemsToMove) {
+      for (const movedId of itemsToMove) {
+        const itemId = String(movedId); // an id read from pantry_items above, never SQL (raw-sql-catalog)
         await db.execute(sql`
           UPDATE pantry_items
           SET household_id = ${myHousehold.id}
           WHERE id = ${itemId}
+            AND user_id = ${userId}
+            AND household_id IS NULL
         `);
       }
     }
@@ -1023,7 +855,7 @@ r.post("/household/sync", requireAuth, async (req, res) => {
     });
   } catch (e: any) {
     console.error("pantry/household/sync error", e);
-    res.status(500).json({ message: "Failed to sync pantry", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to sync pantry") });
   }
 });
 
@@ -1044,23 +876,37 @@ r.post("/household/resolve-duplicates", requireAuth, async (req, res) => {
       return res.status(400).json({ message: "You are not in a household" });
     }
 
-    const schema = z.object({
-      decisions: z.array(
-        z.object({
-          incomingId: z.string(),
-          existingId: z.string(),
-          action: z.enum(["merge", "keepBoth", "discardIncoming"]),
-        })
-      ),
-    });
-
-    const body = schema.parse(req.body);
+    const body = householdResolveDuplicatesSchema.parse(req.body);
 
     let merged = 0;
     let discarded = 0;
     let kept = 0;
 
     for (const decision of body.decisions) {
+      const existingResult = await db.execute(sql`
+        SELECT id
+        FROM pantry_items
+        WHERE id = ${decision.existingId} AND household_id = ${myHousehold.id}
+        LIMIT 1
+      `);
+      if (!(existingResult as any)?.rows?.[0]?.id) {
+        return res.status(404).json({ message: "Pantry item not found" });
+      }
+
+      const incomingResult = await db.execute(sql`
+        SELECT id
+        FROM pantry_items
+        WHERE id = ${decision.incomingId}
+          AND (
+            household_id = ${myHousehold.id}
+            OR (household_id IS NULL AND user_id = ${userId})
+          )
+        LIMIT 1
+      `);
+      if (!(incomingResult as any)?.rows?.[0]?.id) {
+        return res.status(404).json({ message: "Pantry item not found" });
+      }
+
       if (decision.action === "merge") {
         // Merge quantities if both have them
         const existing = await db.execute(sql`
@@ -1084,7 +930,12 @@ r.post("/household/resolve-duplicates", requireAuth, async (req, res) => {
 
         // Delete the incoming item
         await db.execute(sql`
-          DELETE FROM pantry_items WHERE id = ${decision.incomingId}
+          DELETE FROM pantry_items
+          WHERE id = ${decision.incomingId}
+            AND (
+              household_id = ${myHousehold.id}
+              OR (household_id IS NULL AND user_id = ${userId})
+            )
         `);
         merged++;
       } else if (decision.action === "keepBoth") {
@@ -1093,12 +944,19 @@ r.post("/household/resolve-duplicates", requireAuth, async (req, res) => {
           UPDATE pantry_items
           SET household_id = ${myHousehold.id}
           WHERE id = ${decision.incomingId}
+            AND household_id IS NULL
+            AND user_id = ${userId}
         `);
         kept++;
       } else if (decision.action === "discardIncoming") {
         // Delete the incoming item
         await db.execute(sql`
-          DELETE FROM pantry_items WHERE id = ${decision.incomingId}
+          DELETE FROM pantry_items
+          WHERE id = ${decision.incomingId}
+            AND (
+              household_id = ${myHousehold.id}
+              OR (household_id IS NULL AND user_id = ${userId})
+            )
         `);
         discarded++;
       }
@@ -1108,7 +966,7 @@ r.post("/household/resolve-duplicates", requireAuth, async (req, res) => {
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid input", errors: e.issues });
     console.error("pantry/household/resolve-duplicates error", e);
-    res.status(500).json({ message: "Failed to resolve duplicates", details: String(e?.message || e) });
+    res.status(500).json({ message: hideServerError(req, e, "Failed to resolve duplicates") });
   }
 });
 

@@ -73,13 +73,11 @@ export interface ProteinShake {
   collagenTypes?: string[];
   source?: string;
   bioavailability?: number;
-  certifications?: string[];
   ageGroup?: string;
   
   // Plant-based specific properties
   allergenFree?: string[];
   sustainability?: string;
-  certifications?: string[];
 }
 
 export interface ProteinType {

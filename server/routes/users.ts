@@ -1,10 +1,27 @@
+import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/users.ts
 import { Router } from "express";
+import { isFirstPartyUpload, normalizeR2PublicBase } from "@shared/image-source-policy";
 import { z } from "zod";
-import { storage } from "../storage";
-import { requireAuth } from "../middleware";
+import { storage, UsernameInvalidError } from "../storage";
+import { requireAuth, optionalAuth } from "../middleware";
+import { resolveSelfUserId } from "../lib/self-scope";
+import { serializeAuthenticatedUser } from "../serializers/authenticated-user";
+import { normalizePhone } from "../../shared/phone";
+import { AccountStatusError, deactivateOwnAccount, isAccountHidden } from "../lib/account-status";
+import { sql } from "drizzle-orm";
+import { db } from "../db";
+import { startNutritionTrialResponse } from "../lib/nutrition-entitlement";
+import { serviceLocationCoordinates } from "./google";
+import { serializePublicUser } from "../serializers/public-user";
+import { decodeInlineImage, inlineAvatarVersion, isInlineImageDataUri, publicAvatarValue } from "../lib/inline-avatar";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+import { effectiveMarketplaceTier, effectiveSubscriptionPresentation } from "../lib/subscription-security";
 
 const r = Router();
+
+/** Longest display name or specialty a member may set; the catering profile's limit for the same columns. */
+const PROFILE_TEXT_MAX = 100;
 
 /**
  * NOTE: This router is mounted at:
@@ -20,7 +37,7 @@ const r = Router();
  * GET /api/users/search
  * Search for users by username, displayName, bio, or specialty
  */
-r.get("/search", async (req, res) => {
+r.get("/search", validateTrigramSearch, async (req, res) => {
   try {
     const query = typeof req.query.q === "string" ? req.query.q : "";
     const limit = typeof req.query.limit === "string"
@@ -34,23 +51,46 @@ r.get("/search", async (req, res) => {
     const users = await storage.searchUsers(query.trim(), limit);
 
     // Remove sensitive fields
-    const sanitizedUsers = users.map(user => ({
-      id: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      bio: user.bio,
-      avatar: user.avatar,
-      specialty: user.specialty,
-      isChef: user.isChef,
-      followersCount: user.followersCount,
-      followingCount: user.followingCount,
-      postsCount: user.postsCount,
-    }));
+    const sanitizedUsers = users.map(serializePublicUser);
 
     res.json({ users: sanitizedUsers });
   } catch (error) {
     console.error("GET /users/search error", error);
     res.status(500).json({ message: "Failed to search users" });
+  }
+});
+
+/**
+ * GET /api/users/:id/avatar
+ * Serves a legacy inline (base64) avatar as a normal image so responses can reference it by URL instead of
+ * embedding megabytes of base64. Avatars are already part of the public profile. Stored data is not changed.
+ */
+r.get("/:id/avatar", async (req, res) => {
+  try {
+    const user = await storage.getUser(req.params.id);
+    const avatar = user?.avatar;
+    if (!user || !avatar) return res.status(404).end();
+    if (!isInlineImageDataUri(avatar)) {
+      // Already a real URL: redirect only to a ChefSire upload. Until 2026-12-20 this followed ANY https avatar, which let an outside
+      // address stored before #1807 reach a viewer's browser through a first-party path (shared/image-source-policy.ts).
+      if (isFirstPartyUpload(avatar, normalizeR2PublicBase(process.env.R2_PUBLIC_BASE_URL))) return res.redirect(302, avatar);
+      return res.status(404).end();
+    }
+    const decoded = decodeInlineImage(avatar);
+    if (!decoded) return res.status(404).end();
+    const version = inlineAvatarVersion(avatar);
+    const etag = `"${version}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader(
+      "Cache-Control",
+      req.query.v === version ? "public, max-age=31536000, immutable" : "public, max-age=300",
+    );
+    if (req.headers["if-none-match"] === etag) return res.status(304).end();
+    res.type(decoded.contentType).send(decoded.body);
+  } catch (error) {
+    console.error("Error serving avatar:", error);
+    res.status(500).end();
   }
 });
 
@@ -63,8 +103,9 @@ r.get("/:id", async (req, res) => {
     if (!user) {
       user = await storage.getUserByUsername(id);
     }
-    if (!user) return res.status(404).json({ message: "User not found" });
-    res.json(user);
+    // A suspended account's profile is hidden, answered exactly like a missing one.
+    if (!user || (await isAccountHidden(user.id))) return res.status(404).json({ message: "User not found" });
+    res.json(serializePublicUser(user));
   } catch (error) {
     console.error("GET /users/:id error", error);
     res.status(500).json({ message: "Failed to fetch user" });
@@ -74,45 +115,25 @@ r.get("/:id", async (req, res) => {
 r.get("/username/:username", async (req, res) => {
   try {
     const user = await storage.getUserByUsername(req.params.username);
-    if (!user) return res.status(404).json({ message: "User not found" });
-    res.json(user);
+    // A suspended account's profile is hidden, answered exactly like a missing one.
+    if (!user || (await isAccountHidden(user.id))) return res.status(404).json({ message: "User not found" });
+    res.json(serializePublicUser(user));
   } catch (error) {
     console.error("GET /users/username/:username error", error);
     res.status(500).json({ message: "Failed to fetch user" });
   }
 });
 
-r.post("/", async (req, res) => {
-  try {
-    const schema = z.object({
-      id: z.string().optional(),
-      username: z.string(),
-      email: z.string().email(),
-      password: z.string(),
-      displayName: z.string().optional(),
-      bio: z.string().optional(),
-      avatar: z.string().url().optional(),
-      specialty: z.string().optional(),
-      isChef: z.boolean().optional(),
-    });
-    const body = schema.parse(req.body);
-    const created = await storage.createUser(body as any);
-    res.status(201).json(created);
-  } catch (error: any) {
-    if (error?.issues) {
-      return res
-        .status(400)
-        .json({ message: "Invalid user data", errors: error.issues });
-    }
-    console.error("POST /users error", error);
-    res.status(500).json({ message: "Failed to create user" });
-  }
-});
+/*
+ * There is deliberately no `POST /` here. Account creation is `POST /api/auth/signup` (routes/auth.ts) and the OAuth
+ * strategies only -- an unauthenticated create on this router stored the caller's password unhashed, returned the whole
+ * row, and skipped verification and the signup limiter (CS-CL-04). Do not add one back.
+ */
 
 r.put("/:id", requireAuth, async (req, res) => {
   try {
     // Security: users can only update their own profile
-    if (req.user!.id !== req.params.id) {
+    if ((req.user as { id: string }).id !== req.params.id) {
       return res.status(403).json({ message: "You can only update your own profile" });
     }
 
@@ -124,48 +145,93 @@ r.put("/:id", requireAuth, async (req, res) => {
       isPrivate: z.boolean().optional(),
       specialty: z.string().optional(),
       isChef: z.boolean().optional(),
-      subscription: z.string().optional(),
-      subscriptionTier: z.string().optional(),
-      subscriptionStatus: z.string().optional(),
-      subscriptionEndsAt: z.string().optional().nullable(),
-      trialEndDate: z.string().optional().nullable(),
+      // Blank or null removes the phone; anything else must be a valid number.
+      phone: z.string().max(32).nullable().optional(),
     });
-    const body = schema.parse(req.body);
-
-    // Convert date strings to Date objects for Drizzle timestamp fields
-    const updates: any = { ...body };
-    if (body.subscriptionEndsAt) {
-      updates.subscriptionEndsAt = new Date(body.subscriptionEndsAt);
+    const { phone, username, ...profile } = schema.parse(req.body);
+    const body: Record<string, unknown> = { ...profile };
+    // Display name and specialty: catering's limit for the same two columns (routes/catering.ts), trimmed. They had none here, so one
+    // member's display name could be ~2 MB (the JSON body limit) and ride along on every feed card, comment and DM that shows them. A
+    // value equal to the one stored is kept exactly as it is, as the username is, so a member whose existing value is longer can still
+    // save their other fields: the settings page always sends the display name back.
+    if (profile.displayName !== undefined || profile.specialty !== undefined) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      for (const [field, label] of [["displayName", "Display name"], ["specialty", "Specialty"]] as const) {
+        const typed = profile[field];
+        if (typed === undefined || typed === current[field]) continue;
+        const trimmed = typed.trim();
+        if (trimmed.length > PROFILE_TEXT_MAX) {
+          return res.status(400).json({ message: `${label} can be at most ${PROFILE_TEXT_MAX} characters` });
+        }
+        body[field] = trimmed;
+      }
     }
-    if (body.trialEndDate) {
-      updates.trialEndDate = new Date(body.trialEndDate);
+    // Avatar: a new one must be a ChefSire upload (lib/member-media-url). The settings page always sends the current
+    // avatar back, either as stored (an OAuth or legacy outside address) or in its public form (`/api/users/:id/avatar?v=`
+    // for an inline image), so either spelling of the stored value is kept unchanged rather than refused or rewritten.
+    if (profile.avatar !== undefined && profile.avatar !== "") {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      const stored = current.avatar;
+      if (stored && (profile.avatar === stored || profile.avatar === publicAvatarValue(current.id, stored))) {
+        delete body.avatar;
+      } else if (!memberMediaUrlAllowed(profile.avatar)) {
+        return res.status(400).json(memberMediaUrlRefusal("avatar"));
+      }
+    }
+    // Passed as typed: updateUserProfile keeps the member's current name as is, and prepares and checks any other name
+    // (lib/username-rules: trimmed, NFC, no invisible characters, unique ignoring letter case) under a lock.
+    if (username !== undefined) body.username = username;
+    if (phone !== undefined) {
+      if (phone === null || !phone.trim()) {
+        body.phone = null;
+      } else {
+        const normalized = normalizePhone(phone);
+        if (!normalized) return res.status(400).json({ message: "Enter a valid phone number, or leave it blank" });
+        body.phone = normalized;
+      }
     }
 
-    const updated = await storage.updateUser(req.params.id, updates);
+    // Nothing left to write (for example only the unchanged avatar was sent): answer the profile as it stands rather than
+    // asking storage for an empty update, which throws (Codex, #1807).
+    if (Object.keys(body).length === 0) {
+      const current = await storage.getUser(req.params.id);
+      if (!current) return res.status(404).json({ message: "User not found" });
+      return res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(current) });
+    }
+    // Explicit profile allowlist above intentionally excludes every subscription/entitlement field.
+    const updated = await storage.updateUserProfile(req.params.id, body);
     if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Profile updated successfully", user: updated });
+    res.json({ message: "Profile updated successfully", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
     if (error?.issues) {
       return res
         .status(400)
         .json({ message: "Invalid user data", errors: error.issues });
     }
+    if (error?.code === "23505" && /phone/i.test(error?.constraint ?? "")) {
+      return res.status(400).json({ message: "That phone number is already on another account" });
+    }
+    if (error instanceof UsernameInvalidError) return res.status(400).json({ message: error.message });
+    if (error?.code === "23505" && /username/i.test(error?.constraint ?? "")) {
+      return res.status(400).json({ message: "That username is taken. Try another" });
+    }
     console.error("PUT /users/:id error", error);
-    res.status(500).json({
-      message: "Failed to update user",
-      error: error?.message || "Unknown error"
-    });
+    res.status(500).json({ message: "Failed to update user" }); // the error itself is logged above, never answered
   }
 });
 
-r.get("/:id/suggested", async (req, res) => {
+// Public: chef suggestions. The path id is NOT the viewer (anyone can type any id); the only identity that
+// shapes the list is the verified session, which merely excludes the caller from their own suggestions.
+r.get("/:id/suggested", optionalAuth, async (req, res) => {
   try {
     const limit = Number(req.query.limit ?? 5);
     const list = await storage.getSuggestedUsers(
-      req.params.id,
-      isNaN(limit) ? 5 : limit
+      (req.user as { id?: string } | undefined)?.id ?? "",
+      isNaN(limit) ? 5 : Math.max(1, Math.min(limit, 50))
     );
-    res.json(list);
+    res.json(list.map(serializePublicUser));
   } catch (error) {
     console.error("GET /users/:id/suggested error", error);
     res.status(500).json({ message: "Failed to fetch suggested users" });
@@ -175,22 +241,26 @@ r.get("/:id/suggested", async (req, res) => {
 /* ------------------------------------------------------------------ */
 /* Catering settings (per-user)                                        */
 /* ------------------------------------------------------------------ */
-r.post("/:id/catering/enable", async (req, res) => {
+r.post("/:id/catering/enable", requireAuth, async (req, res) => {
   try {
+    if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
     const schema = z.object({
       location: z.string().min(3, "Postal/area required"),
       radius: z.number().min(5).max(100),
       bio: z.string().optional(),
     });
     const body = schema.parse(req.body);
+    const coordinates = await serviceLocationCoordinates(body.location);
+    if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
     const updated = await storage.enableCatering(
       req.params.id,
       body.location,
       body.radius,
-      body.bio
+      body.bio,
+      coordinates,
     );
     if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Catering enabled", user: updated });
+    res.json({ message: "Catering enabled", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
     if (error?.issues)
       return res.status(400).json({ message: "Invalid data", errors: error.issues });
@@ -199,19 +269,21 @@ r.post("/:id/catering/enable", async (req, res) => {
   }
 });
 
-r.post("/:id/catering/disable", async (req, res) => {
+r.post("/:id/catering/disable", requireAuth, async (req, res) => {
   try {
+    if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
     const updated = await storage.disableCatering(req.params.id);
     if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Catering disabled", user: updated });
+    res.json({ message: "Catering disabled", user: serializeAuthenticatedUser(updated) });
   } catch (error) {
     console.error("POST /users/:id/catering/disable error", error);
     res.status(500).json({ message: "Failed to disable catering" });
   }
 });
 
-r.put("/:id/catering/settings", async (req, res) => {
+r.put("/:id/catering/settings", requireAuth, async (req, res) => {
   try {
+    if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only update your own catering profile" });
     const schema = z.object({
       location: z.string().min(3).optional(),
       radius: z.number().min(5).max(100).optional(),
@@ -219,12 +291,17 @@ r.put("/:id/catering/settings", async (req, res) => {
       available: z.boolean().optional(),
     });
     const settings = schema.parse(req.body);
+    if (settings.location !== undefined) {
+      const coordinates = await serviceLocationCoordinates(settings.location);
+      if (!coordinates) return res.status(422).json({ message: "We couldn't find that service location." });
+      (settings as typeof settings & { coordinates?: { latitude: number; longitude: number } }).coordinates = coordinates;
+    }
     const updated = await storage.updateCateringSettings(
       req.params.id,
       settings
     );
     if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Catering settings updated", user: updated });
+    res.json({ message: "Catering settings updated", user: serializeAuthenticatedUser(updated) });
   } catch (error: any) {
     if (error?.issues)
       return res.status(400).json({ message: "Invalid data", errors: error.issues });
@@ -233,17 +310,18 @@ r.put("/:id/catering/settings", async (req, res) => {
   }
 });
 
-r.get("/:id/catering/status", async (req, res) => {
+r.get("/:id/catering/status", requireAuth, async (req, res) => {
   try {
+    if ((req.user as { id: string }).id !== req.params.id) return res.status(403).json({ message: "You can only view your own catering status" });
     const user = await storage.getUser(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
     res.json({
-      cateringEnabled: (user as any).cateringEnabled || false,
-      cateringAvailable: (user as any).cateringAvailable || false,
-      cateringLocation: (user as any).cateringLocation,
-      cateringRadius: (user as any).cateringRadius,
-      cateringBio: (user as any).cateringBio,
-      isChef: (user as any).isChef,
+      cateringEnabled: user.cateringEnabled ?? false,
+      cateringAvailable: user.cateringAvailable ?? false,
+      cateringLocation: user.cateringLocation,
+      cateringRadius: user.cateringRadius,
+      cateringBio: user.cateringBio,
+      isChef: user.isChef,
     });
   } catch (error) {
     console.error("GET /users/:id/catering/status error", error);
@@ -254,41 +332,36 @@ r.get("/:id/catering/status", async (req, res) => {
 /* ------------------------------------------------------------------ */
 /* Subscription (simple example)                                      */
 /* ------------------------------------------------------------------ */
-r.put("/:id/subscription", async (req, res) => {
-  try {
-    const schema = z.object({
-      tier: z.enum([
-        "free",
-        "starter",
-        "professional",
-        "enterprise",
-        "premium_plus",
-      ]),
-      paymentMethod: z.string().optional(),
-    });
-    const { tier } = schema.parse(req.body);
-    const ends = new Date();
-    ends.setDate(ends.getDate() + 30);
-    const updated = await storage.updateUser(req.params.id, {
-      subscriptionTier: tier as any,
-      subscriptionStatus: "active" as any,
-      subscriptionEndsAt: ends as any,
-    } as any);
-    if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Subscription updated", user: updated });
-  } catch (error: any) {
-    if (error?.issues)
-      return res
-        .status(400)
-        .json({ message: "Invalid subscription data", errors: error.issues });
-    console.error("PUT /users/:id/subscription error", error);
-    res.status(500).json({ message: "Failed to update subscription" });
+r.put("/:id/subscription", requireAuth, async (req, res) => {
+  const principal = req.user as { id: string };
+  if (principal.id !== req.params.id) {
+    return res.status(403).json({ message: "You can only update your own subscription" });
   }
+
+  const schema = z.object({ tier: z.literal("free") }).strict();
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(503).json({
+      ok: false,
+      code: "SUBSCRIPTION_BILLING_NOT_CONFIGURED",
+      message: "Paid subscription changes require verified billing evidence and are not available yet.",
+    });
+  }
+
+  const updated = await storage.updateUser(principal.id, {
+    subscriptionTier: "free",
+    subscriptionStatus: "active",
+    subscriptionEndsAt: null,
+  } as any);
+  if (!updated) return res.status(404).json({ message: "User not found" });
+  return res.json({ message: "Subscription changed to Free", user: serializeAuthenticatedUser(updated) });
 });
 
-r.get("/:id/subscription/info", async (req, res) => {
+r.get("/:id/subscription/info", requireAuth, async (req, res) => {
   try {
-    const user = await storage.getUser(req.params.id);
+    const userId = resolveSelfUserId(req, res, req.params.id, { message: "You can only view your own subscription" });
+    if (!userId) return;
+    const user = await storage.getUser(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const getCommissionRate = (tier: string, monthlyRevenue: number) => {
@@ -330,14 +403,16 @@ r.get("/:id/subscription/info", async (req, res) => {
         ? (user as any).monthlyRevenue
         : parseFloat(String((user as any).monthlyRevenue || "0"));
     const rate = getCommissionRate(
-      (user as any).subscriptionTier || "free",
+      effectiveMarketplaceTier(user as any),
       isNaN(mrNum) ? 0 : mrNum
     );
 
+    const effectiveTier = effectiveMarketplaceTier(user as any);
+    const effectiveState = effectiveSubscriptionPresentation(effectiveTier, (user as any).subscriptionStatus, (user as any).subscriptionEndsAt);
     res.json({
-      subscriptionTier: (user as any).subscriptionTier,
-      subscriptionStatus: (user as any).subscriptionStatus,
-      subscriptionEndsAt: (user as any).subscriptionEndsAt,
+      subscriptionTier: effectiveTier,
+      subscriptionStatus: effectiveState.status,
+      subscriptionEndsAt: effectiveState.endsAt,
       monthlyRevenue: (user as any).monthlyRevenue,
       currentCommissionRate: rate,
       tierPricing: {
@@ -354,109 +429,19 @@ r.get("/:id/subscription/info", async (req, res) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Nutrition (trial + goals + summaries)                               */
+/* Nutrition (trial only)                                             */
 /* ------------------------------------------------------------------ */
-r.post("/:id/nutrition/trial", async (req, res) => {
-  try {
-    const updated = await storage.enableNutritionPremium(req.params.id, 30);
-    if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({
-      message: "Nutrition trial activated",
-      user: updated,
-      trialEndsAt: (updated as any).nutritionTrialEndsAt ?? null,
-    });
-  } catch (error) {
-    console.error("POST /users/:id/nutrition/trial error", error);
-    res.status(500).json({ message: "Failed to start nutrition trial" });
+r.post("/:id/nutrition/trial", requireAuth, async (req, res) => {
+  if ((req.user as { id: string }).id !== req.params.id) {
+    return res.status(403).json({ message: "You can only change your own nutrition subscription" });
   }
+  // A cardless, one-time 30-day trial recorded server-side (server/lib/nutrition-entitlement.ts).
+  const { status, body } = await startNutritionTrialResponse(req.params.id);
+  return res.status(status).json(body);
 });
 
-r.put("/:id/nutrition/goals", async (req, res) => {
-  try {
-    const schema = z.object({
-      dailyCalorieGoal: z.number().min(800).max(5000).optional(),
-      macroGoals: z
-        .object({
-          protein: z.number().min(0).max(100),
-          carbs: z.number().min(0).max(100),
-          fat: z.number().min(0).max(100),
-        })
-        .optional(),
-      dietaryRestrictions: z.array(z.string()).optional(),
-    });
-    const goals = schema.parse(req.body);
-    const updated = await storage.updateNutritionGoals(
-      req.params.id,
-      goals as any
-    );
-    if (!updated) return res.status(404).json({ message: "User not found" });
-    res.json({ message: "Nutrition goals updated", user: updated });
-  } catch (error: any) {
-    if (error?.issues)
-      return res
-        .status(400)
-        .json({ message: "Invalid goals data", errors: error.issues });
-    console.error("PUT /users/:id/nutrition/goals error", error);
-    res.status(500).json({ message: "Failed to update goals" });
-  }
-});
-
-r.get("/:id/nutrition/daily/:date", async (req, res) => {
-  try {
-    const d = new Date(req.params.date);
-    if (isNaN(d.getTime()))
-      return res.status(400).json({ message: "Invalid date" });
-
-    const summary = await storage.getDailyNutritionSummary(req.params.id, d);
-    const user = await storage.getUser(req.params.id);
-
-    res.json({
-      date: req.params.date,
-      summary,
-      goals: user
-        ? {
-            dailyCalorieGoal: (user as any).dailyCalorieGoal,
-            macroGoals: (user as any).macroGoals,
-          }
-        : null,
-      progress:
-        (user as any)?.dailyCalorieGoal
-          ? {
-              calorieProgress: Math.round(
-                (((summary as any).totalCalories || 0) /
-                  ((user as any).dailyCalorieGoal || 1)) *
-                  100
-              ),
-            }
-          : null,
-    });
-  } catch (error) {
-    console.error("GET /users/:id/nutrition/daily/:date error", error);
-    res.status(500).json({ message: "Failed to fetch daily nutrition" });
-  }
-});
-
-r.get("/:id/nutrition/logs", async (req, res) => {
-  try {
-    const start = new Date(String(req.query.startDate));
-    const end = new Date(String(req.query.endDate));
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return res.status(400).json({ message: "Invalid date range" });
-    }
-    const logs = await storage.getNutritionLogs(req.params.id, start, end);
-    res.json({
-      logs,
-      dateRange: {
-        startDate: start.toISOString().split("T")[0],
-        endDate: end.toISOString().split("T")[0],
-      },
-      total: logs.length,
-    });
-  } catch (error) {
-    console.error("GET /users/:id/nutrition/logs error", error);
-    res.status(500).json({ message: "Failed to fetch logs" });
-  }
-});
+// Goals, daily summaries, and logs are served only by the authenticated
+// /api/nutrition router (CS-CL-01). No duplicate aliases are kept here.
 
 /* ------------------------------------------------------------------ */
 /* Account deletion                                                    */
@@ -466,45 +451,45 @@ r.get("/:id/nutrition/logs", async (req, res) => {
  * Delete user account (requires authentication)
  * GDPR compliance - allows users to delete their own accounts
  */
-r.delete("/:id", requireAuth, async (req, res) => {
+/**
+ * POST /users/:id/deactivate
+ * The member deactivates their own account: hidden from everyone and signed out everywhere. Nothing is deleted:
+ * signing in again (any method) reactivates it with all their data (wedding planner, meal plans, pantry, store...).
+ */
+r.post("/:id/deactivate", requireAuth, async (req, res) => {
+  if ((req.user as { id: string }).id !== req.params.id) {
+    return res.status(403).json({ message: "You can only deactivate your own account" });
+  }
   try {
-    // Security: users can only delete their own account
-    if (req.user!.id !== req.params.id) {
-      return res.status(403).json({ message: "You can only delete your own account" });
-    }
-
-    const userId = req.params.id;
-
-    // Verify user exists
-    const user = await storage.getUser(userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    // Delete the user (database CASCADE will handle related records)
-    const deleted = await storage.deleteUser(userId);
-
-    if (!deleted) {
-      return res.status(500).json({ message: "Failed to delete account" });
-    }
-
-    // Clear auth cookie
-    res.clearCookie("auth_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
-
-    console.log("✅ Account deleted successfully for user:", userId);
-
-    res.json({
-      message: "Account deleted successfully",
-      deleted: true
-    });
+    await deactivateOwnAccount(req.params.id);
+    res.clearCookie("auth_token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
+    res.json({ ok: true, deactivated: true });
   } catch (error) {
-    console.error("DELETE /users/:id error", error);
-    res.status(500).json({ message: "Failed to delete account" });
+    if (error instanceof AccountStatusError) return res.status(error.status).json({ message: error.message });
+    console.error("POST /users/:id/deactivate error", error);
+    res.status(500).json({ message: "We couldn't deactivate your account right now. Please try again." });
   }
 });
+
+/**
+ * DELETE /users/:id
+ * The legacy hard delete is gone. It removed the users row, and the references that reach it cascade into shared
+ * content and records ChefSire has to keep. Permanent closure replaces it (back office part 3b): a tombstone that
+ * erases personal data, keeps every ledger, and cleans up media afterwards. Until that ships this endpoint refuses
+ * unconditionally, before reading anything, so no member can be deleted by any path and a ledger that is slow or
+ * missing cannot turn the refusal into a 409 or a 500.
+ */
+export const PERMANENT_CLOSURE_DISABLED_MESSAGE =
+  "Permanently closing an account isn't available yet. You can deactivate your account instead (everything is hidden " +
+  "and you're signed out, and signing in again brings it all back), or email support@chefsire.com about closing it.";
+
+r.delete("/:id", requireAuth, async (req, res) => {
+  // Still only ever about your own account, so the answer can't be used to probe other accounts.
+  if ((req.user as { id: string }).id !== req.params.id) {
+    return res.status(403).json({ message: "You can only delete your own account" });
+  }
+  res.status(503).json({ code: "PERMANENT_CLOSURE_DISABLED", message: PERMANENT_CLOSURE_DISABLED_MESSAGE });
+});
+
 
 export default r;

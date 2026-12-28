@@ -11,8 +11,9 @@ import { useUser } from "@/contexts/UserContext";
 import { ProfileCompletion } from "@/components/ProfileCompletion";
 import { AnalyticsDashboard } from "@/components/AnalyticsDashboard";
 import PostCard from "@/components/post-card";
+import MediaCarousel from "@/components/posts/MediaCarousel";
+import { PolicyImg, PolicyVideo } from "@/components/ui/policy-img";
 import CommentsSection from "./CommentsSection";
-import { shareContent, getPostShareUrl } from "@/lib/share";
 import {
   Image,
   ChefHat,
@@ -49,6 +50,7 @@ import {
 } from "lucide-react";
 import type { User as UserType, PostWithUser } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
+import { MEDIA_PLACEHOLDER, onMediaImageError } from "@/lib/image-fallback";
 
 /** Store type for the Store tab (client-side shape for UI) */
 type Store = {
@@ -68,6 +70,13 @@ type Store = {
   published: boolean;
   updatedAt?: string;
 };
+
+// Counts are public profile data, not estimates. Missing or malformed values are unknown.
+function profileCount(value: unknown): string | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value.toLocaleString()
+    : null;
+}
 
 function titleCase(s?: string | null) {
   if (!s) return "";
@@ -147,7 +156,8 @@ export default function Profile() {
   const { data: posts, isLoading: postsLoading } = useQuery<PostWithUser[]>({
     queryKey: ["/api/posts/user", profileUserId],
     queryFn: async () => {
-      const response = await fetch(`/api/posts/user/${profileUserId}?currentUserId=${currentUser?.id || ''}`, {
+      // No currentUserId: the server decides what a private profile shows from the authenticated session.
+      const response = await fetch(`/api/posts/user/${profileUserId}`, {
         credentials: "include",
       });
       if (!response.ok) {
@@ -159,103 +169,58 @@ export default function Profile() {
     enabled: !!profileUserId,
   });
 
-  // Custom drinks (mock)
-  const { data: drinksData, isLoading: drinksLoading } = useQuery({
-    queryKey: ["/api/custom-drinks/user", profileUserId],
+  // Custom drinks this user created (visibility enforced by the API; signed-out viewers get none).
+  const { data: drinksData, isLoading: drinksLoading } = useQuery<{ drinks: any[] }>({
+    queryKey: ["/api/drinks/custom-drinks/user", profileUserId],
     queryFn: async () => {
-      return {
-        drinks: [
-          {
-            id: "1",
-            name: "Tropical Sunrise",
-            category: "Smoothie",
-            description: "Refreshing tropical smoothie with mango and pineapple",
-            calories: 180,
-            protein: 3,
-            fiber: 5,
-            likesCount: 15,
-            savesCount: 8,
-            imageUrl: "https://images.unsplash.com/photo-1570197788417-0e82375c9371",
-          },
-          {
-            id: "2",
-            name: "Protein Power Shake",
-            category: "Protein Shake",
-            description: "High protein shake for post-workout recovery",
-            calories: 220,
-            protein: 25,
-            fiber: 2,
-            imageUrl: "https://images.unsplash.com/photo-1592924357228-91a4daadcfea",
-          },
-        ],
-      };
+      const res = await fetch(`/api/drinks/custom-drinks/user/${encodeURIComponent(String(profileUserId))}`, { credentials: "include" });
+      if (!res.ok) return { drinks: [] };
+      const data = await res.json();
+      return { drinks: Array.isArray(data?.drinks) ? data.drinks : [] };
     },
+    retry: false,
     enabled: !!profileUserId,
   });
 
-  // Drink stats (mock)
-  const { data: statsData, isLoading: statsLoading } = useQuery({
-    queryKey: ["/api/user-drink-stats", profileUserId],
+  // Drink stats (the API only serves your own).
+  const { data: statsData, isLoading: statsLoading } = useQuery<{ stats: any | null }>({
+    queryKey: ["/api/drinks/user-drink-stats", profileUserId],
     queryFn: async () => {
-      return {
-        stats: {
-          totalDrinksMade: 47,
-          level: 5,
-          totalPoints: 2350,
-          currentStreak: 4,
-          badges: ["early-bird", "smoothie-master", "health-guru"],
-          smoothiesMade: 18,
-          proteinShakesMade: 12,
-          detoxesMade: 9,
-          cocktailsMade: 8,
-        },
-      };
+      const res = await fetch(`/api/drinks/user-drink-stats/${encodeURIComponent(String(profileUserId))}`, { credentials: "include" });
+      if (!res.ok) return { stats: null };
+      const data = await res.json();
+      return { stats: data?.stats ?? null };
     },
+    retry: false,
+    enabled: !!profileUserId && isOwnProfile,
+  });
+
+  // Saved drinks (the API only serves your own).
+  const { data: savedDrinksData, isLoading: savedDrinksLoading } = useQuery<{ drinks: any[] }>({
+    queryKey: ["/api/drinks/custom-drinks/saved", profileUserId],
+    queryFn: async () => {
+      const res = await fetch(`/api/drinks/custom-drinks/saved/${encodeURIComponent(String(profileUserId))}`, { credentials: "include" });
+      if (!res.ok) return { drinks: [] };
+      const data = await res.json();
+      return { drinks: Array.isArray(data?.drinks) ? data.drinks : [] };
+    },
+    retry: false,
+    enabled: !!profileUserId && isOwnProfile,
+  });
+
+  // Cookoffs this user hosts (competitions library filtered by creator; visibility enforced by the API).
+  const { data: competitionsData, isLoading: competitionsLoading } = useQuery<{ competitions: any[] }>({
+    queryKey: ["/api/competitions/library", "creator", profileUserId],
+    queryFn: async () => {
+      const res = await fetch(`/api/competitions/library?creator=${encodeURIComponent(String(profileUserId))}&limit=50`, { credentials: "include" });
+      if (!res.ok) return { competitions: [] };
+      const data = await res.json();
+      return { competitions: Array.isArray(data?.items) ? data.items : [] };
+    },
+    retry: false,
     enabled: !!profileUserId,
   });
 
-  // Saved drinks (mock)
-  const { data: savedDrinksData, isLoading: savedDrinksLoading } = useQuery({
-    queryKey: ["/api/custom-drinks/saved", profileUserId],
-    queryFn: async () => ({ drinks: [] }),
-    enabled: !!profileUserId,
-  });
-
-  // Competitions / cookoffs (mock)
-  const { data: competitionsData, isLoading: competitionsLoading } = useQuery({
-    queryKey: ["/api/competitions/user", profileUserId],
-    queryFn: async () => ({
-      competitions: [
-        {
-          id: "1",
-          title: "Midnight Pasta Showdown",
-          themeName: "Italian Night",
-          status: "completed",
-          placement: 1,
-          participants: 6,
-          createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-        },
-        {
-          id: "2",
-          title: "Taco Fiesta Challenge",
-          themeName: "Taco Tuesday",
-          status: "judging",
-          placement: 2,
-          participants: 8,
-          createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-        },
-        {
-          id: "3",
-          title: "Quick 30-Min Sprint",
-          themeName: "Quick 30-Min",
-          status: "live",
-          participants: 5,
-          createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-        },
-      ],
-    }),
-    enabled: !!profileUserId,
-  });
 
   // Store — real API call
   const { data: storeData } = useQuery<{ store: Store | null }>({
@@ -285,7 +250,7 @@ export default function Profile() {
   });
 
   // Check if current user is following this profile
-  const { data: followData, isLoading: followStatusLoading } = useQuery({
+  const { data: followData } = useQuery({
     queryKey: ["/api/follows/status", resolvedProfileUserId],
     queryFn: async () => {
       const response = await fetch(`/api/follows/status/${resolvedProfileUserId}`, {
@@ -299,14 +264,16 @@ export default function Profile() {
 
   // Follow/Unfollow mutation
   const followMutation = useMutation({
-    mutationFn: async ({ isFollowing }: { isFollowing: boolean }) => {
-      if (!resolvedProfileUserId) {
+    mutationFn: async ({ isFollowing, targetUserId, profileQueryId }: {
+      isFollowing: boolean; targetUserId?: string; profileQueryId?: string;
+    }) => {
+      if (!targetUserId || !profileQueryId) {
         throw new Error("User not found");
       }
 
       if (isFollowing) {
         // Unfollow or cancel request
-        const response = await fetch(`/api/follows/${resolvedProfileUserId}`, {
+        const response = await fetch(`/api/follows/${targetUserId}`, {
           method: "DELETE",
           credentials: "include",
         });
@@ -318,7 +285,7 @@ export default function Profile() {
         return response.json();
       } else {
         // Follow or request to follow
-        const response = await fetch(`/api/follows/${resolvedProfileUserId}`, {
+        const response = await fetch(`/api/follows/${targetUserId}`, {
           method: "POST",
           credentials: "include",
         });
@@ -330,8 +297,10 @@ export default function Profile() {
         return response.json();
       }
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/follows/status", resolvedProfileUserId] });
+    onSuccess: (data, { targetUserId, profileQueryId }) => {
+      // Use the submitted target/key, not the possibly different profile now on screen.
+      queryClient.invalidateQueries({ queryKey: ["/api/follows/status", targetUserId], exact: true });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileQueryId], exact: true });
       const message =
         data.status === "following" ? "Following!" :
         data.status === "requested" ? "Follow request sent" :
@@ -370,8 +339,8 @@ export default function Profile() {
   const displayUser = user;
   const primaryName = displayUser.displayName || displayUser.username;
   const profileHeading = primaryName;
-  const followersCount = displayUser.followersCount ?? 0;
-  const followingCount = displayUser.followingCount ?? 0;
+  const followersCount = profileCount(displayUser.followersCount);
+  const followingCount = profileCount(displayUser.followingCount);
   const postCount = posts?.length || 0;
   const bio = displayUser.bio || "The culinary journey starts here.";
   const title = displayUser.title;
@@ -417,9 +386,12 @@ export default function Profile() {
               </p>
             </div>
             {isOwnProfile ? (
-              <div className="flex gap-2 mt-3 sm:mt-0">
+              <div className="flex flex-wrap gap-2 mt-3 sm:mt-0">
                 <Button variant="outline" onClick={() => setLocation("/settings")}>
                   Settings
+                </Button>
+                <Button variant="outline" onClick={() => setLocation("/profile/drinks")}>
+                  Drink Creator Dashboard
                 </Button>
                 <Button onClick={() => setLocation("/post/new")} data-testid="button-create-post">
                   <Plus className="w-4 h-4 mr-2" />
@@ -430,11 +402,15 @@ export default function Profile() {
               <div className="flex gap-2 mt-3 sm:mt-0">
                 <Button
                   variant={followData?.isFollowing || followData?.isRequested ? "outline" : "default"}
-                  onClick={() => followMutation.mutate({ isFollowing: followData?.isFollowing || followData?.isRequested || false })}
-                  disabled={followMutation.isPending || followStatusLoading || !resolvedProfileUserId}
+                  onClick={() => followMutation.mutate({
+                    isFollowing: followData?.isFollowing || followData?.isRequested || false,
+                    targetUserId: resolvedProfileUserId,
+                    profileQueryId: profileUserId,
+                  })}
+                  disabled={followMutation.isPending}
                 >
                   <User className="w-4 h-4 mr-2" />
-                  {followMutation.isPending || followStatusLoading
+                  {followMutation.isPending
                     ? "Loading..."
                     : followData?.isFollowing
                     ? "Unfollow"
@@ -452,15 +428,15 @@ export default function Profile() {
           <p className="text-lg mb-4 max-w-xl" data-testid="profile-bio">
             {bio}
           </p>
-          <div className="flex space-x-6 text-sm">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
             <span className="font-semibold" data-testid="profile-posts-count">
               {postCount} Posts
             </span>
             <span className="font-semibold cursor-pointer hover:text-primary" data-testid="profile-followers-count">
-              {followersCount.toLocaleString()} Followers
+              {followersCount === null ? "Followers unavailable" : `${followersCount} Followers`}
             </span>
             <span className="font-semibold cursor-pointer hover:text-primary" data-testid="profile-following-count">
-              {followingCount.toLocaleString()} Following
+              {followingCount === null ? "Following unavailable" : `${followingCount} Following`}
             </span>
           </div>
         </div>
@@ -556,44 +532,6 @@ export default function Profile() {
                               <li>
                                 <button
                                   className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const shareUrl = getPostShareUrl(post.id);
-                                    const result = await shareContent({
-                                      title: post.caption || "Check out this post!",
-                                      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-                                      url: shareUrl,
-                                    });
-                                    if (result.success) {
-                                      if (result.method === 'share') {
-                                        toast({ description: "Post shared successfully!" });
-                                      } else if (result.method === 'clipboard') {
-                                        toast({ description: "Link copied to clipboard!" });
-                                      }
-                                    } else if (result.method !== 'cancelled') {
-                                      toast({ variant: "destructive", description: "Failed to share" });
-                                    }
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Share
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toast({ description: "Like added!" });
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Like
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setEditingPost(post);
@@ -627,8 +565,10 @@ export default function Profile() {
                         )}
                       </div>
                     )}
-                    <img
+                    <PolicyImg
+                      field="post"
                       src={post.imageUrl}
+                      fallbackSrc={MEDIA_PLACEHOLDER}
                       alt={post.caption}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                       data-testid={`image-user-post-${post.id}`}
@@ -705,44 +645,6 @@ export default function Profile() {
                               <li>
                                 <button
                                   className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={async (e) => {
-                                    e.stopPropagation();
-                                    const shareUrl = getPostShareUrl(post.id);
-                                    const result = await shareContent({
-                                      title: post.caption || "Check out this post!",
-                                      text: `${post.user.displayName} shared: ${post.caption || ""}`,
-                                      url: shareUrl,
-                                    });
-                                    if (result.success) {
-                                      if (result.method === 'share') {
-                                        toast({ description: "Post shared successfully!" });
-                                      } else if (result.method === 'clipboard') {
-                                        toast({ description: "Link copied to clipboard!" });
-                                      }
-                                    } else if (result.method !== 'cancelled') {
-                                      toast({ variant: "destructive", description: "Failed to share" });
-                                    }
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Share
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    toast({ description: "Like added!" });
-                                    setOpenMenuId(null);
-                                  }}
-                                >
-                                  Like
-                                </button>
-                              </li>
-                              <li>
-                                <button
-                                  className="w-full text-left px-3 py-2 hover:bg-slate-100 text-sm"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setEditingPost(post);
@@ -776,8 +678,10 @@ export default function Profile() {
                         )}
                       </div>
                     )}
-                    <video
+                    <PolicyVideo
+                      field="post"
                       src={post.imageUrl}
+                      fallbackSrc={MEDIA_PLACEHOLDER}
                       className="w-full h-full object-cover"
                       data-testid={`video-user-bite-${post.id}`}
                     />
@@ -859,7 +763,7 @@ export default function Profile() {
                 {drinksData.drinks.map((d) => (
                   <Card key={d.id} className="overflow-hidden cursor-pointer hover:shadow-lg transition-shadow">
                     <div className="aspect-video overflow-hidden">
-                      <img src={d.imageUrl} alt={d.name} className="w-full h-full object-cover" />
+                      <img src={d.imageUrl || MEDIA_PLACEHOLDER} alt={d.name} className="w-full h-full object-cover" onError={onMediaImageError} />
                     </div>
                     <CardContent className="p-4">
                       <div className="flex justify-between items-center mb-2">
@@ -925,7 +829,7 @@ export default function Profile() {
           ) : (
             <div className="text-center py-12">
               <Trophy className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-              <h3 className="text-lg font-semibold mb-2">No cookoff entries yet</h3>
+              <h3 className="text-lg font-semibold mb-2">No cookoffs hosted yet</h3>
               <Button onClick={() => setLocation("/competitions")}>
                 <Plus className="w-4 h-4 mr-2" /> Find a Competition
               </Button>
@@ -1034,7 +938,7 @@ export default function Profile() {
               {savedDrinksData.drinks.map((d) => (
                 <Card key={d.id} className="overflow-hidden">
                   <div className="aspect-video overflow-hidden">
-                    <img src={d.imageUrl} alt={d.name} className="w-full h-full object-cover" />
+                    <img src={d.imageUrl || MEDIA_PLACEHOLDER} alt={d.name} className="w-full h-full object-cover" onError={onMediaImageError} />
                   </div>
                   <CardContent className="p-4">
                     <div className="flex justify-between">
@@ -1104,7 +1008,7 @@ export default function Profile() {
 
                 <h3 className="text-lg font-semibold mb-3">Badges & Achievements</h3>
                 <div className="flex flex-wrap gap-2 mb-8">
-                  {statsData.stats.badges.map((badge) => (
+                  {(statsData.stats.badges ?? []).map((badge: string) => (
                     <Badge key={badge} className="bg-blue-100 text-blue-800 hover:bg-blue-200">
                       <Star className="w-3 h-3 mr-1 fill-blue-800" />
                       {titleCase(badge)}
@@ -1185,25 +1089,18 @@ export default function Profile() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="absolute top-4 right-4 text-white hover:bg-white/20"
+                  className="absolute top-4 right-4 z-10 text-white hover:bg-white/20"
                   onClick={() => setSelectedPost(null)}
                 >
                   <X className="h-6 w-6" />
                 </Button>
-                {selectedPost.imageUrl?.includes("video") ||
-                selectedPost.imageUrl?.includes(".mp4") ? (
-                  <video
-                    src={selectedPost.imageUrl}
-                    controls
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <img
-                    src={selectedPost.imageUrl}
-                    alt={selectedPost.caption || "Post"}
-                    className="w-full h-full object-contain"
-                  />
-                )}
+                <MediaCarousel
+                  imageUrl={selectedPost.imageUrl}
+                  additionalImages={selectedPost.additionalImages}
+                  alt={selectedPost.caption || "Post"}
+                  className="w-full h-full"
+                  mediaClassName="w-full h-full object-contain"
+                />
               </div>
 
               {/* Details section - 1/3 width */}
@@ -1276,44 +1173,27 @@ export default function Profile() {
                       onClick={async () => {
                         if (!confirm("Delete this post? This action cannot be undone.")) return;
                         try {
-                          console.log("=== DELETE POST DEBUG (PROFILE) ===");
-                          console.log("Post ID:", selectedPost.id);
-                          console.log("Current User ID:", currentUser?.id);
-                          console.log("Post Owner ID:", selectedPost.user?.id);
-                          console.log("Auth token cookie:", document.cookie);
-
                           const res = await fetch(`/api/posts/${selectedPost.id}`, {
                             method: "DELETE",
                             credentials: "include",
                           });
-
-                          console.log("Response status:", res.status);
-                          console.log("Response headers:", Object.fromEntries(res.headers.entries()));
-
-                          const responseText = await res.text();
-                          console.log("Response body:", responseText);
-
                           if (!res.ok) {
-                            let errorMsg = `HTTP Status: ${res.status}\n\nResponse Body:\n${responseText}\n\nCookies:\n${document.cookie}`;
-                            try {
-                              const err = JSON.parse(responseText);
-                              errorMsg = `HTTP Status: ${res.status}\n\nError Message: ${err.message || err.error || 'Unknown'}\n\nFull Response:\n${JSON.stringify(err, null, 2)}\n\nAuth Cookie:\n${document.cookie}`;
-                            } catch (e) {
-                              // Response wasn't JSON, use text
-                            }
-                            console.error("DELETE FAILED:", errorMsg);
-                            alert(`❌ DELETE FAILED\n\n${errorMsg}`);
+                            const err = await res.json().catch(() => ({}));
+                            toast({
+                              title: "Couldn't delete post",
+                              description: err?.message || err?.error || `Request failed (${res.status})`,
+                              variant: "destructive",
+                            });
                             return;
                           }
-
-                          console.log("✅ Delete successful");
                           setSelectedPost(null);
                           window.location.reload();
                         } catch (error) {
-                          const errorMsg = error instanceof Error ? error.message : String(error);
-                          const stack = error instanceof Error ? error.stack : 'N/A';
-                          console.error("DELETE EXCEPTION:", error);
-                          alert(`❌ DELETE EXCEPTION\n\nError: ${errorMsg}\n\nStack:\n${stack}\n\nCookies:\n${document.cookie}`);
+                          toast({
+                            title: "Couldn't delete post",
+                            description: error instanceof Error ? error.message : "Please try again.",
+                            variant: "destructive",
+                          });
                         }
                       }}
                     >

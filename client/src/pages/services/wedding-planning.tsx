@@ -1,528 +1,78 @@
 // client/src/pages/services/wedding-planning.tsx
-import { useState, useMemo, memo, useCallback, useEffect, useRef } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 
 import {
-  Calendar,
   MapPin,
   Users,
   DollarSign,
   Clock,
   Heart,
-  ChefHat,
   Camera,
   Music,
   Flower,
-  Sparkles,
   Star,
-  Info,
   Mail,
-  Send,
-  Eye,
-  TrendingUp,
-  Shield,
   Bookmark,
-  Share2,
   Gift,
-  Calendar as CalendarIcon,
   Link2,
-  Plus,
-  X,
-  BellRing,
   AlertCircle,
   Zap,
-  Lock,
-  Building2,
-  ArrowRight,
+  Sparkles,
+  X,
 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ToastAction } from "@/components/ui/toast";
-import { Calendar as CalendarUI } from "@/components/ui/calendar";
 
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
+import { WeddingSubscriptionStatus } from "./wedding-planning/WeddingSubscriptionStatus";
+import { useWeddingSubscription } from "./wedding-planning/useWeddingSubscription";
 import { useUser } from "@/contexts/UserContext";
 import { useGoogleMaps } from "@/hooks/useGoogleMaps";
 import WeddingTrialSelector from "@/components/WeddingTrialSelector";
-import { couplePlans } from "@/config/wedding-pricing";
 
-// =========================================================
-// STATIC DATA
-// =========================================================
-
-const VENDORS = [
-  {
-    id: 1,
-    type: "caterer",
-    name: "Bella Vista Catering",
-    rating: 4.9,
-    reviews: 127,
-    priceRange: "$$$",
-    image: "https://images.unsplash.com/photo-1555244162-803834f70033",
-    specialty: "Farm-to-Table",
-    verified: true,
-    featured: true,
-    sponsored: true,
-    availability: "Available",
-    minGuests: 50,
-    maxGuests: 500,
-    description: "Award-winning catering with locally sourced ingredients",
-    amenities: ["Tastings", "Custom Menus", "Dietary Options", "Bar Service"],
-    responseTime: "2 hours",
-    viewsToday: 23,
-  },
-  {
-    id: 2,
-    type: "venue",
-    name: "The Grand Ballroom",
-    rating: 4.8,
-    reviews: 89,
-    priceRange: "$$$$",
-    image: "https://images.unsplash.com/photo-1519167758481-83f550bb49b3",
-    capacity: "50-300",
-    verified: true,
-    featured: false,
-    availability: "Limited",
-    description: "Elegant historic venue with stunning architecture",
-    amenities: ["In-House Catering", "Parking", "Bridal Suite", "Dance Floor"],
-    responseTime: "24 hours",
-  },
-  {
-    id: 3,
-    type: "photographer",
-    name: "Moments Photography",
-    rating: 5.0,
-    reviews: 203,
-    priceRange: "$$$",
-    image: "https://images.unsplash.com/photo-1537633552985-df8429e8048b",
-    style: "Documentary",
-    verified: true,
-    featured: false,
-    availability: "Available",
-    description: "Capturing authentic moments with artistic flair",
-    packages: ["6 hours", "8 hours", "Full day"],
-    responseTime: "1 hour",
-  },
-  {
-    id: 4,
-    type: "dj",
-    name: "Elite Entertainment DJ",
-    rating: 4.7,
-    reviews: 156,
-    priceRange: "$$",
-    image: "https://images.unsplash.com/photo-1493676304819-0d7a8d026dcf",
-    specialty: "All Genres",
-    verified: false,
-    featured: false,
-    availability: "Available",
-    description: "Professional DJ services with premium sound systems",
-    amenities: ["MC Services", "Lighting", "Dance Floor", "Wireless Mics"],
-    responseTime: "3 hours",
-  },
-] as const;
-
-type Vendor = (typeof VENDORS)[number];
-
-const VENDOR_CATEGORIES = [
-  { value: "all", label: "All", icon: Sparkles },
-  { value: "caterer", label: "Catering", icon: ChefHat },
-  { value: "venue", label: "Venues", icon: MapPin },
-  { value: "photographer", label: "Photo", icon: Camera },
-  { value: "dj", label: "DJ & Music", icon: Music },
-  { value: "florist", label: "Florist", icon: Flower },
-  { value: "planner", label: "Planner", icon: Heart },
-] as const;
-
-interface BudgetAllocation {
-  key: "catering" | "venue" | "photography" | "music" | "flowers" | "other";
-  category: string;
-  percentage: number;
-  icon: any;
-}
-
-interface PlanningTask {
-  id: string;
-  label: string;
-  completed: boolean;
-  cost?: number;
-  budgetKey?: BudgetAllocation["key"];
-}
-
-interface PlanningInsightTip {
-  id: string;
-  title: string;
-  detail: string;
-}
-
-interface PlanningInsightAction {
-  id: string;
-  label: string;
-  done: boolean;
-}
-
-const DEFAULT_BUDGET_ALLOCATIONS: BudgetAllocation[] = [
-  { key: "catering", category: "Catering & Bar", percentage: 40, icon: ChefHat },
-  { key: "venue", category: "Venue", percentage: 20, icon: MapPin },
-  { key: "photography", category: "Photography", percentage: 12, icon: Camera },
-  { key: "music", category: "Music & Entertainment", percentage: 8, icon: Music },
-  { key: "flowers", category: "Flowers & Decor", percentage: 10, icon: Flower },
-  { key: "other", category: "Other", percentage: 10, icon: Sparkles },
-];
-
-
-const budgetIconTone = (key: BudgetAllocation["key"]) => {
-  switch (key) {
-    case "catering":
-      return "text-emerald-600";
-    case "venue":
-      return "text-rose-600";
-    case "photography":
-      return "text-indigo-600";
-    case "music":
-      return "text-amber-600";
-    case "flowers":
-      return "text-pink-600";
-    case "other":
-    default:
-      return "text-purple-600";
-  }
-};
-
-const vendorIconTone = (value: string) => {
-  switch (value) {
-    case "caterer":
-      return "text-emerald-600";
-    case "venue":
-      return "text-rose-600";
-    case "photographer":
-      return "text-indigo-600";
-    case "dj":
-      return "text-amber-600";
-    case "florist":
-      return "text-pink-600";
-    case "planner":
-      return "text-purple-600";
-    case "all":
-    default:
-      return "text-slate-700";
-  }
-};
-
-
-const DEFAULT_PLANNING_TASKS: PlanningTask[] = [
-  { id: "venue", label: "Venue", completed: false },
-  { id: "catering", label: "Catering", completed: false },
-  { id: "photo", label: "Photo", completed: false },
-  { id: "music", label: "Music", completed: false },
-  { id: "flowers", label: "Flowers", completed: false },
-  { id: "planner", label: "Planner", completed: false },
-  { id: "cake", label: "Cake", completed: false },
-];
-
-
-const WEDDING_EVENT_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
-  // Core
-  { value: "appointment", label: "Appointment / Meeting" },
-  { value: "task", label: "Task / Deadline" },
-  { value: "milestone", label: "Milestone" },
-  { value: "payment", label: "Payment Due" },
-
-  // Wedding-specific
-  { value: "venue-tour", label: "Venue tour / walkthrough" },
-  { value: "vendor-meeting", label: "Vendor meeting" },
-  { value: "menu-tasting", label: "Menu tasting" },
-  { value: "cake-tasting", label: "Cake tasting" },
-  { value: "dress-fitting", label: "Dress fitting" },
-  { value: "suit-fitting", label: "Suit fitting" },
-  { value: "hair-makeup-trial", label: "Hair & makeup trial" },
-  { value: "engagement-session", label: "Engagement photos" },
-  { value: "final-walkthrough", label: "Final walkthrough" },
-  { value: "rehearsal", label: "Ceremony rehearsal" },
-  { value: "rehearsal-dinner", label: "Rehearsal dinner" },
-  { value: "marriage-license", label: "Marriage license / legal" },
-  { value: "shower", label: "Bridal shower" },
-  { value: "bachelor-bachelorette", label: "Bachelor / bachelorette" },
-  { value: "wedding-day", label: "Wedding day" },
-  { value: "honeymoon", label: "Honeymoon" },
-
-  // Payments (more specific)
-  { value: "deposit-due", label: "Deposit due" },
-  { value: "final-payment", label: "Final payment" },
-];
-
-const formatWeddingEventTypeLabel = (value: string): string => {
-  const found = WEDDING_EVENT_TYPE_OPTIONS.find((t) => t.value === value);
-  if (found) return found.label;
-  if (!value) return "Event";
-  // Fallback: Title Case for unknown types
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((w) => w.slice(0, 1).toUpperCase() + w.slice(1))
-    .join(" ");
-};
-
-const weddingEventTypeVariant = (value: string): "default" | "destructive" | "secondary" => {
-  const v = (value || "").toLowerCase();
-  if (v.includes("payment") || v.includes("deposit") || v.includes("invoice")) return "destructive";
-  if (
-    v.includes("appointment") ||
-    v.includes("meeting") ||
-    v.includes("tour") ||
-    v.includes("tasting") ||
-    v.includes("fitting") ||
-    v.includes("trial") ||
-    v.includes("rehearsal") ||
-    v.includes("license") ||
-    v.includes("wedding")
-  )
-    return "default";
-  return "secondary";
-};
-
-const inferBudgetKeyFromTask = (task: { id?: string; label?: string; budgetKey?: any }): BudgetAllocation["key"] => {
-  const raw = `${task?.id ?? ""} ${task?.label ?? ""}`.toLowerCase();
-  if (raw.includes("cater") || raw.includes("food") || raw.includes("bar") || raw.includes("dinner")) return "catering";
-  if (raw.includes("venue") || raw.includes("hall") || raw.includes("banquet") || raw.includes("site")) return "venue";
-  if (raw.includes("photo") || raw.includes("video") || raw.includes("camera")) return "photography";
-  if (raw.includes("dj") || raw.includes("music") || raw.includes("band") || raw.includes("entertain")) return "music";
-  if (raw.includes("flower") || raw.includes("flor") || raw.includes("decor") || raw.includes("bouquet")) return "flowers";
-  return "other";
-};
-
-interface RegistryLink {
-  id: number;
-  name: string;
-  url: string;
-  icon: string;
-}
-
-const DEFAULT_REGISTRY_LINKS: RegistryLink[] = [
-  { id: 1, name: "Amazon", url: "", icon: "🎁" },
-  { id: 2, name: "Target", url: "", icon: "🎯" },
-  { id: 3, name: "Zola", url: "", icon: "💑" },
-];
-
-const normalizeRegistryLinks = (input: any): RegistryLink[] => {
-  if (!Array.isArray(input)) return DEFAULT_REGISTRY_LINKS;
-
-  const normalized = input
-    .filter((item: any) => item && typeof item === "object")
-    .map((item: any, index: number) => ({
-      id: Number.isFinite(Number(item.id)) ? Number(item.id) : Date.now() + index,
-      name: typeof item.name === "string" && item.name.trim().length > 0 ? item.name.trim() : "Registry",
-      url: typeof item.url === "string" ? item.url : "",
-      icon: typeof item.icon === "string" && item.icon.trim().length > 0 ? item.icon : "🎁",
-    }));
-
-  return normalized.length > 0 ? normalized : DEFAULT_REGISTRY_LINKS;
-};
-
-const parsePlanningTasks = (rawValue: string | null): PlanningTask[] => {
-  if (!rawValue) return DEFAULT_PLANNING_TASKS;
-
-  try {
-    const parsedTasks = JSON.parse(rawValue);
-    if (!Array.isArray(parsedTasks)) return DEFAULT_PLANNING_TASKS;
-
-    const normalizedTasks = parsedTasks
-      .filter(
-        (task: any): task is PlanningTask =>
-          task && typeof task.id === "string" && typeof task.label === "string" && typeof task.completed === "boolean"
-      )
-      .map((task: any) => ({
-        id: task.id,
-        label: task.label,
-        completed: task.completed,
-        cost: Number.isFinite(Number(task.cost)) ? Number(task.cost) : undefined,
-        budgetKey: task.budgetKey && typeof task.budgetKey === "string" ? task.budgetKey : undefined,
-      }));
-
-    return normalizedTasks.length > 0 ? normalizedTasks : DEFAULT_PLANNING_TASKS;
-  } catch (error) {
-    console.error("[Wedding Planning] Failed to parse saved planning tasks", error);
-    return DEFAULT_PLANNING_TASKS;
-  }
-};
-
-const normalizeBudgetAllocations = (input: any): BudgetAllocation[] => {
-  if (!Array.isArray(input)) return DEFAULT_BUDGET_ALLOCATIONS;
-
-  const allowed = new Set(DEFAULT_BUDGET_ALLOCATIONS.map((a) => a.key));
-  const incomingByKey = new Map<string, { category: string; percentage: number }>();
-
-  for (const item of input) {
-    if (!item || typeof item !== "object") continue;
-    const key = String(item.key || "");
-    if (!allowed.has(key as BudgetAllocation["key"])) continue;
-
-    const defaultItem = DEFAULT_BUDGET_ALLOCATIONS.find((a) => a.key === key);
-    if (!defaultItem) continue;
-
-    incomingByKey.set(key, {
-      category: typeof item.category === "string" && item.category.trim().length > 0 ? item.category.trim() : defaultItem.category,
-      percentage: Math.max(0, Math.min(100, Math.round(Number(item.percentage) || 0))),
-    });
-  }
-
-  return DEFAULT_BUDGET_ALLOCATIONS.map((defaultItem) => {
-    const incoming = incomingByKey.get(defaultItem.key);
-    return incoming ? { ...defaultItem, category: incoming.category, percentage: incoming.percentage } : defaultItem;
-  });
-};
-
-// =========================================================
-// MEMOIZED VENDOR CARD
-// =========================================================
-
-interface VendorCardProps {
-  vendor: Vendor;
-  isSaved: boolean;
-  isQuoteRequested: boolean;
-  onToggleSave: (id: number) => void;
-  onRequestQuote: (id: number) => void;
-}
-
-const VendorCard = memo(
-  ({ vendor, isSaved, isQuoteRequested, onToggleSave, onRequestQuote }: VendorCardProps) => {
-    return (
-      <Card className="overflow-hidden hover:shadow-lg transition-shadow">
-        <div className="relative">
-          <img
-            src={vendor.image}
-            alt={vendor.name}
-            className="w-full h-40 md:h-48 object-cover"
-            loading="lazy"
-            decoding="async"
-            fetchPriority="low"
-            crossOrigin="anonymous"
-            referrerPolicy="no-referrer"
-            style={{ contentVisibility: "auto" }}
-          />
-          {(vendor as any).sponsored && (
-            <Badge className="absolute top-2 left-2 bg-gradient-to-r from-yellow-500 to-orange-500 text-xs">
-              <TrendingUp className="w-3 h-3 mr-1 text-white" />
-              <span className="hidden sm:inline">Sponsored</span>
-            </Badge>
-          )}
-          {(vendor as any).featured && !(vendor as any).sponsored && (
-            <Badge className="absolute top-2 left-2 bg-gradient-to-r from-pink-600 to-purple-600 text-xs">
-              <Sparkles className="w-3 h-3 mr-1 text-white" />
-              <span className="hidden sm:inline">Featured</span>
-            </Badge>
-          )}
-          <Button
-            size="sm"
-            variant="secondary"
-            className="absolute top-2 right-2 rounded-full p-1.5 md:p-2"
-            onClick={() => onToggleSave(vendor.id)}
-          >
-            <Bookmark className={`w-3 h-3 md:w-4 md:h-4 ${isSaved ? "fill-current" : ""}`} />
-          </Button>
-
-          <Badge
-            className={`absolute bottom-2 left-2 text-xs ${
-              (vendor as any).availability === "Available"
-                ? "bg-green-500"
-                : (vendor as any).availability === "Limited"
-                ? "bg-yellow-500"
-                : "bg-red-500"
-            }`}
-          >
-            {(vendor as any).availability}
-          </Badge>
-        </div>
-
-        <CardContent className="p-3 md:p-4">
-          <div className="mb-2">
-            <h3 className="font-semibold text-base md:text-lg flex items-center gap-1">
-              {vendor.name}
-              {(vendor as any).verified && <Shield className="w-3 h-3 md:w-4 md:h-4 text-blue-500" />}
-            </h3>
-            <p className="text-xs md:text-sm text-muted-foreground line-clamp-2">{(vendor as any).description}</p>
-          </div>
-
-          <div className="flex items-center gap-3 md:gap-4 mb-2 md:mb-3">
-            <div className="flex items-center gap-1">
-              <Star className="w-3 h-3 md:w-4 md:h-4 fill-yellow-400 text-yellow-400" />
-              <span className="font-semibold text-sm md:text-base">{vendor.rating}</span>
-              <span className="text-xs md:text-sm text-muted-foreground">({vendor.reviews})</span>
-            </div>
-            <span className="text-xs md:text-sm font-medium">{vendor.priceRange}</span>
-          </div>
-
-          {(vendor as any).amenities && (
-            <div className="flex flex-wrap gap-1 mb-2 md:mb-3">
-              {(vendor as any).amenities.slice(0, 3).map((amenity: string) => (
-                <Badge key={amenity} variant="secondary" className="text-[10px] md:text-xs">
-                  {amenity}
-                </Badge>
-              ))}
-              {(vendor as any).amenities.length > 3 && (
-                <Badge variant="secondary" className="text-[10px] md:text-xs">
-                  +{(vendor as any).amenities.length - 3}
-                </Badge>
-              )}
-            </div>
-          )}
-
-          {(vendor as any).viewsToday && (
-            <Alert className="mb-2 md:mb-3 p-2">
-              <AlertCircle className="h-3 w-3" />
-              <AlertDescription className="text-[10px] md:text-xs">{(vendor as any).viewsToday} couples viewed today</AlertDescription>
-            </Alert>
-          )}
-
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-3 border-t">
-            <div className="flex items-center gap-1 text-[10px] md:text-xs text-muted-foreground">
-              <Clock className="w-3 h-3 text-amber-500" />
-              <span className="hidden sm:inline">Responds in {(vendor as any).responseTime}</span>
-              <span className="sm:hidden">{(vendor as any).responseTime}</span>
-            </div>
-            <div className="flex gap-2 w-full sm:w-auto">
-              {isQuoteRequested ? (
-                <Badge variant="secondary" className="text-[10px] md:text-xs">
-                  Quote Requested
-                </Badge>
-              ) : (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => onRequestQuote(vendor.id)} className="flex-1 sm:flex-none text-xs">
-                    <span className="hidden sm:inline">Get Quote</span>
-                    <span className="sm:hidden">Quote</span>
-                  </Button>
-                  <Link href="/catering/wedding-map" className="flex-1 sm:flex-none">
-                    <Button size="sm" className="bg-gradient-to-r from-pink-600 to-purple-600 w-full text-xs">
-                      <span className="hidden sm:inline">View Map</span>
-                      <span className="sm:hidden">Map</span>
-                    </Button>
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  },
-  (prevProps, nextProps) =>
-    prevProps.vendor.id === nextProps.vendor.id &&
-    prevProps.isSaved === nextProps.isSaved &&
-    prevProps.isQuoteRequested === nextProps.isQuoteRequested
-);
-
-VendorCard.displayName = "VendorCard";
-
-export type WeddingPlanningView = "hub" | "vendors" | "budget" | "checklist" | "registry" | "calendar" | "invitations";
+import {
+  DEFAULT_BUDGET_ALLOCATIONS,
+  DEFAULT_PLANNING_TASKS,
+  DEFAULT_REGISTRY_LINKS,
+  BudgetAllocation,
+  inferBudgetKeyFromTask,
+  normalizeRegistryLinks,
+  PlanningInsightAction,
+  PlanningInsightTip,
+  PlanningTask,
+  RegistryLink,
+  WeddingPlanningView,
+  filterVendorsByLocation,
+} from "@/pages/services/lib/wedding-planning-core";
+import {
+  useBudgetSettingsPersistence,
+  useInsightsPersistence,
+  usePlanningTasksPersistence,
+  useRegistryLinksPersistence,
+} from "@/pages/services/wedding-planning/hooks/useWeddingPlanningPersistence";
+import { WeddingPlanningBudgetSection } from "@/pages/services/wedding-planning/components/WeddingPlanningBudgetSection";
+import { WeddingPlanningInsightsSection } from "@/pages/services/wedding-planning/components/WeddingPlanningInsightsSection";
+import { WeddingPlanningRegistrySection } from "@/pages/services/wedding-planning/components/WeddingPlanningRegistrySection";
+import { WeddingPlanningTasksSection } from "@/pages/services/wedding-planning/components/WeddingPlanningTasksSection";
+import { WeddingPlanningVendorFilters } from "@/pages/services/wedding-planning/components/WeddingPlanningVendorFilters";
+import { WeddingPlanningVendorGrid } from "@/pages/services/wedding-planning/components/WeddingPlanningVendorGrid";
+import { WeddingPlanningBudgetReportDialog } from "@/pages/services/wedding-planning/components/WeddingPlanningBudgetReportDialog";
+import { WeddingPlanningVendorQuoteDialog } from "@/pages/services/wedding-planning/components/WeddingPlanningVendorQuoteDialog";
+import { WeddingPlanningCalendarSection } from "@/pages/services/wedding-planning/components/WeddingPlanningCalendarSection";
+import { WeddingPlanningInvitationsSection } from "@/pages/services/wedding-planning/components/WeddingPlanningInvitationsSection";
+import { WeddingPlanningEventDetailsEditor } from "@/pages/services/wedding-planning/components/WeddingPlanningEventDetailsEditor";
+import { WeddingPlanningInvitationPreview } from "@/pages/services/wedding-planning/components/WeddingPlanningInvitationPreview";
+import { WeddingPlanningVendorPromoCard } from "@/pages/services/wedding-planning/components/WeddingPlanningVendorPromoCard";
+import { WeddingPlanningVendorCtaSection } from "@/pages/services/wedding-planning/components/WeddingPlanningVendorCtaSection";
+import { usePublishedVendors } from "@/pages/services/lib/use-published-vendors";
 
 export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlanningView } = {}) {
   const { toast } = useToast();
@@ -531,10 +81,20 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
   const isGoogleMapsLoaded = useGoogleMaps();
 
   // Get user context and check subscription status
-  const { user, updateUser } = useUser();
-  const currentTier = user?.subscriptionTier || "free";
-  const isPremium = currentTier === "premium" || currentTier === "elite";
-  const isElite = currentTier === "elite";
+  const { user } = useUser();
+  const { subscription, subscriptionError, subscriptionLoading, retrySubscription, selectPlan } = useWeddingSubscription(user?.id);
+  const currentTier = subscription?.currentTier;
+  const isPremium = subscription?.status === "active" && (currentTier === "premium" || currentTier === "elite");
+  const isElite = isPremium && currentTier === "elite";
+
+  useEffect(() => {
+    const onInsightsSaveError = (event: Event) => {
+      const message = (event as CustomEvent<string>).detail || "Changes could not be saved.";
+      toast({ title: "Wedding notes not saved", description: message, variant: "destructive" });
+    };
+    window.addEventListener("wedding-insights-save-error", onInsightsSaveError);
+    return () => window.removeEventListener("wedding-insights-save-error", onInsightsSaveError);
+  }, [toast]);
 
   // Simulated dynamic savings data (replace with a real API call if needed)
   const dynamicSavings = 4200;
@@ -640,219 +200,42 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
   const vendorLocationRef = useRef<HTMLInputElement>(null);
   const vendorLocationAutocompleteRef = useRef<any>(null);
 
-  // Trial selector modal - only show once if user is on free tier
-  const [showTrialSelector, setShowTrialSelector] = useState(() => currentTier === "free");
-
-  // Hide selector + trial banner if user already has premium/elite tier
+  // No automatic promotion: only accounts without a persisted selection see onboarding.
+  const [trialSelectorRequested, setTrialSelectorRequested] = useState(false);
+  const showTrialSelector = subscription?.onboardingCompleted === false || (trialSelectorRequested && subscription?.trial?.eligible === true);
   useEffect(() => {
-    if (currentTier === "premium" || currentTier === "elite") {
-      setShowTrialSelector(false);
-      setShowTrialBanner(false);
-    }
-  }, [currentTier]);
+    if (isPremium) setShowTrialBanner(false);
+  }, [isPremium]);
 
-  // Load + persist wedding planning checklist (DB-first for signed-in users)
-  const savePlanningTasksTimeoutRef = useRef<number | null>(null);
+  usePlanningTasksPersistence({
+    userId: user?.id,
+    planningTasks,
+    hasLoadedPlanningTasks,
+    setPlanningTasks,
+    setHasLoadedPlanningTasks,
+  });
 
-  useEffect(() => {
-    let cancelled = false;
+  useBudgetSettingsPersistence({
+    userId: user?.id,
+    budgetRange,
+    guestCount,
+    budgetAllocations,
+    hasLoadedBudgetSettings,
+    setBudgetRange,
+    setGuestCount,
+    setBudgetAllocations,
+    setHasLoadedBudgetSettings,
+  });
 
-    const loadPlanningTasks = async () => {
-      setHasLoadedPlanningTasks(false);
-      // Logged-out guests: no persistence (in-memory only).
-      if (!user?.id) {
-        if (!cancelled) {
-          setPlanningTasks(DEFAULT_PLANNING_TASKS);
-          setHasLoadedPlanningTasks(true);
-        }
-        return;
-      }
-
-      // Signed-in users: try DB first.
-      try {
-        const resp = await fetch("/api/wedding/planning-tasks", { credentials: "include" });
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data?.ok && Array.isArray(data.tasks) && data.tasks.length > 0) {
-            if (!cancelled) {
-              setPlanningTasks(data.tasks);
-              setHasLoadedPlanningTasks(true);
-            }
-            return;
-          }
-        }
-      } catch (error) {
-        console.error("[Wedding Planning] Failed to fetch planning tasks from DB:", error);
-      }
-      // If DB fetch fails or returns nothing, fall back to defaults.
-      if (!cancelled) {
-        setPlanningTasks(DEFAULT_PLANNING_TASKS);
-        setHasLoadedPlanningTasks(true);
-      }
-    };
-
-    loadPlanningTasks();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!hasLoadedPlanningTasks) return;
-
-    // If signed in, sync to DB (debounced).
-    if (!user?.id) return;
-
-    if (savePlanningTasksTimeoutRef.current) {
-      window.clearTimeout(savePlanningTasksTimeoutRef.current);
-    }
-
-    savePlanningTasksTimeoutRef.current = window.setTimeout(async () => {
-      try {
-        await fetch("/api/wedding/planning-tasks", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tasks: planningTasks }),
-        });
-      } catch (error) {
-        console.error("[Wedding Planning] Failed to save planning tasks to DB:", error);
-      }
-    }, 400);
-  }, [planningTasks, user?.id, hasLoadedPlanningTasks]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadBudgetSettings = async () => {
-      setHasLoadedBudgetSettings(false);
-      if (!user?.id) {
-        if (!cancelled) {
-          setBudgetRange([5000, 50000]);
-          setGuestCount([100]);
-          setBudgetAllocations(DEFAULT_BUDGET_ALLOCATIONS);
-          setHasLoadedBudgetSettings(true);
-        }
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/wedding/budget-settings", { credentials: "include" });
-        if (response.ok) {
-          const data = await response.json();
-          const settings = data?.settings;
-          if (settings && !cancelled) {
-            setBudgetRange([
-              Math.max(5000, Math.min(100000, Math.round(Number(settings.budgetMin) || 5000))),
-              Math.max(5000, Math.min(100000, Math.round(Number(settings.budgetMax) || 50000))),
-            ]);
-            setGuestCount([Math.max(1, Math.min(2000, Math.round(Number(settings.guestCount) || 100)))]);
-            setBudgetAllocations(normalizeBudgetAllocations(settings.allocations));
-          }
-        }
-      } catch (error) {
-        console.error("[Wedding Planning] Failed to fetch budget settings:", error);
-      }
-
-      if (!cancelled) setHasLoadedBudgetSettings(true);
-    };
-
-    loadBudgetSettings();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!hasLoadedBudgetSettings) return;
-
-    const [budgetMin, budgetMax] = budgetRange;
-    const payload = {
-      budgetMin,
-      budgetMax,
-      guestCount: guestCount[0],
-      allocations: budgetAllocations.map((a) => ({ key: a.key, label: a.category, percentage: a.percentage })),
-    };
-
-    if (!user?.id) return;
-
-    const timeout = window.setTimeout(async () => {
-      try {
-        await fetch("/api/wedding/budget-settings", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      } catch (error) {
-        console.error("[Wedding Planning] Failed to save budget settings:", error);
-      }
-    }, 400);
-
-    return () => window.clearTimeout(timeout);
-  }, [budgetRange, guestCount, budgetAllocations, user?.id, hasLoadedBudgetSettings]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadRegistryLinks = async () => {
-      setHasLoadedRegistryLinks(false);
-
-      if (!user?.id) {
-        if (!cancelled) {
-          setRegistryLinks(DEFAULT_REGISTRY_LINKS);
-          setRegistryDraft(DEFAULT_REGISTRY_LINKS);
-          setHasLoadedRegistryLinks(true);
-        }
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/wedding/registry-links", { credentials: "include" });
-        if (response.ok) {
-          const data = await response.json();
-          const fromServer =
-            data?.ok && Array.isArray(data.registryLinks) ? normalizeRegistryLinks(data.registryLinks) : null;
-
-          if (!cancelled) {
-            if (fromServer && fromServer.length > 0) {
-              setRegistryLinks(fromServer);
-              setRegistryDraft(fromServer);
-            } else {
-              setRegistryLinks(DEFAULT_REGISTRY_LINKS);
-              setRegistryDraft(DEFAULT_REGISTRY_LINKS);
-            }
-          }
-        } else if (!cancelled) {
-          setRegistryLinks(DEFAULT_REGISTRY_LINKS);
-          setRegistryDraft(DEFAULT_REGISTRY_LINKS);
-        }
-      } catch (error) {
-        console.error("[Wedding Planning] Failed to load registry links:", error);
-        if (!cancelled) {
-          setRegistryLinks(DEFAULT_REGISTRY_LINKS);
-          setRegistryDraft(DEFAULT_REGISTRY_LINKS);
-        }
-      } finally {
-        if (!cancelled) setHasLoadedRegistryLinks(true);
-      }
-    };
-
-    loadRegistryLinks();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!hasLoadedRegistryLinks) return;
-    if (!isEditingRegistryLinks) {
-      setRegistryDraft(registryLinks);
-    }
-  }, [registryLinks, hasLoadedRegistryLinks, isEditingRegistryLinks]);
+  useRegistryLinksPersistence({
+    userId: user?.id,
+    registryLinks,
+    hasLoadedRegistryLinks,
+    isEditingRegistryLinks,
+    setRegistryLinks,
+    setRegistryDraft,
+    setHasLoadedRegistryLinks,
+  });
 
   // Load guest list and wedding details from backend on mount
   useEffect(() => {
@@ -1033,12 +416,7 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
     }
   }, [isGoogleMapsLoaded, isPremium, useSameLocation]);
 
-  const handleStartTrial = () => {
-    setShowTrialBanner(false);
-    toast({
-      description: "🎉 All wedding planning features are completely free! Enjoy unlimited access.",
-    });
-  };
+  const handleStartTrial = () => setTrialSelectorRequested(true);
 
   const budgetBreakdown = useMemo(
     () =>
@@ -1084,9 +462,15 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
     });
   }, []);
 
-  const filteredVendors = useMemo(() => (selectedVendorType === "all" ? VENDORS : VENDORS.filter((v) => v.type === selectedVendorType)), [
-    selectedVendorType,
-  ]);
+  const { data: vendors = [] } = usePublishedVendors();
+  const filteredVendors = useMemo(
+    () =>
+      filterVendorsByLocation(
+        selectedVendorType === "all" ? vendors : vendors.filter((v) => v.type === selectedVendorType),
+        searchLocation
+      ),
+    [selectedVendorType, vendors, searchLocation]
+  );
 
   const toggleSaveVendor = useCallback((vendorId: number) => {
     setSavedVendors((prev) => {
@@ -1096,15 +480,25 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
     });
   }, []);
 
-  const requestQuote = useCallback((vendorId: number) => {
-    setRequestedQuotes((prev) => new Set(prev).add(vendorId));
-  }, []);
+  const requestQuote = useCallback(
+    (vendorId: number) => {
+      setQuoteVendorId(vendorId);
+      setQuoteForm((prev) => ({
+        ...prev,
+        eventDate: prev.eventDate || selectedDate || "",
+        guestCount: prev.guestCount || guestCount[0] || 0,
+        contactEmail: prev.contactEmail || user?.email || "",
+      }));
+      setIsQuoteDialogOpen(true);
+    },
+    [selectedDate, guestCount, user?.email]
+  );
 
 
   const quoteVendor = useMemo(() => {
     if (!quoteVendorId) return null;
-    return VENDORS.find((v) => v.id === quoteVendorId) || null;
-  }, [quoteVendorId]);
+    return vendors.find((v) => v.id === quoteVendorId) || null;
+  }, [quoteVendorId, vendors]);
 
   // Load existing quote requests so "Quote Requested" persists across refresh/devices
   useEffect(() => {
@@ -1156,7 +550,11 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
         credentials: "include",
         body: JSON.stringify({
           vendorId: quoteVendorId,
+          vendorType: quoteVendor?.type,
+          vendorName: quoteVendor?.name,
+          // Keep legacy key and include active backend key for compatibility.
           eventDate: quoteForm.eventDate,
+          weddingDate: quoteForm.eventDate,
           guestCount: quoteForm.guestCount,
           contactEmail: quoteForm.contactEmail,
           message: quoteForm.message,
@@ -1168,13 +566,23 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
         throw new Error(err?.message || "Failed to request quote");
       }
 
+      const data = await res.json().catch(() => ({}));
       setRequestedQuotes((prev) => new Set<number>(prev).add(quoteVendorId));
       setIsQuoteDialogOpen(false);
 
-      toast({
-        title: "Quote requested",
-        description: "We sent your request. The vendor will contact you soon.",
-      });
+      const vendorLabel = data?.vendorName || quoteVendor?.name || "the vendor";
+      if (data?.delivered) {
+        toast({
+          title: "Quote request sent",
+          description: `We emailed ${vendorLabel} your request. They'll reply to ${quoteForm.contactEmail || "your email"}.`,
+        });
+      } else {
+        toast({
+          title: "Request saved, not delivered",
+          description: `We couldn't reach ${vendorLabel} by email right now. Please contact them through their website or Instagram.`,
+          variant: "destructive",
+        });
+      }
     } catch (e: any) {
       toast({
         title: "Quote request failed",
@@ -1182,7 +590,7 @@ export function WeddingPlanningWorkspace({ mode = "hub" }: { mode?: WeddingPlann
         variant: "destructive",
       });
     }
-  }, [quoteVendorId, quoteForm, toast]);
+  }, [quoteVendorId, quoteForm, quoteVendor, toast]);
 
   const completedTasks = useMemo(() => planningTasks.filter((task) => task.completed).length, [planningTasks]);
   const planningProgress = planningTasks.length === 0 ? 0 : Math.round((completedTasks / planningTasks.length) * 100);
@@ -1232,72 +640,16 @@ const [newCustomTipTitle, setNewCustomTipTitle] = useState("");
 const [newCustomTipDetail, setNewCustomTipDetail] = useState("");
 const [newCustomActionLabel, setNewCustomActionLabel] = useState("");
 
-useEffect(() => {
-  // Custom tips/actions live in the database for logged-in users.
-  // If the user is not logged in, we keep them in-memory (page-only).
-  if (!user?.id) {
-    setHasLoadedInsights(true);
-    return;
-  }
-
-  let cancelled = false;
-
-  (async () => {
-    try {
-      const res = await fetch("/api/wedding/insights", { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to load insights");
-      const data = await res.json();
-
-      const tips = Array.isArray(data?.tips) ? (data.tips as PlanningInsightTip[]) : [];
-      const actions = Array.isArray(data?.actions) ? (data.actions as PlanningInsightAction[]) : [];
-
-      if (!cancelled) {
-        setCustomTips(
-          tips
-            .filter((t) => t && typeof t.id === "string" && typeof t.title === "string" && typeof t.detail === "string")
-            .slice(0, 25)
-        );
-        setCustomActions(
-          actions
-            .filter((a) => a && typeof a.id === "string" && typeof a.label === "string")
-            .map((a) => ({ ...a, done: !!(a as any).done }))
-            .slice(0, 25)
-        );
-      }
-    } catch (e) {
-      if (!cancelled) {
-        setCustomTips([]);
-        setCustomActions([]);
-      }
-    } finally {
-      if (!cancelled) setHasLoadedInsights(true);
-    }
-  })();
-
-  return () => {
-    cancelled = true;
-  };
-}, [user?.id]);
-
-useEffect(() => {
-  // Save with a small debounce so edits don't spam the API.
-  if (!user?.id || !hasLoadedInsights) return;
-
-  const timeout = window.setTimeout(async () => {
-    try {
-      await fetch("/api/wedding/insights", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ tips: customTips, actions: customActions }),
-      });
-    } catch (e) {
-      console.error("[Wedding Planning] save insights failed:", e);
-    }
-  }, 800);
-
-  return () => window.clearTimeout(timeout);
-}, [customTips, customActions, user?.id, hasLoadedInsights]);
+useInsightsPersistence({
+  userId: user?.id,
+  canSaveInsights: isElite,
+  customTips,
+  customActions,
+  hasLoadedInsights,
+  setCustomTips,
+  setCustomActions,
+  setHasLoadedInsights,
+});
 
 const addCustomAction = useCallback(() => {
   const label = newCustomActionLabel.trim();
@@ -1845,6 +1197,10 @@ const displaySmartTips = useMemo(() => {
   }, [progressEditorTasks, toast]);
 
   const addGuest = useCallback(async () => {
+    if (!isPremium || (!isElite && guestList.length >= 150)) {
+      toast({ title: "Wedding Plan Limit", description: !isPremium ? "Premium or Elite access is required to add guests. Your saved guests are preserved." : "Premium supports 150 guests. Elite supports unlimited guests. Your saved guests are preserved.", variant: "destructive" });
+      return;
+    }
     if (newGuestName && newGuestEmail) {
       const plusOneAllowed = newGuestPlusOneAllowed || !!newGuestPartner;
 
@@ -1884,7 +1240,7 @@ const displaySmartTips = useMemo(() => {
         description: `${guestDisplayName} has been added to your guest list.`,
       });
     }
-  }, [newGuestName, newGuestEmail, newGuestPartner, newGuestPlusOneAllowed, user?.id, toast]);
+  }, [newGuestName, newGuestEmail, newGuestPartner, newGuestPlusOneAllowed, user?.id, toast, isPremium, isElite, guestList.length]);
 
   const removeGuest = useCallback(
     async (guestId: number | string) => {
@@ -2003,8 +1359,8 @@ const displaySmartTips = useMemo(() => {
           const errorMessages = data.errors.map((err: any) => `${err.email}: ${err.error}`).join("\n");
 
           toast({
-            title: data.sent > 0 ? "Partial Success" : "Failed to Send Invitations",
-            description: `${data.sent} of ${data.total} invitations sent successfully.\n\nErrors:\n${errorMessages}`,
+            title: data.sent > 0 ? "Partial Success" : "Invitation Delivery Issues",
+            description: `${data.sent} of ${data.total} invitations confirmed sent.\n\nDetails:\n${errorMessages}`,
             variant: data.sent > 0 ? "default" : "destructive",
           });
         } else {
@@ -2184,6 +1540,7 @@ const displaySmartTips = useMemo(() => {
       receptionTotal,
       declined,
       pending,
+      responded: acceptedBoth + ceremonyOnly + receptionOnly + declined,
       total: guestList.length,
     };
   }, [guestList]);
@@ -2303,10 +1660,15 @@ const displaySmartTips = useMemo(() => {
     setIsBudgetReportOpen(true);
   }, []);
 
+  const setIsCalendarAddOpen = useCallback((open: boolean) => {
+    if (!open) return;
+    window.location.href = "/services/wedding-planning/calendar";
+  }, []);
+
   const handleGoPremium = useCallback(() => {
     toast({
       title: "Upgrade to Premium",
-      description: "Redirecting to subscription page...",
+      description: "Paid upgrades will be available once verified billing is ready. Your saved content is preserved.",
     });
     setTimeout(() => {
       toast({
@@ -2331,63 +1693,32 @@ const displaySmartTips = useMemo(() => {
   }, [registryLinks]);
 
   const saveRegistryLinks = useCallback(async () => {
-    const saved = normalizeRegistryLinks(registryDraft);
-
-    // Update UI immediately (optimistic UI).
-    setRegistryLinks(saved);
-    setRegistryDraft(saved);
-    setIsEditingRegistryLinks(false);
-
-    // Guests: no persistence (in-memory only).
-    if (!user?.id) {
-      toast({
-        title: "Saved",
-        description: "Registry links updated for this session. Sign in to save across devices.",
-      });
+    if (!isPremium) {
+      toast({ title: "Premium required", description: "Existing registries can still be removed on Free; editing or adding requires Premium.", variant: "destructive" });
       return;
     }
-
-    // Signed-in users: save to DB so it works across devices.
+    const saved = normalizeRegistryLinks(registryDraft);
+    if (!user?.id) {
+      toast({ title: "Sign in required", description: "Sign in to save registry links.", variant: "destructive" });
+      return;
+    }
     try {
       const response = await fetch("/api/wedding/registry-links", {
-        method: "POST",
-        credentials: "include",
+        method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          registryLinks: saved.map((l) => ({ id: l.id, name: l.name, url: l.url, icon: l.icon })),
-        }),
+        body: JSON.stringify({ registryLinks: saved }),
       });
-
-      let data: any = null;
-      try {
-        data = await response.json();
-      } catch {}
-
-      if (!response.ok || !data?.ok) {
-        const msg = data?.error || response.statusText || "Failed to save registry links";
-        throw new Error(msg);
-      }
-
-      // Server may normalize/overwrite; trust DB copy for cross-device consistency.
-      if (Array.isArray(data.registryLinks)) {
-        const fromServer = normalizeRegistryLinks(data.registryLinks);
-        setRegistryLinks(fromServer);
-        setRegistryDraft(fromServer);
-      }
-
-      toast({
-        title: "Saved",
-        description: "Your registry links were saved to your account (works on all devices).",
-      });
-    } catch (error: any) {
-      console.error("[Wedding Planning] Failed to save registry links to DB:", error);
-      toast({
-        title: "Save Failed",
-        description: "Couldn't save registry links to your account. Please try again.",
-        variant: "destructive",
-      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Failed to save registry links");
+      const persisted = normalizeRegistryLinks(data.registryLinks);
+      setRegistryLinks(persisted);
+      setRegistryDraft(persisted);
+      setIsEditingRegistryLinks(false);
+      toast({ title: "Saved", description: "Registry links saved to your account." });
+    } catch (error) {
+      toast({ title: "Save Failed", description: error instanceof Error ? error.message : "Registry links could not be saved. Your draft is still available.", variant: "destructive" });
     }
-  }, [registryDraft, user?.id, toast]);
+  }, [registryDraft, user?.id, toast, isPremium]);
 
   // Backwards-compatible handler names (older JSX referenced these)
   const handleStartRegistryEdit = beginEditRegistryLinks;
@@ -2395,24 +1726,76 @@ const displaySmartTips = useMemo(() => {
   const handleSaveRegistryLinks = saveRegistryLinks;
 
   const handleAddRegistry = useCallback(() => {
+    if (!isPremium) {
+      toast({ title: "Premium required", description: "Upgrade to add or edit registry links.", variant: "destructive" });
+      return;
+    }
     const newRegistry = { id: Date.now(), name: "Custom Registry", url: "", icon: "🎁" };
     if (!isEditingRegistryLinks) {
       setRegistryDraft([...registryLinks, newRegistry]);
       setIsEditingRegistryLinks(true);
-    } else {
-      setRegistryDraft((prev) => [...prev, newRegistry]);
-    }
+    } else setRegistryDraft((prev) => [...prev, newRegistry]);
     toast({ title: "Registry Added", description: "Add your registry URL, then press Save." });
-  }, [isEditingRegistryLinks, registryLinks, toast]);
+  }, [isPremium, isEditingRegistryLinks, registryLinks, toast]);
 
-  const handleRemoveRegistry = useCallback(
-    (registryId: number) => {
+  // Each mounted account gets its own cancellable deletion queue. Never send
+  // queued requests using another user's session cookie after an account switch.
+  const registryDeleteQueue = useRef<{
+    ownerId: string | undefined;
+    active: boolean;
+    tail: Promise<void>;
+  }>({ ownerId: user?.id, active: true, tail: Promise.resolve() });
+  if (registryDeleteQueue.current.ownerId !== user?.id) {
+    registryDeleteQueue.current.active = false;
+    registryDeleteQueue.current = { ownerId: user?.id, active: true, tail: Promise.resolve() };
+  }
+  useEffect(() => {
+    // StrictMode replays effect setup after cleanup. Create a new queue each
+    // time rather than reviving an invalidated queue with pending operations.
+    const previous = registryDeleteQueue.current;
+    previous.active = false;
+    const queue = {
+      ownerId: user?.id,
+      active: true,
+      tail: Promise.resolve() as Promise<void>,
+    };
+    registryDeleteQueue.current = queue;
+    return () => { queue.active = false; };
+  }, [user?.id]);
+  const handleRemoveRegistry = useCallback((registryId: number) => {
+    if (isPremium) {
       setRegistryDraft((prev) => prev.filter((r) => r.id !== registryId));
-      toast({ title: "Registry Removed", description: "Registry removed (press Save to keep changes)." });
-    },
-    [toast]
-  );
-
+      toast({ title: "Registry Removed", description: "Press Save to keep changes." });
+      return;
+    }
+    const ownerId = user?.id;
+    if (!ownerId) {
+      toast({ title: "Sign in required", variant: "destructive" });
+      return;
+    }
+    const queue = registryDeleteQueue.current;
+    const remove = async () => {
+      // Cancel pending work when this component unmounts or the account changes.
+      if (!queue.active || queue.ownerId !== ownerId) return;
+      try {
+        const response = await fetch(`/api/wedding/registry-links/${encodeURIComponent(registryId)}`, {
+          method: "DELETE", credentials: "include",
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.ok) throw new Error(data?.error || "Could not remove registry link");
+        // Account changes must not apply a previous account's registry response.
+        if (!queue.active || queue.ownerId !== ownerId) return;
+        const saved = normalizeRegistryLinks(data.registryLinks);
+        setRegistryLinks(saved);
+        setRegistryDraft(saved);
+        toast({ title: "Registry Removed", description: "This link was removed from your public registry." });
+      } catch (error) {
+        if (queue.active && queue.ownerId === ownerId)
+          toast({ title: "Remove Failed", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" });
+      }
+    };
+    queue.tail = queue.tail.then(remove, remove);
+  }, [isPremium, user?.id, toast]);
   const handleShareRegistry = useCallback(
     (platform: string) => {
       const registrySlug = user?.username || user?.id || "my-registry";
@@ -2628,28 +2011,12 @@ const displaySmartTips = useMemo(() => {
     async (tier: "free" | "premium" | "elite") => {
       if (currentTier === "premium" || currentTier === "elite") {
         toast({ title: "Already Subscribed", description: "You already have an active subscription!" });
-        setShowTrialSelector(false);
         return;
       }
 
-      const plan = (couplePlans as any)[tier];
-
       try {
-        let subscriptionEndsAt: string | null = null;
-        if (tier !== "free" && plan?.trialDays) {
-          const endDate = new Date();
-          endDate.setDate(endDate.getDate() + plan.trialDays);
-          subscriptionEndsAt = endDate.toISOString();
-        }
-
-        await updateUser({
-          subscriptionTier: tier,
-          subscriptionStatus: "active" as any,
-          subscriptionEndsAt: subscriptionEndsAt as any,
-        });
-
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        setShowTrialSelector(false);
+        await selectPlan(tier);
+        setTrialSelectorRequested(false);
 
         if (tier === "free") {
           toast({
@@ -2658,100 +2025,22 @@ const displaySmartTips = useMemo(() => {
           });
         } else {
           toast({
-            title: `${plan.trialDays}-Day ${plan.name} Trial Started!`,
-            description: `Enjoy all ${plan.name} features for free. Features should unlock immediately!`,
+            title: "14-Day Wedding Trial Activated",
+            description: "No credit card required. No automatic charge at expiration. Your saved content is preserved.",
           });
         }
       } catch (error) {
         console.error("[Wedding Planning] Failed to update tier:", error);
         toast({
           title: "Update Failed",
-          description: "Failed to activate trial. Please try again or refresh the page.",
+          description: error instanceof Error ? error.message : "Failed to activate trial.",
           variant: "destructive",
         });
       }
     },
-    [updateUser, toast, currentTier]
+    [selectPlan, toast, currentTier]
   );
 
-
-  const InvitationPreview = () => {
-    try {
-      const styleTemplates = {
-        elegant: {
-          container: "bg-white font-serif border-double border-pink-200",
-          accent: "text-pink-500",
-          title: "font-light tracking-widest uppercase text-3xl",
-          button: "rounded-full border-pink-200",
-        },
-        rustic: {
-          container: "bg-orange-50 font-sans border-dashed border-amber-300",
-          accent: "text-amber-700",
-          title: "font-bold text-4xl italic text-amber-900",
-          button: "rounded-none border-amber-500 bg-amber-50",
-        },
-        modern: {
-          container: "bg-slate-900 text-white font-sans border-solid border-white/20",
-          accent: "text-cyan-400",
-          title: "font-black tracking-tighter text-5xl uppercase italic",
-          button: "rounded-md border-cyan-400 text-cyan-400 hover:bg-cyan-400/10",
-        },
-      };
-
-      const styles = (styleTemplates as any)[selectedTemplate] || styleTemplates.elegant;
-
-      return (
-        <div className={`p-8 rounded-lg text-center space-y-6 border-4 shadow-xl transition-all duration-500 ${styles.container}`}>
-          <div className="space-y-2">
-            <Sparkles className={`w-6 h-6 mx-auto ${styles.accent}`} />
-            <h2 className={styles.title}>
-              {partner1Name || "Partner 1"} <span className="text-xl block md:inline">&</span> {partner2Name || "Partner 2"}
-            </h2>
-            <div className={`h-px w-24 mx-auto opacity-50 ${selectedTemplate === "modern" ? "bg-cyan-400" : "bg-current"}`} />
-          </div>
-
-          <p className={`text-lg px-4 ${selectedTemplate === "modern" ? "text-slate-300" : "italic text-muted-foreground"}`}>
-            "{customMessage}"
-          </p>
-
-          <div className="space-y-6 py-4">
-            <div className="flex flex-col items-center">
-              <CalendarIcon className={`w-5 h-5 mb-1 ${styles.accent}`} />
-              <p className="font-semibold text-lg">{selectedDate || "Saturday, June 14th"}</p>
-              <p className="text-sm opacity-80">{weddingTime || "4:00 PM"}</p>
-            </div>
-
-            <div className="flex flex-col items-center">
-              <MapPin className={`w-5 h-5 mb-1 ${styles.accent}`} />
-              <p className="font-bold uppercase tracking-widest text-xs mb-1">The Ceremony</p>
-              <p className="text-sm max-w-xs">{weddingLocation || "The Grand Estate, Main Hall"}</p>
-            </div>
-
-            {!useSameLocation && receptionLocation ? (
-              <div className="flex flex-col items-center animate-in fade-in zoom-in duration-500 pt-4 border-t border-current/10">
-                <ChefHat className={`w-5 h-5 mb-1 ${styles.accent}`} />
-                <p className="font-bold uppercase tracking-widest text-xs mb-1">The Reception</p>
-                <p className="text-sm max-w-xs">{receptionLocation}</p>
-                {receptionTime && <p className="text-xs opacity-70 mt-1">Dinner served at {receptionTime}</p>}
-              </div>
-            ) : useSameLocation ? (
-              <div className="pt-4 border-t border-current/10">
-                <p className={`text-xs uppercase tracking-[0.2em] font-medium ${styles.accent}`}>Dinner & Dancing to follow at the same venue</p>
-              </div>
-            ) : null}
-          </div>
-
-          <Button variant="outline" className={`pointer-events-none px-10 ${styles.button}`}>
-            RSVP Online
-          </Button>
-        </div>
-      );
-    } catch (error) {
-      console.error("[InvitationPreview] Error rendering:", error);
-      toast({ title: "Debug Error", description: `Preview error: ${String(error)}`, variant: "destructive" });
-      return <div className="p-8 text-center text-red-500">Error rendering preview</div>;
-    }
-  };
 
   const sectionTitleMap: Record<WeddingPlanningView, string> = {
     hub: "Wedding Planning Hub",
@@ -2774,7 +2063,71 @@ const displaySmartTips = useMemo(() => {
   const showVendorCtaSection = mode === "hub" || mode === "vendors";
   return (
     <div className="max-w-7xl mx-auto px-3 md:px-4 py-4 md:py-8">
+      {subscription?.trial?.status === "active" && (
+        <div role="status" className="mb-4 rounded-lg border p-4">
+          {subscription.trial.tier === "elite" ? "Elite" : "Premium"} trial: {subscription.trial.remainingDays} day(s) remaining.
+          Ends {new Date(subscription.trial.expiresAt!).toLocaleString()}. No automatic charge at expiration.
+        </div>
+      )}
+      {(subscription?.trial?.status === "expired" || subscription?.trial?.status === "cancelled") && (
+        <div role="status" className="mb-4 rounded-lg border p-4">
+          Your trial has ended. Your saved content is preserved and no charge was made.
+          <Button variant="outline" onClick={handleGoPremium}>Upgrade Wedding Plan</Button>
+        </div>
+      )}
       <WeddingTrialSelector open={showTrialSelector} onSelect={handleTrialSelect} />
+      <WeddingSubscriptionStatus
+        loading={subscriptionLoading}
+        error={subscriptionError}
+        onRetry={retrySubscription}
+      />
+
+      {subscription && (
+        <Card className="mb-4 md:mb-6" data-testid="wedding-plan-controls">
+          <CardContent className="p-3 md:p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Wedding Planner Plan</p>
+                <p className="font-semibold">
+                  Current plan: {isElite ? "Elite" : isPremium ? "Premium" : "Free"}
+                </p>
+                {subscription.trial?.status === "active" && (
+                  <p className="text-sm text-muted-foreground">
+                    Your {subscription.trial.tier === "elite" ? "Elite" : "Premium"} trial is active
+                    {subscription.trial.expiresAt ? ` until ${new Date(subscription.trial.expiresAt).toLocaleDateString()}` : ""}.
+                    No automatic charge.
+                  </p>
+                )}
+                {subscription.trial?.eligible && !isPremium && (
+                  <p className="text-sm text-muted-foreground">
+                    One 14-day Premium or Elite trial is available without a credit card.
+                  </p>
+                )}
+                {!subscription.trial?.eligible && !isPremium && (
+                  <p className="text-sm text-muted-foreground">
+                    {subscription.trial?.status === "expired" || subscription.trial?.status === "cancelled"
+                      ? "Your introductory trial has already been used. Your saved wedding content remains available."
+                      : "Paid Premium and Elite upgrades will be available when billing launches."}
+                  </p>
+                )}
+              </div>
+              {subscription.trial?.eligible && !isPremium ? (
+                <Button onClick={handleStartTrial} data-testid="wedding-open-trial-selector">
+                  View Plans / Start Free Trial
+                </Button>
+              ) : !isPremium ? (
+                <Button variant="outline" onClick={handleGoPremium}>
+                  View Upgrade Options
+                </Button>
+              ) : (
+                <span className="text-sm text-muted-foreground">
+                  {subscription.trial?.status === "active" ? "Trial in progress" : "Plan active"}
+                </span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="mb-4 md:mb-6 border-dashed">
         <CardContent className="p-3 md:p-4">
@@ -2817,7 +2170,7 @@ const displaySmartTips = useMemo(() => {
         </CardContent>
       </Card>
 
-      {showTrialBanner && (
+      {showTrialBanner && subscription?.trial?.eligible && (
         <Card className="mb-4 md:mb-6 border-2 border-purple-500 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-950 dark:to-pink-950">
           <CardContent className="p-3 md:p-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -2869,76 +2222,7 @@ const displaySmartTips = useMemo(() => {
             </div>
 
             {/* Vendor CTA */}
-            <div className="w-full sm:w-[360px] md:w-[420px]">
-              <Card className="border-2 border-pink-200/70 dark:border-pink-900/50 bg-gradient-to-br from-pink-50 via-white to-purple-50 dark:from-pink-950/40 dark:via-background dark:to-purple-950/30 shadow-sm">
-                <CardContent className="p-4 md:p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge className="bg-gradient-to-r from-pink-600 to-purple-600 text-white border-0 text-[10px] md:text-xs">
-                          Vendors
-                        </Badge>
-                        <span className="text-[11px] md:text-xs text-muted-foreground">Get more bookings</span>
-                      </div>
-
-                      <h2 className="text-base md:text-lg font-extrabold leading-tight">
-                        List your business where couples are actively planning
-                      </h2>
-
-                      <p className="text-sm md:text-[15px] text-muted-foreground mt-2 leading-relaxed">
-                        Show up in search & on the vendor map, get direct leads, and respond faster with built-in messaging.
-                      </p>
-                    </div>
-
-                    <div className="flex-shrink-0 rounded-xl p-2 bg-white/60 dark:bg-black/20 border border-pink-200/50 dark:border-pink-900/40">
-                      <Building2 className="w-6 h-6 md:w-7 md:h-7 text-pink-700 dark:text-pink-300" />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 mt-3">
-                    <div className="rounded-lg border bg-background/70 p-2 text-center">
-                      <p className="text-xs font-semibold">More leads</p>
-                      <p className="text-[10px] text-muted-foreground">In search</p>
-                    </div>
-                    <div className="rounded-lg border bg-background/70 p-2 text-center">
-                      <p className="text-xs font-semibold">Direct chat</p>
-                      <p className="text-[10px] text-muted-foreground">Fast replies</p>
-                    </div>
-                    <div className="rounded-lg border bg-background/70 p-2 text-center">
-                      <p className="text-xs font-semibold">Boosted</p>
-                      <p className="text-[10px] text-muted-foreground">Feature options</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-col sm:flex-row gap-2">
-                    <div className="flex-1">
-                      <Link href="/services/vendor-listing">
-                        <Button size="lg" className="w-full bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-md hover:opacity-95">
-                          <Building2 className="w-4 h-4 mr-2 text-white" />
-                          List My Business
-                          <ArrowRight className="w-4 h-4 ml-2 text-white/90" />
-                        </Button>
-                      </Link>
-                    </div>
-                    <div className="sm:w-[160px]">
-                      <Link href="/services/vendor-listing">
-                        <Button
-                          variant="outline"
-                          size="lg"
-                          className="w-full border-pink-300 text-pink-700 hover:bg-pink-50 dark:border-pink-800 dark:text-pink-200 dark:hover:bg-pink-950/40"
-                        >
-                          Learn More
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-
-                  <p className="mt-3 text-[11px] md:text-xs text-muted-foreground">
-                    Free to start • Upgrade anytime for featured placement & a verified badge
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
+            <WeddingPlanningVendorPromoCard />
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2">
@@ -2963,760 +2247,79 @@ const displaySmartTips = useMemo(() => {
       </div>
 
         {showProgressSection && (
-        <>
-        {/* Progress */}
-        <Card className="mb-6">
-          <CardContent className="p-4 md:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-              <h3 className="font-semibold text-sm md:text-base">Your Wedding Planning Progress</h3>
-              <div className="flex items-center gap-2">
-                <span className="text-xs md:text-sm text-muted-foreground">
-                  {completedTasks} of {planningTasks.length} items completed
-                </span>
-                <Button variant="outline" size="sm" onClick={openProgressEditor}>
-                  Edit
-                </Button>
-              </div>
-            </div>
-
-            <Progress value={planningProgress} className="mb-4" />
-
-            <div className="grid grid-cols-4 md:grid-cols-7 gap-2 md:gap-3">
-              {planningTasks.map((task) => (
-                <div key={task.id} className="text-center">
-                  <div
-                    className={`w-7 h-7 md:w-8 md:h-8 mx-auto rounded-full flex items-center justify-center mb-1 ${
-                      task.completed ? "bg-green-500 text-white" : "bg-gray-200 text-gray-500"
-                    }`}
-                  >
-                    {task.completed && <span className="text-xs">✅</span>}
-                  </div>
-                  <span className="text-[10px] md:text-xs line-clamp-2">{task.label}</span>
-                </div>
-              ))}
-            </div>
-
-            <Dialog open={isProgressEditorOpen} onOpenChange={handleProgressEditorOpenChange}>
-              <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                  <DialogTitle>Edit Wedding Progress</DialogTitle>
-                </DialogHeader>
-
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_220px_140px_auto] gap-2">
-                    <Input
-                      value={newPlanningTaskLabel}
-                      onChange={(event) => setNewPlanningTaskLabel(event.target.value)}
-                      placeholder="Add a planning item (e.g. officiant, transportation)"
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          addEditorTask();
-                        }
-                      }}
-                    />
-                    <Select value={newPlanningTaskBudgetKey} onValueChange={(value) => setNewPlanningTaskBudgetKey(value as BudgetAllocation["key"])}>
-                      <SelectTrigger className="text-sm">
-                        <SelectValue placeholder="Category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {budgetAllocations.map((a) => (
-                          <SelectItem key={a.key} value={a.key}>
-                            {a.category}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      className="text-sm"
-                      placeholder="Cost (USD)"
-                      value={newPlanningTaskCost}
-                      onChange={(event) => setNewPlanningTaskCost(event.target.value)}
-                    />
-                    <Button variant="outline" onClick={addEditorTask} className="sm:w-auto">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Item
-                    </Button>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground">
-                    Optional: add a category + cost so it automatically rolls up into the Smart Budget sections.
-                  </p>
-
-                  <div className="max-h-[420px] overflow-y-auto space-y-2 pr-1">
-                    {progressEditorTasks.map((task) => (
-                      <div key={task.id} className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border bg-background p-2">
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
-                          <Button variant="outline" size="sm" className="shrink-0" onClick={() => toggleEditorTask(task.id)}>
-                            {task.completed ? "✅" : "⚪️"}
-                          </Button>
-                          <Input
-                            className="min-w-0"
-                            value={task.label}
-                            onChange={(event) => updateEditorTaskLabel(task.id, event.target.value)}
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2 sm:w-[360px]">
-                          <Select
-                            value={(task.budgetKey ?? inferBudgetKeyFromTask(task)) as BudgetAllocation["key"]}
-                            onValueChange={(value) => updateEditorTaskBudgetKey(task.id, value as BudgetAllocation["key"])}
-                          >
-                            <SelectTrigger className="text-sm">
-                              <SelectValue placeholder="Category" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {budgetAllocations.map((a) => (
-                                <SelectItem key={a.key} value={a.key}>
-                                  {a.category}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-
-                          <Input
-                            type="number"
-                            inputMode="numeric"
-                            className="text-sm"
-                            placeholder="Cost (USD)"
-                            value={typeof task.cost === "number" ? String(task.cost) : ""}
-                            onChange={(event) => updateEditorTaskCost(task.id, event.target.value)}
-                          />
-                        </div>
-
-                        <Button variant="ghost" size="sm" className="self-end sm:self-auto" onClick={() => removeEditorTask(task.id)}>
-                          <X className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex justify-end gap-2">
-                    <Button variant="outline" onClick={() => handleProgressEditorOpenChange(false)}>
-                      Cancel
-                    </Button>
-                    <Button onClick={savePlanningTasks}>Save</Button>
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
-          </CardContent>
-        </Card>
-        </>
+          <WeddingPlanningTasksSection
+            completedTasks={completedTasks}
+            planningTasks={planningTasks}
+            planningProgress={planningProgress}
+            openProgressEditor={openProgressEditor}
+            isProgressEditorOpen={isProgressEditorOpen}
+            handleProgressEditorOpenChange={handleProgressEditorOpenChange}
+            newPlanningTaskLabel={newPlanningTaskLabel}
+            setNewPlanningTaskLabel={setNewPlanningTaskLabel}
+            newPlanningTaskBudgetKey={newPlanningTaskBudgetKey}
+            setNewPlanningTaskBudgetKey={setNewPlanningTaskBudgetKey}
+            newPlanningTaskCost={newPlanningTaskCost}
+            setNewPlanningTaskCost={setNewPlanningTaskCost}
+            addEditorTask={addEditorTask}
+            budgetAllocations={budgetAllocations}
+            progressEditorTasks={progressEditorTasks}
+            toggleEditorTask={toggleEditorTask}
+            updateEditorTaskLabel={updateEditorTaskLabel}
+            updateEditorTaskBudgetKey={updateEditorTaskBudgetKey}
+            updateEditorTaskCost={updateEditorTaskCost}
+            removeEditorTask={removeEditorTask}
+            savePlanningTasks={savePlanningTasks}
+          />
         )}
 
         {showBudgetSection && (
-          <>
-          {showBudgetCalculator && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Smart Budget Calculator</CardTitle>
-              <CardDescription>Optimize your wedding budget across all vendor categories</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium">Total Budget</label>
-                  <div className="flex items-center gap-4 mt-2">
-                    <span className="text-2xl font-bold">${budgetRange[1].toLocaleString()}</span>
-                    <Slider value={budgetRange} onValueChange={handleBudgetRangeChange} max={100000} min={5000} step={1000} className="flex-1" />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 mt-6">
-                  {budgetBreakdown.map((item) => (
-                    <div key={item.key} className="p-3 bg-muted rounded-lg space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <item.icon className={`w-5 h-5 ${budgetIconTone(item.key)}`} />
-                          <div>
-                            <p className="font-medium">{item.category}</p>
-                            <p className="text-xs text-muted-foreground">{item.percentage}% of budget</p>
-                          </div>
-                        </div>
-                        <span className="font-semibold">${item.amount.toLocaleString()}</span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>${Math.round(Number(spendByCategory.get(item.key) || 0)).toLocaleString()} planned</span>
-                          <span>${Math.round(item.amount - Number(spendByCategory.get(item.key) || 0)).toLocaleString()} remaining</span>
-                        </div>
-                        <Progress
-                          value={
-                            item.amount <= 0
-                              ? 0
-                              : Math.max(0, Math.min(100, Math.round((Number(spendByCategory.get(item.key) || 0) / item.amount) * 100)))
-                          }
-                          className="h-2"
-                        />
-                      </div>
-
-                      {item.key !== "other" && (
-                        <Slider value={[item.percentage]} onValueChange={(value) => updateBudgetAllocation(item.key, value[0] ?? item.percentage)} max={100} min={0} step={1} />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <Alert>
-                  <Info className="h-4 w-4 text-purple-600" />
-                  <AlertDescription>
-                    Based on {guestCount[0]} guests. Catering typically represents the largest portion of your wedding budget.
-                  </AlertDescription>
-                </Alert>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Premium Budget Tool Section */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <Card>
-            <CardHeader>
-              <CardTitle>Your Current Budget</CardTitle>
-              <CardDescription>Target: ${budgetRange[1].toLocaleString()}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <Alert className={isOverBudget ? "border-red-300 bg-red-50 text-red-700" : "border-green-300 bg-green-50 text-green-700"}>
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription className="font-medium">
-                    {budgetStatusLabel}: ${Math.abs(budgetDelta).toLocaleString()}
-                  </AlertDescription>
-                </Alert>
-
-                <div className="space-y-2">
-                  <Progress value={budgetUsedPct} />
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>${totalSpent.toLocaleString()} planned</span>
-                    <span>{isOverBudget ? `${Math.abs(budgetDelta).toLocaleString()} over` : `${budgetDelta.toLocaleString()} remaining`}</span>
-                  </div>
-                </div>
-
-                <Slider value={budgetRange} onValueChange={handleBudgetRangeChange} max={100000} min={5000} step={1000} className="flex-1" />
-                <div className="flex justify-between text-sm text-muted-foreground">
-                  <span>${budgetRange[0].toLocaleString()}</span>
-                  <span>${budgetRange[1].toLocaleString()}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className={isElite ? "border-amber-500/50" : "border-gray-200"}>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className={isElite ? "text-amber-700" : "text-gray-500"}>{isElite ? "AI-Powered Budget Optimizer" : "Budget Optimization (Elite)"}</CardTitle>
-              {isElite ? <TrendingUp className="w-6 h-6 text-amber-600" /> : <Lock className="w-6 h-6 text-gray-400" />}
-            </CardHeader>
-            <CardContent>
-              {isElite ? (
-                <div className="space-y-3">
-                  <p className="text-4xl font-bold text-green-600">
-                    <DollarSign className="w-6 h-6 inline mr-1 text-green-600" />
-                    {dynamicSavings.toLocaleString()}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Projected savings by optimizing your venue and catering budget against similar couples in your area.
-                  </p>
-                  <Button size="sm" onClick={handleViewBudgetReport}>
-                    View Detailed Report
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-4xl font-bold text-gray-400">Locked</p>
-                  <p className="text-sm text-muted-foreground">
-                    Unlock the AI-Powered Budget Optimizer (Elite tier) to find an average of
-                    <span className="font-bold text-amber-600"> $4,200</span> in hidden savings based on your criteria and AI recommendations.
-                  </p>
-                  <Button size="sm" variant="outline" className="bg-amber-100 border-amber-300" onClick={handleGoPremium}>
-                    <TrendingUp className="w-4 h-4 mr-2 text-amber-600" />
-                    Upgrade to Elite
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-          </>
+          <WeddingPlanningBudgetSection
+            showBudgetCalculator={showBudgetCalculator}
+            budgetRange={budgetRange}
+            handleBudgetRangeChange={handleBudgetRangeChange}
+            budgetBreakdown={budgetBreakdown}
+            spendByCategory={spendByCategory}
+            updateBudgetAllocation={updateBudgetAllocation}
+            guestCount={guestCount}
+            isOverBudget={isOverBudget}
+            budgetStatusLabel={budgetStatusLabel}
+            budgetDelta={budgetDelta}
+            budgetUsedPct={budgetUsedPct}
+            totalSpent={totalSpent}
+            isElite={isElite}
+            dynamicSavings={dynamicSavings}
+            handleViewBudgetReport={handleViewBudgetReport}
+            handleGoPremium={handleGoPremium}
+          />
         )}
 
         {showRoadmapSection && (
-        <>
-        {/* Wedding 101: DIY tutorial */}
-        <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <div className="flex items-start gap-3">
-              <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shadow-sm flex-shrink-0">
-                <Info className="h-4 w-4 text-white" />
-              </div>
-              <div className="min-w-0">
-                <CardTitle className="text-lg font-bold">Wedding 101: DIY Planning Tutorial</CardTitle>
-                <CardDescription className="text-sm">
-                  A simple beginner-friendly roadmap you can follow while the smart planner tracks your real progress.
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ol className="list-decimal pl-5 space-y-3 text-sm leading-relaxed">
-              <li><span className="font-semibold">Set your vision + budget:</span> Align on style, rough guest count, and a budget range. Start broad, then tighten with real quotes.</li>
-              <li><span className="font-semibold">Build the guest list draft:</span> Create your A-list first, then expand if budget and venue capacity allow.</li>
-              <li><span className="font-semibold">Lock venue + date:</span> Venue and date decisions drive almost everything else (vendors, timing, logistics, travel).</li>
-              <li><span className="font-semibold">Book major vendors:</span> Prioritize catering, photography/video, music, and florals/decor based on your budget and guest count.</li>
-              <li><span className="font-semibold">Plan decor + rentals:</span> Decide what you can DIY vs. rent (linens, chairs, signage, centerpieces, arches).</li>
-              <li><span className="font-semibold">Handle attire + beauty:</span> Start dress/suit decisions early enough for alterations, fittings, and beauty trials.</li>
-              <li><span className="font-semibold">Food + cake decisions:</span> Tastings, menu choices, dietary needs, and dessert/cake planning should be scheduled early.</li>
-              <li><span className="font-semibold">Ceremony logistics:</span> Officiant, vows, marriage license requirements, and ceremony flow all need a small checklist.</li>
-              <li><span className="font-semibold">Build the timeline:</span> Add tastings, fittings, walkthroughs, rehearsal, payment deadlines, and day-of milestones to your calendar.</li>
-              <li><span className="font-semibold">Final confirmations:</span> Confirm RSVPs, vendor times, final payments, emergency kit items, and contact list.</li>
-            </ol>
-            <p className="mt-4 text-xs text-muted-foreground leading-relaxed">
-              Inspiration: common wedding-planning guidance used across major wedding resources and community planning advice.
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Smart Planning Roadmap */}
-        <Card className="mb-6">
-          <CardHeader className="pb-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-500 flex items-center justify-center shadow-sm flex-shrink-0">
-                  <Sparkles className="h-4 w-4 text-white" />
-                </div>
-                <div className="min-w-0">
-                  <CardTitle className="text-lg font-bold">Smart Planning Roadmap</CardTitle>
-                  <CardDescription className="text-sm leading-relaxed">
-                    This section auto-tracks your progress from your checklist, budget, calendar, quotes, and wedding details — and suggests what to do next.
-                  </CardDescription>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge className="bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100">
-                  Automated
-                </Badge>
-                {typeof daysUntilWedding === "number" && (
-                  <Badge variant="secondary" className="text-xs">
-                    {daysUntilWedding >= 0 ? `${daysUntilWedding} days to go` : `${Math.abs(daysUntilWedding)} days since date`}
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-5">
-            {/* Next best step hero */}
-            <div className={[
-              "rounded-2xl border p-4 md:p-5",
-              nextAutomatedStep ? "bg-purple-50/70 border-purple-200" : "bg-emerald-50 border-emerald-200",
-            ].join(" ")}>
-              {nextAutomatedStep ? (
-                <div className="space-y-3">
-                  <div className="flex items-start gap-3">
-                    <div className="h-9 w-9 rounded-xl bg-purple-600 flex items-center justify-center flex-shrink-0">
-                      <ArrowRight className="h-4 w-4 text-white" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs uppercase tracking-wide font-semibold text-purple-700">Your next best step</p>
-                      <p className="text-base md:text-lg font-semibold leading-snug whitespace-normal break-words">
-                        {nextAutomatedStep.label}
-                      </p>
-                      <p className="text-xs md:text-sm text-muted-foreground mt-1 leading-relaxed whitespace-normal break-words">
-                        {nextAutomatedStep.reason}
-                      </p>
-                      <p className="text-[11px] md:text-xs text-purple-700/90 mt-1 whitespace-normal break-words">
-                        {nextAutomatedStep.source}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {nextAutomatedStep.dueLabel && (
-                      <Badge className="bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100">
-                        {nextAutomatedStep.dueLabel}
-                      </Badge>
-                    )}
-
-                    {nextAutomatedStep.target === "checklist" && (
-                      <Button size="sm" variant="outline" onClick={openProgressEditor}>
-                        Open checklist editor
-                      </Button>
-                    )}
-                    {nextAutomatedStep.target === "budget" && (
-                      <Button size="sm" variant="outline" onClick={handleViewBudgetReport}>
-                        Open budget report
-                      </Button>
-                    )}
-                    {nextAutomatedStep.target === "calendar" && (
-                      <Button size="sm" variant="outline" onClick={() => setIsCalendarAddOpen(true)}>
-                        Add calendar event
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start gap-3">
-                  <div className="h-9 w-9 rounded-xl bg-emerald-600 flex items-center justify-center flex-shrink-0">
-                    <svg className="h-4 w-4 text-white" viewBox="0 0 16 16" fill="none">
-                      <path d="M3 8l3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-emerald-700">You’re in great shape</p>
-                    <p className="text-sm text-muted-foreground leading-relaxed">
-                      Your main roadmap items are complete. Use the checklist editor and calendar to keep fine details moving.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-              {/* Left: automated roadmap */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Automated Roadmap</p>
-                  <p className="text-xs text-muted-foreground">
-                    {automatedRoadmap.filter((s) => s.done).length}/{automatedRoadmap.length} complete
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  {automatedRoadmap.map((step) => {
-                    const isNext = !!nextAutomatedStep && nextAutomatedStep.id === step.id;
-                    return (
-                      <div
-                        key={step.id}
-                        className={[
-                          "rounded-xl border p-3 md:p-3.5 transition-colors",
-                          step.done
-                            ? "bg-emerald-50 border-emerald-200"
-                            : isNext
-                            ? "bg-purple-50 border-purple-300"
-                            : "bg-muted/30 border-transparent",
-                        ].join(" ")}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="mt-0.5 flex-shrink-0">
-                            {step.done ? (
-                              <div className="h-5 w-5 rounded-full bg-emerald-500 flex items-center justify-center">
-                                <svg className="h-3 w-3 text-white" viewBox="0 0 12 12" fill="none">
-                                  <path d="M2 6l2.4 2.4L10 2.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              </div>
-                            ) : isNext ? (
-                              <div className="h-5 w-5 rounded-full bg-purple-600 flex items-center justify-center">
-                                <ArrowRight className="h-3 w-3 text-white" />
-                              </div>
-                            ) : (
-                              <div className="h-5 w-5 rounded-full border-2 border-muted-foreground/30" />
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-start gap-2">
-                              <p
-                                className={[
-                                  "text-sm font-medium leading-relaxed min-w-0 whitespace-normal break-words",
-                                  step.done ? "text-muted-foreground line-through" : "text-foreground",
-                                ].join(" ")}
-                              >
-                                {step.label}
-                              </p>
-                              {step.dueLabel && !step.done && (
-                                <Badge variant="secondary" className="text-[10px] h-auto py-0.5 px-1.5">
-                                  {step.dueLabel}
-                                </Badge>
-                              )}
-                              {step.done && (
-                                <Badge className="bg-emerald-500 hover:bg-emerald-500 text-white text-[10px] h-auto py-0.5 px-1.5">
-                                  Done
-                                </Badge>
-                              )}
-                            </div>
-
-                            <p className="mt-1 text-xs text-muted-foreground leading-relaxed whitespace-normal break-words">
-                              {step.reason}
-                            </p>
-                            <p className="mt-1 text-[11px] text-muted-foreground/90 leading-relaxed whitespace-normal break-words">
-                              {step.source}
-                            </p>
-                            {isNext && !step.done && (
-                              <p className="mt-1 text-xs font-semibold text-purple-700">Do this next →</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right: tips + budget watch */}
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Smart Tips</p>
-                    <Badge variant="secondary" className="text-[10px]">Auto-generated</Badge>
-                  </div>
-
-                  {combinedInsightsTips.length === 0 ? (
-                    <div className="rounded-xl border border-dashed p-4 text-center">
-                      <Sparkles className="h-5 w-5 text-muted-foreground mx-auto mb-1.5" />
-                      <p className="text-xs text-muted-foreground">
-                        Add a wedding date, guest count, or quotes and this section will get smarter automatically.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {combinedInsightsTips.map((tip) => {
-                        const tone =
-                          tip.severity === "warning"
-                            ? "border-red-200 bg-red-50"
-                            : tip.severity === "watch"
-                            ? "border-amber-200 bg-amber-50"
-                            : "border-transparent bg-muted/30";
-
-                        return (
-                          <div key={tip.id} className={["rounded-xl border p-3", tone].join(" ")}>
-                            <div className="flex items-start gap-2.5">
-                              <div className={[
-                                "mt-0.5 h-6 w-6 rounded-lg flex items-center justify-center flex-shrink-0",
-                                tip.severity === "warning"
-                                  ? "bg-red-100 text-red-700"
-                                  : tip.severity === "watch"
-                                  ? "bg-amber-100 text-amber-700"
-                                  : "bg-purple-100 text-purple-700",
-                              ].join(" ")}>
-                                <Sparkles className="h-3.5 w-3.5" />
-                              </div>
-
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium leading-relaxed whitespace-normal break-words">{tip.title}</p>
-                                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed whitespace-normal break-words">
-                                  {tip.detail}
-                                </p>
-                                <p className="mt-1 text-[11px] text-muted-foreground/90 leading-relaxed whitespace-normal break-words">
-                                  {tip.source}
-                                </p>
-
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {tip.action === "budget" && (
-                                    <Button size="sm" variant="outline" onClick={handleViewBudgetReport}>
-                                      Open budget report
-                                    </Button>
-                                  )}
-                                  {tip.action === "checklist" && (
-                                    <Button size="sm" variant="outline" onClick={openProgressEditor}>
-                                      Open checklist
-                                    </Button>
-                                  )}
-                                  {tip.action === "calendar" && (
-                                    <Button size="sm" variant="outline" onClick={() => setIsCalendarAddOpen(true)}>
-                                      Add calendar milestone
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {totalBudget > 0 && (
-                  <div className="rounded-xl border p-3 md:p-4">
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <div className="flex items-center gap-2">
-                        <DollarSign className="h-4 w-4 text-muted-foreground" />
-                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Budget Watch</p>
-                      </div>
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={handleViewBudgetReport}>
-                        Full report
-                      </Button>
-                    </div>
-
-                    <div className="space-y-2">
-                      {topBudgetItems.map((b) => {
-                        const denom = Math.max(1, b.target || 1);
-                        const pct = Math.min(100, Math.round((Math.max(0, b.spent) / denom) * 100));
-                        const isOver = b.remaining < 0;
-
-                        return (
-                          <div
-                            key={b.key}
-                            className={[
-                              "rounded-lg border p-2.5",
-                              isOver ? "bg-red-50 border-red-200" : "bg-muted/30 border-transparent",
-                            ].join(" ")}
-                          >
-                            <div className="flex items-start justify-between gap-2 mb-1.5">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium whitespace-normal break-words">{b.category}</p>
-                                <p className="text-[11px] text-muted-foreground whitespace-normal break-words">
-                                  Spent ${Number(b.spent || 0).toLocaleString()} / target ${Number(b.target || 0).toLocaleString()}
-                                </p>
-                              </div>
-                              <span
-                                className={[
-                                  "text-xs font-semibold flex-shrink-0",
-                                  isOver ? "text-red-600" : "text-emerald-600",
-                                ].join(" ")}
-                              >
-                                {isOver
-                                  ? `$${Math.abs(Number(b.remaining || 0)).toLocaleString()} over`
-                                  : `$${Number(b.remaining || 0).toLocaleString()} left`}
-                              </span>
-                            </div>
-                            <Progress value={pct} className={["h-1.5", isOver ? "[&>div]:bg-red-500" : ""].join(" ")} />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Optional user notes/reminders (simple, no dialog) — hidden on hub to avoid visual clutter */}
-            {mode !== "hub" && <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 pt-1">
-              <div className="rounded-xl border p-3 md:p-4">
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Pinned Notes (Optional)</p>
-                    <p className="text-xs text-muted-foreground mt-1">Your own reminders — separate from the automated roadmap.</p>
-                  </div>
-                  <Badge variant="secondary" className="text-[10px]">Saved</Badge>
-                </div>
-
-                <div className="space-y-2 mb-3">
-                  <Input
-                    value={newCustomTipTitle}
-                    onChange={(e) => setNewCustomTipTitle(e.target.value)}
-                    placeholder="Short note title (e.g., Ask aunt about cake stand)"
-                  />
-                  <Textarea
-                    value={newCustomTipDetail}
-                    onChange={(e) => setNewCustomTipDetail(e.target.value)}
-                    placeholder="Optional details"
-                    rows={2}
-                  />
-                  <div className="flex justify-end">
-                    <Button size="sm" onClick={addCustomTip}>Pin note</Button>
-                  </div>
-                </div>
-
-                {customTips.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No pinned notes yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {customTips.map((tip) => (
-                      <div key={tip.id} className="rounded-lg border p-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium whitespace-normal break-words">
-                              {tip.title || "Pinned note"}
-                            </p>
-                            {tip.detail ? (
-                              <p className="mt-0.5 text-xs text-muted-foreground whitespace-normal break-words leading-relaxed">
-                                {tip.detail}
-                              </p>
-                            ) : null}
-                          </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 flex-shrink-0"
-                            onClick={() => removeCustomTip(tip.id)}
-                            aria-label="Remove pinned note"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-xl border p-3 md:p-4">
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Personal Reminders (Optional)</p>
-                    <p className="text-xs text-muted-foreground mt-1">Simple manual checklist items. These do not change auto progress.</p>
-                  </div>
-                  <Badge variant="secondary" className="text-[10px]">Saved</Badge>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2 mb-3">
-                  <Input
-                    value={newCustomActionLabel}
-                    onChange={(e) => setNewCustomActionLabel(e.target.value)}
-                    placeholder="Add a personal reminder"
-                    className="flex-1"
-                  />
-                  <Button size="sm" onClick={addCustomAction} className="sm:w-auto w-full">
-                    Add reminder
-                  </Button>
-                </div>
-
-                {customActions.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No personal reminders yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {customActions.map((a) => (
-                      <div key={a.id} className="rounded-lg border p-2.5">
-                        <div className="flex items-start gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleCustomActionDone(a.id)}
-                            className={[
-                              "mt-0.5 h-5 w-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors",
-                              a.done ? "bg-emerald-500 border-emerald-500 text-white" : "border-muted-foreground/30",
-                            ].join(" ")}
-                            aria-label={a.done ? "Mark reminder not done" : "Mark reminder done"}
-                          >
-                            {a.done ? (
-                              <svg className="h-3 w-3" viewBox="0 0 12 12" fill="none">
-                                <path d="M2 6l2.4 2.4L10 2.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            ) : null}
-                          </button>
-
-                          <div className="min-w-0 flex-1">
-                            <p className={["text-sm leading-relaxed whitespace-normal break-words", a.done ? "line-through text-muted-foreground" : ""].join(" ")}>
-                              {a.label}
-                            </p>
-                          </div>
-
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 flex-shrink-0"
-                            onClick={() => removeCustomAction(a.id)}
-                            aria-label="Remove personal reminder"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>}
-          </CardContent>
-        </Card>
-        </>
+          <WeddingPlanningInsightsSection
+            mode={mode}
+            canEditInsights={isElite}
+            daysUntilWedding={daysUntilWedding}
+            nextAutomatedStep={nextAutomatedStep}
+            openProgressEditor={openProgressEditor}
+            handleViewBudgetReport={handleViewBudgetReport}
+            setIsCalendarAddOpen={setIsCalendarAddOpen}
+            automatedRoadmap={automatedRoadmap}
+            combinedInsightsTips={combinedInsightsTips}
+            totalBudget={totalBudget}
+            topBudgetItems={topBudgetItems}
+            newCustomTipTitle={newCustomTipTitle}
+            setNewCustomTipTitle={setNewCustomTipTitle}
+            newCustomTipDetail={newCustomTipDetail}
+            setNewCustomTipDetail={setNewCustomTipDetail}
+            addCustomTip={addCustomTip}
+            customTips={customTips}
+            removeCustomTip={removeCustomTip}
+            newCustomActionLabel={newCustomActionLabel}
+            setNewCustomActionLabel={setNewCustomActionLabel}
+            addCustomAction={addCustomAction}
+            customActions={customActions}
+            toggleCustomActionDone={toggleCustomActionDone}
+            removeCustomAction={removeCustomAction}
+          />
         )}
 
         {showHubSummaryCards && (
@@ -3796,611 +2399,73 @@ const displaySmartTips = useMemo(() => {
 
         {showVendorsSection && (
         <>
-        {/* Filters */}
-        <Card className="mb-6">
-          <CardContent className="p-4 md:p-6">
-            
-<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shadow-sm">
-                    <CalendarIcon className="h-4 w-4 text-white" />
-                  </div>
-                  <label className="text-xs md:text-sm font-medium block">Event Date</label>
-                </div>
-                <Input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="w-full" />
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center shadow-sm">
-                    <Users className="h-4 w-4 text-white" />
-                  </div>
-                  <label className="text-xs md:text-sm font-medium block">Guest Count</label>
-                </div>
-                <Input
-                  type="number"
-                  value={guestCount[0]}
-                  onChange={(e) => setGuestCount([parseInt(e.target.value || "0", 10)])}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-purple-600 to-pink-500 flex items-center justify-center shadow-sm">
-                    <MapPin className="h-4 w-4 text-white" />
-                  </div>
-                  <label className="text-xs md:text-sm font-medium block">Location</label>
-                </div>
-                <Input
-                  ref={vendorLocationRef}
-                  placeholder="City, State (e.g., New York, NY)"
-                  value={searchLocation}
-                  onChange={(e) => setSearchLocation(e.target.value)}
-                  className="w-full"
-                />
-                <p className="mt-1 text-[10px] md:text-xs text-muted-foreground">
-                  Start typing any city/state in the US — this is no longer limited to a single state.
-                </p>
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-pink-600 to-rose-500 flex items-center justify-center shadow-sm">
-                    <Sparkles className="h-4 w-4 text-white" />
-                  </div>
-                  <label className="text-xs md:text-sm font-medium block">Style</label>
-                </div>
-                <Select>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wedding style" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="classic">Classic & Elegant</SelectItem>
-                    <SelectItem value="rustic">Rustic & Barn</SelectItem>
-                    <SelectItem value="modern">Modern & Chic</SelectItem>
-                    <SelectItem value="beach">Beach & Outdoor</SelectItem>
-                    <SelectItem value="vintage">Vintage</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-</div>
-          </CardContent>
-        </Card>
-
-      {/* Category buttons */}
-      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-6">
-        {VENDOR_CATEGORIES.map((category) => {
-          const Icon = category.icon as any;
-          const isSelected = selectedVendorType === category.value;
-          const count = category.value === "all" ? VENDORS.length : VENDORS.filter((v) => v.type === category.value).length;
-
-          return (
-            <Button
-              key={category.value}
-              variant={isSelected ? "default" : "outline"}
-              onClick={() => setSelectedVendorType(category.value)}
-              className="w-full flex items-center justify-center sm:justify-between px-2"
-              size="sm"
-            >
-              <div className="flex items-center gap-1 min-w-0">
-                <Icon className={`w-4 h-4 flex-shrink-0 ${isSelected ? "text-white" : vendorIconTone(category.value)}`} />
-                <span className="text-xs sm:text-sm hidden sm:inline truncate">{category.label}</span>
-              </div>
-              <Badge variant="secondary" className="text-xs hidden sm:flex flex-shrink-0">
-                {count}
-              </Badge>
-            </Button>
-          );
-        })}
-      </div>
-
-      {/* Vendors header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-          <h2 className="text-lg md:text-xl font-semibold">{filteredVendors.length} Vendors Available</h2>
-          {selectedDate && (
-            <Badge variant="secondary" className="w-fit">
-              <Calendar className="w-3 h-3 mr-1 text-blue-600" />
-              <span className="text-xs">
-                {new Date(selectedDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-              </span>
-            </Badge>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Select defaultValue="featured">
-            <SelectTrigger className="w-full sm:w-40 text-xs md:text-sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="featured">Featured</SelectItem>
-              <SelectItem value="rating">Highest Rated</SelectItem>
-              <SelectItem value="price-low">Price: Low to High</SelectItem>
-              <SelectItem value="price-high">Price: High to Low</SelectItem>
-              <SelectItem value="availability">Available First</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-
-      {/* Get a Quote dialog */}
-      <Dialog open={isQuoteDialogOpen} onOpenChange={setIsQuoteDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Request a Quote</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="p-3 rounded-lg bg-muted">
-              <p className="text-sm font-medium">{quoteVendor?.name || "Vendor"}</p>
-              <p className="text-xs text-muted-foreground">
-                Fill this out and we&apos;ll send the vendor your request.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-medium mb-1 block">Event Date</label>
-                <Input
-                  type="date"
-                  value={quoteForm.eventDate}
-                  onChange={(e) => setQuoteForm((p) => ({ ...p, eventDate: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium mb-1 block">Guest Count</label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={quoteForm.guestCount || ""}
-                  onChange={(e) => setQuoteForm((p) => ({ ...p, guestCount: Number(e.target.value) }))}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-medium mb-1 block">Your Email</label>
-              <Input
-                type="email"
-                value={quoteForm.contactEmail}
-                onChange={(e) => setQuoteForm((p) => ({ ...p, contactEmail: e.target.value }))}
-                placeholder="you@example.com"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium mb-1 block">Message (optional)</label>
-              <Textarea
-                value={quoteForm.message}
-                onChange={(e) => setQuoteForm((p) => ({ ...p, message: e.target.value }))}
-                placeholder="Any details or questions for the vendor..."
-                rows={4}
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              <Button variant="outline" onClick={() => setIsQuoteDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button onClick={submitQuoteRequest}>
-                Send Request
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      
-
-
-      {/* Budget Report dialog */}
-      <Dialog open={isBudgetReportOpen} onOpenChange={setIsBudgetReportOpen}>
-        <DialogContent className="max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>AI Budget Detail Report</DialogTitle>
-          </DialogHeader>
-
-          {!isPremium ? (
-            <div className="space-y-4">
-              <Alert>
-                <AlertDescription className="flex items-start gap-2">
-                  <Lock className="h-4 w-4 mt-0.5" />
-                  <span>
-                    Detailed budget insights are a Premium feature. You can preview your totals here, then upgrade to unlock the
-                    full category breakdown and savings guidance.
-                  </span>
-                </AlertDescription>
-              </Alert>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Total budget</p>
-                  <p className="text-lg font-bold">${totalBudget.toLocaleString()}</p>
-                </div>
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Total planned (tracked)</p>
-                  <p className="text-lg font-bold">${totalSpent.toLocaleString()}</p>
-                </div>
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Status</p>
-                  <p className={`text-lg font-bold ${budgetDelta < 0 ? "text-red-600" : "text-green-600"}`}>
-                    {budgetStatusLabel}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border bg-white/60 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold">Budget used</p>
-                  <Badge variant="secondary">{budgetUsedPct}%</Badge>
-                </div>
-                <Progress value={budgetUsedPct} className="mt-2 h-2" />
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <Button variant="outline" onClick={() => setIsBudgetReportOpen(false)}>
-                  Close
-                </Button>
-                <Button onClick={handleGoPremium}>
-                  <Sparkles className="h-4 w-4 mr-2 text-white" />
-                  Upgrade to Premium
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Projected savings</p>
-                  <p className="text-lg font-bold">${dynamicSavings.toLocaleString()}</p>
-                </div>
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Total budget</p>
-                  <p className="text-lg font-bold">${totalBudget.toLocaleString()}</p>
-                </div>
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Total planned (tracked)</p>
-                  <p className="text-lg font-bold">${totalSpent.toLocaleString()}</p>
-                </div>
-                <div className="rounded-2xl border bg-muted/40 p-4">
-                  <p className="text-xs text-muted-foreground">Remaining</p>
-                  <p className={`text-lg font-bold ${budgetDelta < 0 ? "text-red-600" : "text-green-600"}`}>
-                    ${Math.abs(budgetDelta).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border bg-white/60 p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-blue-600" />
-                    <p className="text-sm font-semibold">Category breakdown</p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={handleExportBudgetCsv}>
-                      <Share2 className="h-4 w-4 mr-2 text-indigo-600" />
-                      Export CSV
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="mt-3 overflow-hidden rounded-xl border">
-                  <div className="grid grid-cols-12 bg-muted/60 px-3 py-2 text-xs font-medium">
-                    <div className="col-span-5">Category</div>
-                    <div className="col-span-2 text-right">Target</div>
-                    <div className="col-span-2 text-right">Spent</div>
-                    <div className="col-span-2 text-right">Remaining</div>
-                    <div className="col-span-1 text-right">%</div>
-                  </div>
-
-                  <div className="divide-y bg-white/60">
-                    {budgetReportRows.map((r) => (
-                      <div key={r.key} className="grid grid-cols-12 items-center px-3 py-2">
-                        <div className="col-span-5 flex items-center gap-2 min-w-0">
-                          <r.icon className={`h-4 w-4 ${budgetIconTone(r.key)} flex-shrink-0`} />
-                          <p className="text-sm font-medium truncate">{r.category}</p>
-                          <Badge variant="secondary" className="ml-1 text-[10px]">
-                            {r.percentage}%
-                          </Badge>
-                        </div>
-                        <div className="col-span-2 text-right text-sm font-semibold">${r.target.toLocaleString()}</div>
-                        <div className="col-span-2 text-right text-sm">${r.spent.toLocaleString()}</div>
-                        <div className="col-span-2 text-right text-sm">
-                          <span className={r.remaining < 0 ? "text-red-600 font-semibold" : "text-green-600 font-semibold"}>
-                            ${Math.abs(r.remaining).toLocaleString()}
-                          </span>
-                        </div>
-                        <div className="col-span-1 text-right text-xs text-muted-foreground">{r.pct}%</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 rounded-xl bg-muted/60 p-3">
-                  <div className="flex items-start gap-2">
-                    <Zap className="h-4 w-4 text-muted-foreground mt-0.5" />
-                    <p className="text-xs text-muted-foreground">
-                      Tip: if you&apos;re over budget, adjust guest count or re-balance venue + catering first — that&apos;s where most
-                      big swings happen.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <WeddingPlanningVendorFilters
+        selectedDate={selectedDate}
+        onSelectedDateChange={setSelectedDate}
+        guestCount={guestCount[0]}
+        onGuestCountChange={(nextCount) => setGuestCount([nextCount])}
+        searchLocation={searchLocation}
+        onSearchLocationChange={setSearchLocation}
+        vendorLocationRef={vendorLocationRef}
+        selectedVendorType={selectedVendorType}
+        onSelectedVendorTypeChange={setSelectedVendorType}
+        filteredVendorCount={filteredVendors.length}
+        vendors={vendors}
+      />
 
 {/* Vendors grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 mb-8">
-        {filteredVendors.map((vendor) => (
-          <VendorCard
-            key={vendor.id}
-            vendor={vendor}
-            isSaved={savedVendors.has(vendor.id)}
-            isQuoteRequested={requestedQuotes.has(vendor.id)}
-            onToggleSave={toggleSaveVendor}
-            onRequestQuote={requestQuote}
-          />
-        ))}
-      </div>
+      <WeddingPlanningVendorGrid
+        filteredVendors={filteredVendors}
+        savedVendors={savedVendors}
+        requestedQuotes={requestedQuotes}
+        onToggleSave={toggleSaveVendor}
+        onRequestQuote={requestQuote}
+      />
         </>
         )}
 
         {showRegistrySection && (
-      <>
-      {/* Gift Registry */}
-      <Card className="mb-8">
-        <CardHeader className="p-4 md:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base md:text-lg">
-                <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-pink-600 to-purple-600 flex items-center justify-center shadow-sm"><Gift className="w-4 h-4 text-white" /></div>
-                Gift Registry Hub
-              </CardTitle>
-              <CardDescription className="text-xs md:text-sm">Manage all your registries in one place and share with guests</CardDescription>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {isEditingRegistryLinks ? (
-                <>
-                  <Button size="sm" variant="outline" onClick={handleCancelRegistryEdit}>
-                    Cancel
-                  </Button>
-                  <Button size="sm" onClick={handleSaveRegistryLinks}>
-                    Save
-                  </Button>
-                </>
-              ) : (
-                <Button size="sm" variant="outline" onClick={handleStartRegistryEdit}>
-                  Edit
-                </Button>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-4 md:p-6">
-          <div className="space-y-3 md:space-y-4">
-            {(isEditingRegistryLinks ? registryDraft : registryLinks).map((registry) => (
-              <div key={registry.id} className="flex items-center gap-2 md:gap-3">
-                <span className="text-xl md:text-2xl flex-shrink-0">{registry.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <Input
-                    placeholder={`${registry.name} Registry URL`}
-                    value={registry.url}
-                    onChange={(e) => {
-                      if (!isEditingRegistryLinks) return;
-                      setRegistryDraft((prev) => prev.map((r) => (r.id === registry.id ? { ...r, url: e.target.value } : r)));
-                    }}
-                    className="w-full text-sm"
-                    disabled={!isEditingRegistryLinks}
-                  />
-                </div>
-                {isEditingRegistryLinks && (
-                  <Button size="sm" variant="ghost" className="flex-shrink-0" onClick={() => handleRemoveRegistry(registry.id)} title="Remove">
-                    <X className="w-3 h-3 md:w-4 md:h-4" />
-                  </Button>
-                )}
-              </div>
-            ))}
-
-            <Button variant="outline" className="w-full text-sm" onClick={handleAddRegistry}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add Another Registry
-            </Button>
-
-            {!isEditingRegistryLinks && (
-              <p className="text-xs text-muted-foreground">
-                Tap <span className="font-medium">Edit</span> to add or change registry links, then <span className="font-medium">Save</span>.
-              </p>
-            )}
-
-            <div className="border-t pt-4 mt-4 md:mt-6">
-              <h4 className="font-medium mb-3 text-sm md:text-base">Share Your Registries</h4>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-                <Button variant="outline" size="sm" className="text-xs" onClick={() => handleShareRegistry("Facebook")}>
-                  <Share2 className="w-3 h-3 md:w-4 md:h-4 mr-1 md:mr-2 text-blue-600" />
-                  <span className="hidden sm:inline">Facebook</span>
-                  <span className="sm:hidden">FB</span>
-                </Button>
-                <Button variant="outline" size="sm" className="text-xs" onClick={() => handleShareRegistry("Instagram")}>
-                  <Share2 className="w-3 h-3 md:w-4 md:h-4 mr-1 md:mr-2 text-pink-600" />
-                  <span className="hidden sm:inline">Instagram</span>
-                  <span className="sm:hidden">IG</span>
-                </Button>
-                <Button variant="outline" size="sm" className="text-xs" onClick={() => handleShareRegistry("Email")}>
-                  <Mail className="w-3 h-3 md:w-4 md:h-4 mr-1 md:mr-2 text-purple-600" />
-                  Email
-                </Button>
-                <Button variant="outline" size="sm" className="text-xs" onClick={() => handleShareRegistry("copy")}>
-                  <Link2 className="w-3 h-3 md:w-4 md:h-4 mr-1 md:mr-2 text-slate-700" />
-                  <span className="hidden sm:inline">Copy Link</span>
-                  <span className="sm:hidden">Copy</span>
-                </Button>
-              </div>
-
-              <Alert className="mt-4">
-                <Info className="h-3 w-3 md:h-4 md:w-4 text-purple-600" />
-                <AlertDescription className="text-xs md:text-sm break-all">
-                  Your unique registry page: <strong>chefsire.com/registry/{user?.username || user?.id || "my-registry"}</strong>
-                </AlertDescription>
-              </Alert>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      </>
+          <WeddingPlanningRegistrySection
+            isEditingRegistryLinks={isEditingRegistryLinks}
+            registryLinks={registryLinks}
+            registryDraft={registryDraft}
+            onCancelRegistryEdit={handleCancelRegistryEdit}
+            onSaveRegistryLinks={handleSaveRegistryLinks}
+            onStartRegistryEdit={handleStartRegistryEdit}
+            onRegistryUrlChange={(registryId, url) => {
+              if (!isEditingRegistryLinks) return;
+              setRegistryDraft((prev) => prev.map((r) => (r.id === registryId ? { ...r, url } : r)));
+            }}
+            onRemoveRegistry={handleRemoveRegistry}
+            onAddRegistry={handleAddRegistry}
+            canEditRegistry={isPremium}
+            onShareRegistry={handleShareRegistry}
+            registrySlug={user?.username || user?.id || "my-registry"}
+          />
         )}
 
         {showCalendarSection && (
-      <>
-      {/* Planning Calendar */}
-      <Card className="mb-8">
-        <CardHeader className="p-4 md:p-6">
-          <CardTitle className="flex items-center gap-2 text-base md:text-lg">
-            <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shadow-sm"><CalendarIcon className="w-4 h-4 text-white" /></div>
-            Planning Calendar
-          </CardTitle>
-          <CardDescription className="text-xs md:text-sm">Track important dates, appointments, and deadlines</CardDescription>
-        </CardHeader>
-        <CardContent className="p-4 md:p-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-            <div>
-              <div className="mb-4 md:mb-6">
-                <CalendarUI
-                  mode="single"
-                  selected={calendarDate}
-                  onSelect={(date) => setCalendarDate(date ?? undefined)}
-                  modifiers={{ hasEvent: calendarEventDates }}
-                  modifiersClassNames={{
-                    hasEvent:
-                      "relative after:absolute after:bottom-1 after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-primary",
-                  }}
-                  className="rounded-md border"
-                />
-              </div>
-
-              <h4 className="font-medium mb-3 text-sm md:text-base flex items-center gap-2"><div className="h-7 w-7 rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shadow-sm"><Calendar className="h-4 w-4 text-white" /></div>Upcoming Events<BellRing className="h-4 w-4 text-amber-500 ml-1" /></h4>
-
-              <div className="space-y-2">
-                {sortedCalendarEvents.length === 0 ? (
-                  <div className="text-xs md:text-sm text-muted-foreground border border-dashed rounded-lg p-3">
-                    No events yet. Pick a date on the calendar and add your first milestone.
-                  </div>
-                ) : (
-                  sortedCalendarEvents.map((event) => {
-                    const eventDate = parseCalendarDate(event.date);
-                    return (
-                      <div key={event.id} className="flex items-start gap-2 md:gap-3 p-2 md:p-3 bg-muted rounded-lg">
-                        <div className="text-center min-w-[40px] md:min-w-[50px]">
-                          <div className="text-[10px] md:text-xs text-muted-foreground">{eventDate.toLocaleDateString("en-US", { month: "short" })}</div>
-                          <div className="text-base md:text-lg font-bold">{eventDate.getDate()}</div>
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-xs md:text-sm truncate">{event.title}</p>
-                          {event.time && <p className="text-[10px] md:text-xs text-muted-foreground mt-0.5">🕒 {event.time}</p>}
-                          {event.notes && <p className="text-[10px] md:text-xs text-muted-foreground mt-1 line-clamp-2">{event.notes}</p>}
-                          <div className="flex items-center gap-2 mt-1">
-                            <Badge
-                              variant={weddingEventTypeVariant(event.type)}
-                              className="text-[10px] md:text-xs capitalize"
-                            >
-                              {formatWeddingEventTypeLabel(event.type)}
-                            </Badge>
-                            {event.reminder && <BellRing className="w-3 h-3 text-muted-foreground" />}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="p-1 md:p-2"
-                            title="Add to Google Calendar"
-                            onClick={() => {
-                              const url = buildGoogleCalendarUrl({
-                                title: event.title,
-                                date: parseCalendarDate(event.date),
-                                time: event.time,
-                                notes: event.notes,
-                              });
-                              window.open(url, "_blank", "noopener,noreferrer");
-                            }}
-                          >
-                            <Calendar className="w-3 h-3 text-blue-600" />
-                          </Button>
-
-                          <Button size="sm" variant="ghost" className="p-1 md:p-2" onClick={() => handleRemoveCalendarEvent(event.id)}>
-                            <X className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-medium mb-3 text-sm md:text-base flex items-center gap-2"><div className="h-7 w-7 rounded-lg bg-gradient-to-br from-purple-600 to-pink-500 flex items-center justify-center shadow-sm"><CalendarIcon className="h-4 w-4 text-white" /></div><div className="h-7 w-7 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center shadow-sm"><Clock className="h-4 w-4 text-white" /></div>Add Event</h4>
-
-              <div className="space-y-2 md:space-y-3">
-                <Input
-                  type="date"
-                  className="text-sm"
-                  value={calendarDate ? normalizeCalendarDate(calendarDate) : ""}
-                  onChange={(e) => setCalendarDate(e.target.value ? parseCalendarDate(e.target.value) : undefined)}
-                />
-
-                <Input type="time" className="text-sm" value={calendarEventTime} onChange={(e) => setCalendarEventTime(e.target.value)} />
-
-                <Input placeholder="Event title" className="text-sm" value={calendarTitle} onChange={(e) => setCalendarTitle(e.target.value)} />
-
-                <Select value={calendarType} onValueChange={setCalendarType}>
-                  <SelectTrigger className="text-sm">
-                    <SelectValue placeholder="Event type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {WEDDING_EVENT_TYPE_OPTIONS.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Textarea placeholder="Notes (optional)" className="h-16 md:h-20 text-sm" value={calendarNotes} onChange={(e) => setCalendarNotes(e.target.value)} />
-
-                <div className="flex items-center gap-2">
-                  <input type="checkbox" id="reminder" className="rounded" checked={calendarReminder} onChange={(e) => setCalendarReminder(e.target.checked)} />
-                  <label htmlFor="reminder" className="text-xs md:text-sm">
-                    Set reminder
-                  </label>
-                </div>
-
-                <Button className="w-full text-sm" onClick={handleAddCalendarEvent}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add to Calendar
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <Alert className="mt-6">
-            <TrendingUp className="h-4 w-4 text-amber-600" />
-            <AlertDescription>
-              <strong>Pro tip:</strong> Most couples book venues 10-12 months before their wedding date.
-            </AlertDescription>
-          </Alert>
-        </CardContent>
-      </Card>
-      </>
+          <WeddingPlanningCalendarSection
+            calendarDate={calendarDate}
+            setCalendarDate={setCalendarDate}
+            calendarEventDates={calendarEventDates}
+            sortedCalendarEvents={sortedCalendarEvents}
+            parseCalendarDate={parseCalendarDate}
+            buildGoogleCalendarUrl={buildGoogleCalendarUrl}
+            handleRemoveCalendarEvent={handleRemoveCalendarEvent}
+            normalizeCalendarDate={normalizeCalendarDate}
+            calendarEventTime={calendarEventTime}
+            setCalendarEventTime={setCalendarEventTime}
+            calendarTitle={calendarTitle}
+            setCalendarTitle={setCalendarTitle}
+            calendarType={calendarType}
+            setCalendarType={setCalendarType}
+            calendarNotes={calendarNotes}
+            setCalendarNotes={setCalendarNotes}
+            calendarReminder={calendarReminder}
+            setCalendarReminder={setCalendarReminder}
+            handleAddCalendarEvent={handleAddCalendarEvent}
+          />
         )}
 
         {showInvitationsSection && (
@@ -4426,514 +2491,77 @@ const displaySmartTips = useMemo(() => {
 
         <CardContent className="p-4 md:p-6">
           {/* Event Details Form */}
-          <div className="mb-6 p-4 bg-muted rounded-lg">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="font-medium text-sm flex items-center gap-2">
-                <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-rose-600 to-pink-500 flex items-center justify-center shadow-sm"><Heart className="w-4 h-4 text-white" /></div>
-                Wedding Details
-              </h4>
+          <WeddingPlanningEventDetailsEditor
+            isPremium={isPremium}
+            isEditingEventDetails={isEditingEventDetails}
+            onSaveEventDetails={handleSaveEventDetails}
+            onStartEditing={() => setIsEditingEventDetails(true)}
+            partner1Name={partner1Name}
+            setPartner1Name={setPartner1Name}
+            partner2Name={partner2Name}
+            setPartner2Name={setPartner2Name}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+            weddingTime={weddingTime}
+            setWeddingTime={setWeddingTime}
+            weddingLocation={weddingLocation}
+            setWeddingLocation={setWeddingLocation}
+            receptionDate={receptionDate}
+            setReceptionDate={setReceptionDate}
+            receptionTime={receptionTime}
+            setReceptionTime={setReceptionTime}
+            receptionLocation={receptionLocation}
+            setReceptionLocation={setReceptionLocation}
+            customMessage={customMessage}
+            setCustomMessage={setCustomMessage}
+            useSameLocation={useSameLocation}
+            setUseSameLocation={setUseSameLocation}
+            ceremonyRef={ceremonyRef}
+            receptionRef={receptionRef}
+          />
 
-              {isPremium &&
-                (isEditingEventDetails ? (
-                  <Button size="sm" onClick={handleSaveEventDetails}>
-                    Save
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => setIsEditingEventDetails(true)}>
-                    Edit
-                  </Button>
-                ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-              <Input
-                placeholder="Partner 1 Name (e.g., Sarah)"
-                value={partner1Name}
-                onChange={(e) => setPartner1Name(e.target.value)}
-                className="text-sm"
-                disabled={!isPremium || !isEditingEventDetails}
-              />
-              <Input
-                placeholder="Partner 2 Name (e.g., John)"
-                value={partner2Name}
-                onChange={(e) => setPartner2Name(e.target.value)}
-                className="text-sm"
-                disabled={!isPremium || !isEditingEventDetails}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-              <Input
-                type="date"
-                placeholder="Wedding Date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="text-sm"
-                disabled={!isPremium || !isEditingEventDetails}
-              />
-              <Input
-                type="time"
-                placeholder="Wedding Time"
-                value={weddingTime}
-                onChange={(e) => setWeddingTime(e.target.value)}
-                className="text-sm"
-                disabled={!isPremium || !isEditingEventDetails}
-              />
-            </div>
-
-            <div className="space-y-2 mb-3">
-              <label className="text-sm font-medium flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-pink-500" /> Ceremony Location
-              </label>
-              <Input
-                ref={ceremonyRef}
-                placeholder="Search for ceremony venue..."
-                value={weddingLocation}
-                onChange={(e) => {
-                  setWeddingLocation(e.target.value);
-                  if (useSameLocation) setReceptionLocation(e.target.value);
+          <WeddingPlanningInvitationsSection
+            isPremium={isPremium}
+            rsvpStats={rsvpStats}
+            respondedGuests={respondedGuests}
+            rsvpBreakdownRows={rsvpBreakdownRows}
+            onExportRsvpCsv={handleExportRsvpCsv}
+            selectedTemplate={selectedTemplate}
+            setSelectedTemplate={setSelectedTemplate}
+            newGuestName={newGuestName}
+            setNewGuestName={setNewGuestName}
+            newGuestEmail={newGuestEmail}
+            setNewGuestEmail={setNewGuestEmail}
+            newGuestPartner={newGuestPartner}
+            setNewGuestPartner={setNewGuestPartner}
+            newGuestPlusOneAllowed={newGuestPlusOneAllowed}
+            setNewGuestPlusOneAllowed={setNewGuestPlusOneAllowed}
+            onAddGuest={addGuest}
+            guestList={guestList}
+            onRemoveGuest={removeGuest}
+            onSendInvitations={sendInvitations}
+            isPreviewOpen={isPreviewOpen}
+            setIsPreviewOpen={setIsPreviewOpen}
+            invitationPreview={
+              <WeddingPlanningInvitationPreview
+                selectedTemplate={selectedTemplate}
+                partner1Name={partner1Name}
+                partner2Name={partner2Name}
+                customMessage={customMessage}
+                selectedDate={selectedDate}
+                weddingTime={weddingTime}
+                weddingLocation={weddingLocation}
+                useSameLocation={useSameLocation}
+                receptionLocation={receptionLocation}
+                receptionTime={receptionTime}
+                onRenderError={(error) => {
+                  console.error("[InvitationPreview] Error rendering:", error);
+                  toast({ title: "Debug Error", description: `Preview error: ${String(error)}`, variant: "destructive" });
                 }}
-                className="text-sm"
-                disabled={!isPremium || !isEditingEventDetails}
               />
-            </div>
-
-            <div className="flex items-center space-x-2 py-2 mb-3">
-              <input
-                type="checkbox"
-                id="sync-location"
-                checked={useSameLocation}
-                onChange={(e) => {
-                  setUseSameLocation(e.target.checked);
-                  if (e.target.checked) setReceptionLocation(weddingLocation);
-                }}
-                className="h-4 w-4 rounded border-gray-300 text-pink-600 focus:ring-pink-500"
-                disabled={!isPremium || !isEditingEventDetails}
-              />
-              <label htmlFor="sync-location" className="text-sm text-muted-foreground cursor-pointer">
-                Reception is at the same location
-              </label>
-            </div>
-
-            {!useSameLocation && (
-              <div className="space-y-3 animate-in fade-in slide-in-from-top-1 duration-200">
-                <h5 className="font-medium text-sm mb-2 mt-2">Reception Details (Optional)</h5>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <Input
-                    type="date"
-                    placeholder="Reception Date"
-                    value={receptionDate}
-                    onChange={(e) => setReceptionDate(e.target.value)}
-                    className="text-sm"
-                    disabled={!isPremium || !isEditingEventDetails}
-                  />
-                  <Input
-                    type="time"
-                    placeholder="Reception Time"
-                    value={receptionTime}
-                    onChange={(e) => setReceptionTime(e.target.value)}
-                    className="text-sm"
-                    disabled={!isPremium || !isEditingEventDetails}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    <ChefHat className="w-4 h-4 text-purple-500" /> Reception Location
-                  </label>
-                  <Input
-                    ref={receptionRef}
-                    placeholder="Search for reception venue..."
-                    value={receptionLocation}
-                    onChange={(e) => setReceptionLocation(e.target.value)}
-                    className="text-sm"
-                    disabled={!isPremium || !isEditingEventDetails}
-                  />
-                </div>
-              </div>
-            )}
-
-            <Textarea
-              placeholder="Custom message for your guests..."
-              value={customMessage}
-              onChange={(e) => setCustomMessage(e.target.value)}
-              className="w-full p-3 text-sm border rounded-md resize-none"
-              rows={3}
-              disabled={!isPremium || !isEditingEventDetails}
-            />
-          </div>
-
-          {/* RSVP Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4 mb-6">
-            <div className="text-center p-3 bg-muted rounded-lg">
-              <p className="text-xl md:text-2xl font-bold">{rsvpStats.total}</p>
-              <p className="text-xs text-muted-foreground">Total Guests</p>
-            </div>
-            <div className="text-center p-3 bg-blue-50 dark:bg-blue-950 rounded-lg">
-              <p className="text-xl md:text-2xl font-bold text-blue-600">{rsvpStats.ceremonyTotal}</p>
-              <p className="text-xs text-muted-foreground">Ceremony</p>
-            </div>
-            <div className="text-center p-3 bg-purple-50 dark:bg-purple-950 rounded-lg">
-              <p className="text-xl md:text-2xl font-bold text-purple-600">{rsvpStats.receptionTotal}</p>
-              <p className="text-xs text-muted-foreground">Reception</p>
-            </div>
-            <div className="text-center p-3 bg-yellow-50 dark:bg-yellow-950 rounded-lg">
-              <p className="text-xl md:text-2xl font-bold text-yellow-600">{rsvpStats.pending}</p>
-              <p className="text-xs text-muted-foreground">Pending</p>
-            </div>
-            <div className="text-center p-3 bg-red-50 dark:bg-red-950 rounded-lg">
-              <p className="text-xl md:text-2xl font-bold text-red-600">{rsvpStats.declined}</p>
-              <p className="text-xs text-muted-foreground">Declined</p>
-            </div>
-          </div>
-
-          
-          {/* RSVP Insights */}
-          <Card className="mb-6 border-0 shadow-lg bg-white/80 backdrop-blur-sm overflow-hidden relative">
-            <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-blue-200/30 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-200/20 blur-3xl" />
-
-            <CardHeader className="relative">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center shadow-sm">
-                    <TrendingUp className="h-5 w-5 text-white" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-xl md:text-2xl font-bold">RSVP Insights</CardTitle>
-                    <CardDescription className="text-sm md:text-base">
-                      Breakdown by response type + the latest replies.
-                    </CardDescription>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="hidden sm:inline-flex">
-                    {respondedGuests.length} responded
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleExportRsvpCsv}
-                    disabled={guestList.length === 0}
-                    className="h-9"
-                  >
-                    <Share2 className="h-4 w-4 mr-2 text-indigo-600" />
-                    Export CSV
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-
-            <CardContent className="relative">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Response Breakdown (rows/columns) */}
-                <div className="rounded-2xl border bg-white/70 backdrop-blur-sm p-4 md:p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Shield className="h-4 w-4 text-blue-600" />
-                      <p className="font-semibold">Response Breakdown</p>
-                    </div>
-                    <Badge variant="outline">{rsvpStats.total} total</Badge>
-                  </div>
-
-                  <div className="mt-3 overflow-hidden rounded-xl border">
-                    <div className="grid grid-cols-12 bg-muted/60 px-3 py-2 text-xs font-medium">
-                      <div className="col-span-6">Type</div>
-                      <div className="col-span-2 text-right">Count</div>
-                      <div className="col-span-2 text-right">Share</div>
-                      <div className="col-span-2 text-right">Trend</div>
-                    </div>
-
-                    <div className="divide-y bg-white/60">
-                      {rsvpBreakdownRows.map((r) => {
-                        const bar =
-                          r.tone === "green"
-                            ? "bg-green-600"
-                            : r.tone === "blue"
-                            ? "bg-blue-600"
-                            : r.tone === "purple"
-                            ? "bg-purple-600"
-                            : r.tone === "red"
-                            ? "bg-red-600"
-                            : "bg-slate-400";
-
-                        return (
-                          <div key={r.key} className="grid grid-cols-12 items-center px-3 py-2">
-                            <div className="col-span-6 flex items-center gap-2 min-w-0">
-                              <span className={`h-2.5 w-2.5 rounded-full ${bar}`} />
-                              <p className="text-sm font-medium truncate">{r.label}</p>
-                            </div>
-                            <div className="col-span-2 text-right text-sm font-semibold">{r.count}</div>
-                            <div className="col-span-2 text-right text-sm text-muted-foreground">{r.percent}%</div>
-                            <div className="col-span-2">
-                              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                                <div className={`h-2 ${bar}`} style={{ width: `${Math.min(100, r.percent)}%` }} />
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <div className="rounded-xl bg-muted/60 p-3">
-                      <p className="text-xs text-muted-foreground">Accepted</p>
-                      <p className="text-sm font-semibold">
-                        {(rsvpStats.acceptedBoth + rsvpStats.ceremonyOnly + rsvpStats.receptionOnly).toLocaleString()}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-muted/60 p-3">
-                      <p className="text-xs text-muted-foreground">Declined</p>
-                      <p className="text-sm font-semibold">{rsvpStats.declined.toLocaleString()}</p>
-                    </div>
-                    <div className="rounded-xl bg-muted/60 p-3">
-                      <p className="text-xs text-muted-foreground">Pending</p>
-                      <p className="text-sm font-semibold">{rsvpStats.pending.toLocaleString()}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Recent Responses (rows/columns) */}
-                <div className="rounded-2xl border bg-white/70 backdrop-blur-sm p-4 md:p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-amber-600" />
-                      <p className="font-semibold">Recent Responses</p>
-                    </div>
-                    <Badge variant="secondary">Latest</Badge>
-                  </div>
-
-                  <div className="mt-3 overflow-hidden rounded-xl border">
-                    <div className="grid grid-cols-12 bg-muted/60 px-3 py-2 text-xs font-medium">
-                      <div className="col-span-6">Guest</div>
-                      <div className="col-span-3">RSVP</div>
-                      <div className="col-span-3 text-right">When</div>
-                    </div>
-
-                    <div className="max-h-60 overflow-y-auto divide-y bg-white/60">
-                      {respondedGuests.length === 0 ? (
-                        <div className="p-4 text-sm text-muted-foreground">No responses yet.</div>
-                      ) : (
-                        respondedGuests.slice(0, 12).map((guest) => (
-                          <div key={String(guest.id)} className="grid grid-cols-12 items-center px-3 py-2">
-                            <div className="col-span-6 min-w-0">
-                              <p className="text-sm font-medium truncate">
-                                {guest.partnerName
-                                  ? `${guest.name} & ${guest.partnerName}`
-                                  : guest.plusOneName
-                                  ? `${guest.name} & ${guest.plusOneName}`
-                                  : guest.name}
-                              </p>
-                              <p className="text-[11px] text-muted-foreground truncate">{guest.email}</p>
-                            </div>
-
-                            <div className="col-span-3">
-                              <Badge
-                                variant={
-                                  guest.rsvp === "accepted" || guest.rsvp === "accept-both"
-                                    ? "default"
-                                    : guest.rsvp === "declined"
-                                    ? "destructive"
-                                    : "secondary"
-                                }
-                                className="text-[10px] capitalize"
-                              >
-                                {guest.rsvp}
-                              </Badge>
-                            </div>
-
-                            <div className="col-span-3 text-right text-[11px] text-muted-foreground">
-                              {guest.respondedAt ? new Date(guest.respondedAt).toLocaleString() : "—"}
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 rounded-xl bg-muted/60 p-3">
-                    <div className="flex items-center gap-2">
-                      <Info className="h-4 w-4 text-sky-600" />
-                      <p className="text-xs text-muted-foreground">
-                        Export Guest CSV (includes pending + unsent guests) to share with your partner or planner.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-{/* Template Selection */}
-          <div className="mb-6">
-            <div className="flex items-center gap-2 mb-2"><div className="h-8 w-8 rounded-xl bg-gradient-to-br from-purple-600 to-pink-500 flex items-center justify-center shadow-sm"><Mail className="h-4 w-4 text-white" /></div><label className="text-sm font-medium block">Invitation Template</label></div>
-            <div className="grid grid-cols-3 gap-3">
-              {["elegant", "rustic", "modern"].map((template) => (
-                <button
-                  key={template}
-                  onClick={() => setSelectedTemplate(template)}
-                  className={`p-4 border-2 rounded-lg text-center capitalize transition-all ${
-                    selectedTemplate === template ? "border-pink-500 bg-pink-50 dark:bg-pink-950" : "border-gray-200 hover:border-gray-300"
-                  } ${!isPremium ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-                  disabled={!isPremium}
-                >
-                  <Sparkles className="w-6 h-6 mx-auto mb-2 text-purple-600" />
-                  <p className="text-sm font-medium">{template}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Add Guest */}
-          <div className="mb-6 p-4 bg-muted rounded-lg">
-            <h4 className="font-medium mb-3 text-sm">Add Guest</h4>
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <Input placeholder="Guest Name (e.g., John Smith)" value={newGuestName} onChange={(e) => setNewGuestName(e.target.value)} className="text-sm" />
-                <Input type="email" placeholder="Email Address" value={newGuestEmail} onChange={(e) => setNewGuestEmail(e.target.value)} className="text-sm" />
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <Input placeholder="Partner/Plus-One Name (optional)" value={newGuestPartner} onChange={(e) => setNewGuestPartner(e.target.value)} className="text-sm" />
-                <label className="flex items-center gap-2 text-xs md:text-sm text-muted-foreground">
-                  <input type="checkbox" className="rounded" checked={newGuestPlusOneAllowed} onChange={(e) => setNewGuestPlusOneAllowed(e.target.checked)} />
-                  Allow plus-one even if no name provided
-                </label>
-              </div>
-
-              <Button onClick={addGuest} className="w-full">
-                <Plus className="w-4 h-4 mr-2" />
-                Add Guest
-              </Button>
-
-              <p className="text-xs text-muted-foreground">
-                💡 Tip: Add a partner/plus-one name to send one invitation to a couple (e.g., "John & Jane Smith")
-              </p>
-            </div>
-          </div>
-
-          {/* Guest List */}
-          <div className="mb-6">
-            <h4 className="font-medium mb-3 text-sm">Guest List ({guestList.length})</h4>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {guestList.map((guest) => (
-                <div key={String(guest.id)} className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm truncate">
-                      {guest.partnerName ? `${guest.name} & ${guest.partnerName}` : guest.plusOneName ? `${guest.name} & ${guest.plusOneName}` : guest.name}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs text-muted-foreground truncate">{guest.email}</p>
-                      {guest.plusOne && !guest.partnerName && !guest.plusOneName && (
-                        <Badge variant="secondary" className="text-[10px]">
-                          Plus-one allowed
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant={
-                        guest.rsvp === "accepted" || guest.rsvp === "accept-both"
-                          ? "default"
-                          : guest.rsvp === "declined"
-                          ? "destructive"
-                          : "secondary"
-                      }
-                      className={`text-xs ${
-                        guest.rsvp === "ceremony-only"
-                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-                          : guest.rsvp === "reception-only"
-                          ? "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-blue-200"
-                          : ""
-                      }`}
-                    >
-                      {guest.rsvp === "accept-both"
-                        ? "Both Events"
-                        : guest.rsvp === "ceremony-only"
-                        ? "Ceremony Only"
-                        : guest.rsvp === "reception-only"
-                        ? "Reception Only"
-                        : guest.rsvp === "accepted"
-                        ? "Accepted"
-                        : guest.rsvp === "declined"
-                        ? "Declined"
-                        : "Pending"}
-                    </Badge>
-
-                    <Button size="sm" variant="ghost" onClick={() => removeGuest(guest.id)} className="p-1">
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Send + Preview */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            {isPremium ? (
-              <>
-                <Button
-                  className="flex-1 bg-gradient-to-r from-pink-600 to-purple-600 text-white"
-                  onClick={sendInvitations}
-                  disabled={guestList.filter((g) => typeof g.id === "number").length === 0}
-                >
-                  <Send className="w-4 h-4 mr-2" />
-                  Send Invitations ({guestList.filter((g) => typeof g.id === "number").length})
-                </Button>
-
-                <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-                  <DialogTrigger asChild>
-                    <Button variant="outline" className="flex-1 border-pink-200 hover:bg-pink-50">
-                      <Eye className="w-4 h-4 mr-2 text-pink-600" />
-                      Preview Invitation
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="sm:max-w-lg overflow-hidden">
-                    <DialogHeader>
-                      <DialogTitle>Invitation Preview</DialogTitle>
-                      <p className="text-xs text-muted-foreground">This is exactly what your guests will see in their email.</p>
-                    </DialogHeader>
-
-                    <InvitationPreview />
-
-                    <div className="flex justify-end gap-2 mt-4">
-                      <Button variant="ghost" onClick={() => setIsPreviewOpen(false)}>
-                        Close
-                      </Button>
-                      <Button
-                        className="bg-pink-600"
-                        onClick={() => {
-                          setIsPreviewOpen(false);
-                          sendInvitations();
-                        }}
-                        disabled={guestList.length === 0}
-                      >
-                        Confirm & Send
-                      </Button>
-                    </div>
-                  </DialogContent>
-                </Dialog>
-              </>
-            ) : (
-              <Button variant="outline" className="flex-1 border-pink-300 bg-pink-50" onClick={handleGoPremium}>
-                <Heart className="w-4 h-4 mr-2 text-pink-200" />
-                Upgrade to Premium
-              </Button>
-            )}
-          </div>
-
-          {!isPremium && (
-            <Alert className="mt-4 border-pink-300 bg-pink-50/50">
-              <Lock className="h-4 h-4 text-pink-600" />
-              <AlertDescription className="text-sm">
-                Upgrade to Premium to send unlimited email invitations with beautiful templates and automatic RSVP tracking.
-              </AlertDescription>
-            </Alert>
-          )}
+            }
+            onGoPremium={handleGoPremium}
+          />
         </CardContent>
       </Card>
       </>
@@ -4942,40 +2570,34 @@ const displaySmartTips = useMemo(() => {
       {showVendorCtaSection && (
       <>
       {/* ── Vendor CTA ─────────────────────────────────────────────────────── */}
-      <div className="mt-12 mb-4">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-purple-950 to-pink-900 px-6 py-10 md:px-12 md:py-14 text-white">
-          <div className="pointer-events-none absolute -top-32 -right-32 h-80 w-80 rounded-full bg-pink-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-32 -left-32 h-80 w-80 rounded-full bg-purple-500/20 blur-3xl" />
-          <div className="relative flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="space-y-4 max-w-lg">
-              <Badge className="bg-pink-500/80 text-white text-xs px-3 py-1">For Wedding Vendors</Badge>
-              <h2 className="text-2xl md:text-3xl font-bold leading-tight">
-                Are you a wedding vendor?
-                <span className="block text-pink-300 mt-1">List your business with us.</span>
-              </h2>
-              <p className="text-slate-300 text-sm md:text-base">
-                Reach thousands of couples actively planning weddings right now. Get discovered, accept bookings, and grow your business — all in one place.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row md:flex-col gap-3 w-full md:w-auto md:min-w-[200px]">
-              <Link href="/services/vendor-listing" className="w-full">
-                <Button size="lg" className="w-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-semibold shadow-lg shadow-pink-900/40">
-                  <Building2 className="h-5 w-5 mr-2" />
-                  List My Business
-                  <ArrowRight className="h-4 w-4 ml-2" />
-                </Button>
-              </Link>
-              <Link href="/services/vendor-listing" className="w-full">
-                <Button size="lg" className="w-full bg-white/15 border border-white/40 text-white hover:bg-white/25 hover:text-white">
-                  Learn More
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
+      <WeddingPlanningVendorCtaSection />
       </>
       )}
+
+      <WeddingPlanningVendorQuoteDialog
+        isOpen={isQuoteDialogOpen}
+        onOpenChange={setIsQuoteDialogOpen}
+        quoteVendor={quoteVendor}
+        quoteForm={quoteForm}
+        onQuoteFormChange={setQuoteForm}
+        onSubmit={submitQuoteRequest}
+      />
+
+      <WeddingPlanningBudgetReportDialog
+        isOpen={isBudgetReportOpen}
+        onOpenChange={setIsBudgetReportOpen}
+        isPremium={isPremium}
+        totalBudget={totalBudget}
+        totalSpent={totalSpent}
+        budgetDelta={budgetDelta}
+        budgetStatusLabel={budgetStatusLabel}
+        budgetUsedPct={budgetUsedPct}
+        dynamicSavings={dynamicSavings}
+        budgetReportRows={budgetReportRows}
+        onClose={() => setIsBudgetReportOpen(false)}
+        onGoPremium={handleGoPremium}
+        onExportBudgetCsv={handleExportBudgetCsv}
+      />
     </div>
   );
 }

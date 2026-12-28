@@ -13,6 +13,7 @@ import RecipeKit, { Measured } from '@/components/recipes/RecipeKit';
 import type { RecipeKitHandle } from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { redirectToCanonicalRecipe } from '@/lib/canonical-routing';
+import { eggProteinRecipes } from '@/data/drinks/protein-shakes/egg';
 
 // ---------- Helpers ----------
 type Nutrition = { calories?: number; protein?: number; carbs?: number; fat?: number; fiber?: number };
@@ -54,320 +55,6 @@ const proteinSubcategories = [
 ];
 
 // ---------- Data (Egg) - Expanded to 9 recipes ----------
-export const eggProteinRecipes = [
-  {
-    id: 'egg-1',
-    name: 'Classic Egg White Power',
-    flavor: 'Cinnamon Banana',
-    protein: 28,
-    carbs: 15,
-    calories: 210,
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.7,
-    reviews: 156,
-    tags: ['Lactose-Free', 'Post-Workout', 'Muscle Building'],
-    benefits: ['Complete amino acids', 'Easy digestion', 'No lactose'],
-    ingredients: ['Egg White Protein', 'Banana', 'Oats', 'Cinnamon', 'Almond Milk'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.8g',
-    bestTime: 'Post-workout or morning',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg white protein'),
-        m(1, 'cup', 'unsweetened almond milk'),
-        m(0.5, 'banana', 'ripe, frozen preferred'),
-        m(2, 'tbsp', 'rolled oats'),
-        m(0.5, 'tsp', 'cinnamon'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'honey', 'optional sweetener'),
-        m(1, 'pinch', 'nutmeg', 'optional')
-      ],
-      directions: [
-        'Add milk, then protein and dry ingredients, then fruit.',
-        'Blend 40–60 seconds until creamy.'
-      ]
-    }
-  },
-  {
-    id: 'egg-2',
-    name: 'Vanilla Egg Protein Delight',
-    flavor: 'Vanilla Cream',
-    protein: 30,
-    carbs: 20,
-    calories: 240,
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.8,
-    reviews: 203,
-    tags: ['High Protein', 'Morning Boost', 'Muscle Recovery'],
-    benefits: ['Sustained energy', 'Rich in BCAAs', 'Smooth texture'],
-    ingredients: ['Egg Protein', 'Vanilla', 'Greek Yogurt', 'Honey', 'Ice'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '3.0g',
-    bestTime: 'Morning or post-workout',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(0.75, 'cup', '2% milk or almond milk'),
-        m(0.25, 'cup', 'Greek yogurt'),
-        m(0.5, 'tsp', 'vanilla extract'),
-        m(1, 'tsp', 'honey or stevia to taste'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tbsp', 'chia seeds', 'for fiber'),
-        m(0.25, 'tsp', 'cinnamon')
-      ],
-      directions: [
-        'Blend liquids + protein 10 seconds.',
-        'Add yogurt and sweetener; blend smooth.'
-      ]
-    }
-  },
-  {
-    id: 'egg-3',
-    name: 'Berry Egg Fusion',
-    flavor: 'Mixed Berry',
-    protein: 26,
-    carbs: 18,
-    calories: 220,
-    difficulty: 'Easy',
-    prepTime: 4,
-    rating: 4.6,
-    reviews: 187,
-    tags: ['Antioxidants', 'Recovery', 'Lactose-Free'],
-    benefits: ['Antioxidant rich', 'Anti-inflammatory', 'Heart health'],
-    ingredients: ['Egg Protein', 'Mixed Berries', 'Spinach', 'Chia', 'Coconut Water'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.6g',
-    bestTime: 'Post-workout or snack',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(0.75, 'cup', 'coconut water'),
-        m(0.75, 'cup', 'mixed berries, frozen'),
-        m(1, 'handful', 'spinach'),
-        m(1, 'tsp', 'chia seeds'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'lemon juice', 'optional'),
-        m(1, 'tsp', 'flax seeds', 'optional')
-      ],
-      directions: [
-        'Blend all until smooth; pulse to keep berry texture if preferred.'
-      ]
-    }
-  },
-  {
-    id: 'egg-4',
-    name: 'Chocolate Egg Power',
-    flavor: 'Cocoa PB',
-    protein: 32,
-    carbs: 22,
-    calories: 260,
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.9,
-    reviews: 245,
-    tags: ['Indulgent', 'Post-Workout', 'Strength'],
-    benefits: ['Muscle growth', 'Energy boost', 'Great taste'],
-    ingredients: ['Egg Protein', 'Cocoa', 'Peanut Butter', 'Banana', 'Milk'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '3.2g',
-    bestTime: 'Post-workout or meal replacement',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(1, 'tbsp', 'unsweetened cocoa powder'),
-        m(1, 'tbsp', 'peanut butter'),
-        m(0.5, 'banana', 'ripe'),
-        m(1, 'cup', 'milk or almond milk'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'maple syrup', 'optional'),
-        m(1, 'pinch', 'sea salt')
-      ],
-      directions: [
-        'Blend all 45–60 seconds until silky; add milk to thin as needed.'
-      ]
-    }
-  },
-  {
-    id: 'egg-5',
-    name: 'Green Egg Power Smoothie',
-    flavor: 'Green Apple',
-    protein: 27,
-    carbs: 16,
-    calories: 205,
-    difficulty: 'Medium',
-    prepTime: 5,
-    rating: 4.5,
-    reviews: 134,
-    tags: ['Detox', 'Nutrient-Dense', 'Alkalizing'],
-    benefits: ['Nutrient-dense', 'Digestive health', 'Clean protein'],
-    ingredients: ['Egg Protein', 'Kale', 'Avocado', 'Apple', 'Lemon'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.7g',
-    bestTime: 'Morning or pre-workout',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(1, 'cup', 'water or coconut water'),
-        m(1, 'handful', 'kale'),
-        m(0.25, 'medium', 'avocado'),
-        m(0.5, 'small', 'green apple, cored'),
-        m(1, 'tsp', 'fresh lemon juice'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'ginger', 'optional')
-      ],
-      directions: [
-        'Blend until bright and smooth; adjust lemon to taste.'
-      ]
-    }
-  },
-  {
-    id: 'egg-6',
-    name: 'Tropical Egg Protein',
-    flavor: 'Mango Pineapple',
-    protein: 29,
-    carbs: 25,
-    calories: 250,
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.7,
-    reviews: 178,
-    tags: ['Tropical', 'Anti-Inflammatory', 'Recovery'],
-    benefits: ['Tropical flavor', 'Anti-inflammatory', 'Immune boost'],
-    ingredients: ['Egg Protein', 'Mango', 'Pineapple', 'Coconut Milk', 'Turmeric'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.9g',
-    bestTime: 'Post-workout or breakfast',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(0.5, 'cup', 'mango, frozen'),
-        m(0.5, 'cup', 'pineapple, frozen'),
-        m(0.75, 'cup', 'light coconut milk'),
-        m(0.25, 'tsp', 'ground turmeric'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'coconut flakes', 'optional'),
-        m(1, 'pinch', 'black pepper', 'for turmeric absorption')
-      ],
-      directions: [
-        'Blend all ingredients until smooth; add milk for thinner texture.'
-      ]
-    }
-  },
-  {
-    id: 'egg-7',
-    name: 'Coffee Egg Energizer',
-    flavor: 'Mocha Latte',
-    protein: 31,
-    carbs: 12,
-    calories: 230,
-    difficulty: 'Easy',
-    prepTime: 4,
-    rating: 4.6,
-    reviews: 198,
-    tags: ['Morning Boost', 'Energy', 'Focus'],
-    benefits: ['Caffeine boost', 'Mental focus', 'Sustained energy'],
-    ingredients: ['Egg Protein', 'Coffee', 'Cocoa', 'Milk', 'Vanilla'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '3.1g',
-    bestTime: 'Morning or pre-workout',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(0.5, 'cup', 'cold brew coffee'),
-        m(0.5, 'cup', 'milk or almond milk'),
-        m(1, 'tbsp', 'cocoa powder'),
-        m(0.5, 'tsp', 'vanilla extract'),
-        m(1, 'tsp', 'maple syrup', 'optional'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'pinch', 'cinnamon')
-      ],
-      directions: [
-        'Blend coffee with protein and cocoa until smooth',
-        'Add milk and sweetener; blend until frothy'
-      ]
-    }
-  },
-  {
-    id: 'egg-8',
-    name: 'Pumpkin Spice Egg Protein',
-    flavor: 'Pumpkin Spice',
-    protein: 28,
-    carbs: 19,
-    calories: 235,
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.4,
-    reviews: 167,
-    tags: ['Seasonal', 'Comfort', 'Fiber Rich'],
-    benefits: ['Seasonal flavor', 'High fiber', 'Vitamin A'],
-    ingredients: ['Egg Protein', 'Pumpkin', 'Spices', 'Yogurt', 'Oats'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.8g',
-    bestTime: 'Morning or snack',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(0.25, 'cup', 'pumpkin puree'),
-        m(0.5, 'cup', 'Greek yogurt'),
-        m(0.5, 'cup', 'milk or almond milk'),
-        m(0.5, 'tsp', 'pumpkin pie spice'),
-        m(2, 'tbsp', 'rolled oats'),
-        m(1, 'tsp', 'honey', 'optional'),
-        m(4, 'ice cubes', 'ice')
-      ],
-      directions: [
-        'Combine all ingredients in blender',
-        'Blend until smooth and creamy like pumpkin pie'
-      ]
-    }
-  },
-  {
-    id: 'egg-9',
-    name: 'Matcha Egg Green Tea',
-    flavor: 'Matcha Green Tea',
-    protein: 27,
-    carbs: 14,
-    calories: 215,
-    difficulty: 'Medium',
-    prepTime: 4,
-    rating: 4.7,
-    reviews: 189,
-    tags: ['Antioxidants', 'Energy', 'Metabolism'],
-    benefits: ['Antioxidant boost', 'Metabolism support', 'Calm energy'],
-    ingredients: ['Egg Protein', 'Matcha', 'Spinach', 'Avocado', 'Coconut Water'],
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.7g',
-    bestTime: 'Morning or afternoon',
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'egg protein'),
-        m(1, 'tsp', 'matcha powder'),
-        m(1, 'cup', 'coconut water'),
-        m(1, 'handful', 'spinach'),
-        m(0.25, 'avocado', 'for creaminess'),
-        m(1, 'tsp', 'honey', 'optional'),
-        m(4, 'ice cubes', 'ice'),
-        m(1, 'tsp', 'lemon juice', 'optional')
-      ],
-      directions: [
-        'Blend matcha with liquid first to dissolve',
-        'Add remaining ingredients and blend until vibrant green'
-      ]
-    }
-  }
-];
-
 // ---------- Component ----------
 export default function EggProteinPage() {
   const {
@@ -381,8 +68,9 @@ export default function EggProteinPage() {
 
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
   const [filterTag, setFilterTag] = useState('All');
+  const [activeTab, setActiveTab] = useState<'browse' | 'types' | 'goals' | 'featured'>('browse');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'calories' | 'prepTime'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'calories' | 'prepTime'>('name');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
   const [showKit, setShowKit] = useState(false);
   const [servingsById, setServingsById] = useState<Record<string, number>>({});
@@ -392,6 +80,14 @@ export default function EggProteinPage() {
   const kitRefs = useRef<Record<string, RecipeKitHandle | null>>({});
 
   const allTags = ['All', ...new Set(eggProteinRecipes.flatMap(r => r.tags))];
+  const featuredRecipes = useMemo(
+    () => [...eggProteinRecipes].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6),
+    [],
+  );
+  const flavorTypes = useMemo(
+    () => [...new Set(eggProteinRecipes.map((recipe) => recipe.flavor))].sort((a, b) => a.localeCompare(b)),
+    [],
+  );
 
   // Filter + sort
   const filteredRecipes = useMemo(() => {
@@ -410,7 +106,7 @@ export default function EggProteinPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.protein || 0) - (a.protein || 0);
         case 'calories': return (a.calories || 0) - (b.calories || 0);
         case 'prepTime': return (a.prepTime || 0) - (b.prepTime || 0);
@@ -486,6 +182,12 @@ export default function EggProteinPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -505,7 +207,7 @@ export default function EggProteinPage() {
       };
       addToRecentlyViewed(drinkData);
       incrementDrinksMade();
-      addPoints(100);
+      addPoints(25);
     }
     setShowKit(false);
     setSelectedRecipe(null);
@@ -576,7 +278,7 @@ export default function EggProteinPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon as any;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -603,7 +305,7 @@ export default function EggProteinPage() {
               Other Protein Types
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {proteinSubcategories.map((subcategory) => {
+              {[...proteinSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon as any;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -642,56 +344,107 @@ export default function EggProteinPage() {
               <div className="text-sm text-gray-600">Recipes</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-purple-600">4.7</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
-            </CardContent>
-          </Card>
         </div>
 
-        {/* Filters */}
-        <Card className="mb-6">
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
-                <Input
-                  placeholder="Search egg protein recipes..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10 h-12 text-base"
-                />
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 sm:gap-2">
-                <select
-                  className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
-                  value={filterTag}
-                  onChange={(e) => setFilterTag(e.target.value)}
-                >
-                  <option value="All">All Tags</option>
-                  {allTags.filter(t => t !== 'All').map(tag => (
-                    <option key={tag} value={tag}>{tag}</option>
-                  ))}
-                </select>
-                <select
-                  className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
-                >
-                  <option value="rating">Sort by Rating</option>
-                  <option value="protein">Sort by Protein</option>
-                  <option value="calories">Sort by Calories</option>
-                  <option value="prepTime">Sort by Prep Time</option>
-                </select>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 bg-gray-100 rounded-lg p-1 mb-6">
+          {[
+            { id: 'browse', label: 'Browse All', icon: Search },
+            { id: 'types', label: 'Flavor Types', icon: Sparkles },
+            { id: 'goals', label: 'Goal Tags', icon: Target },
+            { id: 'featured', label: 'Featured', icon: Star },
+          ].map((tab) => {
+            const Icon = tab.icon as any;
+            return (
+              <Button
+                key={tab.id}
+                variant="ghost"
+                onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                className={`flex-1 ${activeTab === tab.id ? 'bg-amber-500 shadow-sm !text-white hover:!text-white hover:bg-amber-600' : ''}`}
+              >
+                <Icon className="h-4 w-4 mr-2" />
+                {tab.label}
+              </Button>
+            );
+          })}
+        </div>
+
+        {activeTab === 'browse' && (
+          <>
+            {/* Filters */}
+            <Card className="mb-6">
+              <CardContent className="p-4">
+                <div className="flex flex-col md:flex-row gap-4">
+                  <div className="flex-1 relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
+                    <Input
+                      placeholder="Search egg protein recipes..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10 h-12 text-base"
+                    />
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-3 sm:gap-2">
+                    <select
+                      className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
+                      value={filterTag}
+                      onChange={(e) => setFilterTag(e.target.value)}
+                    >
+                      <option value="All">All Tags</option>
+                      {allTags.filter(t => t !== 'All').map(tag => (
+                        <option key={tag} value={tag}>{tag}</option>
+                      ))}
+                    </select>
+                    <select
+                      className="px-4 py-3 border border-gray-300 rounded-md text-base sm:text-sm whitespace-nowrap"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as any)}
+                    >
+                      <option value="name">Sort by Name</option>
+                      <option value="protein">Sort by Protein</option>
+                      <option value="calories">Sort by Calories</option>
+                      <option value="prepTime">Sort by Prep Time</option>
+                    </select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {activeTab === 'types' && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg">Egg Protein Flavor Types</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {flavorTypes.map((flavor) => (
+                <Button key={flavor} variant="outline" className="justify-start" onClick={() => { setSearchQuery(flavor); setActiveTab('browse'); }}>
+                  {flavor}
+                </Button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {activeTab === 'goals' && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg">Goal Tags</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2">
+              {allTags.filter((tag) => tag !== 'All').map((tag) => (
+                <Button key={tag} variant="outline" onClick={() => { setFilterTag(tag); setActiveTab('browse'); }}>
+                  {tag}
+                </Button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Recipe Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredRecipes.map((recipe) => {
+        {(activeTab === 'browse' ? filteredRecipes : featuredRecipes).length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {(activeTab === 'browse' ? filteredRecipes : featuredRecipes).map((recipe) => {
             const useMetric = !!metricFlags[recipe.id];
               const canonicalSlug = resolveCanonicalDrinkSlug({ slug: recipe.slug, name: recipe.name, sourceRoute: '/drinks/protein-shakes/egg' });
             const servings = servingsById[recipe.id] ?? (recipe.recipe?.servings || 1);
@@ -756,11 +509,7 @@ export default function EggProteinPage() {
 
                   {/* MOVED: Rating and Difficulty just above recipe box */}
                   <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                      <span className="font-medium">{recipe.rating}</span>
-                      <span className="text-gray-500 text-sm">({recipe.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline">{recipe.difficulty}</Badge>
                   </div>
 
@@ -940,30 +689,19 @@ export default function EggProteinPage() {
                         bestTime: 'Post-Workout'
                       });
                       incrementDrinksMade();
-                      addPoints(100);
+                      addPoints(25);
                       kitRefs.current[recipe.id]?.open?.();
                     }}
                   >
                     <Dumbbell className="h-4 w-4 mr-1" />
-                    Make Shake (+100 XP)
+                    Open Recipe (+100 XP)
                   </Button>
-                
-                      {canonicalSlug ? (
-                        <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                          <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                            Canonical Recipe
-                          </Link>
-                          <span>•</span>
-                          <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                            Remix
-                          </Link>
-                        </div>
-                      ) : null}
 </CardContent>
               </Card>
             );
-          })}
-        </div>
+            })}
+          </div>
+        )}
 
         {/* Your Progress */}
         <Card className="bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200 mt-8">

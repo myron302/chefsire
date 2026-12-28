@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "status": "review-only",
+  "source": {
+    "title": "The Food Substitutions Bible",
+    "author": "David Joachim",
+    "edition": 2
+  },
+  "entries": [
+    {
+      "key": "ripe-bael-fruit-to-ripe-mangosteen",
+      "printedPage": 43,
+      "sourceIngredient": {
+        "name": "ripe bael fruit",
+        "amount": 1,
+        "unit": "cup"
+      },
+      "replacement": {
+        "name": "ripe mangosteen segments",
+        "amount": 1,
+        "unit": "cup"
+      },
+      "target": {
+        "ingredient": "bael fruit",
+        "text": "ripe mangosteen segments",
+        "signature": "ripe mangosteen segments",
+        "context": "",
+        "expectedRatio": "",
+        "expectedComponents": [],
+        "expectedProvenanceSource": null
+      }
+    },
+    {
+      "key": "onion-powder-to-onion-flakes",
+      "printedPage": 383,
+      "sourceIngredient": {
+        "name": "onion powder",
+        "amount": 1,
+        "unit": "tsp"
+      },
+      "replacement": {
+        "name": "onion flakes",
+        "amount": 1,
+        "unit": "tbsp"
+      },
+      "target": {
+        "ingredient": "onion powder",
+        "text": "onion flake (general)",
+        "signature": "onion powder => onion flake | context:general",
+        "context": "general",
+        "expectedRatio": "",
+        "expectedComponents": [
+          {
+            "item": "onion flake"
+          }
+        ],
+        "expectedProvenanceSource": "substitution_pairs.json"
+      }
+    }
+  ]
+}

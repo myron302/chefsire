@@ -4,9 +4,9 @@ import { Strategy as FacebookStrategy } from "passport-facebook";
 import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
-import { eq } from "drizzle-orm";
 import { users } from "@shared/schema";
-import { logToFile } from "../lib/logger";
+import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
+import { isDatabaseUnavailableError } from "../lib/db-availability";
 
 const FACEBOOK_CLIENT_ID = process.env.FACEBOOK_CLIENT_ID || "";
 const FACEBOOK_CLIENT_SECRET = process.env.FACEBOOK_CLIENT_SECRET || "";
@@ -21,12 +21,71 @@ function generateUsername(email: string, name: string): string {
   return `${baseUsername}-${randomSuffix}`;
 }
 
-export function setupFacebookOAuth() {
-  console.log("🔧 Setting up Facebook OAuth...");
-  console.log("📋 FACEBOOK_CLIENT_ID:", FACEBOOK_CLIENT_ID ? `${FACEBOOK_CLIENT_ID.substring(0, 20)}...` : "MISSING");
-  console.log("📋 FACEBOOK_CLIENT_SECRET:", FACEBOOK_CLIENT_SECRET ? "SET" : "MISSING");
-  console.log("📋 FACEBOOK_CALLBACK_URL:", FACEBOOK_CALLBACK_URL);
+export async function verifyFacebookProfile(
+  _accessToken: string,
+  _refreshToken: string,
+  profile: any,
+  done: (error: any, user?: any) => void,
+) {
+  try {
+    logOAuthEvent("callback started", { provider: "facebook" });
 
+    // Extract user info from Facebook profile
+    const email = profile.emails?.[0]?.value;
+    const facebookId = profile.id;
+    const firstName = profile.name?.givenName || "";
+    const lastName = profile.name?.familyName || "";
+    const avatar = profile.photos?.[0]?.value || "";
+    const displayName = profile.displayName || `${firstName} ${lastName}`.trim();
+
+    if (!email) {
+      console.error("❌ No email in Facebook profile");
+      return done(new Error("No email found in Facebook profile. Please grant email permission."), undefined);
+    }
+
+    // Check if user exists with this Facebook ID
+    const existingUser = await db.query.users.findFirst({
+      where: (users, { eq }) => eq(users.facebookId, facebookId),
+    });
+
+    if (existingUser) {
+      return done(null, existingUser);
+    }
+
+    // Facebook does not vouch that the address it returns is verified, so it cannot prove the
+    // person owns an existing ChefSire account (P2-1): never link or take over by email.
+    const emailUser = await storage.findByEmail(email.toLowerCase().trim());
+
+    if (emailUser) {
+      return done(new Error("Facebook cannot link to an existing account by email"), undefined);
+    }
+
+    // Create new user
+    const username = generateUsername(email, displayName);
+
+    const newUser = await storage.createUser({
+      email: email.toLowerCase().trim(),
+      password: null, // No password for OAuth users
+      username,
+      displayName,
+      firstName,
+      lastName,
+      facebookId,
+      provider: "facebook",
+      avatar,
+      emailVerifiedAt: null, // Facebook does not vouch for the email; it must be verified separately
+      royalTitle: null,
+      showFullName: false,
+    });
+
+    return done(null, newUser);
+  } catch (error) {
+    logOAuthFailure("facebook", error);
+    return done(new OAuthCallbackError("facebook", error, isDatabaseUnavailableError(error)), undefined);
+  }
+}
+
+export function setupFacebookOAuth() {
   if (!FACEBOOK_CLIENT_ID || !FACEBOOK_CLIENT_SECRET) {
     console.warn("⚠️  Facebook OAuth not configured. Set FACEBOOK_CLIENT_ID and FACEBOOK_CLIENT_SECRET in .env");
     console.warn("⚠️  Facebook login will not be available.");
@@ -42,108 +101,10 @@ export function setupFacebookOAuth() {
           callbackURL: FACEBOOK_CALLBACK_URL,
           profileFields: ['id', 'emails', 'name', 'picture.type(large)'],
         },
-        async (accessToken, refreshToken, profile, done) => {
-          try {
-            logToFile("🔍 Facebook OAuth callback started", { profileId: profile.id });
-            console.log("🔍 Facebook OAuth callback started for profile:", profile.id);
-
-            // Extract user info from Facebook profile
-            const email = profile.emails?.[0]?.value;
-            const facebookId = profile.id;
-            const firstName = profile.name?.givenName || "";
-            const lastName = profile.name?.familyName || "";
-            const avatar = profile.photos?.[0]?.value || "";
-            const displayName = profile.displayName || `${firstName} ${lastName}`.trim();
-
-            logToFile("📧 Email extracted", { email });
-            console.log("📧 Email extracted:", email);
-
-            if (!email) {
-              console.error("❌ No email in Facebook profile");
-              return done(new Error("No email found in Facebook profile. Please grant email permission."), undefined);
-            }
-
-            console.log("🔍 Checking for existing user with Facebook ID:", facebookId);
-            // Check if user exists with this Facebook ID
-            const existingUser = await db.query.users.findFirst({
-              where: (users, { eq }) => eq(users.facebookId, facebookId),
-            });
-
-            console.log("✅ Existing user query completed:", existingUser ? "found" : "not found");
-
-            if (existingUser) {
-              console.log("✅ Existing user found, logging in");
-              return done(null, existingUser);
-            }
-
-            console.log("🔍 Checking for existing email:", email);
-            // Check if email is already registered
-            const emailUser = await storage.findByEmail(email);
-
-            if (emailUser) {
-              console.log("🔗 Email exists, linking Facebook account");
-              // Email exists but no Facebook ID - link accounts
-              const updated = await db
-                .update(users)
-                .set({
-                  facebookId,
-                  provider: "facebook",
-                  // Preserve original avatar if user already has one
-                  avatar: emailUser.avatar || avatar,
-                  emailVerifiedAt: new Date(), // Facebook emails are pre-verified
-                })
-                .where(eq(users.id, emailUser.id))
-                .returning();
-
-              console.log("✅ Account linked successfully");
-              return done(null, updated[0]);
-            }
-
-            console.log("🆕 Creating new user");
-            // Create new user
-            const username = generateUsername(email, displayName);
-
-            const newUser = await storage.createUser({
-              email: email.toLowerCase().trim(),
-              password: null, // No password for OAuth users
-              username,
-              displayName,
-              firstName,
-              lastName,
-              facebookId,
-              provider: "facebook",
-              avatar,
-              emailVerifiedAt: new Date(), // Facebook emails are pre-verified
-              royalTitle: null,
-              showFullName: false,
-            });
-
-            console.log("✅ New Facebook user created:", newUser.id);
-            return done(null, newUser);
-          } catch (error) {
-            const errorDetails = {
-              type: error?.constructor?.name,
-              message: error instanceof Error ? error.message : String(error),
-              stack: error instanceof Error ? error.stack : undefined,
-              fullError: error
-            };
-
-            logToFile("💥 ERROR in Facebook OAuth callback", errorDetails);
-
-            console.error("💥 ERROR in Facebook OAuth callback:");
-            console.error("Error type:", error?.constructor?.name);
-            console.error("Error message:", error instanceof Error ? error.message : String(error));
-            console.error("Full error:", error);
-            if (error instanceof Error && error.stack) {
-              console.error("Stack trace:", error.stack);
-            }
-            return done(error as Error, undefined);
-          }
-        }
+        verifyFacebookProfile
       )
     );
 
-    console.log("✅ Facebook OAuth configured successfully");
     return true;
   } catch (error) {
     console.error("❌ Failed to setup Facebook OAuth:", error);

@@ -1,31 +1,29 @@
+import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/recipes.ts
+import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
 import { z } from "zod";
 import { searchRecipes } from "../services/recipes-service";
 import { storage } from "../storage";
-import { requireAuth } from "../middleware/auth";
-import { parseContentSourceFilter } from "@shared/content-source";
+import { optionalAuth, requireAuth } from "../middleware/auth";
+import { canViewRecipe } from "../lib/recipe-visibility";
+import { resolveSelfUserId } from "../lib/self-scope";
+import { resolveSaveRouteUserId } from "./recipes/auth";
+import { normalizeIngredients, normalizeInstructions, withItemsFromResults } from "./recipes/serializers";
+import { serializePublicUser } from "../serializers/public-user";
+import {
+  DEFAULT_RECIPES_PAGE_SIZE,
+  DEFAULT_TRENDING_LIMIT,
+  parseNumberParam,
+  parseRecipeSearchParams,
+} from "./recipes/search-params";
+import { hideServerError } from "../lib/server-error";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = Router();
 
 function noStore(res: any) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
-}
-
-function parseList(input: unknown): string[] {
-  if (Array.isArray(input)) {
-    return input
-      .flatMap((x) => String(x).split(","))
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  if (typeof input === "string") {
-    return input
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  return [];
 }
 
 /**
@@ -35,54 +33,6 @@ function parseList(input: unknown): string[] {
  * - Club recipes may have postId = null and are managed via /api/clubs routes
  */
 
-type IngredientRow = {
-  amount?: string | number;
-  unit?: string;
-  ingredient?: string;
-  name?: string;
-};
-type InstructionRow = { step?: string; text?: string };
-
-function normalizeIngredients(input: unknown): string[] {
-  if (!input) return [];
-  if (Array.isArray(input)) {
-    // Already array of strings
-    if (input.every((x) => typeof x === "string")) {
-      return (input as string[]).map((s) => s.trim()).filter(Boolean);
-    }
-
-    // Array of objects -> join into a nice single string per row
-    return (input as any[])
-      .map((row: IngredientRow) => {
-        const amount = row.amount ?? "";
-        const unit = row.unit ?? "";
-        const name = row.ingredient ?? row.name ?? "";
-        const joined = [amount, unit, name]
-          .map((x) => String(x ?? "").trim())
-          .filter(Boolean)
-          .join(" ");
-        return joined.trim();
-      })
-      .filter(Boolean);
-  }
-  return [];
-}
-
-function normalizeInstructions(input: unknown): string[] {
-  if (!input) return [];
-  if (Array.isArray(input)) {
-    // Already array of strings
-    if (input.every((x) => typeof x === "string")) {
-      return (input as string[]).map((s) => s.trim()).filter(Boolean);
-    }
-
-    // Array of objects -> extract text
-    return (input as any[])
-      .map((row: InstructionRow) => String(row.step ?? row.text ?? "").trim())
-      .filter(Boolean);
-  }
-  return [];
-}
 
 /**
  * POST /api/recipes
@@ -109,6 +59,10 @@ router.post("/", requireAuth, async (req, res) => {
     // Only the post owner can attach a recipe to their post
     if (post.userId !== req.user!.id) {
       return res.status(403).json({ message: "Not allowed" });
+    }
+    // A recipe's picture is a ChefSire upload, or one of its own post's pictures (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl, [post.imageUrl, ...(post.additionalImages ?? [])])) {
+      return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
     }
 
     const ingredients = normalizeIngredients(body.ingredients);
@@ -196,7 +150,12 @@ router.patch("/:id", requireAuth, async (req, res) => {
     const updates: any = {};
 
     if (typeof body.title === "string") updates.title = body.title.trim();
-    if (body.imageUrl !== undefined) updates.imageUrl = body.imageUrl;
+    if (body.imageUrl !== undefined) {
+      if (!memberMediaUrlAllowed(body.imageUrl, [existing.imageUrl, post.imageUrl, ...(post.additionalImages ?? [])])) {
+        return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+      }
+      updates.imageUrl = body.imageUrl;
+    }
     if (body.cookTime !== undefined) updates.cookTime = body.cookTime;
     if (body.servings !== undefined) updates.servings = body.servings;
     if (body.difficulty !== undefined) updates.difficulty = body.difficulty;
@@ -228,28 +187,12 @@ router.patch("/:id", requireAuth, async (req, res) => {
  * GET /api/recipes/search
  * If q is missing/empty => returns a random page (fresh each request)
  */
-router.get("/search", async (req, res) => {
+router.get("/search", validateTrigramSearch, optionalAuth, async (req, res) => {
   noStore(res);
   try {
-    const q = typeof req.query.q === "string" ? req.query.q : undefined;
-    const cuisines = parseList(req.query.cuisines);
-    const diets = parseList(req.query.diets);
-    const mealTypes = parseList(req.query.mealTypes);
-    const source = parseContentSourceFilter(req.query.source);
-
-    const pageSize =
-      typeof req.query.pageSize === "string"
-        ? Number(req.query.pageSize)
-        : typeof req.query.pageSize === "number"
-        ? req.query.pageSize
-        : 24;
-
-    const offset =
-      typeof req.query.offset === "string"
-        ? Number(req.query.offset)
-        : typeof req.query.offset === "number"
-        ? req.query.offset
-        : 0;
+    const { q, cuisines, diets, mealTypes, source, pageSize, offset } = parseRecipeSearchParams(
+      req.query as Record<string, unknown>,
+    );
 
     const result = await searchRecipes({
       q,
@@ -257,16 +200,16 @@ router.get("/search", async (req, res) => {
       diets,
       mealTypes,
       source,
-      pageSize: Number.isFinite(pageSize) ? pageSize : 24,
-      offset: Number.isFinite(offset) ? offset : 0,
+      pageSize,
+      offset,
+      viewerId: viewerIdFrom(req),
     });
 
-    // Return `items` (what the client expects) aliased from `results`
-    const { results, ...rest } = result;
-    res.json({ ok: true, ...rest, items: results });
+    // Return `items` (what the client expects) aliased from `results`.
+    res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes search error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Search failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Search failed") });
   }
 });
 
@@ -274,16 +217,25 @@ router.get("/search", async (req, res) => {
  * GET /api/recipes/random
  * Returns a random page of recipes (fresh each request)
  */
-router.get("/random", async (req, res) => {
+router.get("/random", optionalAuth, async (req, res) => {
   noStore(res);
   try {
-    const source = parseContentSourceFilter(req.query.source);
-    const result = await searchRecipes({ pageSize: 24, source });
-    const { results, ...rest } = result;
-    res.json({ ok: true, ...rest, items: results });
+    const { source } = parseRecipeSearchParams(req.query as Record<string, unknown>);
+    const requestedCount = parseNumberParam(
+      typeof req.query.count === "string" || typeof req.query.count === "number"
+        ? req.query.count
+        : req.query.pageSize,
+      DEFAULT_RECIPES_PAGE_SIZE,
+    );
+    const pageSize =
+      Number.isFinite(requestedCount) && requestedCount > 0 ? requestedCount : DEFAULT_RECIPES_PAGE_SIZE;
+    // `random`: with ChefSire's own recipes only, a random sample of at most `count` visible recipes (it used to be three, whatever
+    // `count` said). With the provider included, unchanged.
+    const result = await searchRecipes({ pageSize, source, viewerId: viewerIdFrom(req), random: true });
+    res.json({ ok: true, ...withItemsFromResults(result) });
   } catch (err: any) {
     console.error("recipes random error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Random failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Random failed") });
   }
 });
 
@@ -291,21 +243,20 @@ router.get("/random", async (req, res) => {
  * GET /api/recipes/trending
  * Returns top recipes by likes/reviews (DB-based)
  */
-router.get("/trending", async (req, res) => {
+// optionalAuth: which posts may trend depends on who is looking (a private account's approved followers, a private club's members).
+router.get("/trending", optionalAuth, async (req, res) => {
   noStore(res);
   try {
-    const limit =
-      typeof req.query.limit === "string"
-        ? Number(req.query.limit)
-        : typeof req.query.limit === "number"
-        ? req.query.limit
-        : 10;
-
-    const recipes = await storage.getTrendingRecipes(Number.isFinite(limit) ? limit : 10);
-    res.json({ ok: true, recipes });
+    const limit = parseNumberParam(req.query.limit, DEFAULT_TRENDING_LIMIT);
+    const viewerId = viewerIdFrom(req);
+    const recipes = await storage.getTrendingRecipes(limit, viewerId);
+    // Each recipe's post carries its author as the whole joined `users` row -- password hash, email, phone. This list is public.
+    // `viewerId` says whom this answer is for (the caller's own id, or null), so the client can refuse to cache it under another
+    // member: its idea of who is signed in can lag the cookie (client/src/lib/trending-recipes.ts).
+    res.json({ ok: true, viewerId, recipes: recipes.map((recipe) => ({ ...recipe, post: { ...recipe.post, user: serializePublicUser(recipe.post.user) } })) });
   } catch (err: any) {
     console.error("recipes trending error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Trending failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Trending failed") });
   }
 });
 
@@ -313,20 +264,22 @@ router.get("/trending", async (req, res) => {
  * POST /api/recipes/:id/save
  * Save a recipe for the authenticated user
  */
-router.post("/:id/save", async (req, res) => {
+router.post("/:id/save", requireAuth, async (req, res) => {
   try {
-    const { userId } = req.body;
     const recipeId = req.params.id;
+    const userId = resolveSaveRouteUserId(req, res);
+    if (!userId) return;
 
-    if (!userId) {
-      return res.status(400).json({ ok: false, error: "userId is required" });
-    }
+    // Saving is a read of the recipe: a recipe the user cannot see is indistinguishable from a missing one.
+    if (!(await canViewRecipe(recipeId, userId))) return res.status(404).json({ ok: false, error: "Recipe not found" });
 
     const save = await storage.saveRecipe(userId, recipeId);
+    // Only when unsaves elsewhere keep removing the row as fast as this saves it: say so rather than report a save with no row.
+    if (!save) return res.status(409).json({ ok: false, error: "This recipe's saved state changed while saving. Try again." });
     res.status(201).json({ ok: true, save });
   } catch (err: any) {
     console.error("recipe save error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save failed") });
   }
 });
 
@@ -334,54 +287,49 @@ router.post("/:id/save", async (req, res) => {
  * DELETE /api/recipes/:id/save
  * Unsave a recipe for the authenticated user
  */
-router.delete("/:id/save", async (req, res) => {
+router.delete("/:id/save", requireAuth, async (req, res) => {
   try {
-    const userId = req.query.userId as string;
     const recipeId = req.params.id;
-
-    if (!userId) {
-      return res.status(400).json({ ok: false, error: "userId is required" });
-    }
+    const userId = resolveSaveRouteUserId(req, res);
+    if (!userId) return;
 
     const ok = await storage.unsaveRecipe(userId, recipeId);
     res.json({ ok });
   } catch (err: any) {
     console.error("recipe unsave error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Unsave failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Unsave failed") });
   }
 });
 
 /**
  * GET /api/recipes/:id/save-status?userId=...
  */
-router.get("/:id/save-status", async (req, res) => {
+router.get("/:id/save-status", requireAuth, async (req, res) => {
   try {
-    const userId = req.query.userId as string;
     const recipeId = req.params.id;
-
-    if (!userId) {
-      return res.status(400).json({ ok: false, error: "userId is required" });
-    }
+    const userId = resolveSaveRouteUserId(req, res);
+    if (!userId) return;
 
     const isSaved = await storage.isRecipeSaved(userId, recipeId);
     res.json({ ok: true, isSaved });
   } catch (err: any) {
     console.error("recipe save-status error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Save-status failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Save-status failed") });
   }
 });
 
 /**
- * GET /api/recipes/users/:id/saved-recipes
+ * GET /api/recipes/users/:id/saved-recipes -- private to the signed-in user (`:id` must be the actor or "me").
  */
-router.get("/users/:id/saved-recipes", async (req, res) => {
+router.get("/users/:id/saved-recipes", requireAuth, async (req, res) => {
   try {
-    const userId = req.params.id;
-    const recipes = await storage.getSavedRecipes(userId);
+    const userId = resolveSelfUserId(req, res, req.params.id, { ok: false, error: "Not allowed" });
+    if (!userId) return;
+    const recipes = await storage.getUserSavedRecipes(userId);
     res.json({ ok: true, recipes });
   } catch (err: any) {
     console.error("get saved recipes error:", err);
-    res.status(500).json({ ok: false, error: err?.message || "Fetch failed" });
+    res.status(500).json({ ok: false, error: hideServerError(req, err, "Fetch failed") });
   }
 });
 

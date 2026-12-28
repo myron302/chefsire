@@ -7,6 +7,7 @@ import { queryClient } from "@/lib/queryClient";
 
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import AuthEntry from "@/components/auth-entry";
 import Layout from "@/components/layout";
 
 import { UserProvider } from "@/contexts/UserContext";
@@ -31,6 +32,7 @@ const DuetsPage = React.lazy(() => import("@/pages/social/duets"));
 const EventsPage = React.lazy(() => import("@/pages/social/events"));
 const DMInboxPage = React.lazy(() => import("@/pages/dm/InboxPage"));
 const DMThreadPage = React.lazy(() => import("@/pages/dm/ThreadPage"));
+const NotificationsPage = React.lazy(() => import("@/pages/notifications"));
 const ExplorePage = React.lazy(() => import("@/pages/explore/ExplorePage"));
 const Pantry = React.lazy(() => import("@/pages/pantry"));
 const RecipeMatches = React.lazy(() => import("@/pages/pantry/recipe-matches"));
@@ -43,9 +45,17 @@ const MealPlanCreator = React.lazy(() => import("@/pages/nutrition/MealPlanCreat
 const MealPlanMarketplace = React.lazy(() => import("@/pages/nutrition/MealPlanMarketplace"));
 const CreatorAnalytics = React.lazy(() => import("@/pages/nutrition/CreatorAnalytics"));
 const MealPlanDetailsPage = React.lazy(() => import("@/pages/nutrition/MealPlanDetailsPage"));
+const MealPlanCreatorStorefrontPage = React.lazy(() => import("@/pages/nutrition/MealPlanCreatorStorefrontPage"));
+const MealPlanCreatorsDiscoveryPage = React.lazy(() => import("@/pages/nutrition/MealPlanCreatorsDiscoveryPage"));
 const MyPurchasesPage = React.lazy(() => import("@/pages/nutrition/MyPurchasesPage"));
+const MealPlannerSharedWeekPage = React.lazy(() => import("@/pages/nutrition/MealPlannerSharedWeekPage"));
+const MealPlannerSharedBrowsePage = React.lazy(() => import("@/pages/nutrition/MealPlannerSharedBrowsePage"));
+const NutritionCampaignFeedPage = React.lazy(() => import("@/pages/nutrition/campaigns/NutritionCampaignFeedPage"));
 const AnalyticsPage = React.lazy(() => import("@/pages/analytics/AnalyticsPage"));
 const CateringMarketplace = React.lazy(() => import("@/pages/services/catering"));
+const CateringProvider = React.lazy(() => import("@/pages/services/catering-provider"));
+const CateringPublicProvider = React.lazy(() => import("@/pages/services/catering-public-provider"));
+const CateringBookingWorkspace = React.lazy(() => import("@/pages/services/catering-booking-workspace"));
 const WeddingPlanning = React.lazy(() => import("@/pages/services/wedding-planning"));
 const WeddingPlanningBudgetPage = React.lazy(() => import("@/pages/services/wedding-planning/budget"));
 const WeddingPlanningCalendarPage = React.lazy(() => import("@/pages/services/wedding-planning/calendar"));
@@ -56,12 +66,14 @@ const WeddingPlanningVendorsPage = React.lazy(() => import("@/pages/services/wed
 const WeddingVendorMap = React.lazy(() => import("@/pages/services/wedding-map"));
 const PublicRegistryPage = React.lazy(() => import("@/pages/services/public-registry"));
 const VendorListingPage = React.lazy(() => import("@/pages/services/vendor-listing"));
+const VendorClaimPage = React.lazy(() => import("@/pages/services/vendor-claim"));
 const Marketplace = React.lazy(() => import("@/pages/store/Marketplace"));
 const StoreViewer = React.lazy(() => import("@/pages/store/StoreViewer"));
 const StoreDashboard = React.lazy(() => import("@/pages/store/StoreDashboard"));
 const SellerDashboard = React.lazy(() => import("@/pages/store/SellerDashboard"));
 const StoreCreatePage = React.lazy(() => import("@/pages/store/StoreCreatePage"));
 const ProductFormPage = React.lazy(() => import("@/pages/store/ProductFormPage"));
+const MarketplaceOrdersPage = React.lazy(() => import("@/pages/checkout/MarketplaceOrdersPage"));
 const CheckoutPage = React.lazy(() => import("@/pages/checkout/CheckoutPage"));
 const ProductPage = React.lazy(() => import("@/pages/marketplace/ProductPage"));
 const CreateCompetitionPage = React.lazy(() => import("@/pages/competitions/CreateCompetitionPage"));
@@ -85,12 +97,17 @@ const ClubsPage = React.lazy(() => import("@/pages/clubs"));
 const ClubDetailPage = React.lazy(() => import("@/pages/clubs/[id]"));
 const SubstitutionsPage = React.lazy(() => import("@/pages/substitutions/SubstitutionsPage"));
 const Settings = React.lazy(() => import("@/pages/settings"));
+const SquareConnectionPage = React.lazy(() => import("@/pages/square-connection"));
 const BiteMapPage = React.lazy(() => import("@/pages/bitemap/index.tsx"));
 const LeaderboardPage = React.lazy(() => import("@/pages/leaderboard/LeaderboardPage"));
 const QuestsPage = React.lazy(() => import("@/pages/QuestsPage"));
 const RemixesPage = React.lazy(() => import("@/pages/RemixesPage"));
 const SuggestionsPage = React.lazy(() => import("@/pages/SuggestionsPage"));
 const NotFound = React.lazy(() => import("@/pages/not-found"));
+const TermsPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.PrivacyPage })));
+const AboutPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.AboutPage })));
+const ContactPage = React.lazy(() => import("@/pages/site-info/SiteInfoPages").then((m) => ({ default: m.ContactPage })));
 
 const DrinksRoutes = React.lazy(() => import("@/pages/drinks/DrinksRoutes"));
 
@@ -108,9 +125,11 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+// The filters provider lives above the app's routes (see App), not here: /recipes/filters is a separate route, and a
+// provider inside this section was replaced on every move between it and the list, so choices made there never arrived.
 function RecipesSection() {
   return (
-    <RecipesFiltersProvider>
+    <>
       <Switch>
         <Route path="/recipes/baby-food/purees" component={BabyFoodPurees} />
         <Route path="/recipes/baby-food/mashed" component={BabyFoodMashed} />
@@ -131,7 +150,7 @@ function RecipesSection() {
           <Redirect to="/recipes" />
         </Route>
       </Switch>
-    </RecipesFiltersProvider>
+    </>
   );
 }
 
@@ -156,6 +175,9 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <UserProvider>
+          {/* Above Layout: the header's search (SearchAutocomplete) clears saved filters when it opens one recipe. Above Suspense
+              too: a lazy route that suspends must not reset the recipe filters. */}
+          <RecipesFiltersProvider>
           <Layout>
             <ErrorBoundary>
               <React.Suspense fallback={<AppRouteFallback />}>
@@ -177,16 +199,23 @@ export default function App() {
                 </Route>
 
                 {/* Auth - ADDED VERIFY ROUTES */}
-                <Route path="/signup" component={Signup} />
-                <Route path="/login" component={Login} />
+                <Route path="/signup"><AuthEntry><Signup /></AuthEntry></Route>
+                <Route path="/login"><AuthEntry><Login /></AuthEntry></Route>
                 <Route path="/verify-email" component={VerifyEmailPage} />
                 <Route path="/verify/success" component={VerifySuccessPage} />
+
+                {/* Signed-out site information: linked from signup, verify-email and the footer. These fell to NotFound. */}
+                <Route path="/terms" component={TermsPage} />
+                <Route path="/privacy" component={PrivacyPage} />
+                <Route path="/about" component={AboutPage} />
+                <Route path="/contact" component={ContactPage} />
 
                 <Route path="/profile/drinks">
                   <Redirect to="/drinks/creator-dashboard" />
                 </Route>
                 <Route path="/profile/:userId?" component={Profile} />
                 <Route path="/settings" component={Settings} />
+                <Route path="/settings/payouts" component={SquareConnectionPage} />
                 <Route path="/" component={Feed} />
                 <Route path="/feed" component={Feed} />
 
@@ -201,6 +230,7 @@ export default function App() {
                 {/* 🔔 DMs (NEW) */}
                 <Route path="/messages" component={DMInboxPage} />
                 <Route path="/messages/:threadId" component={DMThreadPage} />
+                <Route path="/notifications" component={NotificationsPage} />
 
                 {/* BiteMap */}
                 <Route path="/bitemap" component={BiteMapPage} />
@@ -223,6 +253,7 @@ export default function App() {
                 <Route path="/suggestions" component={SuggestionsPage} />
 
                 {/* ⚡ Phase 2: Social Explosion Features */}
+                <Route path="/cook-together/:sessionId" component={CookTogetherPage} />
                 <Route path="/cook-together" component={CookTogetherPage} />
                 <Route path="/duets" component={DuetsPage} />
                 <Route path="/events" component={EventsPage} />
@@ -258,6 +289,8 @@ export default function App() {
                 {/* =========================================================
                     Meal Planner aliases (✅ fixes 404 for meal-planner + subs)
                    ========================================================= */}
+                <Route path="/meal-planner/shared" component={MealPlannerSharedBrowsePage} />
+                <Route path="/meal-planner/shared/:token" component={MealPlannerSharedWeekPage} />
                 <Route path="/meal-planner">
                   <Redirect to="/nutrition" />
                 </Route>
@@ -285,6 +318,9 @@ export default function App() {
                 <Route path="/nutrition/marketplace" component={MealPlanMarketplace} />
                 <Route path="/nutrition/analytics" component={CreatorAnalytics} />
                 <Route path="/nutrition/my-purchases" component={MyPurchasesPage} />
+                <Route path="/nutrition/campaigns" component={NutritionCampaignFeedPage} />
+                <Route path="/nutrition/creators" component={MealPlanCreatorsDiscoveryPage} />
+                <Route path="/nutrition/creators/:creatorId" component={MealPlanCreatorStorefrontPage} />
 
                 {/* Legacy Nutrition Paths (redirects) */}
                 <Route path="/nutrition/meal-plans/create">
@@ -322,7 +358,11 @@ export default function App() {
                   <Redirect to="/services/catering" />
                 </Route>
 
+                <Route path="/services/catering/provider/bookings/:bookingId" component={CateringBookingWorkspace} />
+                <Route path="/services/catering/bookings/:bookingId" component={CateringBookingWorkspace} />
                 <Route path="/services/catering" component={CateringMarketplace} />
+                <Route path="/services/catering/provider/:providerId" component={CateringPublicProvider} />
+                <Route path="/services/catering/provider" component={CateringProvider} />
                 <Route path="/services/wedding-planning" component={WeddingPlanning} />
                 <Route path="/services/wedding-planning/checklist" component={WeddingPlanningChecklistPage} />
                 <Route path="/services/wedding-planning/budget" component={WeddingPlanningBudgetPage} />
@@ -338,6 +378,7 @@ export default function App() {
                 <Route path="/services/wedding-map" component={WeddingVendorMap} />
                 <Route path="/services/public-registry" component={PublicRegistryPage} />
                 <Route path="/services/vendor-listing" component={VendorListingPage} />
+                <Route path="/services/vendor-claim" component={VendorClaimPage} />
 
                 {/* Store / Marketplace */}
                 {/* Alias used by nav/sidebar */}
@@ -358,6 +399,8 @@ export default function App() {
 
                 {/* Checkout */}
                 <Route path="/checkout" component={CheckoutPage} />
+                <Route path="/orders/my-purchases" component={MarketplaceOrdersPage} />
+                <Route path="/orders/:id" component={MarketplaceOrdersPage} />
                 <Route path="/product/:id" component={ProductPage} />
 
                 {/* Clubs */}
@@ -399,6 +442,7 @@ export default function App() {
             <Toaster />
             {shouldShowDebugConsole() && <DebugConsole />}
           </Layout>
+          </RecipesFiltersProvider>
         </UserProvider>
       </TooltipProvider>
     </QueryClientProvider>

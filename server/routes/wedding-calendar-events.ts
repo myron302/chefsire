@@ -1,3 +1,4 @@
+import { requireWeddingTier } from "../lib/wedding-entitlement";
 // server/routes/wedding-calendar-events.ts
 //
 // Wedding Planning Calendar Events API (Neon/Postgres)
@@ -10,6 +11,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -115,14 +117,14 @@ router.get("/calendar-events", requireAuth, async (req, res) => {
     return res.json({ ok: true, events });
   } catch (err: any) {
     console.error("[Wedding Planning] fetch calendar events error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
 /**
  * POST /api/wedding/calendar-events
  */
-router.post("/calendar-events", requireAuth, async (req, res) => {
+router.post("/calendar-events", requireAuth, requireWeddingTier("premium"), async (req, res) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "Not authenticated" });
@@ -134,7 +136,7 @@ router.post("/calendar-events", requireAuth, async (req, res) => {
     const title = String(body.title ?? "").trim();
     const type = String(body.type ?? "").trim();
     const notes = String(body.notes ?? "").trim();
-    const reminder = typeof body.reminder === "boolean" ? body.reminder : false;
+    const reminder: boolean = typeof body.reminder === "boolean" ? body.reminder : false;
 
     if (!eventDateYMD) return res.status(400).json({ ok: false, error: "Invalid event date" });
     if (!title) return res.status(400).json({ ok: false, error: "Title is required" });
@@ -187,7 +189,7 @@ router.post("/calendar-events", requireAuth, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Wedding Planning] save calendar event error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -216,7 +218,7 @@ router.delete("/calendar-events/:id", requireAuth, async (req, res) => {
     return res.json({ ok: true });
   } catch (err: any) {
     console.error("[Wedding Planning] delete calendar event error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

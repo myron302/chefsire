@@ -1,0 +1,27 @@
+name: Recipe search submission regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "client/src/pages/recipes/**"
+      - "scripts/recipe-search-replacement.browser.test.mjs"
+      - ".github/workflows/recipe-search-submission.yml"
+permissions:
+  contents: read
+jobs:
+  recipe-search-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:client
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Verify first and latest recipe searches with delayed loopback fixtures
+        run: node --test scripts/recipe-search-replacement.browser.test.mjs

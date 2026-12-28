@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { Link } from "wouter";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
 
 type CookTogetherSession = {
   id: string;
@@ -32,6 +34,7 @@ type CookTogetherSession = {
   maxParticipants: number;
   status: "scheduled" | "active" | "completed" | "cancelled";
   roomCode: string;
+  isPublic: boolean;
   participantCount?: number;
   host: {
     id: string;
@@ -90,6 +93,15 @@ export function CookTogetherList() {
     queryFn: () => fetchJSON<{ sessions: CookTogetherSession[] }>("/api/cook-together/scheduled"),
   });
 
+  const { data: history } = useQuery({
+    queryKey: ["/api/cook-together/user/me/history", user?.id],
+    queryFn: () => fetchJSON<{ sessions: CookTogetherSession[] }>("/api/cook-together/user/me/history"),
+    enabled: !!user,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const recent = Array.from(new Map(history?.sessions.map(session => [session.id, session])).values());
+
   if (loadingActive || loadingScheduled) {
     return (
       <div className="space-y-6">
@@ -120,6 +132,17 @@ export function CookTogetherList() {
             Host a Session
           </Button>
         </div>
+      )}
+
+      {user && recent.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-xl font-bold">My recent sessions</h2>
+          {recent.map(session => (
+            <Link key={session.id} href={`/cook-together/${session.id}`} className="block underline">
+              {session.title} · {session.status}{!session.isPublic && " · Unlisted"}
+            </Link>
+          ))}
+        </section>
       )}
 
       {/* Live Sessions */}
@@ -210,8 +233,10 @@ function SessionCard({ session, isLive }: { session: CookTogetherSession; isLive
         {/* Recipe Image */}
         <div className="relative h-48 overflow-hidden">
           {session.recipe.imageUrl ? (
-            <img
+            <PolicyImg
+              field="recipe"
               src={session.recipe.imageUrl}
+              fallbackSrc={MEDIA_PLACEHOLDER}
               alt={session.recipe.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
             />
@@ -315,6 +340,7 @@ function SessionCard({ session, isLive }: { session: CookTogetherSession; isLive
 
 function CreateSessionForm({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
+  const [isPublic, setIsPublic] = useState(true);
   const [recipeId, setRecipeId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -332,16 +358,27 @@ function CreateSessionForm({ onClose }: { onClose: () => void }) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     createMutation.mutate({
-      recipeId: recipeId || "demo-recipe-1", // Fallback for demo
+      recipeId: recipeId.trim(),
       title,
       description,
       maxParticipants,
-      isPublic: true,
+      isPublic,
     });
   };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <label className="block text-sm font-medium">
+        Recipe ID
+        <Input required value={recipeId} onChange={e => setRecipeId(e.target.value)} />
+      </label>
+      <fieldset className="space-y-1 text-sm">
+        <legend className="font-medium">Visibility</legend>
+        <label className="block"><input type="radio" name="visibility" checked={isPublic} onChange={() => setIsPublic(true)} /> Public</label>
+        <label className="block"><input type="radio" name="visibility" checked={!isPublic} onChange={() => setIsPublic(false)} /> Unlisted</label>
+        {!isPublic && <p>Only signed-in members who can view the recipe can open the link.</p>}
+      </fieldset>
+      {createMutation.isError && <p role="alert">Could not start the session. Check the recipe ID and try again.</p>}
       <div>
         <label className="text-sm font-medium">Session Title</label>
         <Input
@@ -394,13 +431,26 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
   const { user } = useUser();
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["/api/cook-together", sessionId],
+  const [copyStatus, setCopyStatus] = useState("");
+  const roomKey = ["/api/cook-together", sessionId, user?.id];
+  const { data, isLoading, isError } = useQuery({
+    queryKey: roomKey,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
     queryFn: () => fetchJSON<{
       session: CookTogetherSession;
       participants: SessionParticipant[];
     }>(`/api/cook-together/${sessionId}`),
     refetchInterval: 5000, // Refresh every 5 seconds
+  });
+
+  const join = useMutation({
+    mutationFn: () => postJSON(`/api/cook-together/${sessionId}/join`, {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: roomKey });
+      queryClient.invalidateQueries({ queryKey: ["/api/cook-together/user/me/history"] });
+    },
   });
 
   const leaveMutation = useMutation({
@@ -414,11 +464,17 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
     return <div>Loading session...</div>;
   }
 
-  if (!data) {
-    return <div>Session not found</div>;
+  const path = `/cook-together/${encodeURIComponent(sessionId)}`;
+  const signIn = <Link className="underline" href={`/login?next=${encodeURIComponent(path)}`}>Sign in to access this session</Link>;
+  if (isError || !data) {
+    return user ? <div>Session not found</div> : signIn;
   }
 
-  const { session, participants } = data;
+  const { session } = data;
+  const participants = data.participants.filter(p => !p.leftAt);
+  const joined = participants.some(p => p.userId === user?.id);
+  const open = session.status === "active" || session.status === "scheduled";
+  const link = new URL(path, window.location.href).href;
   const isHost = user?.id === session.hostUserId;
 
   return (
@@ -437,14 +493,33 @@ export function SessionRoom({ sessionId }: { sessionId: string }) {
                 </div>
               </div>
             </div>
-            <Button
-              variant="outline"
-              onClick={() => leaveMutation.mutate()}
-            >
-              <LogOut className="h-4 w-4 mr-2" />
-              Leave Session
-            </Button>
+            {open && (joined ? (
+              <Button variant="outline" onClick={() => leaveMutation.mutate()}>
+                <LogOut className="h-4 w-4 mr-2" /> Leave Session
+              </Button>
+            ) : !user ? signIn : participants.length >= session.maxParticipants ? (
+              <Badge>Session Full</Badge>
+            ) : (
+              <Button disabled={join.isPending} onClick={() => join.mutate()}>Join Session</Button>
+            ))}
           </div>
+          {join.isError && <p role="alert">Unable to join this session.</p>}
+          {isHost && !session.isPublic && (
+            <div className="mt-4 space-y-2">
+              <label className="block text-sm">Unlisted session link
+                <Input readOnly value={link} onFocus={e => e.target.select()} />
+              </label>
+              <Button variant="outline" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(link);
+                  setCopyStatus("Link copied");
+                } catch {
+                  setCopyStatus("Select the link above and copy it manually.");
+                }
+              }}>Copy link</Button>
+              <span role="status" className="ml-2 text-sm">{copyStatus}</span>
+            </div>
+          )}
         </CardContent>
       </Card>
 

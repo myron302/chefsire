@@ -3,7 +3,23 @@
 
 import { db } from "../db";
 import { sql } from "drizzle-orm";
-import { sendPantryExpiringNotification, sendPantryLowStockNotification } from "./notification-service";
+import {
+  pantryExpiringMessage,
+  pantryLowStockMessage,
+  sendPantryExpiringNotification,
+  sendPantryLowStockNotification,
+} from "./notification-service";
+
+/**
+ * The duplicate checks below ask "was this ITEM already announced?", by the item id each notice now carries in its metadata. They used
+ * to match the item's name as `message LIKE '%<name>%'`, so a notice about "Almond Milk" suppressed the one about "Milk", and a name
+ * containing % or _ matched other items' notices; anchoring the pattern was not enough either, since an item can be NAMED
+ * "Milk expires tomorrow" (Codex on #1685). A notice written before the id was recorded has `{}` metadata, and is matched only by the
+ * exact message this item would produce, so one deploy cannot repeat a week's low-stock notices.
+ */
+function alreadyAnnounced(itemId: string, legacyMessage: string) {
+  return sql`(metadata->>'pantryItemId' = ${itemId} OR (metadata->>'pantryItemId' IS NULL AND message = ${legacyMessage}))`;
+}
 
 /**
  * Check for items expiring soon and send notifications
@@ -11,31 +27,26 @@ import { sendPantryExpiringNotification, sendPantryLowStockNotification } from "
  */
 export async function checkExpiringPantryItems() {
   try {
-    console.log("🔔 Running pantry expiring items check...");
 
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const threeDaysFromNow = new Date(today);
-    threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
-
-    // Get items expiring in next 3 days (0, 1, 2, or 3 days)
+    // Items expiring today through three days from now, by the database's own calendar day. The column is expiration_date (Drizzle's
+    // pantryItems.expirationDate, and what every pantry route writes); this read used expiry_date, which pantry_items has never had, so
+    // every run failed on this statement and no member was ever told (pantry-cron.postgres.test.ts).
     const expiringItems = await db.execute(sql`
       SELECT
         pi.id,
         pi.name,
         pi.user_id,
         pi.household_id,
-        pi.expiry_date,
-        EXTRACT(DAY FROM (pi.expiry_date - CURRENT_DATE)) as days_until_expiry
+        pi.expiration_date,
+        (pi.expiration_date::date - CURRENT_DATE) AS days_until_expiry
       FROM pantry_items pi
-      WHERE pi.expiry_date IS NOT NULL
-        AND pi.expiry_date >= CURRENT_DATE
-        AND pi.expiry_date <= ${threeDaysFromNow.toISOString().split('T')[0]}
-      ORDER BY pi.expiry_date ASC
+      WHERE pi.expiration_date IS NOT NULL
+        AND pi.expiration_date >= CURRENT_DATE
+        AND pi.expiration_date < CURRENT_DATE + 4
+      ORDER BY pi.expiration_date ASC
     `);
 
     const items = (expiringItems as any)?.rows || [];
-    console.log(`📦 Found ${items.length} items expiring soon`);
 
     // Track which users we've already notified today (to avoid spam)
     const notifiedToday = new Set<string>();
@@ -57,27 +68,25 @@ export async function checkExpiringPantryItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Item Expiring Soon'
-          AND message LIKE ${`%${item.name}%`}
+          AND ${alreadyAnnounced(String(item.id), pantryExpiringMessage(String(item.name), daysUntil))}
           AND created_at > CURRENT_DATE
         LIMIT 1
       `);
 
       if ((existingNotification as any)?.rows?.length > 0) {
-        console.log(`⏭️  Skipping ${item.name} - already notified today`);
         continue;
       }
 
       // Send notification
-      await sendPantryExpiringNotification(userId, item.name, daysUntil);
+      await sendPantryExpiringNotification(userId, item.name, daysUntil, String(item.id));
       notifiedToday.add(notificationKey);
-
-      console.log(`✅ Notified user ${userId}: ${item.name} expires in ${daysUntil} day(s)`);
 
       // If it's a household item, notify all household members
       if (item.household_id) {
+        const householdId: string = item.household_id; // a row's value, never SQL (raw-sql-catalog)
         const householdMembers = await db.execute(sql`
           SELECT user_id FROM pantry_household_members
-          WHERE household_id = ${item.household_id}
+          WHERE household_id = ${householdId}
             AND user_id != ${userId}
         `);
 
@@ -88,16 +97,15 @@ export async function checkExpiringPantryItems() {
             await sendPantryExpiringNotification(
               String(member.user_id),
               item.name,
-              daysUntil
+              daysUntil,
+              String(item.id)
             );
             notifiedToday.add(memberKey);
-            console.log(`✅ Notified household member ${member.user_id}`);
           }
         }
       }
     }
 
-    console.log(`🔔 Pantry expiring check complete. Sent ${notifiedToday.size} notifications`);
     return { success: true, notificationsSent: notifiedToday.size };
   } catch (error) {
     console.error("❌ Error checking expiring pantry items:", error);
@@ -111,7 +119,6 @@ export async function checkExpiringPantryItems() {
  */
 export async function checkLowStockItems() {
   try {
-    console.log("🔔 Running pantry low stock check...");
 
     // Get items with low quantity (less than 2 units)
     const lowStockItems = await db.execute(sql`
@@ -129,7 +136,6 @@ export async function checkLowStockItems() {
     `);
 
     const items = (lowStockItems as any)?.rows || [];
-    console.log(`📦 Found ${items.length} low stock items`);
 
     const notifiedToday = new Set<string>();
 
@@ -143,7 +149,7 @@ export async function checkLowStockItems() {
         WHERE user_id = ${userId}
           AND type = 'pantry'
           AND title = 'Low Stock Alert'
-          AND message LIKE ${`%${item.name}%`}
+          AND ${alreadyAnnounced(String(item.id), pantryLowStockMessage(String(item.name), Math.floor(Number(item.quantity))))}
           AND created_at > CURRENT_DATE - INTERVAL '7 days'
         LIMIT 1
       `);
@@ -156,17 +162,17 @@ export async function checkLowStockItems() {
       await sendPantryLowStockNotification(
         userId,
         item.name,
-        Math.floor(Number(item.quantity))
+        Math.floor(Number(item.quantity)),
+        String(item.id)
       );
       notifiedToday.add(notificationKey);
 
-      console.log(`✅ Notified user ${userId}: ${item.name} is low (${item.quantity})`);
-
       // Notify household members
       if (item.household_id) {
+        const householdId: string = item.household_id; // a row's value, never SQL (raw-sql-catalog)
         const householdMembers = await db.execute(sql`
           SELECT user_id FROM pantry_household_members
-          WHERE household_id = ${item.household_id}
+          WHERE household_id = ${householdId}
             AND user_id != ${userId}
         `);
 
@@ -177,7 +183,8 @@ export async function checkLowStockItems() {
             await sendPantryLowStockNotification(
               String(member.user_id),
               item.name,
-              Math.floor(Number(item.quantity))
+              Math.floor(Number(item.quantity)),
+              String(item.id)
             );
             notifiedToday.add(memberKey);
           }
@@ -185,7 +192,6 @@ export async function checkLowStockItems() {
       }
     }
 
-    console.log(`🔔 Low stock check complete. Sent ${notifiedToday.size} notifications`);
     return { success: true, notificationsSent: notifiedToday.size };
   } catch (error) {
     console.error("❌ Error checking low stock items:", error);

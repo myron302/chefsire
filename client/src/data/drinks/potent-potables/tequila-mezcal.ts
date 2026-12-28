@@ -1,10 +1,12 @@
 import { DrinkRecipe } from "@/data/drinks/types";
+import { TEQUILA_MEZCAL_RECIPE_PHOTOS } from "@/constants/drink-images";
 
 export const tequilaMezcalCocktails: DrinkRecipe[] = [
   {
     id: 'tequila-1',
     name: 'Classic Margarita',
     description: 'The perfect balance of tequila, lime, and orange liqueur',
+    image: TEQUILA_MEZCAL_RECIPE_PHOTOS.classicMargarita,
     spiritType: 'Blanco Tequila',
     origin: 'Mexico',
     glassware: 'Margarita Glass',

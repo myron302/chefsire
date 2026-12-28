@@ -1,7 +1,10 @@
 // server/routes/clubs.ts
+import { z } from "zod";
+import { viewerIdFrom } from "../lib/post-visibility";
 import express, { type Request, type Response } from "express";
 import { db } from "../db/index.js";
 import { eq, and, desc, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   clubs,
   clubMemberships,
@@ -14,8 +17,60 @@ import {
   recipes,
 } from "../../shared/schema.js";
 import { requireAuth, optionalAuth } from "../middleware/index";
+import { filterVisibleRecipeIds } from "../lib/recipe-visibility";
+import { clubReadableToViewer } from "../lib/club-visibility";
+import { memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 const router = express.Router();
+
+/**
+ * Who may read a club's contents.
+ *
+ * Public clubs (`is_public = true`) stay readable by everyone, exactly as before. Anything else -- including a
+ * NULL flag -- is private and readable only by a row in club_memberships (owner/admin/moderator/member) or the
+ * club's creator. A pending join request is not a membership, so an applicant is treated as a non-member.
+ */
+type ClubReadAccess =
+  | { kind: "not_found" }
+  | { kind: "private" }
+  | { kind: "ok"; isMember: boolean; isAdmin: boolean };
+
+async function resolveClubReadAccess(clubId: string, userId: string | null | undefined): Promise<ClubReadAccess> {
+  const [club] = await db
+    .select({ creatorId: clubs.creatorId, isPublic: clubs.isPublic })
+    .from(clubs)
+    .where(eq(clubs.id, clubId))
+    .limit(1);
+  if (!club) return { kind: "not_found" };
+
+  let isMember = false;
+  let isAdmin = false;
+  if (userId) {
+    const [membership] = await db
+      .select({ role: clubMemberships.role })
+      .from(clubMemberships)
+      .where(and(eq(clubMemberships.clubId, clubId), eq(clubMemberships.userId, userId)))
+      .limit(1);
+    if (membership) {
+      isMember = true;
+      const role = (membership.role as any) ?? "member";
+      isAdmin = role === "owner" || role === "admin" || role === "moderator";
+    }
+    // The creator is treated as member/admin even if their membership row is missing.
+    if (club.creatorId === userId) {
+      isMember = true;
+      isAdmin = true;
+    }
+  }
+
+  if (club.isPublic !== true && !isMember) return { kind: "private" };
+  return { kind: "ok", isMember, isAdmin };
+}
+
+function sendClubAccessDenied(res: Response, access: ClubReadAccess) {
+  if (access.kind === "not_found") return res.status(404).json({ message: "Club not found" });
+  return res.status(403).json({ message: "This club is private", code: "CLUB_PRIVATE" });
+}
 
 // ============================================================
 // CLUBS MANAGEMENT
@@ -74,13 +129,31 @@ router.get("/", async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * POST /api/clubs set is_public from `isPublic !== false`, so the STRING "false" made a club -- and its posts and
+ * recipes -- public, and a non-string name threw inside the handler (500). Types only: no new limit, and an absent
+ * isPublic still means public, as it always has.
+ */
+const createClubBodySchema = z.object({
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
+  rules: z.string().nullable().optional(),
+  isPublic: z.boolean().optional(),
+});
+
 // Create club
 router.post("/", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const { name, description, category, rules, isPublic } = req.body;
+    const body = createClubBodySchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      const nameIssue = body.error.issues.some((issue) => issue.path[0] === "name");
+      return res.status(400).json({ message: nameIssue ? "Club name is required" : "Invalid club details" });
+    }
+    const { name, description, category, rules, isPublic } = body.data;
 
-    if (!name || !name.trim()) {
+    if (!name.trim()) {
       return res.status(400).json({ message: "Club name is required" });
     }
 
@@ -210,16 +283,19 @@ router.post("/:id/leave", requireAuth, async (req: Request, res: Response) => {
 router.get("/my-clubs", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
+    const allMembers = alias(clubMemberships, "all_members");
 
     const userClubs = await db
       .select({
         club: clubs,
         membership: clubMemberships,
-        memberCount: sql`count(distinct m.id)`,
+        memberCount: sql<number>`count(distinct ${allMembers.id})`,
       })
       .from(clubMemberships)
       .innerJoin(clubs, eq(clubMemberships.clubId, clubs.id))
-      .leftJoin(clubMemberships.as("m"), eq(clubs.id, sql`m.club_id`))
+      // A Drizzle table has no `.as()`; `alias()` is how a table joins itself. The old call threw a TypeError before any query ran,
+      // so "my clubs" answered 500 to every signed-in member.
+      .leftJoin(allMembers, eq(allMembers.clubId, clubs.id))
       .where(eq(clubMemberships.userId, userId))
       .groupBy(clubs.id, clubMemberships.id)
       .orderBy(desc(clubMemberships.joinedAt));
@@ -236,10 +312,13 @@ router.get("/my-clubs", requireAuth, async (req: Request, res: Response) => {
 // ============================================================
 
 // Get club posts
-router.get("/:id/posts", async (req: Request, res: Response) => {
+router.get("/:id/posts", optionalAuth, async (req: Request, res: Response) => {
   try {
     const clubId = req.params.id;
     const { limit = 20, offset = 0 } = req.query;
+
+    const access = await resolveClubReadAccess(clubId, viewerIdFrom(req));
+    if (access.kind !== "ok") return sendClubAccessDenied(res, access);
 
     const rows = await db
       .select({
@@ -260,12 +339,21 @@ router.get("/:id/posts", async (req: Request, res: Response) => {
       .limit(parseInt(limit as string))
       .offset(parseInt(offset as string));
 
+    // A post may reference a recipe created for a DIFFERENT private club (shared by someone in both); only show what this viewer may see.
+    const visibleRecipeIds = await filterVisibleRecipeIds(
+      rows.map((row: any) => row.post.recipeId).filter(Boolean),
+      viewerIdFrom(req),
+    );
+
     // Flatten into the shape the club page expects
     const posts = rows.map((row: any) => {
       const p = row.post;
       const caption = String(p.content ?? "");
 
-      const inferredType: "post" | "recipe" | "review" = p.recipeId
+      // The recipe reference is redacted as a whole -- id, nested object and the "recipe" post type derived from it -- when this viewer
+      // cannot read that recipe (e.g. a historical post linking a recipe private to another club). The stored link is untouched.
+      const recipeRef: string | null = p.recipeId && visibleRecipeIds.has(p.recipeId) ? p.recipeId : null;
+      const inferredType: "post" | "recipe" | "review" = recipeRef
         ? "recipe"
         : caption.trim().startsWith("📝 Review:")
         ? "review"
@@ -279,7 +367,7 @@ router.get("/:id/posts", async (req: Request, res: Response) => {
         imageUrl: p.imageUrl ?? null,
         tags: null,
         postType: inferredType,
-        recipeId: p.recipeId ?? null,
+        recipeId: recipeRef,
         reviewId: null,
         createdAt: p.createdAt,
         user: {
@@ -287,7 +375,7 @@ router.get("/:id/posts", async (req: Request, res: Response) => {
           username: row.author.username,
           avatarUrl: row.author.avatar ?? null,
         },
-        recipe: row.recipe && row.recipe.id ? row.recipe : null,
+        recipe: recipeRef && row.recipe && row.recipe.id === recipeRef ? row.recipe : null,
       };
     });
 
@@ -325,6 +413,12 @@ router.post("/:id/posts", requireAuth, async (req: Request, res: Response) => {
         }
       | undefined;
 
+    // A club post's picture, and its recipe's, must be ChefSire uploads (lib/member-media-url).
+    if (!memberMediaUrlAllowed(body.imageUrl)) return res.status(400).json(memberMediaUrlRefusal("imageUrl"));
+    if (recipe !== undefined && recipe !== null && typeof recipe === "object" && !memberMediaUrlAllowed(recipe.imageUrl)) {
+      return res.status(400).json(memberMediaUrlRefusal("recipe.imageUrl"));
+    }
+
     // Allow image-only posts, but still require *something* meaningful.
     if (!content && !imageUrl && !recipe && !recipeId) {
       return res
@@ -347,8 +441,24 @@ router.post("/:id/posts", requireAuth, async (req: Request, res: Response) => {
       return res.status(403).json({ message: "You must be a member to post" });
     }
 
-    // If this is a recipe template post, create a recipe record and link it.
+    // Referencing an existing recipe only LINKS it: the recipe's own visibility never changes, and it is not copied. The poster must be
+    // able to see it, and a recipe that is private to another club cannot be pushed into this one.
     let linkedRecipeId: string | null = recipeId || null;
+    if (linkedRecipeId) {
+      const [referenced] = await db
+        .select({ id: recipes.id, originClubId: recipes.originClubId })
+        .from(recipes)
+        .where(eq(recipes.id, String(linkedRecipeId)))
+        .limit(1);
+      const readable = referenced ? (await filterVisibleRecipeIds([referenced.id], userId)).has(referenced.id) : false;
+      if (!referenced || !readable) return res.status(404).json({ message: "Recipe not found" });
+      if (referenced.originClubId && referenced.originClubId !== clubId) {
+        const [origin] = await db.select({ isPublic: clubs.isPublic }).from(clubs).where(eq(clubs.id, referenced.originClubId)).limit(1);
+        if (origin?.isPublic !== true) {
+          return res.status(403).json({ message: "This recipe is private to another club" });
+        }
+      }
+    }
 
     const isRecipeTemplate =
       postType === "recipe" ||
@@ -387,6 +497,7 @@ router.post("/:id/posts", requireAuth, async (req: Request, res: Response) => {
         .insert(recipes)
         .values({
           postId: null, // club recipes are not linked to a social post row
+          originClubId: clubId, // created for this club: private exactly while the club is private
           title,
           imageUrl: (recipe.imageUrl ?? imageUrl) ?? null,
           ingredients: cleanIngredients,
@@ -454,6 +565,10 @@ router.patch(
         return res.status(400).json({ message: "Post content is required" });
       }
 
+      // Editing is a club action: a user who has left (or never joined) a private club cannot reach its posts.
+      const access = await resolveClubReadAccess(clubId, userId);
+      if (access.kind !== "ok") return sendClubAccessDenied(res, access);
+
       const [existingPost] = await db
         .select()
         .from(clubPosts)
@@ -476,7 +591,9 @@ router.patch(
         .where(and(eq(clubPosts.id, postId), eq(clubPosts.clubId, clubId)))
         .returning();
 
-      return res.json({ post });
+      // Same redaction as the list: the raw row would otherwise carry a recipe id the author may no longer be able to read.
+      const readable = post.recipeId ? await filterVisibleRecipeIds([post.recipeId], userId) : new Set<string>();
+      return res.json({ post: { ...post, recipeId: post.recipeId && readable.has(post.recipeId) ? post.recipeId : null } });
     } catch (error) {
       console.error("Error updating post:", error);
       return res.status(500).json({ message: "Failed to update post" });
@@ -489,7 +606,7 @@ router.patch(
 // ============================================================
 
 // Browse challenges (MUST come before GET /:id)
-router.get("/challenges", async (req: Request, res: Response) => {
+router.get("/challenges", optionalAuth, async (req: Request, res: Response) => {
   try {
     const { status } = req.query;
 
@@ -503,6 +620,8 @@ router.get("/challenges", async (req: Request, res: Response) => {
         challengeProgress,
         eq(challenges.id, challengeProgress.challengeId)
       )
+      // Challenges that belong to a private club exist only for that club's creator and members (shared club rule).
+      .where(clubReadableToViewer(sql`${challenges.clubId}`, viewerIdFrom(req)))
       .groupBy(challenges.id)
       .orderBy(desc(challenges.startDate))
       .$dynamic();
@@ -529,14 +648,15 @@ router.get("/challenges", async (req: Request, res: Response) => {
 });
 
 // Get challenge details
-router.get("/challenges/:id", async (req: Request, res: Response) => {
+router.get("/challenges/:id", optionalAuth, async (req: Request, res: Response) => {
   try {
     const challengeId = req.params.id;
 
+    // A private-club challenge the viewer cannot read is indistinguishable from a missing one.
     const [challenge] = await db
       .select()
       .from(challenges)
-      .where(eq(challenges.id, challengeId))
+      .where(and(eq(challenges.id, challengeId), clubReadableToViewer(sql`${challenges.clubId}`, viewerIdFrom(req))))
       .limit(1);
 
     if (!challenge) {
@@ -546,7 +666,8 @@ router.get("/challenges/:id", async (req: Request, res: Response) => {
     const [stats] = await db
       .select({
         participantCount: sql`count(distinct ${challengeProgress.userId})`,
-        completedCount: sql`count(*) filter (where ${challengeProgress.isCompleted} = true)`,
+        // `is_completed` is canonical, but count either flag to tolerate legacy drift.
+        completedCount: sql`count(*) filter (where ${challengeProgress.isCompleted} = true or ${challengeProgress.completed} = true)`,
       })
       .from(challengeProgress)
       .where(eq(challengeProgress.challengeId, challengeId));
@@ -567,10 +688,11 @@ router.post(
       const userId = req.user!.id;
       const challengeId = req.params.id;
 
+      // Membership is re-verified on every mutation, whatever the caller could see before.
       const [challenge] = await db
         .select()
         .from(challenges)
-        .where(eq(challenges.id, challengeId))
+        .where(and(eq(challenges.id, challengeId), clubReadableToViewer(sql`${challenges.clubId}`, userId)))
         .limit(1);
 
       if (!challenge) {
@@ -602,6 +724,7 @@ router.post(
           currentProgress: 0,
           currentStreak: 0,
           completedSteps: [],
+          completed: false,
           isCompleted: false,
         })
         .returning();
@@ -623,6 +746,16 @@ router.post(
       const userId = req.user!.id;
       const challengeId = req.params.id;
       const { step, recipeId } = req.body;
+
+      // Current access to the challenge's club is required to record progress; a removed member gets the same 404 as a missing challenge.
+      const [accessible] = await db
+        .select({ id: challenges.id })
+        .from(challenges)
+        .where(and(eq(challenges.id, challengeId), clubReadableToViewer(sql`${challenges.clubId}`, userId)))
+        .limit(1);
+      if (!accessible) {
+        return res.status(404).json({ message: "Challenge not found" });
+      }
 
       const [progress] = await db
         .select()
@@ -661,13 +794,17 @@ router.post(
         (sum: number, req: any) => sum + (req.target || 1),
         0
       );
-      const isCompleted = newProgress >= totalRequired;
+      // `is_completed` is canonical in application logic, but we preserve backward
+      // compatibility with legacy rows where only `completed` may have been set.
+      const persistedCompletion = Boolean(progress.isCompleted || progress.completed);
+      const isCompleted = persistedCompletion || newProgress >= totalRequired;
 
       const [updated] = await db
         .update(challengeProgress)
         .set({
           currentProgress: newProgress,
           completedSteps,
+          completed: isCompleted,
           isCompleted,
           completedAt: isCompleted ? new Date().toISOString() : null,
         })
@@ -705,6 +842,10 @@ router.get("/:id", optionalAuth, async (req: Request, res: Response) => {
   try {
     const clubId = req.params.id;
 
+    const access = await resolveClubReadAccess(clubId, viewerIdFrom(req));
+    if (access.kind !== "ok") return sendClubAccessDenied(res, access);
+    const { isMember, isAdmin } = access;
+
     const [row] = await db
       .select({
         club: clubs,
@@ -737,38 +878,6 @@ router.get("/:id", optionalAuth, async (req: Request, res: Response) => {
 
     const memberCount = Number((counts as any)?.memberCount ?? 0);
     const postCount = Number((counts as any)?.postCount ?? 0);
-
-    // IMPORTANT: the club page needs isMember/isAdmin to gate posting.
-    // The creator is inserted into club_memberships as role=owner, but the old
-    // response did not include membership state, so the UI showed "Join to post".
-    let isMember = false;
-    let isAdmin = false;
-
-    const userId = req.user?.id;
-    if (userId) {
-      const [membership] = await db
-        .select({ role: clubMemberships.role })
-        .from(clubMemberships)
-        .where(
-          and(
-            eq(clubMemberships.clubId, clubId),
-            eq(clubMemberships.userId, userId)
-          )
-        )
-        .limit(1);
-
-      if (membership) {
-        isMember = true;
-        const role = (membership.role as any) ?? "member";
-        isAdmin = role === "owner" || role === "admin" || role === "moderator";
-      }
-
-      // Safety: treat the creator as member/admin even if membership row is missing
-      if (row.club.creatorId === userId) {
-        isMember = true;
-        isAdmin = true;
-      }
-    }
 
     res.json({
       // Flatten `club` for the client (client expects club fields directly)

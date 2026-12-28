@@ -5,7 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import DrinksPlatformNav from "@/components/drinks/DrinksPlatformNav";
 import { getCanonicalDrinkRecipeBySlug } from "@/data/drinks/canonical";
+import { recordDrinkRemixActivity } from "@/lib/drinks-activity";
+import { detoxRecordDisplayName } from "@/data/drinks/detoxes/display-names";
 
 type RemixSource = {
   name?: string;
@@ -274,6 +277,11 @@ export default function SubmitDrinkRecipePage() {
     return new URLSearchParams(window.location.search).get("remix")?.trim() ?? "";
   }, [location]);
 
+  const challengeSlug = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("challenge")?.trim() ?? "";
+  }, [location]);
+
   const [sourceDrink, setSourceDrink] = useState<RemixSource | null>(null);
   const [remixMode, setRemixMode] = useState<RemixMode>("custom");
   const [remixNotes, setRemixNotes] = useState<string[]>([]);
@@ -309,7 +317,8 @@ export default function SubmitDrinkRecipePage() {
     if (canonicalRecipe) {
       const recipeSource = {
         ...canonicalRecipe.recipe,
-        name: canonicalRecipe.name,
+        // Shown as "Original drink" and used for the draft's default name; the remix links by slug (#1536, GPT 2026-12-26 17:37 UTC).
+        name: detoxRecordDisplayName(canonicalRecipe),
         category: canonicalRecipe.sourceRoute.replace("/drinks/", "").split("/")[0] ?? "smoothies",
         subcategory: canonicalRecipe.sourceRoute.replace("/drinks/", "").split("/")[1] ?? "",
       };
@@ -359,6 +368,7 @@ export default function SubmitDrinkRecipePage() {
     const payload = {
       ...form,
       remixedFromSlug: normalizeRemixSlug(remixSlug),
+      challengeSlug: normalizeRemixSlug(challengeSlug),
       prepTime: form.prepTime ? Number(form.prepTime) : undefined,
       ingredients: form.ingredients.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
       instructions: form.instructions.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
@@ -392,18 +402,26 @@ export default function SubmitDrinkRecipePage() {
       return;
     }
 
+    recordDrinkRemixActivity({
+      slug: json.recipe.slug,
+      remixedFromSlug: normalizeRemixSlug(remixSlug) ?? null,
+      category: form.category,
+    });
     setLocation(`/drinks/recipe/${json.recipe.slug}`);
   }
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl space-y-6">
-      {remixSlug ? (
+      <DrinksPlatformNav current="submit" />
+
+      {remixSlug || challengeSlug ? (
         <Card>
           <CardHeader>
             <CardTitle>Remix Drink</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">Source slug: <span className="font-mono">{remixSlug}</span></p>
+            <p className="text-sm text-muted-foreground">Source slug: <span className="font-mono">{remixSlug || "none"}</span></p>
+            {challengeSlug ? <p className="text-sm text-muted-foreground">Challenge: <span className="font-mono">{challengeSlug}</span></p> : null}
             {sourceDrink ? (
               <>
                 <div>

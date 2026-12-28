@@ -1,0 +1,25 @@
+name: Marketplace mobile auth links
+on:
+  push:
+    branches: [qa/che-8-mobile-auth-links]
+    paths:
+      - scripts/marketplace-auth-phone-smoke.mjs
+      - .github/workflows/marketplace-auth-phone-smoke.yml
+permissions:
+  contents: read
+jobs:
+  phone-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Read-only mobile login and signup at 390 CSS px
+        run: node scripts/marketplace-auth-phone-smoke.mjs

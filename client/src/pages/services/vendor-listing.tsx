@@ -5,7 +5,7 @@ import {
   Building2, CheckCircle2, ArrowRight, ArrowLeft, X, Plus,
   Star, Users, CalendarCheck, BarChart3, BadgeCheck, CreditCard,
   Globe, Phone, Mail, Camera, Music, Flower, ChefHat, MapPin,
-  Heart, Sparkles, Shield, TrendingUp, Zap, Info, MessageSquare,
+  Heart, Sparkles, Shield, Zap, Info, MessageSquare,
   Clock, DollarSign, Megaphone, Award,
 } from "lucide-react";
 
@@ -17,15 +17,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { storedPendingListing, vendorListingProblems, vendorListingRequestBody } from "@shared/wedding-vendor-listing";
 
 // ─── Data ───────────────────────────────────────────────────────────────────
-
-const STATS = [
-  { icon: Users, value: "12,400+", label: "Couples planning weddings", color: "text-pink-400" },
-  { icon: CalendarCheck, value: "3,200+", label: "Bookings made last year", color: "text-purple-400" },
-  { icon: BarChart3, value: "$2.1M+", label: "Revenue generated for vendors", color: "text-amber-400" },
-  { icon: Star, value: "4.9 ★", label: "Average vendor rating", color: "text-emerald-400" },
-];
 
 const PLANS = [
   {
@@ -116,36 +110,6 @@ const PLANS = [
 
 type PlanId = typeof PLANS[number]["id"];
 
-const TESTIMONIALS = [
-  {
-    name: "Maria Santos",
-    business: "Floral Dreams by Maria",
-    category: "Florist",
-    avatar: "MS",
-    color: "from-pink-500 to-rose-400",
-    quote: "I went from 2 bookings a month to 11 within 90 days of upgrading to Featured. The booking calendar alone paid for itself in the first week.",
-    stats: "5× more inquiries",
-  },
-  {
-    name: "James & Kevin Tran",
-    business: "Horizon Photography",
-    category: "Photography",
-    avatar: "HP",
-    color: "from-purple-500 to-indigo-400",
-    quote: "Couples come in already knowing our style and price range — so every call converts. We booked 8 weddings in January, our biggest month ever.",
-    stats: "8 weddings in Jan",
-  },
-  {
-    name: "Chef Antoine Dupont",
-    business: "Maison Dupont Catering",
-    category: "Catering",
-    avatar: "MD",
-    color: "from-amber-500 to-orange-400",
-    quote: "The AI lead scoring tells me which couples are ready to book vs. just browsing. I focus my energy on the hot leads and close 3× more deals.",
-    stats: "3× close rate",
-  },
-];
-
 const HOW_IT_WORKS = [
   {
     step: 1,
@@ -158,7 +122,7 @@ const HOW_IT_WORKS = [
     step: 2,
     icon: BadgeCheck,
     title: "Get verified",
-    desc: "Our team reviews your listing within 24 hours, validates your credentials, and adds a verification badge to build couple trust.",
+    desc: "Our team reviews your listing before it goes live.",
     color: "from-purple-600 to-indigo-500",
   },
   {
@@ -172,7 +136,7 @@ const HOW_IT_WORKS = [
     step: 4,
     icon: CreditCard,
     title: "Get paid",
-    desc: "Secure payments collected through the platform. Funds deposited in 2–3 business days after each booking.",
+    desc: "Online payments are not available yet. When they are, payments for bookings will be collected through the platform.",
     color: "from-emerald-600 to-teal-500",
   },
 ];
@@ -199,15 +163,15 @@ const FAQS = [
   },
   {
     q: "When do I receive my funds?",
-    a: "Funds are deposited 2–3 business days after each booking is confirmed. Premium vendors get priority processing.",
+    a: "Online payments are not available yet. When they are, this page will say when funds arrive.",
   },
   {
     q: "Can I cancel or change my plan anytime?",
-    a: "Yes — you can upgrade, downgrade, or cancel monthly plans at any time from your vendor dashboard. Annual plans include a 30-day money-back guarantee.",
+    a: "Yes — you can upgrade, downgrade, or cancel monthly plans at any time from your vendor dashboard.",
   },
   {
     q: "How long does verification take?",
-    a: "Most listings are reviewed within 24 hours on business days. Premium vendors are prioritized and typically verified within 4 hours.",
+    a: "Every listing is reviewed by our team before it goes live.",
   },
   {
     q: "What happens after I submit my listing?",
@@ -238,6 +202,11 @@ const DEFAULT_FORM = {
   agreeToTerms: false,
 };
 
+// After an answer that neither confirms nor refuses (a dropped connection, a server error, a 2xx without a stored listing), the
+// application may already be stored, so this does not invite an immediate resend (GPT on #2003, 2026-12-27 13:39 UTC).
+const UNCONFIRMED =
+  "We couldn't confirm that your application was saved. Please don't send it again yet: wait a few minutes, then email vendors@chefsire.com with your business name and we'll check for you.";
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function VendorListingPage() {
@@ -248,14 +217,17 @@ export default function VendorListingPage() {
   const [selectedPlan, setSelectedPlan] = useState<PlanId>("featured");
   const [form, setForm] = useState(DEFAULT_FORM);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  // Why the last submit did not go through, shown beside the button; null when nothing is wrong.
+  const [submitProblem, setSubmitProblem] = useState<string | null>(null);
 
   const update = useCallback((field: string, value: string | boolean) => {
     setForm((p) => ({ ...p, [field]: value }));
   }, []);
 
   const goToStep2 = useCallback(() => {
-    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim()) {
-      toast({ title: "Required fields missing", description: "Please fill in business name, email, city, and category.", variant: "destructive" });
+    if (!form.businessName.trim() || !form.email.trim() || !form.category || !form.city.trim() || !form.state.trim()) {
+      toast({ title: "Required fields missing", description: "Please fill in business name, email, category, city, and state.", variant: "destructive" });
       return;
     }
     setStep(2);
@@ -267,28 +239,51 @@ export default function VendorListingPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // The page says the application was received only when the server answered that it stored it. It used to send the form as it
+  // stood (which the server refused every time) and to show "You're on the list!" whatever the answer was (2026-12-27).
   const submitListing = useCallback(async () => {
+    if (submitting) return;
     if (!form.agreeToTerms) {
       toast({ title: "Terms required", description: "Please agree to the listing terms to continue.", variant: "destructive" });
       return;
     }
+    const body = vendorListingRequestBody(form, selectedPlan);
+    const problems = vendorListingProblems(body);
+    if (problems.length) {
+      setSubmitProblem(`Please check: ${problems.join("; ")}.`);
+      return;
+    }
+    setSubmitting(true);
+    setSubmitProblem(null);
     try {
       const res = await fetch("/api/wedding/vendor-listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ ...form, plan: selectedPlan }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok && res.status !== 404 && res.status !== 501) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message || "Submission failed");
+      if (res.status === 400) {
+        // A refusal of the details: nothing was stored, so correcting and sending again is right.
+        setSubmitProblem("We couldn't accept these details. Please check each field and try again.");
+        return;
       }
+      // Success only on an affirmative answer: ok, a listing id, status pending. Any other answer, a 2xx included, may or may not
+      // have stored the application, so the vendor is not told to send it again (GPT on #2003).
+      let answer: unknown = null;
+      try { answer = await res.json(); } catch { answer = null; }
+      if (!res.ok || !storedPendingListing(answer)) {
+        setSubmitProblem(UNCONFIRMED);
+        return;
+      }
+      setSubmitted(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      // Optimistic — show success even if API not wired yet
+      // The connection can drop after the listing was stored, so this cannot promise that nothing arrived (Greptile on #2003).
+      setSubmitProblem(UNCONFIRMED);
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitted(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [form, selectedPlan, toast]);
+  }, [form, selectedPlan, submitting, toast]);
 
   // ── Success screen ──
   if (submitted) {
@@ -297,24 +292,13 @@ export default function VendorListingPage() {
         <div className="h-20 w-20 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
           <CheckCircle2 className="h-11 w-11 text-emerald-600" />
         </div>
-        <h1 className="text-3xl font-bold">You're on the list!</h1>
-        <p className="text-muted-foreground max-w-sm mx-auto">
-          We received your application for <strong>{form.businessName || "your business"}</strong> on the <strong className="capitalize">{selectedPlan}</strong> plan. Our team will reach out within 24 hours.
+        <h1 className="text-3xl font-bold">Application received</h1>
+        {/* What is true once the route stored it: a pending application, nothing more (GPT on #2003). The plan is a preference. */}
+        <p className="text-muted-foreground max-w-sm mx-auto" data-testid="text-vendor-listing-received">
+          We received your application for <strong>{form.businessName || "your business"}</strong>. It is pending review by the ChefSire team.
+          Nothing is published until it is reviewed. You chose the <strong className="capitalize">{selectedPlan}</strong> plan as a preference;
+          no payment or subscription has started.
         </p>
-        <div className="rounded-2xl bg-muted/60 p-6 text-left max-w-sm mx-auto space-y-3">
-          <p className="text-xs font-semibold text-muted-foreground tracking-wide">WHAT HAPPENS NEXT</p>
-          {[
-            "Listing reviewed within 24 hours",
-            "Verification badge added to your profile",
-            "Profile goes live on the platform",
-            "You can start accepting quote requests",
-          ].map((s) => (
-            <div key={s} className="flex items-center gap-3 text-sm">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-              {s}
-            </div>
-          ))}
-        </div>
         <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
           <Link href="/services/wedding-planning">
             <Button variant="outline">
@@ -348,7 +332,7 @@ export default function VendorListingPage() {
         <div className="pointer-events-none absolute -top-40 -right-40 h-96 w-96 rounded-full bg-pink-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-purple-500/20 blur-3xl" />
 
-        <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+        <div className="relative">
           <div className="space-y-6">
             <Badge className="bg-pink-500/80 text-white px-3 py-1 w-fit">
               <Megaphone className="h-3 w-3 mr-1.5" />
@@ -359,7 +343,7 @@ export default function VendorListingPage() {
               <span className="block text-pink-300 mt-1">business with us.</span>
             </h1>
             <p className="text-slate-300 text-base md:text-lg max-w-md">
-              Reach thousands of couples actively planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
+              Reach couples who are planning their weddings. Get discovered, take bookings, and unlock a powerful new revenue stream — all in one place.
             </p>
             <Button
               size="lg"
@@ -372,15 +356,6 @@ export default function VendorListingPage() {
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            {STATS.map(({ icon: Icon, value, label, color }) => (
-              <div key={label} className="rounded-2xl bg-white/10 backdrop-blur-sm border border-white/10 p-5">
-                <Icon className={`h-5 w-5 mb-2 ${color}`} />
-                <p className={`text-2xl font-bold ${color}`}>{value}</p>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{label}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -388,7 +363,7 @@ export default function VendorListingPage() {
       <section className="mb-14">
         <div className="text-center mb-8">
           <h2 className="text-2xl md:text-3xl font-bold">How it works</h2>
-          <p className="text-muted-foreground mt-2">Start receiving bookings in as little as 24 hours</p>
+          <p className="text-muted-foreground mt-2">From listing to bookings, in four steps</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {HOW_IT_WORKS.map(({ step: s, icon: Icon, title, desc, color }) => (
@@ -483,37 +458,6 @@ export default function VendorListingPage() {
         </div>
       </section>
 
-      {/* ── Testimonials ── */}
-      <section className="mb-14">
-        <div className="text-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-bold">Vendors love it</h2>
-          <p className="text-muted-foreground mt-2">Real results from real businesses on our platform</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TESTIMONIALS.map(({ name, business, category, avatar, color, quote, stats }) => (
-            <Card key={name} className="border-0 shadow-lg">
-              <CardContent className="p-6 space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className={`h-11 w-11 rounded-full bg-gradient-to-br ${color} flex items-center justify-center text-white font-bold text-sm flex-shrink-0`}>
-                    {avatar}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{business}</p>
-                  </div>
-                  <Badge variant="secondary" className="ml-auto text-[10px] flex-shrink-0">{category}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground italic leading-relaxed">"{quote}"</p>
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-emerald-500" />
-                  <span className="text-sm font-semibold text-emerald-600">{stats}</span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-
       {/* ── Why list with us ── */}
       <section className="mb-14">
         <div className="text-center mb-8">
@@ -521,10 +465,10 @@ export default function VendorListingPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {[
-            { icon: Users, title: "Qualified couples", desc: "Every user is actively planning a wedding — not just browsing. You get serious inquiries.", color: "from-pink-600 to-rose-500" },
-            { icon: Shield, title: "Verified vendor badges", desc: "Our verification process builds couple confidence and increases your conversion rate.", color: "from-purple-600 to-indigo-500" },
-            { icon: CalendarCheck, title: "Built-in booking", desc: "Couples book directly through your calendar with deposits collected automatically.", color: "from-blue-600 to-cyan-500" },
-            { icon: MessageSquare, title: "Direct messaging", desc: "Respond to inquiries fast from your vendor inbox. Featured+ vendors see 3× faster close rates.", color: "from-emerald-600 to-teal-500" },
+            { icon: Users, title: "Reach couples", desc: "Couples planning their weddings can find your listing and send you inquiries.", color: "from-pink-600 to-rose-500" },
+            { icon: Shield, title: "Verified vendor badges", desc: "Our verification process builds couple confidence.", color: "from-purple-600 to-indigo-500" },
+            { icon: CalendarCheck, title: "Built-in booking", desc: "Couples book directly through your calendar.", color: "from-blue-600 to-cyan-500" },
+            { icon: MessageSquare, title: "Direct messaging", desc: "Respond to inquiries from your vendor inbox.", color: "from-emerald-600 to-teal-500" },
             { icon: BarChart3, title: "Real analytics", desc: "See profile views, quote request rates, and booking trends to grow smarter.", color: "from-amber-500 to-orange-500" },
             { icon: Zap, title: "AI lead scoring", desc: "Premium vendors get AI-ranked leads so you know who's ready to book vs. just shopping.", color: "from-violet-600 to-purple-500" },
           ].map(({ icon: Icon, title, desc, color }) => (
@@ -653,7 +597,7 @@ export default function VendorListingPage() {
                     value={form.description}
                     onChange={(e) => update("description", e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground mt-1">This appears on your public listing. Be specific — listings with detailed descriptions get 2× more clicks.</p>
+                  <p className="text-xs text-muted-foreground mt-1">This appears on your public listing. Be specific: couples read it to decide whether to contact you.</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -686,7 +630,7 @@ export default function VendorListingPage() {
                 <Alert>
                   <Info className="h-4 w-4 text-purple-600" />
                   <AlertDescription className="text-xs">
-                    Listings with a pricing range get <strong>3× more quote requests</strong> than those without pricing. Even a rough estimate helps couples decide to reach out.
+                    Even a rough estimate helps couples decide to reach out.
                   </AlertDescription>
                 </Alert>
 
@@ -795,11 +739,16 @@ export default function VendorListingPage() {
                     size="lg"
                     className="bg-gradient-to-r from-pink-600 to-purple-600 text-white"
                     onClick={submitListing}
+                    disabled={submitting}
+                    data-testid="button-submit-vendor-listing"
                   >
                     <Building2 className="h-5 w-5 mr-2" />
-                    Submit Listing
+                    {submitting ? "Submitting…" : "Submit Listing"}
                   </Button>
                 </div>
+                {submitProblem && (
+                  <p role="alert" data-testid="text-vendor-listing-problem" className="text-sm text-red-600 break-words">{submitProblem}</p>
+                )}
               </div>
             )}
 

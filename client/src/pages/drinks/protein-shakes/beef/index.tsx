@@ -13,6 +13,7 @@ import RecipeKit, { Measured } from '@/components/recipes/RecipeKit';
 import type { RecipeKitHandle } from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { redirectToCanonicalRecipe } from '@/lib/canonical-routing';
+import { beefProteinShakes } from '@/data/drinks/protein-shakes/beef';
 
 // ---------- Helpers ----------
 type Nutrition = { calories?: number; protein?: number; carbs?: number; fat?: number; creatine?: number; iron?: number };
@@ -54,250 +55,6 @@ const proteinSubcategories = [
 ];
 
 // ---------- Data (Beef) - UPDATED WITH ABSORPTION INFO ----------
-export const beefProteinShakes = [
-  {
-    id: 'beef-1',
-    name: 'Carnivore Power Blast',
-    description: 'Slow-digesting micellar casein for 8-hour muscle feeding',
-    flavor: 'Natural Beef',
-    protein: 28,
-    carbs: 2,
-    calories: 120,
-    creatine: 0.5,
-    iron: 4.5,
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.7,
-    reviews: 523,
-    trending: true,
-    featured: true,
-    price: 45.99,
-    bestTime: 'Post-Workout',
-    fitnessGoal: 'Muscle Building',
-    absorptionTime: '60-90 minutes',
-    leucineContent: '2.3g',
-    tags: ['Grass-Fed', 'Paleo-Friendly', 'Muscle Building', 'Natural Creatine'],
-    benefits: ['Natural Creatine', 'High Iron', 'Complete Amino Profile', 'Paleo-Friendly'],
-    ingredients: ['Grass-Fed Beef Protein Isolate', 'Natural Flavors', 'Sea Salt', 'Digestive Enzymes'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'grass-fed beef protein'),
-        m(1, 'cup', 'cold water or milk'),
-        m(1, 'tsp', 'honey or maple syrup', 'optional'),
-        m(1, 'pinch', 'sea salt'),
-        m(4, 'ice cubes', 'ice', 'optional')
-      ],
-      directions: [
-        'Add liquid first, then slowly add beef protein while blending',
-        'Blend for 45-60 seconds until completely smooth',
-        'Add ice for colder, thicker consistency'
-      ]
-    }
-  },
-  {
-    id: 'beef-2',
-    name: 'Primal Strength Formula',
-    description: 'Rich chocolate casein for evening muscle repair',
-    flavor: 'Chocolate Beef',
-    protein: 26,
-    carbs: 3,
-    calories: 125,
-    creatine: 0.4,
-    iron: 3.8,
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.6,
-    reviews: 445,
-    trending: false,
-    featured: true,
-    price: 42.99,
-    bestTime: 'Post-Workout',
-    fitnessGoal: 'Strength',
-    absorptionTime: '45-75 minutes',
-    leucineContent: '2.1g',
-    tags: ['Hydrolyzed', 'Joint Support', 'Keto-Friendly', 'Strength'],
-    benefits: ['Joint Support', 'Muscle Recovery', 'Gut Health', 'Keto-Friendly'],
-    ingredients: ['Hydrolyzed Beef Protein', 'Beef Collagen', 'Cocoa Powder', 'Monk Fruit', 'MCT Oil'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (32g)', 'hydrolyzed beef protein'),
-        m(1, 'cup', 'almond milk'),
-        m(1, 'tbsp', 'cocoa powder'),
-        m(1, 'tsp', 'MCT oil'),
-        m(1, 'pinch', 'sea salt')
-      ],
-      directions: [
-        'Mix protein with small amount of liquid first to create paste',
-        'Gradually add remaining liquid while blending',
-        'Blend until rich and chocolatey'
-      ]
-    }
-  },
-  {
-    id: 'beef-3',
-    name: 'Paleo Performance Shake',
-    description: 'Natural banana with tryptophan for better sleep',
-    flavor: 'Vanilla Bean',
-    protein: 27,
-    carbs: 2,
-    calories: 115,
-    creatine: 0.45,
-    iron: 5.0,
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.5,
-    reviews: 367,
-    trending: false,
-    featured: false,
-    price: 39.99,
-    bestTime: 'Morning',
-    fitnessGoal: 'General Wellness',
-    absorptionTime: '50-80 minutes',
-    leucineContent: '2.0g',
-    tags: ['Paleo Certified', 'Clean Ingredients', 'Iron Rich', 'General Wellness'],
-    benefits: ['Paleo Approved', 'Clean Ingredients', 'Natural Energy', 'Iron Rich'],
-    ingredients: ['Grass-Fed Beef Protein', 'Vanilla Bean Extract', 'Stevia', 'Himalayan Salt'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (28g)', 'beef protein isolate'),
-        m(1, 'cup', 'coconut water'),
-        m(0.5, 'tsp', 'vanilla extract'),
-        m(1, 'tsp', 'honey', 'optional'),
-        m(1, 'pinch', 'cinnamon')
-      ],
-      directions: [
-        'Combine all ingredients in blender',
-        'Blend until smooth and frothy',
-        'Enjoy as morning energy boost'
-      ]
-    }
-  },
-  {
-    id: 'beef-4',
-    name: 'Beef & Berry Recovery',
-    description: 'Antioxidant-rich blueberry casein for overnight repair',
-    flavor: 'Mixed Berry',
-    protein: 25,
-    carbs: 8,
-    calories: 140,
-    creatine: 0.4,
-    iron: 4.2,
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.4,
-    reviews: 289,
-    trending: false,
-    featured: false,
-    price: 46.99,
-    bestTime: 'Post-Workout',
-    fitnessGoal: 'Recovery',
-    absorptionTime: '55-85 minutes',
-    leucineContent: '1.9g',
-    tags: ['Antioxidant Boost', 'Muscle Recovery', 'Fiber Rich', 'Immune Support'],
-    benefits: ['Antioxidant Boost', 'Muscle Recovery', 'Fiber Rich', 'Immune Support'],
-    ingredients: ['Grass-Fed Beef Protein', 'Mixed Berry Blend', 'Acai Powder', 'Chia Seeds', 'Natural Berry Flavor'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (30g)', 'beef protein'),
-        m(1, 'cup', 'unsweetened almond milk'),
-        m(0.5, 'cup', 'mixed berries, frozen'),
-        m(1, 'tsp', 'acai powder'),
-        m(1, 'tsp', 'chia seeds'),
-        m(4, 'ice cubes', 'ice')
-      ],
-      directions: [
-        'Blend beef protein with almond milk first',
-        'Add frozen berries and acai powder',
-        'Blend until smooth, stir in chia seeds last'
-      ]
-    }
-  },
-  {
-    id: 'beef-5',
-    name: 'Coffee Beef Energizer',
-    description: 'Decaf coffee casein for evening caffeine lovers',
-    flavor: 'Mocha',
-    protein: 26,
-    carbs: 4,
-    calories: 130,
-    creatine: 0.42,
-    iron: 3.5,
-    difficulty: 'Medium',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 412,
-    trending: true,
-    featured: false,
-    price: 44.99,
-    bestTime: 'Pre-Workout',
-    fitnessGoal: 'Mental Performance',
-    absorptionTime: '40-70 minutes',
-    leucineContent: '2.2g',
-    tags: ['Pre-Workout', 'Sustained Energy', 'Mental Focus', 'Keto'],
-    benefits: ['Sustained Energy', 'Mental Focus', 'Pre-Workout Boost', 'Mood Support'],
-    ingredients: ['Hydrolyzed Beef Protein', 'Coffee Extract', 'Cocoa Powder', 'L-Theanine', 'Natural Mocha Flavor'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (33g)', 'mocha beef protein'),
-        m(1, 'cup', 'cold brew coffee'),
-        m(2, 'tbsp', 'cream or milk alternative'),
-        m(1, 'tsp', 'cocoa powder'),
-        m(1, 'pinch', 'cinnamon')
-      ],
-      directions: [
-        'Brew coffee and let cool completely',
-        'Blend coffee with beef protein and cocoa',
-        'Add cream and blend until frothy'
-      ]
-    }
-  },
-  {
-    id: 'beef-6',
-    name: 'Tropical Beef Fusion',
-    description: 'Creamy peanut butter casein for sustained nourishment',
-    flavor: 'Pina Colada',
-    protein: 24,
-    carbs: 7,
-    calories: 135,
-    creatine: 0.38,
-    iron: 3.2,
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.3,
-    reviews: 198,
-    trending: false,
-    featured: true,
-    price: 49.99,
-    bestTime: 'Any Time',
-    fitnessGoal: 'General Wellness',
-    absorptionTime: '60-90 minutes',
-    leucineContent: '1.8g',
-    tags: ['Electrolyte Balance', 'Hydration', 'Tropical Taste', 'Digestive Support'],
-    benefits: ['Electrolyte Balance', 'Digestive Support', 'Tropical Taste', 'Hydration'],
-    ingredients: ['Beef Protein Isolate', 'Pineapple Extract', 'Coconut Cream Powder', 'Natural Flavors', 'Sea Salt'],
-    recipe: {
-      servings: 1,
-      measurements: [
-        m(1, 'scoop (29g)', 'tropical beef protein'),
-        m(1, 'cup', 'coconut water'),
-        m(0.25, 'cup', 'pineapple chunks, frozen'),
-        m(1, 'tsp', 'coconut cream powder'),
-        m(4, 'ice cubes', 'ice')
-      ],
-      directions: [
-        'Blend beef protein with coconut water',
-        'Add frozen pineapple and coconut cream',
-        'Blend until tropical smoothie consistency'
-      ]
-    }
-  }
-];
-
 const beefProteinBenefits = [
   { icon: Dumbbell, title: 'Natural Creatine', description: '0.4-0.5g per serving for strength gains', color: 'text-red-600' },
   { icon: Shield, title: 'High Iron Content', description: 'Supports energy and blood health', color: 'text-orange-600' },
@@ -322,7 +79,7 @@ export default function BeefProteinPage() {
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
   const [filterTag, setFilterTag] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'rating' | 'protein' | 'calories' | 'creatine'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'protein' | 'calories' | 'creatine'>('name');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
   const [showKit, setShowKit] = useState(false);
   const [servingsById, setServingsById] = useState<Record<string, number>>({});
@@ -406,6 +163,12 @@ export default function BeefProteinPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -457,7 +220,7 @@ export default function BeefProteinPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'protein': return (b.protein || 0) - (a.protein || 0);
         case 'calories': return (a.calories || 0) - (b.calories || 0);
         case 'creatine': return (b.creatine || 0) - (a.creatine || 0);
@@ -562,7 +325,7 @@ export default function BeefProteinPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon as any;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -589,7 +352,7 @@ export default function BeefProteinPage() {
               Other Protein Types
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {proteinSubcategories.map((subcategory) => {
+              {[...proteinSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon as any;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -713,7 +476,7 @@ export default function BeefProteinPage() {
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
                 >
-                  <option value="rating">Sort by Rating</option>
+                  <option value="name">Sort by Name</option>
                   <option value="protein">Sort by Protein</option>
                   <option value="calories">Sort by Calories</option>
                   <option value="creatine">Sort by Creatine</option>
@@ -747,10 +510,10 @@ export default function BeefProteinPage() {
                               category: 'protein-shakes' as const,
                               description: shake.description,
                               ingredients: shake.recipe?.measurements?.map((x: Measured) => `${x.amount} ${x.unit} ${x.item}`) || shake.ingredients,
-                              nutrition: { 
-                                calories: shake.calories, 
-                                protein: shake.protein, 
-                                carbs: shake.carbs, 
+                              nutrition: {
+                                calories: shake.calories,
+                                protein: shake.protein,
+                                carbs: shake.carbs,
                                 fat: 0.5,
                                 creatine: shake.creatine,
                                 iron: shake.iron
@@ -773,7 +536,7 @@ export default function BeefProteinPage() {
                       <div className="flex flex-wrap gap-1 mb-3">
                         <Badge className="bg-red-100 text-red-800">Beef Protein</Badge>
                         <Badge variant="outline">{shake.flavor}</Badge>
-                        {shake.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -800,11 +563,7 @@ export default function BeefProteinPage() {
 
                       {/* MOVED: Rating and Difficulty just above recipe box */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{shake.rating}</span>
-                          <span className="text-gray-500 text-sm">({shake.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline">{shake.difficulty}</Badge>
                       </div>
 
@@ -972,7 +731,7 @@ export default function BeefProteinPage() {
                           }}
                         >
                           <Flame className="h-4 w-4 mr-1" />
-                          Make Shake (+100 XP)
+                          Open Recipe (+100 XP)
                         </Button>
                       </div>
                     </CardContent>
@@ -1018,7 +777,7 @@ export default function BeefProteinPage() {
                     <div className="flex flex-wrap gap-1 mt-2">
                       <Badge className="bg-red-100 text-red-800">Beef Protein</Badge>
                       <Badge variant="outline">{shake.flavor}</Badge>
-                      {shake.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                      
                     </div>
                   </CardHeader>
 
@@ -1045,11 +804,7 @@ export default function BeefProteinPage() {
 
                     {/* MOVED: Rating and Difficulty just above recipe box */}
                     <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-1">
-                        <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                        <span className="font-medium">{shake.rating}</span>
-                        <span className="text-gray-500 text-sm">({shake.reviews})</span>
-                      </div>
+                      <span />
                       <Badge variant="outline">{shake.difficulty}</Badge>
                     </div>
 
@@ -1216,21 +971,9 @@ export default function BeefProteinPage() {
  }}
  >
                         <Flame className="h-4 w-4 mr-2" />
-                        Make Shake (+100 XP)
+                        Open Recipe (+100 XP)
                       </Button>
                     </div>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );

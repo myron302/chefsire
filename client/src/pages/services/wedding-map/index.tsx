@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Link } from "wouter";
 import MapView, { MarkerInput } from "./MapView";
+import { typedExternalHttpLink } from "@shared/external-link";
 
 /**
  * Wedding Vendor Map (API-efficient + stable UI)
@@ -1005,10 +1006,10 @@ export default function WeddingVendorMap() {
                         </a>
                       </div>
                     )}
-                    {selectedVendor.website && (
+                    {selectedVendor.website && typedExternalHttpLink(selectedVendor.website) && (
                       <div className="flex items-center gap-2">
                         <Globe className="w-4 h-4 text-muted-foreground" />
-                        <a href={selectedVendor.website} target="_blank" rel="noopener noreferrer" className="text-sm hover:underline">
+                        <a href={typedExternalHttpLink(selectedVendor.website)!} target="_blank" rel="noopener noreferrer" className="text-sm hover:underline">
                           {selectedVendor.website}
                         </a>
                       </div>

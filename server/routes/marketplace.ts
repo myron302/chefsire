@@ -1,25 +1,46 @@
+import { validateTrigramSearch } from "../lib/search-trigram";
 // server/routes/marketplace.ts
+import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
-import { z } from "zod";
 import { storage } from "../storage";
-import { requireAuth } from "../middleware";
+import { optionalAuth, requireAuth } from "../middleware";
+import { hasCurrentAdminAuthority } from "../lib/admin-authority";
 import { SUBSCRIPTION_TIERS } from "./subscriptions";
+import { effectiveMarketplaceTier } from "../lib/subscription-security";
+import {
+  addDeliveryMethods,
+  parseDeliveryMethods,
+} from "./marketplace/deliveryMethods";
+import { createProductSchema, searchProductsSchema, updateProductSchema } from "./marketplace/schemas";
+import { countProductsByCategory } from "./marketplace/utils";
+import { serializePublicUser } from "../serializers/public-user";
+import { isSampleProduct } from "../../shared/marketplace-sample";
+import { isAccountHidden } from "../lib/account-status";
+import { hideServerError } from "../lib/server-error";
+import { memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
 
 const r = Router();
 
 /**
+ * Storage joins the full `users` row onto every product. Public product responses carry only the seller's public
+ * identity (never the password hash, email, payment/OAuth ids or revenue figures on that row), and hide what only the
+ * seller may see: the paid download link and the sales/view counters that make up the protected analytics.
+ */
+const toPublicProduct = (viewerId?: string | null) => (product: any) => {
+  const { digitalFileUrl, salesCount, viewsCount, ...rest } = product ?? {};
+  const isOwner = Boolean(viewerId) && String(product?.sellerId) === String(viewerId);
+  const visible = isOwner ? product : rest;
+  const seller = product?.seller ? serializePublicUser(product.seller) : null;
+  // Product cards and the product page show `sellerName`; derive it from the seller's public identity.
+  const withSeller = seller
+    ? { ...visible, seller, sellerName: seller.displayName || seller.username || "" }
+    : visible;
+  return addDeliveryMethods({ ...withSeller, isSample: isSampleProduct(product) });
+};
+
+/**
  * Marketplace CRUD + search + simple analytics
  */
-
-// Helper function to add deliveryMethods array to product objects
-function addDeliveryMethods(product: any) {
-  const deliveryMethods: string[] = [];
-  if (product.shippingEnabled) deliveryMethods.push('shipped');
-  if (product.localPickupEnabled) deliveryMethods.push('pickup');
-  if (product.inStoreOnly) deliveryMethods.push('in_store');
-  if (product.isDigital) deliveryMethods.push('digital_download');
-  return { ...product, deliveryMethods };
-}
 
 // Create product
 r.post("/products", requireAuth, async (req, res) => {
@@ -32,7 +53,7 @@ r.post("/products", requireAuth, async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    const tierName = (seller as any).subscriptionTier || "free";
+    const tierName = effectiveMarketplaceTier(seller as any);
     const tierInfo = SUBSCRIPTION_TIERS[tierName as keyof typeof SUBSCRIPTION_TIERS];
 
     // Check product limit - get existing products for all tiers
@@ -51,41 +72,12 @@ r.post("/products", requireAuth, async (req, res) => {
       });
     }
 
-    const schema = z.object({
-      name: z.string().min(1),
-      description: z.string().optional(),
-      price: z.string().regex(/^\d+(\.\d{1,2})?$/),
-      category: z.string().default("other"), // Accept any string, default to "other"
-      images: z.array(z.string().url()).max(5).default([]),
-      inventory: z.number().min(0).default(0),
-      shippingEnabled: z.boolean().optional(),
-      localPickupEnabled: z.boolean().optional(),
-      pickupLocation: z.string().optional(),
-      pickupInstructions: z.string().optional(),
-      shippingCost: z.string().optional(),
-      isExternal: z.boolean().default(false),
-      externalUrl: z.string().url().optional().or(z.literal("")),
-      productCategory: z.enum(["physical", "digital", "cookbook", "course", "ingredient", "tool"]).default("physical"),
-      digitalFileUrl: z.string().optional().nullable(),
-      digitalFileName: z.string().optional().nullable(),
-      // Accept delivery methods array from frontend
-      deliveryMethods: z.array(z.string()).optional(),
-      isDigital: z.boolean().optional(),
-      inStoreOnly: z.boolean().optional(),
-    });
+    const body = createProductSchema.parse(req.body);
+    // Product pictures must be ChefSire uploads (lib/member-media-url). The schema used to require an absolute URL,
+    // which accepted any outside address and refused the relative `/uploads/...` the upload route returns without R2.
+    if (!memberMediaUrlsAllowed(body.images ?? [])) return res.status(400).json(memberMediaUrlRefusal("images"));
 
-    const body = schema.parse(req.body);
-
-    // Convert deliveryMethods array to individual boolean fields
-    const deliveryData: any = {};
-    if (body.deliveryMethods && body.deliveryMethods.length > 0) {
-      deliveryData.shippingEnabled = body.deliveryMethods.includes('shipped');
-      deliveryData.localPickupEnabled = body.deliveryMethods.includes('pickup');
-      deliveryData.inStoreOnly = body.deliveryMethods.includes('in_store') &&
-                                  !body.deliveryMethods.includes('shipped') &&
-                                  !body.deliveryMethods.includes('pickup');
-      deliveryData.isDigital = body.deliveryMethods.includes('digital_download');
-    }
+    const deliveryData = parseDeliveryMethods(body.deliveryMethods);
 
     const product = await storage.createProduct({
       ...body,
@@ -107,16 +99,16 @@ r.post("/products", requireAuth, async (req, res) => {
     if (e?.issues) return res.status(400).json({ error: "Invalid product data", details: e.issues });
     console.error("marketplace/create error:", e);
     console.error("Error details:", e.message, e.stack);
-    res.status(500).json({ error: e.message || "Failed to create product" });
+    res.status(500).json({ error: hideServerError(req, e, "Failed to create product") });
   }
 });
 
 // Read product (with seller)
-r.get("/products/:id", async (req, res) => {
+r.get("/products/:id", optionalAuth, async (req, res) => {
   try {
     const prod = await storage.getProductWithSeller(req.params.id);
     if (!prod) return res.status(404).json({ message: "Product not found" });
-    res.json(addDeliveryMethods(prod));
+    res.json(toPublicProduct(viewerIdFrom(req))(prod));
   } catch (error) {
     console.error("marketplace/get error", error);
     res.status(500).json({ message: "Failed to fetch product" });
@@ -124,17 +116,9 @@ r.get("/products/:id", async (req, res) => {
 });
 
 // Search products
-r.get("/products", async (req, res) => {
+r.get("/products", validateTrigramSearch, optionalAuth, async (req, res) => {
   try {
-    const schema = z.object({
-      query: z.string().optional(),
-      category: z.enum(["spices", "ingredients", "cookware", "cookbooks", "sauces", "baked_goods", "prepared_foods", "beverages", "other"]).optional(),
-      location: z.string().optional(),
-      offset: z.coerce.number().min(0).default(0),
-      limit: z.coerce.number().min(1).max(50).default(20),
-    });
-
-    const filters = schema.parse(req.query);
+    const filters = searchProductsSchema.parse(req.query);
     const products = await storage.searchProducts(
       filters.query,
       filters.category,
@@ -143,8 +127,7 @@ r.get("/products", async (req, res) => {
       filters.limit
     );
 
-    // Add deliveryMethods array to each product
-    const productsWithDelivery = products.map(addDeliveryMethods);
+    const productsWithDelivery = products.map(toPublicProduct(viewerIdFrom(req)));
     res.json({ products: productsWithDelivery, total: productsWithDelivery.length, filters });
   } catch (e: any) {
     if (e?.issues) return res.status(400).json({ message: "Invalid search parameters", errors: e.issues });
@@ -154,13 +137,14 @@ r.get("/products", async (req, res) => {
 });
 
 // Seller's products
-r.get("/sellers/:sellerId/products", async (req, res) => {
+r.get("/sellers/:sellerId/products", optionalAuth, async (req, res) => {
   try {
-    const offset = Number(req.query.offset ?? 0);
-    const limit = Number(req.query.limit ?? 20);
+    const parsedOffset = Number(req.query.offset ?? 0);
+    const parsedLimit = Number(req.query.limit ?? 20);
+    const offset = Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+    const limit = Number.isFinite(parsedLimit) && parsedLimit >= 1 ? Math.min(parsedLimit, 50) : 20;
     const items = await storage.getUserProducts(req.params.sellerId, offset, limit);
-    // Add deliveryMethods array to each product
-    const itemsWithDelivery = items.map(addDeliveryMethods);
+    const itemsWithDelivery = items.map(toPublicProduct(viewerIdFrom(req)));
     res.json({ products: itemsWithDelivery, total: itemsWithDelivery.length, sellerId: req.params.sellerId });
   } catch (error) {
     console.error("marketplace/seller products error", error);
@@ -171,39 +155,19 @@ r.get("/sellers/:sellerId/products", async (req, res) => {
 // Update product
 r.put("/products/:id", requireAuth, async (req, res) => {
   try {
-    const schema = z.object({
-      name: z.string().min(1).optional(),
-      description: z.string().optional(),
-      price: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
-      inventory: z.number().min(0).optional(),
-      category: z.string().optional(),
-      images: z.array(z.string().url()).max(5).optional(),
-      shippingEnabled: z.boolean().optional(),
-      localPickupEnabled: z.boolean().optional(),
-      pickupLocation: z.string().optional(),
-      pickupInstructions: z.string().optional(),
-      shippingCost: z.string().optional(),
-      isActive: z.boolean().optional(),
-      productCategory: z.enum(["physical", "digital", "cookbook", "course", "ingredient", "tool"]).optional(),
-      digitalFileUrl: z.string().optional().nullable(),
-      digitalFileName: z.string().optional().nullable(),
-      deliveryMethods: z.array(z.string()).optional(),
-      isDigital: z.boolean().optional(),
-      inStoreOnly: z.boolean().optional(),
-    });
-
-    const body = schema.parse(req.body);
-
-    // Convert deliveryMethods array to individual boolean fields
-    const deliveryData: any = {};
-    if (body.deliveryMethods && body.deliveryMethods.length > 0) {
-      deliveryData.shippingEnabled = body.deliveryMethods.includes('shipped');
-      deliveryData.localPickupEnabled = body.deliveryMethods.includes('pickup');
-      deliveryData.inStoreOnly = body.deliveryMethods.includes('in_store') &&
-                                  !body.deliveryMethods.includes('shipped') &&
-                                  !body.deliveryMethods.includes('pickup');
-      deliveryData.isDigital = body.deliveryMethods.includes('digital_download');
+    const existingProduct = await storage.getProduct(req.params.id);
+    if (!existingProduct) return res.status(404).json({ error: "Product not found" });
+    if (existingProduct.sellerId !== req.user!.id) {
+      return res.status(403).json({ error: "Not allowed to update this product" });
     }
+
+    const body = updateProductSchema.parse(req.body);
+    // Pictures the product already has are kept as they are (seed or older outside addresses); new ones must be uploads.
+    if (body.images !== undefined && !memberMediaUrlsAllowed(body.images, Array.isArray(existingProduct.images) ? existingProduct.images : [])) {
+      return res.status(400).json(memberMediaUrlRefusal("images"));
+    }
+
+    const deliveryData = parseDeliveryMethods(body.deliveryMethods);
 
     const updates = {
       ...body,
@@ -217,13 +181,19 @@ r.put("/products/:id", requireAuth, async (req, res) => {
     if (e?.issues) return res.status(400).json({ error: "Invalid update data", details: e.issues });
     console.error("marketplace/update error:", e);
     console.error("Error details:", e.message, e.stack);
-    res.status(500).json({ error: e.message || "Failed to update product" });
+    res.status(500).json({ error: hideServerError(req, e, "Failed to update product") });
   }
 });
 
 // Deactivate product
 r.delete("/products/:id", requireAuth, async (req, res) => {
   try {
+    const existingProduct = await storage.getProduct(req.params.id);
+    if (!existingProduct) return res.status(404).json({ message: "Product not found" });
+    if (existingProduct.sellerId !== req.user!.id) {
+      return res.status(403).json({ message: "Not allowed to delete this product" });
+    }
+
     const ok = await storage.deleteProduct(req.params.id);
     if (!ok) return res.status(404).json({ message: "Product not found" });
     res.json({ message: "Product deactivated" });
@@ -234,10 +204,10 @@ r.delete("/products/:id", requireAuth, async (req, res) => {
 });
 
 // Storefront by username
-r.get("/storefront/:username", async (req, res) => {
+r.get("/storefront/:username", optionalAuth, async (req, res) => {
   try {
     const user = await storage.getUserByUsername(req.params.username);
-    if (!user) return res.status(404).json({ message: "Storefront not found" });
+    if (!user || (await isAccountHidden(user.id))) return res.status(404).json({ message: "Storefront not found" });
 
     const products = await storage.getUserProducts(user.id, 0, 50);
     res.json({
@@ -252,8 +222,8 @@ r.get("/storefront/:username", async (req, res) => {
           isChef: user.isChef,
           followersCount: user.followersCount,
         },
-        products: products.map(addDeliveryMethods),
-        subscriptionTier: (user as any).subscriptionTier,
+        products: products.map(toPublicProduct(viewerIdFrom(req))),
+        subscriptionTier: effectiveMarketplaceTier(user as any),
       },
     });
   } catch (error) {
@@ -266,17 +236,7 @@ r.get("/storefront/:username", async (req, res) => {
 r.get("/categories", async (_req, res) => {
   try {
     const all = await storage.searchProducts(undefined, undefined, undefined, 0, 1000);
-    const counts = {
-      spices: all.filter((p: any) => p.category === "spices").length,
-      ingredients: all.filter((p: any) => p.category === "ingredients").length,
-      cookware: all.filter((p: any) => p.category === "cookware").length,
-      cookbooks: all.filter((p: any) => p.category === "cookbooks").length,
-      sauces: all.filter((p: any) => p.category === "sauces").length,
-      baked_goods: all.filter((p: any) => p.category === "baked_goods").length,
-      prepared_foods: all.filter((p: any) => p.category === "prepared_foods").length,
-      beverages: all.filter((p: any) => p.category === "beverages").length,
-      other: all.filter((p: any) => p.category === "other").length,
-    };
+    const counts = countProductsByCategory(all);
     res.json({ categories: counts, totalProducts: all.length });
   } catch (error) {
     console.error("marketplace/categories error", error);
@@ -284,9 +244,18 @@ r.get("/categories", async (_req, res) => {
   }
 });
 
-// Simple seller analytics
-r.get("/sellers/:sellerId/analytics", async (req, res) => {
+// Simple seller analytics (private: revenue and sales belong to the seller; administrators may also read them)
+r.get("/sellers/:sellerId/analytics", requireAuth, async (req, res) => {
   try {
+    const actorId = viewerIdFrom(req);
+    if (!actorId) return res.status(401).json({ error: "Unauthorized", code: "NO_TOKEN" }); // unreachable behind requireAuth; fail closed
+    const isOwner = String(req.params.sellerId) === actorId;
+    // Admin authority is re-read from the database (see lib/admin-authority); the token only names the account.
+    if (!isOwner && !(await hasCurrentAdminAuthority(actorId))) {
+      // Same answer whether or not the seller exists, so this cannot be used to probe for accounts.
+      return res.status(403).json({ message: "Not allowed to view these analytics" });
+    }
+
     const user = await storage.getUser(req.params.sellerId);
     if (!user) return res.status(404).json({ message: "Seller not found" });
 
@@ -298,7 +267,7 @@ r.get("/sellers/:sellerId/analytics", async (req, res) => {
       totalViews: products.reduce((sum: number, p: any) => sum + (p.viewsCount || 0), 0),
       totalSales: products.reduce((sum: number, p: any) => sum + (p.salesCount || 0), 0),
       monthlyRevenue: parseFloat((user as any).monthlyRevenue || "0"),
-      subscriptionTier: (user as any).subscriptionTier || "free",
+      subscriptionTier: effectiveMarketplaceTier(user as any),
     };
     res.json(analytics);
   } catch (error) {

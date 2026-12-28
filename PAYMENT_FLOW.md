@@ -2,7 +2,7 @@
 
 ## 🎯 Overview
 
-ChefSire acts as the **payment processor** - all money flows through ChefSire first, then sellers get paid minus commission. This ensures you ALWAYS collect your royalties.
+ChefSire has buyer-payment code and server-side commission calculations, but it does **not** currently have a provider-confirmed seller-transfer implementation. Seller payouts are unavailable and fail closed. Marketplace fulfillment and customer payment are independent trust domains: **delivered does not mean paid or payout eligible**.
 
 ## 💰 Money Flow
 
@@ -17,31 +17,31 @@ ChefSire acts as the **payment processor** - all money flows through ChefSire fi
    - Professional tier = 5% = $5 commission
    - Seller gets = $95
    ↓
-5. ChefSire transfers $95 to seller via Square Connect
+5. Seller transfer remains unavailable until a payout provider can submit and confirm it
    ↓
 6. ChefSire keeps $5 as platform fee
 ```
 
-**Key Point:** Sellers NEVER receive buyer payments directly. You control all money flow.
+**Key Point:** The calculated seller share is accounting data, not proof that money was transferred.
 
 ## 🔐 How Commission is Guaranteed
 
 ### Why Sellers Can't Bypass Commission:
 
 1. **ChefSire receives ALL payments first** via your Square account
-2. **Commission is deducted BEFORE payout** - it's automatic
-3. **Sellers only get paid via Square Connect transfers** - they can't access the full amount
+2. **Commission is calculated server-side** - clients cannot choose a payout amount
+3. **No seller transfer is currently executed** - Square account linking is not a transfer API
 4. **All transactions are logged** - complete audit trail
-5. **Sellers must connect their Square account** - no Square account = no payouts
+5. **Payout execution remains disabled** even if a seller linked a Square account
 
 ### Example:
 ```javascript
 // In /api/payments/create-payment
 Square charges buyer $100 → Goes to YOUR Square account
 
-// In /api/payouts/process-seller-payout
-Transfer $95 to seller's Square account
-Keep $5 in your account (commission)
+// POST /api/payouts/process-seller-payout
+HTTP 503 { code: "PAYOUT_PROVIDER_UNAVAILABLE" }
+// No payout or commission state is inserted, claimed, or marked paid.
 ```
 
 ## 📋 Required Setup
@@ -62,9 +62,9 @@ SQUARE_LOCATION_ID="LX7Pxxxxx"
 4. Generate Access Token (Production or Sandbox)
 5. Get Location ID from Square Dashboard
 
-### 2. Enable Square Connect (OAuth)
+### 2. Square account linking (OAuth only)
 
-**Required for seller payouts:**
+OAuth account linking may be configured, but it does not enable seller transfers:
 1. In Square Developer Portal → Your App → OAuth
 2. Enable "Square Account Management" permission
 3. Add redirect URL: `https://chefsire.com/api/payouts/square-callback`
@@ -118,8 +118,44 @@ POST /api/payments/create-payment
 }
 
 // ChefSire receives $100 via Square
-// Order status → "paid"
+// Only an exact Square COMPLETED response with matching amount/currency is stored
+// as paymentStatus → "captured". Fulfillment status is unchanged.
 ```
+
+Before calling Square, ChefSire durably records `capture_pending` with one stable
+idempotency key and unique Square `referenceId`. If Square succeeds but local
+commission/revenue persistence fails, the order remains explicitly pending
+reconciliation. A retry follows every Square `ListPayments` cursor for the
+fixed window from five minutes before through five minutes after the recorded
+capture attempt. This tolerates bounded application/provider clock skew until
+it finds that original reference or exhausts the provider result set;
+unrelated same-amount payments are ignored. It never
+combines the old key with a newly tokenized payment source. Definitive card
+instrument failures identified by Square's `PAYMENT_METHOD_ERROR` category
+release the attempt for a new key, while mixed, unknown, and transport outcomes
+block a new charge. It never substitutes a local or simulated success.
+
+Seller lookup, amount validation, commission inputs, and Square client setup
+all complete before `capture_pending` is written. Failures in that preparation
+phase therefore leave the order retryable as `unverified`; after the pending
+write, any uncertain submission outcome remains fail-closed and must reconcile.
+
+Each new order also has a durable seller-revenue ledger state. Capture changes
+`uncredited` to `credited` in the same transaction that increments
+`monthlyRevenue`; refund changes `credited` to `reversed` in the same
+transaction that decrements it. Historical unverified rows are marked
+`legacy_unverified` because legacy order creation and aggregate revenue updates
+were not atomic. They must be manually reconciled before a new charge rather
+than risking a second credit or inventing historical certainty. The supported
+`db:push` workflow performs this classification before Drizzle synchronization
+and re-enforces it afterward, so schema push cannot backfill historical rows
+with the new-order `uncredited` default.
+
+Legacy orders whose old fulfillment status is `paid` or which already contain
+a Square payment ID are not considered verified, but they are also not safe to
+charge again or cancel as if unpaid. Capture and fulfillment cancellation use
+the same legacy-indicator predicate and fail closed with
+`LEGACY_PAYMENT_RECONCILIATION_REQUIRED`.
 
 #### 3. Mark Order Delivered
 ```javascript
@@ -130,7 +166,31 @@ PATCH /api/orders/order_123/status
 }
 ```
 
-#### 4. Payout to Seller
+This seller-owned endpoint accepts only `status` and `trackingNumber`. It cannot
+set `paymentStatus`, Square IDs, provider status, or capture time. Delivery is
+fulfillment evidence only and never creates a commission or verified earning.
+
+Full refunds use the same containment pattern: `refund_pending` and a stable
+refund idempotency key are persisted before the Square call. Square `PENDING`
+refund IDs are retained and polled on retry; completed provider refunds whose
+local accounting transaction fails remain non-earning and recoverable rather
+than appearing unquestionably captured. A provider-confirmed `FAILED` or
+`REJECTED` refund restores the captured state, archives the failed refund ID,
+and releases the logical attempt so a later request receives a new idempotency
+key. Ambiguous outcomes stay blocked. Partial refunds remain unavailable.
+Synchronous Square rejections known to mean that no refund was created restore
+the captured state in the same conservative way; unknown provider errors stay
+pending. After a provider-confirmed completed refund, the seller may separately
+move pending/processing/shipped fulfillment to `cancelled` without changing any
+payment evidence.
+
+The pending record snapshots the immutable Square request: idempotency key,
+payment ID, amount in cents, USD currency, and a trimmed canonical reason.
+Retries rebuild the request only from that snapshot, so changed or omitted
+HTTP input cannot alter an operation already in flight. A definitive provider
+failure retires the snapshot before a new logical attempt receives a new key.
+
+#### 4. Payout execution (currently unavailable)
 ```javascript
 POST /api/payouts/process-seller-payout
 {
@@ -138,9 +198,15 @@ POST /api/payouts/process-seller-payout
   "orderIds": ["order_123", "order_456"]
 }
 
-// ChefSire transfers $95 to seller's Square account
-// ChefSire keeps $5 commission
+// HTTP 503: PAYOUT_PROVIDER_UNAVAILABLE
+// No transfer is attempted and no payout/commission state changes.
 ```
+
+`GET /api/payouts/pending-balance` also fails closed with HTTP 503 `PAYOUT_ELIGIBILITY_UNVERIFIABLE`.
+The available marketplace order lifecycle
+does not prove provider-captured payment, so its zeroed response must not be
+interpreted as a successful zero pending balance. Existing locally completed
+payout rows are unverified legacy history, not proof of a provider transfer.
 
 ## 💳 Frontend Integration
 
@@ -194,51 +260,12 @@ const SquarePaymentForm = ({ amount, onPaymentSuccess }) => {
 };
 ```
 
-## 🔄 Payout Schedules
+## 🔄 Payout Scheduling (not implemented)
 
-### Option 1: Immediate Payout (Risky)
-- Pay sellers as soon as order is delivered
-- **Risk:** Chargebacks/refunds within 30-60 days
-- **Not recommended**
-
-### Option 2: Delayed Payout (Safer)
-- Wait 7-14 days after delivery before paying sellers
-- Covers most chargeback periods
-- **Recommended for launch**
-
-```javascript
-// Cron job runs daily
-// Pay sellers for orders delivered 7+ days ago
-const cutoffDate = new Date();
-cutoffDate.setDate(cutoffDate.getDate() - 7);
-
-await db
-  .select()
-  .from(orders)
-  .where(
-    and(
-      eq(orders.status, 'delivered'),
-      lt(orders.deliveredAt, cutoffDate),
-      eq(orders.payoutStatus, 'pending')
-    )
-  );
-```
-
-### Option 3: Scheduled Batches (Most Common)
-- Weekly or monthly payouts (like Uber, Airbnb)
-- Lower transaction fees (batch transfers)
-- Easier accounting
-
-```javascript
-// Every Friday at midnight
-cron.schedule('0 0 * * 5', async () => {
-  const sellers = await getSellersWithPendingPayouts();
-
-  for (const seller of sellers) {
-    await processSellerPayout(seller.id);
-  }
-});
-```
+No immediate, delayed, cron, or batch seller payout path is enabled. Any future
+eligibility rule must require both the applicable fulfillment state **and**
+independently verified provider capture. Delivery alone is not payout
+eligibility, and provider capture is not proof of a seller payout transfer.
 
 ## 📊 Commission Tiers
 
@@ -285,6 +312,16 @@ Decline: 4000 0000 0000 0002
 
 ## 📝 Next Steps
 
+### Database updates
+
+Use `npm run db:push` (or the explicit `npm run db:push:accept`) rather than
+running Drizzle directly. The supported command keeps one selected
+`DATABASE_URL` for every phase, runs financial migration preflights before
+schema synchronization without replaying unrelated historical migrations, and
+re-verifies the staged payout constraints after
+every push. An audit-required duplicate-claim failure must be resolved by a
+financial review; the workflow never deletes or chooses among those records.
+
 1. **Set up Square application** (30 min)
    - Create app in Square Developer Portal
    - Get credentials
@@ -295,19 +332,14 @@ Decline: 4000 0000 0000 0002
    npm install square
    ```
 
-3. **Uncomment Square code** in:
-   - `server/routes/payments.ts`
-   - `server/routes/payouts.ts`
+3. **Implement and security-review a real payout provider** before enabling any seller transfer
 
 4. **Build frontend payment form** (2 hours)
    - Install Square Web SDK
    - Create payment component
    - Handle tokenization
 
-5. **Set up payout schedule** (1 hour)
-   - Choose schedule (immediate/delayed/batched)
-   - Create cron job
-   - Test payouts
+5. **Keep payout execution fail closed** until provider submission and confirmation are persisted safely
 
 6. **Go live!**
    - Switch to production credentials
@@ -321,9 +353,9 @@ Decline: 4000 0000 0000 0002
 - Verify CVV is correct
 - Make sure card isn't expired
 
-**"Payout failed: INSUFFICIENT_BALANCE"**
-- ChefSire Square account needs funds
-- Wait for payments to settle (1-2 days)
+**`PAYOUT_PROVIDER_UNAVAILABLE` or `PAYOUT_ELIGIBILITY_UNVERIFIABLE`**
+- This is the expected fail-closed behavior; it does not mean a transfer was attempted.
+- Do not treat the zeroed eligibility response as a successful pending balance.
 
 **"OAuth error: Invalid redirect URI"**
 - Check redirect URL in Square Developer Portal

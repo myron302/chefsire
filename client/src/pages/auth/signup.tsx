@@ -1,30 +1,32 @@
 // client/src/pages/auth/signup.tsx
 import * as React from 'react';
+import { stripTitlePrefix, titlePrefix, typedUsername, withTitlePrefix } from "@/lib/signup-username";
+import { normalizePhone } from "@shared/phone";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import {
   Crown, ChevronDown, Sparkles, Castle, Shield, Gem,
-  Eye, EyeOff, Phone, Mail, CheckCircle2, XCircle
+  Mail, CheckCircle2
 } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
-import { FaFacebook, FaInstagram, FaTiktok } from 'react-icons/fa';
+import { authEntryLink } from "@/lib/auth-entry";
+import { verificationCheckoutReturn } from "@shared/verification-checkout-return";
+import { googleSignInUrl } from "@/lib/google-signin";
+import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
 
 type Errors = {
   firstName: string;
   lastName: string;
   username: string;
   email: string;
-  password: string;
   title: string;
   phone: string;
   captcha: string;
-  verify: string;
   businessName: string;
   businessCategory: string;
 };
 
 type AccountType = 'personal' | 'business';
-type VerifyMethod = 'sms' | 'email';
 
 const TITLE_SUFFIX_MAP: Record<string, string> = {
   'king': 'king',
@@ -56,14 +58,17 @@ function slugify(raw: string) {
     .slice(0, 32);
 }
 
+
 export default function SignupPage() {
   const [, setLocation] = useLocation();
+  const search = window.location.search;
+  const googleSignupUrl = authEntryLink("/api/auth/google", search);
 
   // Core state
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Errors>({
-    firstName: '', lastName: '', username: '', email: '', password: '',
-    title: '', phone: '', captcha: '', verify: '', businessName: '', businessCategory: ''
+    firstName: '', lastName: '', username: '', email: '',
+    title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
   });
 
   // Form state
@@ -71,7 +76,6 @@ export default function SignupPage() {
   const [lastName, setLastName]   = useState('');
   const [username, setUsername]   = useState('');
   const [email, setEmail]         = useState('');
-  const [password, setPassword]   = useState('');
   const [phone, setPhone]         = useState('');
   const [agree, setAgree]         = useState(false);
 
@@ -90,15 +94,6 @@ export default function SignupPage() {
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const titleBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // Password visibility
-  const [showPassword, setShowPassword] = useState(false);
-
-  // Verification UI helpers (email option visible; SMS is UI-only here)
-  const [verifyMethod, setVerifyMethod] = useState<VerifyMethod>('email');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpVerified, setOtpVerified] = useState(false);
-  const [emailLinkSent, setEmailLinkSent] = useState(false);
 
   // CAPTCHA (lightweight math)
   const [captchaA, setCaptchaA] = useState(0);
@@ -160,40 +155,26 @@ export default function SignupPage() {
     };
   }, [showTitleDropdown]);
 
-  // Build a default username from first+last only (NO title suffix/hyphen)
+  // A chosen title starts the username ("king-"), and the user types the rest ("king-abc123"). Until the user edits
+  // the username, it's filled from first + last name after the title prefix.
+  const titleValues = useMemo(() => royalTitles.map((t) => t.value), [royalTitles]);
   const [userEditedUsername, setUserEditedUsername] = useState(false);
   useEffect(() => {
     if (userEditedUsername) return;
-    const base = `${firstName} ${lastName}`.trim();
-    if (!base) return;
-    setUsername(slugify(base)); // strictly slugified name — no title, no hyphen
-  }, [firstName, lastName, userEditedUsername]);
+    const base = slugify(`${firstName} ${lastName}`.trim());
+    setUsername(`${titlePrefix(selectedTitle)}${base}`.slice(0, 32));
+  }, [firstName, lastName, userEditedUsername, selectedTitle]);
+
+  const chooseTitle = (title: string) => {
+    setSelectedTitle(title);
+    setUsername((current) => withTitlePrefix(current, title, titleValues).slice(0, 32));
+  };
 
   // Basic validators
   const isEmailValid = useMemo(() => /\S+@\S+\.\S+/.test(email.trim()), [email]);
-  const isPhoneValid = useMemo(() => {
-    const digits = (phone || '').replace(/\D/g, '');
-    return digits.length === 0 || (digits.length >= 10 && digits.length <= 15);
-  }, [phone]);
+  // Same rule the server applies (shared/phone): blank, or a number it can store for phone sign-in.
+  const isPhoneValid = useMemo(() => !phone.trim() || normalizePhone(phone) !== null, [phone]);
 
-  const passwordScore = useMemo(() => {
-    const p = password || '';
-    let s = 0;
-    if (p.length >= 6) s++;
-    if (/[A-Z]/.test(p)) s++;
-    if (/[a-z]/.test(p)) s++;
-    if (/\d/.test(p)) s++;
-    if (/[^A-Za-z0-9]/.test(p)) s++;
-    return s;
-  }, [password]);
-
-  const passwordStrength = useMemo(() => {
-    if (passwordScore === 0) return { text: 'None', color: 'text-red-400' };
-    if (passwordScore <= 2) return { text: 'Weak', color: 'text-red-400' };
-    if (passwordScore === 3) return { text: 'Fair', color: 'text-yellow-400' };
-    if (passwordScore === 4) return { text: 'Good', color: 'text-green-400' };
-    return { text: 'Strong', color: 'text-green-500' };
-  }, [passwordScore]);
 
   // Handle profile picture change
   const handleProfilePictureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -215,7 +196,8 @@ export default function SignupPage() {
     formData.append('lastName', lastName.trim());
     formData.append('username', slugify(username.trim()));
     formData.append('email', email.trim());
-    formData.append('password', password);
+    const checkoutReturn = verificationCheckoutReturn(new URLSearchParams(search).get('next'));
+    if (checkoutReturn) formData.append('checkoutReturn', checkoutReturn);
     if (selectedTitle) formData.append('selectedTitle', selectedTitle);
     if (phone) formData.append('phone', phone);
     formData.append('accountType', accountType);
@@ -241,56 +223,28 @@ export default function SignupPage() {
     return data;
   }
 
-  // --- Handlers (UI-only for SMS/email buttons shown on the form) ---
-  const handleSendEmailLink = async () => {
-    // This button is just visual here; the real email is sent by the server on signup.
-    await new Promise(r => setTimeout(r, 350));
-    setEmailLinkSent(true);
-  };
-
-  const handleSendOtp = async () => {
-    if (!isPhoneValid) {
-      setErrors(e => ({ ...e, phone: 'Invalid phone number' }));
-      return;
-    }
-    setErrors(e => ({ ...e, phone: '' }));
-    await new Promise(r => setTimeout(r, 350));
-    setOtpSent(true);
-  };
-
-  const handleVerifyOtp = async () => {
-    if (otpCode.length !== 6) {
-      setErrors(e => ({ ...e, verify: 'Code must be 6 digits' }));
-      return;
-    }
-    await new Promise(r => setTimeout(r, 350));
-    setOtpVerified(true);
-    setErrors(e => ({ ...e, verify: '' }));
-  };
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading) return;
 
     // Reset errors
     setErrors({
-      firstName: '', lastName: '', username: '', email: '', password: '',
-      title: '', phone: '', captcha: '', verify: '', businessName: '', businessCategory: ''
+      firstName: '', lastName: '', username: '', email: '',
+      title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
     });
 
     // Validate
     const newErrors: Errors = {
-      firstName: '', lastName: '', username: '', email: '', password: '',
-      title: '', phone: '', captcha: '', verify: '', businessName: '', businessCategory: ''
+      firstName: '', lastName: '', username: '', email: '',
+      title: '', phone: '', captcha: '', businessName: '', businessCategory: ''
     };
 
     if (!firstName.trim()) newErrors.firstName = 'First name is required';
     if (!lastName.trim()) newErrors.lastName = 'Last name is required';
     if (!username.trim()) newErrors.username = 'Username is required';
+    else if (selectedTitle && !stripTitlePrefix(username.trim(), titleValues).replace(/-/g, '')) newErrors.username = `Add your name after "${titlePrefix(selectedTitle)}"`;
     if (!email.trim()) newErrors.email = 'Email is required';
     else if (!isEmailValid) newErrors.email = 'Email is not valid';
-    if (!password) newErrors.password = 'Password is required';
-    else if (password.length < 6) newErrors.password = 'Password must be at least 6 characters';
 
     if (!isPhoneValid) newErrors.phone = 'Enter a valid phone number or leave it blank';
 
@@ -317,13 +271,16 @@ export default function SignupPage() {
     // Submit to backend (no auto-login; email verification required)
     setLoading(true);
     try {
-      const result = await apiSignup();
+      await apiSignup();
 
-      // Store email so /verify-email page can offer "Resend"
-      sessionStorage.setItem('pendingVerificationEmail', email.trim());
-
-      // Redirect to the verify page; backend already sent an email
-      setLocation('/verify-email');
+      const verifyUrl = new URL(authEntryLink("/verify-email", search), window.location.origin);
+      try {
+        sessionStorage.setItem("pendingVerificationEmail", email.trim());
+        sessionStorage.setItem("pendingVerificationSearch", verifyUrl.search);
+      } catch {
+        // Account creation succeeds even when the browser blocks storage.
+      }
+      setLocation(verifyUrl.pathname + verifyUrl.search);
     } catch (err: any) {
       alert(err?.message || 'Signup failed. Please try again.');
     } finally {
@@ -415,7 +372,7 @@ export default function SignupPage() {
                   <div className="absolute z-50 mt-2 w-full bg-white/95 backdrop-blur-lg border border-yellow-300/50 rounded-2xl shadow-2xl max-h-80 overflow-y-auto">
                     <button
                       type="button"
-                      onClick={() => { setSelectedTitle(''); setShowTitleDropdown(false); }}
+                      onClick={() => { chooseTitle(''); setShowTitleDropdown(false); }}
                       className="w-full text-left px-4 py-3 hover:bg-purple-100 transition text-gray-700 border-b border-gray-200"
                     >
                       <span className="text-gray-500">No Title</span>
@@ -424,7 +381,7 @@ export default function SignupPage() {
                       <button
                         key={t.value}
                         type="button"
-                        onClick={() => { setSelectedTitle(t.value); setShowTitleDropdown(false); }}
+                        onClick={() => { chooseTitle(t.value); setShowTitleDropdown(false); }}
                         className={`w-full text-left px-4 py-3 hover:bg-purple-100 transition border-b border-gray-100 last:border-0 ${
                           selectedTitle === t.value ? 'bg-purple-50' : ''
                         }`}
@@ -465,7 +422,7 @@ export default function SignupPage() {
                     id="profilePicture"
                     name="profilePicture"
                     type="file"
-                    accept="image/*"
+                    accept={IMAGE_UPLOAD_ACCEPT}
                     onChange={handleProfilePictureChange}
                     className="hidden"
                   />
@@ -646,7 +603,7 @@ export default function SignupPage() {
               </div>
             </div>
 
-            {/* Username (no auto suffix, no hyphen from title) */}
+            {/* Username: starts with the chosen title ("king-"), then the name the user types */}
             <div>
               <label htmlFor="username" className="block text-sm font-medium text-yellow-100 mb-2">
                 Username *
@@ -655,11 +612,17 @@ export default function SignupPage() {
                 id="username"
                 name="signup_username"
                 value={username}
-                onChange={(e) => { setUsername(e.target.value); setUserEditedUsername(true); }}
+                onChange={(e) => {
+                  // The title prefix stays in front; choose "No Title" to remove it.
+                  const typed = e.target.value;
+                  setUsername(typedUsername(typed, selectedTitle, titleValues).slice(0, 32));
+                  setUserEditedUsername(true);
+                }}
+                maxLength={32}
                 className={`w-full px-4 py-3 bg-white/20 border rounded-2xl placeholder-yellow-200 text-white focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent ${
                   errors.username ? 'border-red-400' : 'border-yellow-300/50'
                 }`}
-                placeholder="arthur-pendragon"
+                placeholder={selectedTitle ? `${titlePrefix(selectedTitle)}yourname` : "arthur-pendragon"}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="none"
@@ -667,7 +630,9 @@ export default function SignupPage() {
               />
               {errors.username && <p className="mt-2 text-sm text-red-300">{errors.username}</p>}
               <p className="mt-1 text-xs text-yellow-200">
-                We’ll use exactly what you type here (just cleaned to a URL-safe handle).
+                {selectedTitle
+                  ? `Your title starts your username: ${titlePrefix(selectedTitle)}yourname. Choose "No Title" to remove it.`
+                  : "We’ll use exactly what you type here (just cleaned to a URL-safe handle)."}
               </p>
             </div>
 
@@ -691,44 +656,10 @@ export default function SignupPage() {
               {errors.email && <p className="mt-2 text-sm text-red-300">{errors.email}</p>}
             </div>
 
-            {/* Password */}
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-yellow-100 mb-2">
-                Password *
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="signup_password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={`w-full px-4 py-3 bg-white/20 border rounded-2xl placeholder-yellow-200 text-white focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent pr-12 ${
-                    errors.password ? 'border-red-400' : 'border-yellow-300/50'
-                  }`}
-                  placeholder="Enter your secret code"
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-yellow-300 hover:text-yellow-200"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-              {errors.password && <p className="mt-2 text-sm text-red-300">{errors.password}</p>}
-              {password && (
-                <p className={`mt-1 text-xs ${passwordStrength.color}`}>
-                  Strength: {passwordStrength.text}
-                </p>
-              )}
-            </div>
-
             {/* Phone */}
             <div>
               <label htmlFor="phone" className="block text-sm font-medium text-yellow-100 mb-2">
-                Phone Number {verifyMethod === 'sms' ? '*' : '(Optional)'}
+                Phone Number (Optional)
               </label>
               <input
                 id="phone"
@@ -739,120 +670,17 @@ export default function SignupPage() {
                 className={`w-full px-4 py-3 bg-white/20 border rounded-2xl placeholder-yellow-200 text-white focus:outline-none focus:ring-2 focus:ring-yellow-400 focus:border-transparent ${
                   errors.phone ? 'border-red-400' : 'border-yellow-300/50'
                 }`}
-                placeholder="+1 (555) 123-4567"
+                placeholder="(860) 555-1234"
                 autoComplete="tel"
               />
               {errors.phone && <p className="mt-2 text-sm text-red-300">{errors.phone}</p>}
-              <p className="mt-1 text-xs text-yellow-200">
-                Required for SMS verification; optional for email verification
-              </p>
+              <p className="mt-1 text-xs text-yellow-200">Private. Lets you sign in with your phone number too. Outside the US/Canada, start with + and your country code.</p>
             </div>
 
-            {/* Verification Method (UI only) */}
-            <div className="p-4 bg-white/10 rounded-2xl border border-yellow-300/30">
-              <label className="block text-sm font-medium text-yellow-100 mb-3">
-                Verification Method *
-              </label>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-yellow-100">
-                  <input
-                    type="radio"
-                    name="verifyMethod"
-                    value="email"
-                    checked={verifyMethod === 'email'}
-                    onChange={() => setVerifyMethod('email')}
-                  />
-                  <Mail className="w-4 h-4" /> Verify by Email Link
-                </label>
-                <label className="flex items-center gap-2 text-yellow-100">
-                  <input
-                    type="radio"
-                    name="verifyMethod"
-                    value="sms"
-                    checked={verifyMethod === 'sms'}
-                    onChange={() => setVerifyMethod('sms')}
-                  />
-                  <Phone className="w-4 h-4" /> Verify by SMS (OTP)
-                </label>
-              </div>
-
-              {/* Email link flow (visual only; real mail is sent server-side on submit) */}
-              {verifyMethod === 'email' && (
-                <div className="mt-3 flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleSendEmailLink}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-400 text-purple-900 font-semibold hover:bg-yellow-300 transition"
-                  >
-                    <Mail className="w-4 h-4" /> Send Test Link
-                  </button>
-                  {emailLinkSent ? (
-                    <span className="inline-flex items-center gap-1 text-green-300 text-sm">
-                      <CheckCircle2 className="w-4 h-4" /> (UI test) Link prepared.
-                    </span>
-                  ) : (
-                    <span className="text-yellow-200 text-sm">Actual link comes after you submit the form.</span>
-                  )}
-                </div>
-              )}
-
-              {/* SMS OTP flow (visual only) */}
-              {verifyMethod === 'sms' && (
-                <div className="mt-3 space-y-3">
-                  {!otpSent ? (
-                    <button
-                      type="button"
-                      onClick={handleSendOtp}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-400 text-purple-900 font-semibold hover:bg-yellow-300 transition"
-                    >
-                      <Phone className="w-4 h-4" /> Send Code
-                    </button>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
-                      <div className="flex-1">
-                        <label className="block text-xs text-yellow-200 mb-1">Enter 6-digit code</label>
-                        <input
-                          inputMode="numeric"
-                          pattern="\d*"
-                          maxLength={6}
-                          value={otpCode}
-                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                          className="w-full px-4 py-3 bg-white/20 border border-yellow-300/50 rounded-2xl text-white focus:ring-2 focus:ring-yellow-400 focus:border-transparent"
-                          placeholder="123456"
-                          autoComplete="one-time-code"
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleVerifyOtp}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-yellow-400 text-purple-900 font-semibold hover:bg-yellow-300 transition"
-                        >
-                          Verify
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleSendOtp}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/20 text-yellow-100 border border-yellow-300/30 font-semibold hover:bg-white/10 transition"
-                        >
-                          Resend
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {otpVerified && (
-                    <span className="inline-flex items-center gap-1 text-green-300 text-sm">
-                      <CheckCircle2 className="w-4 h-4" /> Phone verified
-                    </span>
-                  )}
-                  {!otpVerified && errors.verify && (
-                    <span className="inline-flex items-center gap-1 text-red-300 text-sm">
-                      <XCircle className="w-4 h-4" /> {errors.verify}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+            <p className="flex items-center gap-2 text-sm text-yellow-100">
+              <Mail className="h-4 w-4" aria-hidden="true" />
+              No password yet: we'll email you a link, and you choose your password when you open it.
+            </p>
 
             {/* CAPTCHA */}
             <div>
@@ -893,8 +721,8 @@ export default function SignupPage() {
               />
               <label htmlFor="terms" className="text-yellow-100 text-sm">
                 I swear allegiance to the Royal Charter and agree to the{' '}
-                <a href="/terms" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
-                <a href="/privacy" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Royal Decree</a> and{' '}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-yellow-300 hover:text-yellow-200 underline">Kingdom Privacy</a>
               </label>
             </div>
 
@@ -930,34 +758,14 @@ export default function SignupPage() {
           </div>
 
           {/* Social OAuth Buttons */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3">
             <a
-              href="/api/auth/google"
+              href={googleSignupUrl}
+              onClick={(e) => { e.preventDefault(); window.location.assign(googleSignInUrl(googleSignupUrl)); }}
               className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
             >
               <FcGoogle className="w-5 h-5" />
-              <span className="hidden sm:inline">Google</span>
-            </a>
-            <a
-              href="/api/auth/facebook"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaFacebook className="w-5 h-5 text-blue-600" />
-              <span className="hidden sm:inline">Facebook</span>
-            </a>
-            <a
-              href="/api/auth/instagram"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaInstagram className="w-5 h-5 text-pink-600" />
-              <span className="hidden sm:inline">Instagram</span>
-            </a>
-            <a
-              href="/api/auth/tiktok"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaTiktok className="w-5 h-5" />
-              <span className="hidden sm:inline">TikTok</span>
+              <span>Google</span>
             </a>
           </div>
 
@@ -965,7 +773,7 @@ export default function SignupPage() {
           <div className="text-center mt-6 pt-6 border-t border-yellow-300/30">
             <p className="text-yellow-100">
               Already rule a kingdom?{' '}
-              <a href="/login" className="text-yellow-300 hover:text-yellow-200 font-semibold underline">
+              <a href={authEntryLink("/login", search)} className="text-yellow-300 hover:text-yellow-200 font-semibold underline">
                 Enter Your Castle
               </a>
             </p>

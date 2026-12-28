@@ -1,70 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Brain, Calendar, Refrigerator, ShoppingBag, Trophy, TrendingUp,
-  Clock, AlertCircle, CheckCircle, ChefHat, Sparkles, Plus, X
+  Brain, Calendar, Refrigerator, ShoppingBag, Trophy,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/contexts/UserContext';
-
-interface Recommendation {
-  id: string;
-  recipe?: any;
-  recommendationType: string;
-  reason: string;
-  score: string;
-  targetDate: string;
-  mealType: string;
-}
-
-interface Leftover {
-  id: string;
-  recipeName: string;
-  quantity: string;
-  storedDate: string;
-  expiryDate?: string;
-  storageLocation: string;
-  consumed: boolean;
-}
-
-interface MealPrepSchedule {
-  id: string;
-  prepDay: string;
-  prepTime?: string;
-  batchRecipes: any[];
-  shoppingDay?: string;
-  completed: boolean;
-  reminderEnabled: boolean;
-}
-
-// Shape returned by GET /api/achievements
-interface Achievement {
-  id: string;
-  name: string;
-  description: string;
-  icon: string;
-  category: string;
-  xpReward: number;
-  unlocked: boolean;
-  progress: number;
-}
-
-interface GroceryItem {
-  id: string;
-  ingredientName: string;
-  quantity?: string;
-  category?: string;
-  estimatedPrice?: string;
-  actualPrice?: string;
-  purchased: boolean;
-  isPantryItem: boolean;
-  aisle?: string;
-  priority: string;
-}
+import { RecommendationsTabSection } from './sections/advanced/RecommendationsTabSection';
+import { MealPrepTabSection } from './sections/advanced/MealPrepTabSection';
+import { LeftoversTabSection } from './sections/advanced/LeftoversTabSection';
+import { GroceryTabSection } from './sections/advanced/GroceryTabSection';
+import { AchievementsTabSection } from './sections/advanced/AchievementsTabSection';
+import { DEFAULT_BUDGET_SUMMARY, DEFAULT_LEFTOVER_FORM } from './advanced/constants';
+import {
+  Achievement, GroceryItem, Leftover, MealPrepSchedule, Recommendation,
+} from './advanced/types';
+import { buildLeftoverSubmitPayload, getDaysUntilExpiry } from './advanced/utils/leftovers';
 
 export const AdvancedFeaturesPanel = () => {
   const { user } = useUser();
@@ -76,13 +26,26 @@ export const AdvancedFeaturesPanel = () => {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [totalPoints, setTotalPoints] = useState(0);
   const [groceryItems, setGroceryItems] = useState<GroceryItem[]>([]);
-  const [budgetSummary, setBudgetSummary] = useState({ estimated: 0, actual: 0, difference: 0 });
+  const [budgetSummary, setBudgetSummary] = useState({ ...DEFAULT_BUDGET_SUMMARY });
   const [loading, setLoading] = useState(false);
 
   const [showLeftoverForm, setShowLeftoverForm] = useState(false);
-  const [leftoverForm, setLeftoverForm] = useState({
-    recipeName: '', quantity: '', storageLocation: 'fridge', expiryDate: '',
-  });
+  const [leftoverForm, setLeftoverForm] = useState({ ...DEFAULT_LEFTOVER_FORM });
+
+  const normalizeRecommendation = (item: any): Recommendation | null => {
+    const recommendation = item?.recommendation ?? item;
+    if (!recommendation?.id) return null;
+
+    return {
+      id: recommendation.id,
+      recommendationType: recommendation.recommendationType || 'nutritional_balance',
+      reason: recommendation.reason || '',
+      score: String(recommendation.score ?? '0'),
+      targetDate: recommendation.targetDate || '',
+      mealType: recommendation.mealType || '',
+      recipe: item?.recipe ?? recommendation.recipe,
+    };
+  };
 
   useEffect(() => {
     if (user) loadData();
@@ -107,7 +70,13 @@ export const AdvancedFeaturesPanel = () => {
   const fetchRecommendations = async () => {
     try {
       const res = await fetch('/api/meal-planner/meal-recommendations', { credentials: 'include' });
-      if (res.ok) setRecommendations((await res.json()).recommendations || []);
+      if (res.ok) {
+        const data = await res.json();
+        const normalized = (data.recommendations || [])
+          .map(normalizeRecommendation)
+          .filter(Boolean) as Recommendation[];
+        setRecommendations(normalized);
+      }
     } catch (e) { console.error(e); }
   };
 
@@ -119,8 +88,11 @@ export const AdvancedFeaturesPanel = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        setRecommendations(data.recommendations || []);
-        toast({ title: 'Success', description: `Generated ${data.recommendations?.length || 0} recommendations!` });
+        const normalized = (data.recommendations || [])
+          .map(normalizeRecommendation)
+          .filter(Boolean) as Recommendation[];
+        setRecommendations(normalized);
+        toast({ title: 'Success', description: `Generated ${normalized.length} recommendations!` });
       }
     } catch { toast({ variant: 'destructive', title: 'Error', description: 'Failed to generate recommendations' }); }
   };
@@ -188,11 +160,11 @@ export const AdvancedFeaturesPanel = () => {
     try {
       const res = await fetch('/api/meal-planner/leftovers', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ ...leftoverForm, storedDate: new Date().toISOString().split('T')[0], expiryDate: leftoverForm.expiryDate || undefined }),
+        body: JSON.stringify(buildLeftoverSubmitPayload(leftoverForm)),
       });
       if (res.ok) {
         await fetchLeftovers();
-        setLeftoverForm({ recipeName: '', quantity: '', storageLocation: 'fridge', expiryDate: '' });
+        setLeftoverForm({ ...DEFAULT_LEFTOVER_FORM });
         setShowLeftoverForm(false);
         toast({ title: 'Tracked!', description: 'Leftover added.' });
       }
@@ -241,7 +213,7 @@ export const AdvancedFeaturesPanel = () => {
       if (res.ok) {
         const data = await res.json();
         setGroceryItems(data.items || []);
-        setBudgetSummary(data.budget || { estimated: 0, actual: 0, difference: 0 });
+        setBudgetSummary(data.budget || { ...DEFAULT_BUDGET_SUMMARY });
       }
     } catch (e) { console.error(e); }
   };
@@ -260,9 +232,6 @@ export const AdvancedFeaturesPanel = () => {
     } catch { toast({ variant: 'destructive', title: 'Error', description: 'Failed to optimize list' }); }
   };
 
-  const getDaysUntilExpiry = (expiryDate: string) =>
-    Math.ceil((new Date(expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
@@ -278,224 +247,55 @@ export const AdvancedFeaturesPanel = () => {
 
         {/* AI Recommendations */}
         <TabsContent value="recommendations" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-purple-500" />AI-Powered Meal Recommendations</CardTitle>
-              <CardDescription>Personalized suggestions based on your goals, preferences, and nutrition gaps</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button onClick={generateRecommendations} className="w-full"><Brain className="w-4 h-4 mr-2" />Generate Recommendations</Button>
-              {recommendations.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground"><Brain className="w-12 h-12 mx-auto mb-2 opacity-50" /><p>No recommendations yet. Generate some to get started!</p></div>
-              ) : recommendations.map((rec) => (
-                <Card key={rec.id} className="border-l-4 border-l-purple-500">
-                  <CardContent className="pt-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <ChefHat className="w-4 h-4 text-purple-500" />
-                          <h4 className="font-semibold">{rec.recipe?.title || 'Meal Suggestion'}</h4>
-                          <Badge variant="secondary">{rec.mealType}</Badge>
-                          <Badge variant="outline">{(Number(rec.score) * 100).toFixed(0)}% match</Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-2">{rec.reason}</p>
-                        {rec.recipe && (
-                          <div className="flex gap-4 text-xs text-muted-foreground">
-                            <span>{rec.recipe.calories} cal</span><span>{rec.recipe.protein}g protein</span>
-                            <span>{rec.recipe.carbs}g carbs</span><span>{rec.recipe.fat}g fat</span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex gap-2 ml-2">
-                        <Button size="sm" onClick={() => acceptRecommendation(rec.id)}>Add to Plan</Button>
-                        <Button size="sm" variant="ghost" onClick={() => dismissRecommendation(rec.id)}>Dismiss</Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </CardContent>
-          </Card>
+          <RecommendationsTabSection
+            recommendations={recommendations}
+            onGenerateRecommendations={generateRecommendations}
+            onAcceptRecommendation={acceptRecommendation}
+            onDismissRecommendation={dismissRecommendation}
+          />
         </TabsContent>
 
         {/* Meal Prep */}
         <TabsContent value="mealprep" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Clock className="w-5 h-5 text-blue-500" />Meal Prep Scheduling</CardTitle>
-              <CardDescription>Plan your batch cooking sessions and save time</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button className="w-full" onClick={quickCreateMealPrepSchedule}><Plus className="w-4 h-4 mr-2" />Create Prep Schedule</Button>
-              {mealPrepSchedules.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground"><Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" /><p>No meal prep schedules yet. Create one to get organized!</p></div>
-              ) : mealPrepSchedules.map((schedule) => (
-                <Card key={schedule.id} className={schedule.completed ? 'opacity-60' : ''}>
-                  <CardContent className="pt-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-semibold capitalize">{schedule.prepDay}</h4>
-                          {schedule.completed && <CheckCircle className="w-4 h-4 text-green-500" />}
-                        </div>
-                        <p className="text-sm text-muted-foreground">Prep: {schedule.prepTime || 'Not set'}{schedule.shoppingDay && ` • Shop: ${schedule.shoppingDay}`}</p>
-                        <p className="text-xs text-muted-foreground mt-1">{schedule.batchRecipes.length} recipes planned</p>
-                      </div>
-                      {!schedule.completed && <Button size="sm" onClick={() => markPrepScheduleComplete(schedule.id)}>Mark Complete</Button>}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </CardContent>
-          </Card>
+          <MealPrepTabSection
+            mealPrepSchedules={mealPrepSchedules}
+            onCreateSchedule={quickCreateMealPrepSchedule}
+            onMarkComplete={markPrepScheduleComplete}
+          />
         </TabsContent>
 
         {/* Leftovers */}
         <TabsContent value="leftovers" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Refrigerator className="w-5 h-5 text-green-500" />Leftover Tracking</CardTitle>
-              <CardDescription>Reduce waste and get repurposing suggestions</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Button className="w-full" onClick={() => setShowLeftoverForm(true)}><Plus className="w-4 h-4 mr-2" />Track New Leftover</Button>
-
-              {showLeftoverForm && (
-                <Card className="border-2 border-green-200 bg-green-50">
-                  <CardContent className="pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h4 className="font-semibold text-sm">New Leftover</h4>
-                      <button onClick={() => setShowLeftoverForm(false)} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
-                    </div>
-                    <input className="w-full border rounded px-3 py-2 text-sm" placeholder="Dish name (e.g. Roasted Chicken)" value={leftoverForm.recipeName} onChange={(e) => setLeftoverForm((p) => ({ ...p, recipeName: e.target.value }))} />
-                    <input className="w-full border rounded px-3 py-2 text-sm" placeholder="Quantity (e.g. 2 portions)" value={leftoverForm.quantity} onChange={(e) => setLeftoverForm((p) => ({ ...p, quantity: e.target.value }))} />
-                    <select className="w-full border rounded px-3 py-2 text-sm" value={leftoverForm.storageLocation} onChange={(e) => setLeftoverForm((p) => ({ ...p, storageLocation: e.target.value }))}>
-                      <option value="fridge">Fridge</option>
-                      <option value="freezer">Freezer</option>
-                      <option value="pantry">Pantry</option>
-                    </select>
-                    <div>
-                      <label className="text-xs text-gray-500 mb-1 block">Expiry date (optional)</label>
-                      <input type="date" className="w-full border rounded px-3 py-2 text-sm" value={leftoverForm.expiryDate} onChange={(e) => setLeftoverForm((p) => ({ ...p, expiryDate: e.target.value }))} />
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="outline" className="flex-1" onClick={() => setShowLeftoverForm(false)}>Cancel</Button>
-                      <Button className="flex-1" onClick={submitLeftover}>Save</Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {leftovers.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground"><Refrigerator className="w-12 h-12 mx-auto mb-2 opacity-50" /><p>No leftovers tracked. Add them to reduce food waste!</p></div>
-              ) : leftovers.map((leftover) => {
-                const daysLeft = leftover.expiryDate ? getDaysUntilExpiry(leftover.expiryDate) : null;
-                const isExpiring = daysLeft !== null && daysLeft <= 2;
-                return (
-                  <Card key={leftover.id} className={isExpiring ? 'border-l-4 border-l-red-500' : ''}>
-                    <CardContent className="pt-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-2">
-                            <h4 className="font-semibold">{leftover.recipeName}</h4>
-                            {isExpiring && <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" />{daysLeft === 0 ? 'Expires today' : `${daysLeft}d left`}</Badge>}
-                            <Badge variant="outline">{leftover.storageLocation}</Badge>
-                          </div>
-                          <p className="text-sm text-muted-foreground">Qty: {leftover.quantity}</p>
-                          <p className="text-xs text-muted-foreground">Stored: {new Date(leftover.storedDate).toLocaleDateString()}</p>
-                        </div>
-                        <div className="flex gap-2 ml-2">
-                          <Button size="sm" onClick={() => markLeftoverConsumed(leftover.id)}><CheckCircle className="w-4 h-4 mr-1" />Ate it</Button>
-                          <Button size="sm" variant="outline" onClick={() => markLeftoverConsumed(leftover.id, true)}>Wasted</Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </CardContent>
-          </Card>
+          <LeftoversTabSection
+            leftovers={leftovers}
+            showLeftoverForm={showLeftoverForm}
+            leftoverForm={leftoverForm}
+            onShowLeftoverForm={() => setShowLeftoverForm(true)}
+            onHideLeftoverForm={() => setShowLeftoverForm(false)}
+            onLeftoverFormChange={setLeftoverForm}
+            onSubmitLeftover={submitLeftover}
+            onMarkLeftoverConsumed={markLeftoverConsumed}
+            getDaysUntilExpiry={getDaysUntilExpiry}
+          />
         </TabsContent>
 
         {/* Smart Grocery */}
         <TabsContent value="grocery" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><ShoppingBag className="w-5 h-5 text-orange-500" />Smart Grocery List</CardTitle>
-              <CardDescription>Optimized shopping with budget tracking and pantry integration</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-3 gap-4">
-                {[['Estimated', budgetSummary.estimated, ''], ['Actual', budgetSummary.actual, ''], ['Difference', budgetSummary.difference, budgetSummary.difference > 0 ? 'text-red-500' : 'text-green-500']].map(([label, val, cls]) => (
-                  <Card key={label as string}><CardContent className="pt-4 text-center"><p className="text-sm text-muted-foreground">{label}</p><p className={`text-2xl font-bold ${cls}`}>${Math.abs(Number(val)).toFixed(2)}</p></CardContent></Card>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <Button onClick={checkPantry} variant="outline" className="flex-1"><CheckCircle className="w-4 h-4 mr-2" />Check Pantry</Button>
-                <Button onClick={getOptimizedGroceryList} variant="outline" className="flex-1"><TrendingUp className="w-4 h-4 mr-2" />Optimize List</Button>
-              </div>
-              {groceryItems.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground"><ShoppingBag className="w-12 h-12 mx-auto mb-2 opacity-50" /><p>No items in your grocery list yet.</p></div>
-              ) : groceryItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div className="flex items-center gap-3 flex-1">
-                    <input type="checkbox" checked={item.purchased} readOnly className="w-5 h-5" />
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className={item.purchased ? 'line-through text-muted-foreground' : ''}>{item.ingredientName}</span>
-                        {item.isPantryItem && <Badge variant="secondary">In Pantry</Badge>}
-                        {item.priority === 'high' && <Badge variant="destructive">Priority</Badge>}
-                      </div>
-                      <p className="text-xs text-muted-foreground">{item.quantity}{item.category && ` • ${item.category}`}{item.aisle && ` • Aisle ${item.aisle}`}</p>
-                    </div>
-                    {item.estimatedPrice && <p className="text-sm">${Number(item.estimatedPrice).toFixed(2)}</p>}
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <GroceryTabSection
+            budgetSummary={budgetSummary}
+            groceryItems={groceryItems}
+            onCheckPantry={checkPantry}
+            onOptimizeList={getOptimizedGroceryList}
+          />
         </TabsContent>
 
         {/* Achievements */}
         <TabsContent value="achievements" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Trophy className="w-5 h-5 text-yellow-500" />Achievements & Progress</CardTitle>
-              <CardDescription>Track your ChefSire journey and earn XP</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Card className="bg-gradient-to-r from-purple-500 to-pink-500 text-white">
-                <CardContent className="pt-4">
-                  <div className="flex items-center justify-between">
-                    <div><h3 className="text-3xl font-bold">{totalPoints}</h3><p className="text-sm opacity-90">Total XP Earned</p></div>
-                    <Trophy className="w-12 h-12 opacity-80" />
-                  </div>
-                </CardContent>
-              </Card>
-              <Button className="w-full" variant="outline" onClick={checkAchievements}>Check for New Achievements</Button>
-              {achievements.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground"><Trophy className="w-12 h-12 mx-auto mb-2 opacity-50" /><p>Loading achievements…</p></div>
-              ) : achievements.map((ach) => (
-                <Card key={ach.id} className={ach.unlocked ? 'border-2 border-yellow-400' : 'opacity-70'}>
-                  <CardContent className="pt-4">
-                    <div className="flex items-center gap-3">
-                      <div className={`text-2xl ${ach.unlocked ? '' : 'grayscale'}`}>{ach.icon}</div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-semibold">{ach.name}</h4>
-                          <Badge variant="outline" className="capitalize">{ach.category}</Badge>
-                          {ach.unlocked && <CheckCircle className="w-4 h-4 text-green-500" />}
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-2">{ach.description}</p>
-                        {!ach.unlocked && <Progress value={ach.progress} className="h-2" />}
-                      </div>
-                      <div className="text-right"><p className="text-lg font-bold text-yellow-600">+{ach.xpReward}</p><p className="text-xs text-muted-foreground">XP</p></div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </CardContent>
-          </Card>
+          <AchievementsTabSection
+            totalPoints={totalPoints}
+            achievements={achievements}
+            onCheckAchievements={checkAchievements}
+          />
         </TabsContent>
       </Tabs>
     </div>

@@ -3,6 +3,7 @@ import { db } from "../db/index.js";
 import { eq, and, or, inArray, sql } from "drizzle-orm";
 import { familyMembers, allergenProfiles, recipeAllergens, userSubstitutionPreferences, productAllergens, recipes, pantryItems } from "../../shared/schema.js";
 import { requireAuth } from "../middleware/index";
+import { classifyLocalRecipeRefs } from "../lib/recipe-visibility.js";
 
 const router = express.Router();
 
@@ -10,101 +11,18 @@ const router = express.Router();
 // FAMILY MEMBERS MANAGEMENT
 // ============================================================
 
-// Debug endpoint to check database and schema
-router.get("/family-members/debug", requireAuth, async (req: Request, res: Response) => {
-  try {
-    const userId = req.user!.id;
-    const debugInfo: any = {
-      userId,
-      timestamp: new Date().toISOString(),
-      checks: []
-    };
-
-    // Check 1: Try raw SQL query
-    try {
-      const rawResult = await db.execute(sql`SELECT * FROM family_members WHERE user_id = ${userId} LIMIT 5`);
-      debugInfo.checks.push({
-        name: "Raw SQL Query",
-        success: true,
-        rowCount: (rawResult as any)?.rows?.length || 0,
-        data: (rawResult as any)?.rows || []
-      });
-    } catch (error) {
-      debugInfo.checks.push({
-        name: "Raw SQL Query",
-        success: false,
-        error: error instanceof Error ? error.message : String(error)
-      });
-    }
-
-    // Check 2: Try Drizzle query
-    try {
-      const drizzleResult = await db
-        .select()
-        .from(familyMembers)
-        .where(eq(familyMembers.userId, userId))
-        .limit(5);
-      debugInfo.checks.push({
-        name: "Drizzle Query",
-        success: true,
-        rowCount: drizzleResult.length,
-        data: drizzleResult
-      });
-    } catch (error) {
-      debugInfo.checks.push({
-        name: "Drizzle Query",
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-        stack: error instanceof Error ? error.stack : undefined
-      });
-    }
-
-    // Check 3: Describe table structure
-    try {
-      const tableInfo = await db.execute(sql`
-        SELECT column_name, data_type, is_nullable
-        FROM information_schema.columns
-        WHERE table_name = 'family_members'
-        ORDER BY ordinal_position
-      `);
-      debugInfo.checks.push({
-        name: "Table Structure",
-        success: true,
-        columns: (tableInfo as any)?.rows || []
-      });
-    } catch (error) {
-      debugInfo.checks.push({
-        name: "Table Structure",
-        success: false,
-        error: error instanceof Error ? error.message : String(error)
-      });
-    }
-
-    res.json(debugInfo);
-  } catch (error) {
-    res.status(500).json({
-      error: "Debug endpoint failed",
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined
-    });
-  }
-});
+// There is deliberately no /family-members/debug. It answered any signed-in member with the family_members table's
+// structure, a stack trace and raw driver errors, and nothing called it (removed 2026-12-19, routes/error-detail-sweep.test.ts).
 
 // Get all family members for current user
 router.get("/family-members", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    console.log("=== FETCHING FAMILY MEMBERS ===");
-    console.log("User ID:", userId);
-
     const members = await db
       .select()
       .from(familyMembers)
       .where(eq(familyMembers.userId, userId))
       .orderBy(familyMembers.createdAt);
-
-    console.log("Members fetched:", members.length);
-    console.log("Members data:", JSON.stringify(members, null, 2));
 
     // Get allergen profiles for each member
     const membersWithAllergens = await Promise.all(
@@ -132,7 +50,6 @@ router.get("/family-members", requireAuth, async (req: Request, res: Response) =
       })
     );
 
-    console.log("Members with allergen counts:", membersWithAllergens.length);
     res.json({ members: membersWithAllergens });
   } catch (error) {
     console.error("=== ERROR FETCHING FAMILY MEMBERS ===");
@@ -141,7 +58,6 @@ router.get("/family-members", requireAuth, async (req: Request, res: Response) =
     console.error("Error stack:", error instanceof Error ? error.stack : "N/A");
     res.status(500).json({
       message: "Failed to fetch family members",
-      error: error instanceof Error ? error.message : String(error),
       details: process.env.NODE_ENV === "development" ? error : undefined
     });
   }
@@ -153,17 +69,13 @@ router.post("/family-members", requireAuth, async (req: Request, res: Response) 
     const userId = req.user!.id;
     const { householdMemberId, name, relationship, dateOfBirth, species } = req.body;
 
-    console.log("=== ADD FAMILY MEMBER SERVER DEBUG ===");
-    console.log("User ID:", userId);
-    console.log("Request body:", req.body);
-
     if (!name || !name.trim()) {
       return res.status(400).json({ message: "Name is required" });
     }
 
     // For humans, validate household membership
     if (species === "human") {
-      if (!householdMemberId) {
+      if (!householdMemberId || typeof householdMemberId !== "string") {
         return res.status(400).json({ message: "Household member is required for humans" });
       }
 
@@ -203,8 +115,6 @@ router.post("/family-members", requireAuth, async (req: Request, res: Response) 
       }
     }
 
-    console.log("Inserting into database...");
-
     // Build values object - only include householdMemberId if species is human
     const values: any = {
       userId,
@@ -224,7 +134,6 @@ router.post("/family-members", requireAuth, async (req: Request, res: Response) 
       .values(values)
       .returning();
 
-    console.log("Successfully created family member:", newMember);
     res.json({ member: newMember });
   } catch (error) {
     console.error("=== ERROR ADDING FAMILY MEMBER ===");
@@ -233,7 +142,6 @@ router.post("/family-members", requireAuth, async (req: Request, res: Response) 
     console.error("Error stack:", error instanceof Error ? error.stack : "N/A");
     res.status(500).json({
       message: "Failed to add family member",
-      error: error instanceof Error ? error.message : String(error),
       details: process.env.NODE_ENV === "development" ? error : undefined
     });
   }
@@ -359,10 +267,6 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const { familyMemberId, allergen, severity, diagnosedBy, diagnosedDate, notes } = req.body;
 
-    console.log("=== ADD ALLERGEN PROFILE ===");
-    console.log("User ID:", userId);
-    console.log("Request body:", req.body);
-
     if (!familyMemberId || !allergen || !severity) {
       return res.status(400).json({ message: "Family member, allergen, and severity are required" });
     }
@@ -373,8 +277,6 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
       .from(familyMembers)
       .where(and(eq(familyMembers.id, familyMemberId), eq(familyMembers.userId, userId)))
       .limit(1);
-
-    console.log("Member found:", member);
 
     if (!member) {
       return res.status(404).json({ message: "Family member not found" });
@@ -392,8 +294,6 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
       )
       .limit(1);
 
-    console.log("Existing allergen profile:", existing);
-
     if (existing) {
       return res.status(400).json({ message: "This allergen is already tracked for this family member" });
     }
@@ -401,9 +301,7 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
     // Convert diagnosedDate string to Date object if provided
     let diagnosedDateValue = null;
     if (diagnosedDate) {
-      console.log("Converting diagnosedDate:", diagnosedDate, typeof diagnosedDate);
       diagnosedDateValue = new Date(diagnosedDate);
-      console.log("Converted date:", diagnosedDateValue, "isNaN:", isNaN(diagnosedDateValue.getTime()));
       if (isNaN(diagnosedDateValue.getTime())) {
         return res.status(400).json({ message: "Invalid diagnosis date" });
       }
@@ -418,14 +316,11 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
       notes: notes || null,
     };
 
-    console.log("Values to insert:", valuesToInsert);
-
     const [profile] = await db
       .insert(allergenProfiles)
       .values(valuesToInsert)
       .returning();
 
-    console.log("Successfully created allergen profile:", profile);
     res.json({ profile });
   } catch (error) {
     console.error("=== ERROR ADDING ALLERGEN PROFILE ===");
@@ -434,7 +329,6 @@ router.post("/profiles", requireAuth, async (req: Request, res: Response) => {
     console.error("Error stack:", error instanceof Error ? error.stack : "N/A");
     res.status(500).json({
       message: "Failed to add allergen profile",
-      error: error instanceof Error ? error.message : String(error),
       details: process.env.NODE_ENV === "development" ? error : undefined
     });
   }
@@ -527,11 +421,29 @@ router.delete("/profiles/:id", requireAuth, async (req: Request, res: Response) 
 // RECIPE & PRODUCT SAFETY CHECKS
 // ============================================================
 
-// Check if recipe is safe for all family members
+/**
+ * These checks can say that a listed allergen IS present (`safe: false`). They can never say that something is safe: the recipe and
+ * product allergen lists are incomplete, and the product list was written by members (GPT, #1536, 2026-12-26 13:39 UTC, option (c)).
+ * So every other outcome (no family, no profiles, no allergen data, no listed match) is `safe: null`, with advice to check for themselves.
+ */
+const ALLERGEN_CHECK_UNKNOWN = {
+  noProfiles: "No allergens are tracked for your family yet, so nothing was checked.",
+  recipeNoData: "ChefSire has no allergen information for this recipe. Check every ingredient yourself.",
+  recipeNoMatch: "None of your family's tracked allergens is in this recipe's allergen list. That list may be incomplete: check every ingredient yourself.",
+  productNoData: "ChefSire has no allergen information for this product. Check the label.",
+  productNoMatch: "None of your family's tracked allergens is in this product's allergen list. That list may be incomplete: check the label.",
+} as const;
+
+// Check a recipe against the family's tracked allergens
 router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const { recipeId } = req.params;
+
+    // The answer is derived from the recipe's allergens, so a local recipe the caller cannot see (a private club's) is a missing one.
+    if ((await classifyLocalRecipeRefs([recipeId], userId)).get(recipeId) === "hidden") {
+      return res.status(404).json({ message: "Recipe not found" });
+    }
 
     // Get all family members
     const members = await db
@@ -540,11 +452,7 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .where(eq(familyMembers.userId, userId));
 
     if (members.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No family members to check",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get all allergen profiles
@@ -559,11 +467,7 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .where(inArray(allergenProfiles.familyMemberId, memberIds));
 
     if (profiles.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No allergens tracked",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get recipe allergens
@@ -574,6 +478,9 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
       .limit(1);
 
     const recipeAllergenList = recipeAllergenData?.allergens || [];
+    if (recipeAllergenList.length === 0) {
+      return res.json({ safe: null, hasSevereWarning: false, message: ALLERGEN_CHECK_UNKNOWN.recipeNoData, warnings: [] });
+    }
 
     // Check for matches
     const warnings: any[] = [];
@@ -594,11 +501,11 @@ router.post("/check-recipe/:recipeId", requireAuth, async (req: Request, res: Re
     });
 
     res.json({
-      safe: warnings.length === 0,
+      safe: warnings.length === 0 ? null : false,
       hasSevereWarning,
       warnings,
       message: warnings.length === 0
-        ? "This recipe is safe for all family members"
+        ? ALLERGEN_CHECK_UNKNOWN.recipeNoMatch
         : `Warning: This recipe contains allergens for ${warnings.length} family ${warnings.length === 1 ? "member" : "members"}`,
     });
   } catch (error) {
@@ -620,11 +527,7 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .where(eq(familyMembers.userId, userId));
 
     if (members.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No family members to check",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     const memberIds = members.map(m => m.id);
@@ -638,11 +541,7 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .where(inArray(allergenProfiles.familyMemberId, memberIds));
 
     if (profiles.length === 0) {
-      return res.json({
-        safe: true,
-        message: "No allergens tracked",
-        warnings: [],
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.noProfiles, warnings: [] });
     }
 
     // Get product allergens
@@ -653,16 +552,14 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
       .limit(1);
 
     if (!productAllergenData) {
-      return res.json({
-        safe: null,
-        message: "Product allergen information not available",
-        warnings: [],
-        note: "This product hasn't been scanned yet. Please add allergen info if available.",
-      });
+      return res.json({ safe: null, message: ALLERGEN_CHECK_UNKNOWN.productNoData, warnings: [] });
     }
 
     const productAllergenList = productAllergenData.allergens || [];
     const mayContain = productAllergenData.mayContain || [];
+    if (productAllergenList.length === 0 && mayContain.length === 0) {
+      return res.json({ safe: null, hasSevereWarning: false, productName: productAllergenData.productName, message: ALLERGEN_CHECK_UNKNOWN.productNoData, warnings: [] });
+    }
 
     // Check for matches
     const warnings: any[] = [];
@@ -687,12 +584,12 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
     });
 
     res.json({
-      safe: warnings.length === 0,
+      safe: warnings.length === 0 ? null : false,
       hasSevereWarning,
       warnings,
       productName: productAllergenData.productName,
       message: warnings.length === 0
-        ? "This product is safe for all family members"
+        ? ALLERGEN_CHECK_UNKNOWN.productNoMatch
         : `Warning: This product has allergens for ${warnings.length} family ${warnings.length === 1 ? "member" : "members"}`,
     });
   } catch (error) {
@@ -701,8 +598,22 @@ router.post("/check-barcode/:barcode", requireAuth, async (req: Request, res: Re
   }
 });
 
+/**
+ * Paused (GPT, #1536, 2026-12-26 13:39 UTC). `product_allergens` is one table shared by every member, with no owner, and this route let
+ * any member overwrite any barcode's list -- an empty list included -- which `check-barcode` then read for everyone. It answers 503 and
+ * writes nothing. The handler below is kept, unreachable, so that resuming is a deliberate change, not a rewrite.
+ */
+export const PRODUCT_ALLERGEN_WRITES_PAUSED = "PRODUCT_ALLERGEN_WRITES_PAUSED";
+const productAllergenWritesPaused = true;
+
 // Add product allergen info (when scanning a new product)
 router.post("/product-allergens", requireAuth, async (req: Request, res: Response) => {
+  if (productAllergenWritesPaused) {
+    return res.status(503).json({
+      code: PRODUCT_ALLERGEN_WRITES_PAUSED,
+      message: "Adding product allergen information is paused. Nothing was saved.",
+    });
+  }
   try {
     const { barcode, productName, allergens, mayContain } = req.body;
 

@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import RequireAgeGate from "@/components/RequireAgeGate";
 import {
-  Coffee, Clock, Heart, Target, Sparkles, Wine, 
-  Search, Share2, ArrowLeft, GlassWater, Flame,
+  Coffee, Clock, Heart, Target, Sparkles, Wine,
+  Search, Share2, ArrowLeft, GlassWater, Flame, X,
   TrendingUp, Award, Zap, Crown, Apple, Leaf,
   Clipboard, RotateCcw, Check, Home, Martini, Droplets
 } from 'lucide-react';
 import { useDrinks } from '@/contexts/DrinksContext';
 import RecipeKit from '@/components/recipes/RecipeKit';
+import UniversalSearch from '@/components/UniversalSearch';
+import DrinkCategoryHeroImage from '@/components/drinks/DrinkCategoryHeroImage';
 import { hotDrinks } from "@/data/drinks/potent-potables/hot-drinks";
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 
@@ -116,9 +118,10 @@ export default function HotDrinksPage() {
     incrementDrinksMade
   } = useDrinks();
 
+  const [showUniversalSearch, setShowUniversalSearch] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedMethod, setSelectedMethod] = useState('All Methods');
-  const [sortBy, setSortBy] = useState('trending');
+  const [sortBy, setSortBy] = useState('name');
   const [showFilters, setShowFilters] = useState(false);
   const [alcoholRange, setAlcoholRange] = useState([0, 45]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -150,6 +153,29 @@ export default function HotDrinksPage() {
       };
     });
   }, []);
+
+  const handleSharePage = async () => {
+    const shareData = {
+      title: 'Hot Drinks',
+      text: 'Warm up with a collection of hot cocktails and mulled drinks.',
+      url: typeof window !== 'undefined' ? window.location.href : ''
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert('Unable to share on this device.');
+      }
+    }
+  };
 
   const handleShareDrink = async (drink: any, servingsOverride?: number) => {
     const url = typeof window !== 'undefined' ? window.location.href : '';
@@ -184,6 +210,12 @@ export default function HotDrinksPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -193,7 +225,7 @@ export default function HotDrinksPage() {
       addToRecentlyViewed({
         id: selectedRecipe.id,
         name: selectedRecipe.name,
-        category: 'hot-drinks',
+        category: 'potent-potables',
         timestamp: Date.now()
       });
       incrementDrinksMade();
@@ -219,8 +251,7 @@ export default function HotDrinksPage() {
     if (onlyIBA && !drink.iba_official) return false;
     return true;
   }).sort((a, b) => {
-    if (sortBy === 'trending') return b.reviews - a.reviews;
-    if (sortBy === 'rating') return b.rating - a.rating;
+    if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
     if (sortBy === 'alcohol-low') return parseInt(a.abv) - parseInt(b.abv);
     if (sortBy === 'alcohol-high') return parseInt(b.abv) - parseInt(a.abv);
     if (sortBy === 'cost-low') return a.estimatedCost - b.estimatedCost;
@@ -230,6 +261,23 @@ export default function HotDrinksPage() {
   return (
     <RequireAgeGate>
       <div className="min-h-screen bg-gradient-to-br from-red-50 via-orange-50 to-amber-50">
+        {/* Universal Search Modal */}
+        {showUniversalSearch && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-20" onClick={() => setShowUniversalSearch(false)}>
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl mx-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between z-10">
+                <h2 className="text-lg font-semibold">Search All Drinks</h2>
+                <Button variant="ghost" size="sm" onClick={() => setShowUniversalSearch(false)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="p-4">
+                <UniversalSearch onClose={() => setShowUniversalSearch(false)} />
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* RecipeKit Modal */}
         {selectedRecipe && (
           <RecipeKit
@@ -268,17 +316,28 @@ export default function HotDrinksPage() {
                   <Badge className="bg-red-100 text-red-800">Warm Cocktails</Badge>
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-sm text-gray-600">
-                <GlassWater className="fill-red-500 text-red-500" />
-                <span>Level {userProgress.level}</span>
-                <div className="w-px h-4 bg-gray-300" />
-                <span>{userProgress.totalPoints} XP</span>
+              <div className="flex items-center gap-4">
+                <Button variant="outline" size="sm" onClick={() => setShowUniversalSearch(true)}>
+                  <Search className="h-4 w-4 mr-2" />
+                  Universal Search
+                </Button>
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <GlassWater className="fill-red-500 text-red-500" />
+                  <span>Level {userProgress.level}</span>
+                  <div className="w-px h-4 bg-gray-300" />
+                  <span>{userProgress.totalPoints} XP</span>
+                </div>
+                <Button size="sm" className="bg-amber-600 hover:bg-amber-700" onClick={handleSharePage}>
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Share Page
+                </Button>
               </div>
             </div>
           </div>
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <DrinkCategoryHeroImage route="/drinks/potent-potables/hot-drinks" />
           {/* CROSS-HUB NAVIGATION */}
           <Card className="bg-gradient-to-r from-red-50 to-orange-50 border-red-200 mb-6">
             <CardContent className="p-4">
@@ -287,7 +346,7 @@ export default function HotDrinksPage() {
                 <span className="text-sm text-gray-600">Explore Other Drink Categories</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                {otherDrinkHubs.map((hub) => {
+                {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                   const Icon = hub.icon;
                   return (
                     <Link key={hub.id} href={hub.route}>
@@ -311,7 +370,7 @@ export default function HotDrinksPage() {
             <CardContent className="p-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Potent Potables</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                {sisterPotentPotablesPages.map((page) => {
+                {[...sisterPotentPotablesPages].sort((a,b) => a.name.localeCompare(b.name)).map((page) => {
                   const Icon = page.icon;
                   return (
                     <Link key={page.id} href={page.path}>
@@ -336,12 +395,6 @@ export default function HotDrinksPage() {
               <CardContent className="p-4 text-center">
                 <div className="text-2xl font-bold text-red-700">11%</div>
                 <div className="text-sm text-gray-600">Avg ABV</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <div className="text-2xl font-bold text-orange-600">4.7★</div>
-                <div className="text-sm text-gray-600">Avg Rating</div>
               </CardContent>
             </Card>
             <Card>
@@ -404,8 +457,7 @@ export default function HotDrinksPage() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="px-4 py-3 border rounded-lg bg-white text-base sm:text-sm w-full sm:w-[240px]"
               >
-                <option value="trending">Most Popular</option>
-                <option value="rating">Highest Rated</option>
+                <option value="name">Name (A–Z)</option>
                 <option value="alcohol-low">Lowest ABV</option>
                 <option value="alcohol-high">Highest ABV</option>
                 <option value="cost-low">Most Budget-Friendly</option>
@@ -480,7 +532,7 @@ export default function HotDrinksPage() {
                           addToFavorites({
                             id: drink.id,
                             name: drink.name,
-                            category: 'Hot Drinks',
+                            category: 'potent-potables',
                             timestamp: Date.now()
                           });
                         }}
@@ -490,12 +542,6 @@ export default function HotDrinksPage() {
                     </div>
                     <div className="flex gap-2 mb-2">
                       <Badge className="bg-red-100 text-red-700">{drink.category}</Badge>
-                      {drink.trending && (
-                        <Badge className="bg-orange-500">
-                          <TrendingUp className="w-3 h-3 mr-1" />
-                          Trending
-                        </Badge>
-                      )}
                       {drink.featured && (
                         <Badge className="bg-red-700">
                           <Coffee className="w-3 h-3 mr-1" />
@@ -531,20 +577,7 @@ export default function HotDrinksPage() {
 
                     {/* GLASS RATING */}
                     <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-1">
-                        {[...Array(5)].map((_, i) => (
-                          <GlassWater
-                            key={i}
-                            className={`w-4 h-4 ${
-                              i < Math.floor(drink.rating)
-                                ? 'fill-red-700 text-red-700'
-                                : 'text-gray-300'
-                            }`}
-                          />
-                        ))}
-                        <span className="font-medium ml-1">{drink.rating}</span>
-                        <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                      </div>
+                      <span />
                       <Badge variant="outline" className="text-xs">
                         {drink.difficulty}
                       </Badge>
@@ -686,7 +719,7 @@ export default function HotDrinksPage() {
                         }}
                       >
                         <Coffee className="h-4 w-4 mr-2" />
-                        View Recipe
+                        Open Recipe
                       </Button>
                       <Button variant="outline" size="sm" onClick={(e) => {
                         e.stopPropagation();
@@ -695,18 +728,6 @@ export default function HotDrinksPage() {
                         <Share2 className="h-4 w-4" />
                       </Button>
                     </div>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               );

@@ -8,7 +8,7 @@ import {
   Dog, Cat, Bird, Rabbit,
   Clock, Heart, Target, Shield,
   Search, Share2, ArrowLeft, Home, Sparkles, Award,
-  Crown, ChevronRight, Star, Leaf, TrendingUp, Trophy, Flame
+  Crown, ChevronRight, Star, Leaf, TrendingUp, Flame
 } from 'lucide-react';
 import TrendingPetFood from '@/components/pet-food/TrendingPetFood';
 import RecentlyViewedPetFood from '@/components/pet-food/RecentlyViewedPetFood';
@@ -142,6 +142,29 @@ export default function PetFoodHub() {
   const [searchQuery, setSearchQuery] = useState('');
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
 
+  const handleSharePage = async () => {
+    const shareData = {
+      title: 'Pet Food Recipes',
+      text: 'Homemade pet food recipes for dogs, cats, birds & small pets — browse on ChefSire.',
+      url: typeof window !== 'undefined' ? window.location.href : ''
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert('Unable to share on this device.');
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-purple-50 to-emerald-50">
       {/* HEADER */}
@@ -155,7 +178,7 @@ export default function PetFoodHub() {
               </Button>
             </Link>
             <div className="flex gap-2">
-              <Button variant="ghost" size="sm" className="text-white hover:bg-white/20">
+              <Button variant="ghost" size="sm" className="text-white hover:bg-white/20" onClick={handleSharePage}>
                 <Share2 className="h-4 w-4" />
               </Button>
               <Button variant="ghost" size="sm" className="text-white hover:bg-white/20">
@@ -211,13 +234,13 @@ export default function PetFoodHub() {
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4 text-center">
               <Shield className="h-8 w-8 mb-2 mx-auto" />
-              <div className="text-3xl font-bold">100%</div>
-              <div className="text-sm text-white/80">Vet-Approved</div>
+              <div className="text-3xl font-bold">Ask Your Vet</div>
+              <div className="text-sm text-white/80">Before Switching Diets</div>
             </div>
             <div className="bg-white/10 backdrop-blur rounded-xl p-4 text-center">
               <Heart className="h-8 w-8 mb-2 mx-auto" />
-              <div className="text-3xl font-bold">Safe</div>
-              <div className="text-sm text-white/80">Ingredients Only</div>
+              <div className="text-3xl font-bold">Safety</div>
+              <div className="text-sm text-white/80">Tips on Every Page</div>
             </div>
           </div>
         </div>
@@ -249,12 +272,21 @@ export default function PetFoodHub() {
             Browse Pet Food Categories
           </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {petCategories.map((category) => {
+            {[...petCategories].sort((a,b) => a.name.localeCompare(b.name)).map((category) => {
               const Icon = category.icon;
               return (
                 <Card
                   key={category.id}
-                  className={`transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 ${category.borderColor} overflow-hidden`}
+                  className={`transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 ${category.borderColor} overflow-hidden cursor-pointer`}
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => { window.location.href = category.path; }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      window.location.href = category.path;
+                    }
+                  }}
                   onMouseEnter={() => setHoveredCard(category.id)}
                   onMouseLeave={() => setHoveredCard(null)}
                 >
@@ -270,14 +302,6 @@ export default function PetFoodHub() {
                       )}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
 
-                      {category.trending && (
-                        <div className="absolute top-3 left-3">
-                          <Badge className="bg-orange-500 text-white border-0">
-                            <TrendingUp className="h-3 w-3 mr-1" />
-                            Trending
-                          </Badge>
-                        </div>
-                      )}
 
                       {category.featured && (
                         <div className="absolute top-3 left-3">
@@ -306,7 +330,7 @@ export default function PetFoodHub() {
                     </CardHeader>
 
                     <CardContent>
-                      <div className="grid grid-cols-3 gap-3 mb-4">
+                      <div className="grid grid-cols-2 gap-3 mb-4">
                         <div className="text-center">
                           <div className="flex items-center justify-center gap-1 mb-1">
                             <Flame className="h-4 w-4 text-orange-500" />
@@ -322,14 +346,6 @@ export default function PetFoodHub() {
                           </div>
                           <div className="text-xs text-gray-500">Prep Time</div>
                         </div>
-
-                        <div className="text-center">
-                          <div className="flex items-center justify-center gap-1 mb-1">
-                            <Trophy className="h-4 w-4 text-yellow-500" />
-                            <span className="text-sm font-bold">4.9</span>
-                          </div>
-                          <div className="text-xs text-gray-500">Rating</div>
-                        </div>
                       </div>
 
                       <div className={`flex items-center gap-2 p-2 rounded ${category.bgColor}`}>
@@ -337,13 +353,13 @@ export default function PetFoodHub() {
                         <span className="text-sm font-medium">{category.topBenefit}</span>
                       </div>
 
-                      <div className="mt-4">
+                      <div className="mt-4 pt-2 border-t">
                         <Link href={category.path}>
-                          <Button variant="outline" size="sm">View Recipes</Button>
+                          <Button variant="outline" size="sm" onClick={(event) => event.stopPropagation()}>Open Recipes</Button>
                         </Link>
                       </div>
                     </CardContent>
-                  </Card>
+                    </Card>
               );
             })}
           </div>
@@ -374,7 +390,8 @@ export default function PetFoodHub() {
               });
 
               return (
-                <Card key={recipe.id} className="group hover:shadow-xl transition-all duration-300 border-gray-200 hover:border-purple-300 overflow-hidden">
+                <Link key={recipe.id} href={targetPath}>
+                  <Card className="group hover:shadow-xl transition-all duration-300 border-gray-200 hover:border-purple-300 overflow-hidden cursor-pointer">
                 <div className="relative h-40 overflow-hidden">
                   <img 
                     src={recipe.image} 
@@ -389,31 +406,28 @@ export default function PetFoodHub() {
                 </div>
                 
                 <CardContent className="p-4">
-                  <h3 className="font-bold text-lg text-gray-900 mb-2"><Link href={targetPath} className="underline underline-offset-2 hover:text-foreground">{recipe.name}</Link></h3>
+                  <h3 className="font-bold text-lg text-gray-900 mb-2">{recipe.name}</h3>
                   
                   <div className="flex items-center justify-between text-sm text-gray-600 mb-3">
                     <span className="flex items-center gap-1">
                       <Clock className="h-4 w-4" />
                       {recipe.prepTime}
                     </span>
-                    <span className="flex items-center gap-1">
-                      <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                      {recipe.rating}
-                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between mb-3">
                     <div className="text-sm">
                       <span className="text-gray-500">Calories:</span>
                       <span className="font-bold text-gray-900 ml-1">{recipe.calories}</span>
                     </div>
                     <Badge variant="outline" className="text-xs">{recipe.difficulty}</Badge>
-                    <Link href={targetPath}>
-                      <Button variant="outline" size="sm">View Recipe</Button>
-                    </Link>
+                  </div>
+                  <div className="pt-2 border-t">
+                    <Button variant="outline" size="sm">Open Recipe</Button>
                   </div>
                 </CardContent>
                   </Card>
+                </Link>
               );
             })}
           </div>

@@ -56,7 +56,7 @@ const NAV: NavItem[] = [
     hasSubmenu: true,
     submenu: [
       { name: "🥤 Drinks Hub", href: "/drinks" },
-      { name: "📊 Creator Dashboard", href: "/profile/drinks" },
+      { name: "📊 Creator Dashboard", href: "/drinks/creator-dashboard" },
       {
         name: "🍎 Smoothies & Bowls",
         href: "/drinks/smoothies",
@@ -184,7 +184,7 @@ const NAV: NavItem[] = [
   { name: "divider-features", href: "#", isDivider: true } as any,
 
   { name: "🎯 My Quests", href: "/quests" },
-  { name: "🔄 Recipe Remixes", href: "/remixes" },
+  { name: "🔄 Recipe Remixes", href: "/drinks/remixes" },
   { name: "💡 AI Suggestions", href: "/suggestions" },
 
   { name: "👥 Cook Together", href: "/cook-together" },

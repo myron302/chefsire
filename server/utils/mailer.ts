@@ -1,5 +1,8 @@
 // server/utils/mailer.ts
-import nodemailer from "nodemailer";
+import { getSystemErrorName } from "node:util";
+import type nodemailer from "nodemailer";
+import { smtpTransport } from "../lib/outbound-clients";
+import { escapeHtml } from "../lib/html-escape";
 
 type Health = {
   verifyOK: boolean;
@@ -40,7 +43,7 @@ let vendorInitError: string | null = null;
 
 // Create transport once (for verification emails)
 try {
-  transport = nodemailer.createTransport({
+  transport = smtpTransport({
     host: process.env.MAIL_HOST || "smtp.ionos.com",
     port: Number(process.env.MAIL_PORT || 587),
     secure: false, // STARTTLS on 587
@@ -65,7 +68,7 @@ try {
 try {
   // Only create if separate credentials are provided, otherwise fall back to main transport
   if (process.env.WEDDING_MAIL_USER && process.env.WEDDING_MAIL_PASS) {
-    weddingTransport = nodemailer.createTransport({
+    weddingTransport = smtpTransport({
       host: process.env.WEDDING_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.WEDDING_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587
@@ -93,7 +96,7 @@ try {
 // Create vendor transport (separate credentials for vendor listing emails)
 try {
   if (process.env.VENDOR_LISTINGS_MAIL_USER && process.env.VENDOR_LISTINGS_MAIL_PASS) {
-    vendorTransport = nodemailer.createTransport({
+    vendorTransport = smtpTransport({
       host: process.env.VENDOR_LISTINGS_MAIL_HOST || process.env.MAIL_HOST || "smtp.ionos.com",
       port: Number(process.env.VENDOR_LISTINGS_MAIL_PORT || process.env.MAIL_PORT || 587),
       secure: false, // STARTTLS on 587
@@ -128,13 +131,13 @@ export async function sendVerificationEmail(to: string, link: string) {
   const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
       <h2>👑 Welcome to ChefSire!</h2>
-      <p>Click the button below to verify your email address.</p>
+      <p>Click the button below to verify your email address and choose your password.</p>
       <p>
         <a href="${link}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
           Verify Email
         </a>
       </p>
-      <p>This link expires in 24 hours. If you didn't sign up, ignore this message.</p>
+      <p>This link expires in 30 minutes. If you didn't sign up, ignore this message.</p>
       <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
       <p style="font-size:12px;color:#666">ChefSire • Royal Guard</p>
     </div>
@@ -142,7 +145,6 @@ export async function sendVerificationEmail(to: string, link: string) {
 
   if (initError || !transport) {
     console.error("❌ Cannot send email:", initError || "No transport");
-    console.log("📧 Fallback — verification link for", to, ":", link);
     throw new Error(initError || "Email transport not available");
   }
 
@@ -153,12 +155,75 @@ export async function sendVerificationEmail(to: string, link: string) {
     html,
   });
 
-  console.log("✅ Email sent to", to, "— messageId:", info.messageId);
   return info;
 }
 
 /**
- * Send wedding RSVP invitation email
+ * "Forgot your password?" email. `link` is built by the server from APP_URL and a token of fixed shape; it is still escaped.
+ */
+export async function sendPasswordResetEmail(to: string, link: string) {
+  const from =
+    process.env.MAIL_FROM || "ChefSire Royal Guard <verify@notify.chefsire.com>";
+
+  const html = `
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
+      <h2>👑 Reset your ChefSire password</h2>
+      <p>Someone asked to reset the password for the ChefSire account that uses this email address. If it was you, choose a new password here:</p>
+      <p>
+        <a href="${escapeHtml(link)}" style="display:inline-block;background:#facc15;color:#111;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">
+          Choose a new password
+        </a>
+      </p>
+      <p>This link works once and expires in 1 hour. Choosing a new password signs your account out on every device.</p>
+      <p>If you didn't ask for this, you can ignore this message: your password has not changed.</p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+      <p style="font-size:12px;color:#666">ChefSire • Royal Guard</p>
+    </div>
+  `;
+
+  if (initError || !transport) {
+    console.error("❌ Cannot send email:", initError || "No transport");
+    throw new Error(initError || "Email transport not available");
+  }
+
+  return transport.sendMail({
+    from,
+    to,
+    subject: "👑 Reset your ChefSire password",
+    html,
+  });
+}
+
+const connectFailures = new Set(["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"]);
+
+function definitelyNotDelivered(error: unknown): boolean {
+  const { code, command, syscall, errno, message, responseCode } = (error ?? {}) as NodeJS.ErrnoException & {
+    command?: string;
+    responseCode?: number;
+  };
+
+  // A negative SMTP reply is definitive even when Nodemailer reports ECONNECTION (e.g. EHLO 421).
+  if (typeof responseCode === "number" && responseCode >= 400 && responseCode < 600) return true;
+  if (code === "EENVELOPE" || code === "EAUTH" || code === "EDNS") return true;
+
+  // Nodemailer labels socket errors CONN even after DATA, and overwrites the OS code.
+  // Only the connect syscall or a connection-specific errno proves the socket never opened.
+  if (code === "ESOCKET" || code === "ECONNECTION" || code === "ETIMEDOUT") {
+    if (command !== "CONN") return false;
+    if (syscall === "connect") return true;
+    if (syscall && syscall !== "getaddrinfo") return false;
+    const original = typeof errno === "number" && Number.isSafeInteger(errno) && errno < 0
+      ? getSystemErrorName(errno) : String(errno);
+    if (connectFailures.has(original)) return true;
+    // Nodemailer's generic idle timeout ("Timeout") can also occur while awaiting the final 250.
+    return code === "ETIMEDOUT" && (message === "Connection timeout" || message === "Greeting never received");
+  }
+
+  return (!command || command === "CONN") && !!code && connectFailures.has(code);
+}
+
+/**
+ * Throws only for failures before submission or definite SMTP rejection.
  */
 export async function sendWeddingRsvpEmail(
   to: string,
@@ -235,19 +300,10 @@ export async function sendWeddingRsvpEmail(
     }
   }
 
-  // Debug logging
-  console.log('[sendWeddingRsvpEmail] eventDetails:', JSON.stringify(eventDetails, null, 2));
-  console.log('[sendWeddingRsvpEmail] receptionDate:', eventDetails?.receptionDate);
-  console.log('[sendWeddingRsvpEmail] receptionLocation:', eventDetails?.receptionLocation);
-  console.log('[sendWeddingRsvpEmail] hasReception flag:', eventDetails?.hasReception);
-
   // Use explicit flag from frontend, or fallback to checking if reception info exists
   const hasReception = eventDetails?.hasReception ?? (!!(eventDetails?.receptionDate || eventDetails?.receptionLocation));
   const useSameLocation = eventDetails?.useSameLocation || false;
   const receptionLocation = eventDetails?.receptionLocation || (useSameLocation && eventDetails?.eventLocation) || "";
-
-  console.log('[sendWeddingRsvpEmail] Computed hasReception:', hasReception);
-  console.log('[sendWeddingRsvpEmail] Computed receptionLocation:', receptionLocation);
 
   const partner1 = eventDetails?.partner1Name || "";
   const partner2 = eventDetails?.partner2Name || "";
@@ -387,16 +443,16 @@ const html = `
       <div style="background-color:${style.headerBg};color:${style.headerTextColor};padding:40px 20px;text-align:center;">
         <h1 style="margin:0;font-size:32px;color:${style.headerTextColor};">💍 You're Invited!</h1>
         ${partner1 && partner2 ? `
-          <p style="margin:20px 0 10px 0;font-size:28px;font-weight:bold;color:${style.headerTextColor};">${partner1} & ${partner2}</p>
+          <p style="margin:20px 0 10px 0;font-size:28px;font-weight:bold;color:${style.headerTextColor};">${escapeHtml(partner1)} &amp; ${escapeHtml(partner2)}</p>
           <p style="margin:5px 0 0 0;font-size:16px;color:${style.headerTextColor};">are getting married!</p>
         ` : `
-          <p style="margin:10px 0 0 0;font-size:18px;color:${style.headerTextColor};">${coupleName}</p>
+          <p style="margin:10px 0 0 0;font-size:18px;color:${style.headerTextColor};">${escapeHtml(coupleName)}</p>
         `}
       </div>
 
       <div style="background:${style.cardBg};padding:36px 28px;color:${style.textColor};">
         <p style="font-size:18px;color:${style.secondaryColor};margin:0 0 16px 0;">
-          Dear ${partnerName ? `${guestName} & ${partnerName}` : guestName},
+          Dear ${partnerName ? `${escapeHtml(guestName)} &amp; ${escapeHtml(partnerName)}` : escapeHtml(guestName)},
         </p>
 
         <p style="font-size:16px;color:${style.mutedTextColor};margin:0 0 18px 0;">
@@ -405,16 +461,16 @@ const html = `
 
         ${customMessage ? `
           <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}border-left:4px solid ${style.primaryColor};padding:15px;margin:20px 0;border-radius:10px;font-style:italic;color:${style.textColor};">
-            ${customMessage}
+            ${escapeHtml(customMessage)}
           </div>
         ` : ''}
 
         <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}padding:20px;border-radius:12px;margin:24px 0;">
           <h3 style="margin:0 0 15px 0;color:${style.secondaryColor};">💒 Wedding Ceremony</h3>
           <p style="margin:8px 0;color:${style.textColor};"><strong>📅 Date & Time:</strong> ${eventDate}${eventTime}</p>
-          <p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${eventLocation}</p>
+          <p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${escapeHtml(eventLocation)}</p>
           <div style="margin-top:14px;">
-            <a href="${ceremonyCalendarLink}" target="_blank" rel="noopener noreferrer"
+            <a href="${escapeHtml(ceremonyCalendarLink)}" target="_blank" rel="noopener noreferrer"
               style="display:inline-block;padding:10px 14px;border-radius:10px;text-decoration:none;background:#111827;color:white;font-weight:600;font-size:14px;">📅 Add Ceremony to Google Calendar</a>
           </div>
         </div>
@@ -427,7 +483,7 @@ const html = `
           <div style="background:${style.sectionBg};${style.sectionBorder ? `border:${style.sectionBorder};` : ''}padding:20px;border-radius:12px;margin:24px 0;">
             <h3 style="margin:0 0 15px 0;color:${style.secondaryColor};">🎉 Reception</h3>
             ${receptionDate ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📅 Date & Time:</strong> ${receptionDate}${receptionTime}</p>` : ''}
-            ${receptionLocation ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${receptionLocation}</p>` : ''}
+            ${receptionLocation ? `<p style="margin:8px 0;color:${style.textColor};"><strong>📍 Location:</strong> ${escapeHtml(receptionLocation)}</p>` : ''}
           </div>
         ` : ''}
 
@@ -445,24 +501,24 @@ const html = `
           <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:30px auto;">
             <tr>
               <td style="padding:8px;">
-                <a href="${acceptBothLink}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(acceptBothLink)}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   ✓ Accept Both
                 </a>
               </td>
               <td style="padding:8px;">
-                <a href="${ceremonyOnlyLink}" style="display:block;background-color:${style.buttonAlt1};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(ceremonyOnlyLink)}" style="display:block;background-color:${style.buttonAlt1};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   Ceremony Only
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="${receptionOnlyLink}" style="display:block;background-color:${style.buttonAlt2};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(receptionOnlyLink)}" style="display:block;background-color:${style.buttonAlt2};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   Reception Only
                 </a>
               </td>
               <td style="padding:8px;">
-                <a href="${declineBothLink}" style="display:block;background-color:${style.declineColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
+                <a href="${escapeHtml(declineBothLink)}" style="display:block;background-color:${style.declineColor};color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;text-align:center;">
                   ✗ Decline
                 </a>
               </td>
@@ -472,12 +528,12 @@ const html = `
           <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:30px auto;">
             <tr>
               <td style="padding:10px;">
-                <a href="${acceptLink}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
+                <a href="${escapeHtml(acceptLink)}" style="display:block;background-color:${style.primaryColor};color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
                   ✓ Accept Invitation
                 </a>
               </td>
               <td style="padding:10px;">
-                <a href="${declineLink}" style="display:block;background-color:#999999;color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
+                <a href="${escapeHtml(declineLink)}" style="display:block;background-color:#999999;color:#ffffff;padding:15px 40px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:16px;text-align:center;">
                   ✗ Decline
                 </a>
               </td>
@@ -502,25 +558,26 @@ const html = `
   if (weddingInitError || !weddingTransport) {
     const error = weddingInitError || "Wedding email transport not available";
     console.error("❌ Cannot send wedding email:", error);
-    console.log("📧 Fallback — RSVP links for", to);
-    console.log("   Accept:", acceptLink);
-    console.log("   Decline:", declineLink);
     throw new Error(error);
   }
 
   // Set Reply-To address: prioritize couple's email, then fallback to generic rsvp address
   const replyTo = eventDetails?.coupleEmail || process.env.WEDDING_REPLY_TO || undefined;
 
-  const info = await weddingTransport.sendMail({
-    from,
-    to,
-    replyTo,
-    subject: `💍 You're Invited to ${coupleName}!`,
-    html,
-  });
-
-  console.log("✅ RSVP invitation sent to", to, "— messageId:", info.messageId);
-  return info;
+  try {
+    await weddingTransport.sendMail({
+      from,
+      to,
+      replyTo,
+      subject: `💍 You're Invited to ${coupleName}!`,
+      html,
+    });
+    return "sent";
+  } catch (error) {
+    if (definitelyNotDelivered(error)) throw error;
+    console.error("Wedding invitation delivery is uncertain:", error);
+    return "uncertain";
+  }
 }
 
 /**
@@ -547,7 +604,7 @@ export async function sendRsvpNotificationEmail(
     <div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;max-width:600px;margin:0 auto;">
       <div style="background:linear-gradient(135deg, #667eea 0%, #764ba2 100%);color:white;padding:30px 20px;text-align:center;border-radius:10px 10px 0 0;">
         <h1 style="margin:0;font-size:24px;">💍 RSVP Update</h1>
-        <p style="margin:10px 0 0 0;font-size:16px;">${coupleName}</p>
+        <p style="margin:10px 0 0 0;font-size:16px;">${escapeHtml(coupleName)}</p>
       </div>
 
       <div style="background:#ffffff;padding:30px;border:2px solid #eee;border-top:none;border-radius:0 0 10px 10px;">
@@ -557,12 +614,12 @@ export async function sendRsvpNotificationEmail(
         </div>
 
         <p style="font-size:16px;color:#333;text-align:center;">
-          <strong>${guestName}</strong> has ${response} your wedding invitation.
+          <strong>${escapeHtml(guestName)}</strong> has ${escapeHtml(response)} your wedding invitation.
         </p>
 
         ${eventDetails?.eventDate ? `
           <p style="font-size:14px;color:#666;text-align:center;margin-top:20px;">
-            Event Date: ${eventDetails.eventDate}
+            Event Date: ${escapeHtml(eventDetails.eventDate)}
           </p>
         ` : ''}
 
@@ -593,7 +650,6 @@ export async function sendRsvpNotificationEmail(
       html,
     });
 
-    console.log("✅ RSVP notification sent to", coupleEmail, "— messageId:", info.messageId);
     return info;
   } catch (error) {
     console.error("❌ Failed to send RSVP notification:", error);
@@ -790,6 +846,31 @@ export async function sendVendorQuoteRequestEmail(params: {
     html,
     ...(userEmail ? { replyTo: userEmail } : null),
   });
+}
+
+/**
+ * Ownership check for an unclaimed wedding-vendor listing: sent ONLY to the email already on the listing, so only
+ * someone who controls that business inbox can complete the claim.
+ */
+export async function sendVendorClaimVerificationEmail(params: { to: string; businessName: string; verifyUrl: string }) {
+  const { to, businessName, verifyUrl } = params;
+  const from = process.env.WEDDING_MAIL_FROM || process.env.MAIL_FROM || "ChefSire Weddings <invitations@chefsire.com>";
+  if (weddingInitError || !weddingTransport) {
+    throw new Error(weddingInitError || "Email transport not available");
+  }
+  const name = escapeHtml(businessName || "your business");
+  const html = `
+    <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55">
+      <h2>Confirm you manage ${name} on ChefSire</h2>
+      <p>Someone asked to manage the ChefSire wedding vendor listing for <b>${name}</b>. If that was you, confirm below
+         while signed in to the ChefSire account you used. Once confirmed, couples can send you quote requests.</p>
+      <p style="margin:24px 0"><a href="${verifyUrl}" style="display:inline-block;background:#db2777;color:white;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;">Confirm and manage my listing</a></p>
+      <p style="font-size:13px;color:#555">This link expires in 48 hours. If you didn't ask for this, ignore this email and nothing changes.</p>
+      <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+      <p style="font-size:12px;color:#666">ChefSire • Weddings</p>
+    </div>
+  `;
+  return weddingTransport.sendMail({ from, to, subject: `Confirm your ChefSire listing for ${businessName}`, html });
 }
 
 /**
@@ -1005,11 +1086,4 @@ export async function sendVendorListingConfirmationEmail(params: {
   });
 }
 
-function escapeHtml(input: string) {
-  return String(input)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
+

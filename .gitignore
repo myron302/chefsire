@@ -13,5 +13,16 @@ server/.env
 !.env.example
 !server/.env.example
 /uploads
+# Private booking documents. Never public, and never committed.
+/private-storage
 /tmp
 server/generated/drink-index.json
+
+# build/test artifacts
+*.tsbuildinfo
+coverage/
+.nyc_output/
+.cache/
+.vite/
+.eslintcache
+*.log

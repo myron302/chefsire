@@ -1,15 +1,34 @@
+import { authEntryDestination, authEntryLink } from "@/lib/auth-entry";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useUser } from "@/contexts/UserContext";
 import { Crown, Castle, Shield, AlertCircle } from "lucide-react";
 import { FcGoogle } from 'react-icons/fc';
-import { FaFacebook, FaInstagram, FaTiktok } from 'react-icons/fa';
+import { googleSignInUrl } from "@/lib/google-signin";
+
+/** Messages for the ?error= codes the Google/Facebook/TikTok sign-in callbacks redirect back with. */
+export const SIGN_IN_ERROR_MESSAGES: Record<string, string> = {
+  "account-suspended": "This account is suspended. Contact support@chefsire.com if you think this is a mistake.",
+  "service-unavailable": "We couldn't sign you in right now. Please try again in a moment.",
+  "google-auth-failed": "Google sign-in didn't complete. Please try again.",
+  "no-user": "We couldn't find an account for that sign-in. Try another way to sign in, or sign up.",
+};
 
 export default function LoginPage() {
-  const [errors, setErrors] = useState({ email: "", password: "", general: "" });
+  const [errors, setErrors] = useState(() => ({
+    email: "",
+    password: "",
+    general: SIGN_IN_ERROR_MESSAGES[new URLSearchParams(window.location.search).get("error") ?? ""] ?? "",
+  }));
   const [loading, setLoading] = useState(false);
+  // Set by the server after a password reset (see /api/auth/reset-password).
+  const resetDone = new URLSearchParams(window.location.search).get("reset") === "done";
   const [, setLocation] = useLocation();
   const { login } = useUser();
+  const destination = authEntryDestination(window.location.search);
+  const googleLoginUrl = authEntryLink("/api/auth/google", window.location.search);
+  const signupUrl = authEntryLink("/signup", window.location.search);
+  const verifyEmailUrl = authEntryLink("/verify-email", window.location.search);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -20,9 +39,10 @@ export default function LoginPage() {
     setErrors({ email: "", password: "", general: "" });
 
     let ok = true;
-    if (!email || !/\S+@\S+\.\S+/.test(email)) {
+    // An email address, a username or a phone number.
+    if (!email || (email.includes("@") && !/\S+@\S+\.\S+/.test(email))) {
       ok = false;
-      setErrors((prev) => ({ ...prev, email: "Please enter a valid royal decree address." }));
+      setErrors((prev) => ({ ...prev, email: "Please enter your email, username or phone number." }));
     }
     if (!password || password.length < 6) {
       ok = false;
@@ -41,7 +61,7 @@ export default function LoginPage() {
     }
 
     alert("Welcome back to your kingdom!");
-    setLocation("/feed");
+    setLocation(destination, { replace: true });
   };
 
   return (
@@ -77,6 +97,12 @@ export default function LoginPage() {
             <p className="text-blue-100">Welcome back, your highness</p>
           </div>
 
+          {resetDone && !errors.general && (
+            <div role="status" className="mb-4 p-3 bg-green-500/20 border border-green-400 rounded-xl text-green-100 text-sm">
+              Your password has been changed and every device was signed out. Sign in with your new password.
+            </div>
+          )}
+
           {/* General Error Message */}
           {errors.general && (
             <div className="mb-4 p-3 bg-red-500/20 border border-red-400 rounded-xl flex items-center space-x-2">
@@ -90,18 +116,21 @@ export default function LoginPage() {
               {/* Royal Decree (Email) Field */}
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-blue-100 mb-2">
-                  Royal Decree Address *
+                  Email, Username or Phone *
                 </label>
                 <div className="relative">
                   <input
-                    type="email"
+                    type="text"
                     id="email"
                     name="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                     className={`block w-full px-4 py-3 bg-white/20 border rounded-2xl placeholder-blue-200 text-white focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent ${
                       errors.email ? "border-red-400" : "border-blue-300/50"
                     }`}
-                    placeholder="your@royalcourt.com"
+                    placeholder="email, username or phone"
                   />
                   <Castle className="absolute right-3 top-1/2 transform -translate-y-1/2 text-blue-300 w-5 h-5" />
                 </div>
@@ -128,6 +157,20 @@ export default function LoginPage() {
                   <Shield className="absolute right-3 top-1/2 transform -translate-y-1/2 text-blue-300 w-5 h-5" />
                 </div>
                 {errors.password && <p className="mt-2 text-sm text-red-300">{errors.password}</p>}
+                <p className="mt-2 text-right text-sm">
+                  {/* A server-rendered page (like email verification), so a full navigation rather than a client route. */}
+                  <a href="/api/auth/forgot-password" className="text-blue-300 hover:text-blue-200 underline">
+                    Forgot your password?
+                  </a>
+                </p>
+                {/* Signup asks for no password: it is chosen on the emailed link, so a new member has none until they open it. */}
+                <p className="mt-1 text-right text-xs text-blue-200">
+                  Just joined? Open the link we emailed you to choose your password first.{" "}
+                  {/* The way back to a lost or expired link: the verify page asks for the address when this tab has none. */}
+                  <a href={verifyEmailUrl} className="text-blue-300 hover:text-blue-200 underline" data-testid="link-resend-verification">
+                    Need a new link?
+                  </a>
+                </p>
               </div>
             </div>
 
@@ -162,34 +205,14 @@ export default function LoginPage() {
           </div>
 
           {/* Social OAuth Buttons */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3">
             <a
-              href="/api/auth/google"
+              href={googleLoginUrl}
+              onClick={(e) => { e.preventDefault(); window.location.assign(googleSignInUrl(googleLoginUrl)); }}
               className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
             >
               <FcGoogle className="w-5 h-5" />
-              <span className="hidden sm:inline">Google</span>
-            </a>
-            <a
-              href="/api/auth/facebook"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaFacebook className="w-5 h-5 text-blue-600" />
-              <span className="hidden sm:inline">Facebook</span>
-            </a>
-            <a
-              href="/api/auth/instagram"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaInstagram className="w-5 h-5 text-pink-600" />
-              <span className="hidden sm:inline">Instagram</span>
-            </a>
-            <a
-              href="/api/auth/tiktok"
-              className="flex justify-center items-center gap-2 py-3 px-4 bg-white text-gray-700 rounded-2xl font-semibold hover:bg-gray-100 transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <FaTiktok className="w-5 h-5" />
-              <span className="hidden sm:inline">TikTok</span>
+              <span>Google</span>
             </a>
           </div>
 
@@ -197,7 +220,7 @@ export default function LoginPage() {
           <div className="text-center mt-6 pt-6 border-t border-blue-300/30">
             <p className="text-blue-100">
               No kingdom yet?{" "}
-              <a href="/signup" className="text-blue-300 hover:text-blue-200 font-semibold underline">
+              <a href={signupUrl} className="text-blue-300 hover:text-blue-200 font-semibold underline">
                 Claim Your Throne
               </a>
             </p>

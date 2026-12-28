@@ -31,6 +31,7 @@ import { useDrinks } from "@/contexts/DrinksContext";
 import UniversalSearch from "@/components/UniversalSearch";
 import RecipeKit from "@/components/recipes/RecipeKit";
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
+import { matchaDrinks } from '@/data/drinks/caffeinated/matcha';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -97,66 +98,6 @@ const parseIngredient = (ingredient: string): Measured => {
 };
 
 // ---------- Data ----------
-export const matchaDrinks = [
-  {
-    id: "classic-matcha-latte",
-    name: "Classic Matcha Latte",
-    description: "Creamy matcha with steamed milk and a smooth finish",
-    ingredients: ["1 tsp matcha powder", "2 tbsp hot water", "8 oz milk", "1 tsp honey (optional)"],
-    benefits: ["Calm focus", "Antioxidants", "Steady energy", "Creamy"],
-    nutrition: { calories: 170, caffeine: 70, carbs: 14, sugar: 12, added_sugar: 0 },
-    difficulty: "Easy",
-    prepTime: 5,
-    rating: 4.8,
-    reviews: 1624,
-    drinkType: "Latte",
-    energyLevel: "Medium",
-    featured: true,
-    trending: true,
-    bestTime: "Morning",
-    image: "https://images.unsplash.com/photo-1582576163090-09d3b6f8f9b3?w=900&h=600&fit=crop",
-    estimatedCost: 3.75,
-  },
-  {
-    id: "iced-matcha-latte",
-    name: "Iced Matcha Latte",
-    description: "Refreshing chilled matcha with milk over ice",
-    ingredients: ["1 tsp matcha powder", "2 tbsp hot water", "8 oz milk", "1 cup ice"],
-    benefits: ["Refreshing", "Smooth", "Steady caffeine", "Antioxidants"],
-    nutrition: { calories: 160, caffeine: 70, carbs: 13, sugar: 11, added_sugar: 0 },
-    difficulty: "Easy",
-    prepTime: 5,
-    rating: 4.7,
-    reviews: 1242,
-    drinkType: "Iced",
-    energyLevel: "Medium",
-    featured: true,
-    trending: true,
-    bestTime: "Afternoon",
-    image: "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=900&h=600&fit=crop",
-    estimatedCost: 3.75,
-  },
-  {
-    id: "ceremonial-matcha",
-    name: "Ceremonial Matcha",
-    description: "Traditional whisked matcha — pure and vibrant",
-    ingredients: ["1 tsp ceremonial matcha", "3 oz hot water"],
-    benefits: ["Clean taste", "Focus", "Antioxidants", "Low calories"],
-    nutrition: { calories: 10, caffeine: 70, carbs: 2, sugar: 0, added_sugar: 0 },
-    difficulty: "Medium",
-    prepTime: 4,
-    rating: 4.9,
-    reviews: 988,
-    drinkType: "Pure",
-    energyLevel: "Medium",
-    featured: true,
-    trending: false,
-    bestTime: "Morning",
-    image: "https://images.unsplash.com/photo-1528826194825-47f0f9f4be11?w=900&h=600&fit=crop",
-    estimatedCost: 2.25,
-  },
-];
-
 const drinkTypes = [
   { id: "pure", name: "Pure", icon: Leaf, description: "Traditional whisked matcha" },
   { id: "latte", name: "Latte", icon: Heart, description: "Creamy milk-based matcha" },
@@ -177,6 +118,16 @@ const otherDrinkHubs = [
   { id: "all-drinks", name: "All Drinks", icon: Flame, route: "/drinks", description: "Browse everything" },
 ];
 
+const sisterCaffeinatedSubcategories = [
+  { id: "cold-brew", name: "Cold Brew", icon: Droplets, path: "/drinks/caffeinated/cold-brew", description: "Smooth & chilled coffee" },
+  { id: "energy", name: "Energy", icon: Zap, path: "/drinks/caffeinated/energy", description: "Fast-acting caffeinated blends" },
+  { id: "espresso", name: "Espresso", icon: Coffee, path: "/drinks/caffeinated/espresso", description: "Concentrated coffee shots" },
+  { id: "iced", name: "Iced Coffee", icon: Sun, path: "/drinks/caffeinated/iced", description: "Refreshing cold coffee drinks" },
+  { id: "lattes", name: "Lattes", icon: Heart, path: "/drinks/caffeinated/lattes", description: "Milk-forward coffee classics" },
+  { id: "specialty", name: "Specialty", icon: Crown, path: "/drinks/caffeinated/specialty", description: "Chef-style caffeinated creations" },
+  { id: "tea", name: "Tea", icon: Leaf, path: "/drinks/caffeinated/tea", description: "Hot and iced tea recipes" },
+];
+
 export default function MatchaDrinksPage() {
   const { addToFavorites, isFavorite, addToRecentlyViewed, userProgress, incrementDrinksMade, addPoints } = useDrinks();
 
@@ -185,8 +136,8 @@ export default function MatchaDrinksPage() {
   const [selectedBenefit, setSelectedBenefit] = useState("");
   const [maxCalories, setMaxCalories] = useState<number | "all">("all");
   const [onlyZeroSugar, setOnlyZeroSugar] = useState(false);
-  const [sortBy, setSortBy] = useState<"rating" | "caffeine" | "cost" | "calories">("rating");
-  const [activeTab, setActiveTab] = useState<"browse" | "drink-types" | "benefits" | "featured" | "trending">("browse");
+  const [sortBy, setSortBy] = useState<"name" | "caffeine" | "cost" | "calories">("name");
+  const [activeTab, setActiveTab] = useState<"browse" | "types" | "benefits" | "featured" | "trending">("browse");
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
@@ -224,6 +175,12 @@ export default function MatchaDrinksPage() {
     });
 
     if (redirectToCanonicalRecipe(canonicalSlug, '/drinks/recipe')) {
+      return;
+    }
+
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
       return;
     }
 
@@ -312,8 +269,8 @@ export default function MatchaDrinksPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case "rating":
-          return (b.rating || 0) - (a.rating || 0);
+        case "name":
+          return String(a.name || '').localeCompare(String(b.name || ''));
         case "caffeine":
           return (b.nutrition.caffeine || 0) - (a.nutrition.caffeine || 0);
         case "cost":
@@ -420,7 +377,7 @@ export default function MatchaDrinksPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon as any;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -439,11 +396,34 @@ export default function MatchaDrinksPage() {
           </CardContent>
         </Card>
 
+        <Card className="bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200">
+          <CardContent className="p-4">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Subcategories</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              {[...sisterCaffeinatedSubcategories].sort((a, b) => a.name.localeCompare(b.name)).map((subcategory) => {
+                const Icon = subcategory.icon as any;
+                return (
+                  <Link key={subcategory.id} href={subcategory.path}>
+                    <Button variant="outline" className="w-full justify-start hover:bg-emerald-50 hover:border-emerald-300">
+                      <Icon className="h-4 w-4 mr-2 text-emerald-600" />
+                      <div className="text-left flex-1">
+                        <div className="font-medium text-sm">{subcategory.name}</div>
+                        <div className="text-xs text-gray-500">{subcategory.description}</div>
+                      </div>
+                      <ArrowLeft className="h-3 w-3 ml-auto rotate-180" />
+                    </Button>
+                  </Link>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Tabs */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 bg-gray-100 rounded-lg p-1">
           {[
             { id: "browse", label: "Browse All", icon: Search },
-            { id: "drink-types", label: "Drink Types", icon: Leaf },
+            { id: "types", label: "Drink Types", icon: Leaf },
             { id: "benefits", label: "Benefits", icon: Heart },
             { id: "featured", label: "Featured", icon: Star },
             { id: "trending", label: "Trending", icon: Zap },
@@ -528,7 +508,7 @@ export default function MatchaDrinksPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="caffeine">Sort by Caffeine</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -587,7 +567,7 @@ export default function MatchaDrinksPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.energyLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -608,11 +588,7 @@ export default function MatchaDrinksPage() {
                       </div>
 
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -743,21 +719,9 @@ export default function MatchaDrinksPage() {
                           }}
                         >
                           <Leaf className="h-4 w-4 mr-2" />
-                          Make Drink (+25 XP)
+                          Open Recipe (+25 XP)
                         </Button>
                       </div>
-                    
-                      {canonicalSlug ? (
-                        <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                          <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                            Canonical Recipe
-                          </Link>
-                          <span>•</span>
-                          <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                            Remix
-                          </Link>
-                        </div>
-                      ) : null}
 </CardContent>
                   </Card>
                 );
@@ -788,7 +752,7 @@ export default function MatchaDrinksPage() {
                     }}
                   >
                     <Leaf className="h-4 w-4 mr-2" />
-                    Make This Drink
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>

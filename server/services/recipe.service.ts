@@ -1,11 +1,37 @@
+import { searchTrigramEnabled, searchTerm, literalContains, trigramMatch, trigramOrder } from "../lib/search-trigram";
 // server/services/recipe.service.ts
-import { eq, desc, and, or, sql, ilike } from "drizzle-orm";
+import { eq, desc, and, or, sql, ilike, inArray } from "drizzle-orm";
 import { recipes, posts, users, type Recipe, type InsertRecipe, type PostWithUser } from "@shared/schema";
+import { recipeVisibleToViewer } from "../lib/recipe-visibility";
+import { outboundSignal } from "../lib/outbound-timeout";
 
 /**
  * RecipeService - Handles all recipe-related database operations
  */
 export class RecipeService {
+  private static parseExternalRecipeRef(externalRecipeId: string): { source: string; externalId: string } | null {
+    const normalized = typeof externalRecipeId === "string" ? externalRecipeId.trim() : "";
+    const match = normalized.match(/^([a-z0-9-]+)_(.+)$/i);
+    if (!match) return null;
+    const source = match[1].toLowerCase();
+    const externalId = match[2].trim();
+    if (!externalId) return null;
+    return { source, externalId };
+  }
+
+  private static pickCanonicalRecipe<T extends { id: string; createdAt?: Date | string | null }>(
+    rows: T[]
+  ): T | null {
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+
+    return [...rows].sort((a, b) => {
+      const aCreatedAt = a.createdAt ? new Date(a.createdAt).getTime() : Number.POSITIVE_INFINITY;
+      const bCreatedAt = b.createdAt ? new Date(b.createdAt).getTime() : Number.POSITIVE_INFINITY;
+      if (aCreatedAt !== bCreatedAt) return aCreatedAt - bCreatedAt;
+      return a.id.localeCompare(b.id);
+    })[0];
+  }
+
   /**
    * Get recipe by ID
    */
@@ -71,19 +97,34 @@ export class RecipeService {
       mealTypes?: string[];
       pageSize?: number;
       offset?: number;
+      viewerId?: string | null;
     }
   ): Promise<any[]> {
     try {
+      const enabled = searchTrigramEnabled();
+      const q = enabled && searchParams.q ? searchTerm(searchParams.q) : searchParams.q;
       let query = db.select().from(recipes);
-      const conditions = [];
+      // Club-created recipes are visible per the club's privacy; merely being shared into a club changes nothing.
+      const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, searchParams.viewerId)];
+
+      // The structured filters, applied to ChefSire recipes as to TheMealDB's. Before this they were accepted and ignored, so a
+      // ChefSire recipe appeared under any "Filtered by" choice (Greptile, #1893). `recipes` holds a cuisine and a meal type, matched
+      // case-insensitively like TheMealDB's area and category. It holds no diet at all, so a diet choice matches no ChefSire recipe
+      // rather than all of them.
+      const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+      const cuisines = wanted(searchParams.cuisines);
+      const mealTypes = wanted(searchParams.mealTypes);
+      if (wanted(searchParams.diets).length) return [];
+      if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
+      if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
 
       if (searchParams.q) {
-        const searchTerm = `%${searchParams.q}%`;
+        const pattern = enabled ? literalContains(q!) : `%${searchParams.q}%`;
         conditions.push(
           or(
-            ilike(recipes.title, searchTerm),
-            sql`${recipes.ingredients}::text ILIKE ${searchTerm}`,
-            sql`${recipes.instructions}::text ILIKE ${searchTerm}`
+            enabled ? trigramMatch(recipes.title, q!) : ilike(recipes.title, pattern),
+            sql`${recipes.ingredients}::text ILIKE ${pattern}`,
+            sql`${recipes.instructions}::text ILIKE ${pattern}`
           )!
         );
       }
@@ -93,34 +134,85 @@ export class RecipeService {
         query = query.where(and(...conditions));
       }
 
+      if (enabled && q) query = query.orderBy(...trigramOrder([recipes.title], q), recipes.id);
       const results = await query
         .limit(searchParams.pageSize || 24)
         .offset(searchParams.offset || 0);
 
-      return results.map((recipe) => ({
-        id: recipe.id,
-        title: recipe.title,
-        ingredients: recipe.ingredients,
-        instructions: recipe.instructions,
-        cookTime: recipe.cookTime,
-        servings: recipe.servings,
-        difficulty: recipe.difficulty,
-        calories: recipe.calories,
-        protein: recipe.protein,
-        carbs: recipe.carbs,
-        fat: recipe.fat,
-        fiber: recipe.fiber,
-        source: "local",
-        imageUrl: recipe.imageUrl,
-        cuisine: recipe.cuisine,
-        mealType: recipe.mealType,
-        averageRating: recipe.averageRating,
-        reviewCount: recipe.reviewCount,
-      }));
+      return results.map(RecipeService.localRecipeRow);
     } catch (error) {
       console.error("Local recipe search error:", error);
       return [];
     }
+  }
+
+  /**
+   * ChefSire's own recipes with no search term, as a finite list: the visible rows that match the structured filters, in one fixed
+   * order (title, then id), one page at a time, with the true number of matching rows.
+   *
+   * This is what the Recipes list shows when the source is ChefSire only (or the provider is switched off). Before it, that list was
+   * served by the provider-mixing branch of `searchRecipes`: up to three recipes picked at random from an arbitrary ten, only those
+   * with a picture, nothing at all unless three such existed, `pageSize` ignored and every later page empty (GPT, #1536, 2026-12-26
+   * 03:38 ET). With `random`, the same visible rows come in random order instead: the "Random" button's sample, at most `pageSize`.
+   *
+   * Unlike `searchLocalRecipes`, a database failure is thrown, not answered as "no recipes": an empty list with a total of 0 would
+   * be a made-up answer.
+   */
+  static async browseLocalRecipes(
+    db: any,
+    params: {
+      cuisines?: string[];
+      diets?: string[];
+      mealTypes?: string[];
+      pageSize: number;
+      offset: number;
+      viewerId?: string | null;
+      random?: boolean;
+    }
+  ): Promise<{ total: number; recipes: any[] }> {
+    const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+    // As in searchLocalRecipes: `recipes` records no diet, so a diet choice matches no ChefSire recipe.
+    if (wanted(params.diets).length) return { total: 0, recipes: [] };
+    const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, params.viewerId)];
+    const cuisines = wanted(params.cuisines);
+    const mealTypes = wanted(params.mealTypes);
+    if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
+    if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
+    const where = and(...conditions);
+
+    const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(recipes).where(where);
+    const rows = await db
+      .select()
+      .from(recipes)
+      .where(where)
+      .orderBy(...(params.random ? [sql`random()`] : [recipes.title, recipes.id]))
+      .limit(params.pageSize)
+      .offset(params.random ? 0 : params.offset);
+    return { total: Number(total), recipes: rows.map(RecipeService.localRecipeRow) };
+  }
+
+  private static localRecipeRow(recipe: any) {
+    return {
+      id: recipe.id,
+      title: recipe.title,
+      ingredients: recipe.ingredients,
+      instructions: recipe.instructions,
+      cookTime: recipe.cookTime,
+      servings: recipe.servings,
+      difficulty: recipe.difficulty,
+      nutrition: recipe.nutrition,
+      calories: recipe.calories,
+      protein: recipe.protein,
+      carbs: recipe.carbs,
+      fat: recipe.fat,
+      fiber: recipe.fiber,
+      source: "local",
+      imageUrl: recipe.imageUrl,
+      cuisine: recipe.cuisine,
+      mealType: recipe.mealType,
+      averageRating: recipe.averageRating,
+      reviewCount: recipe.reviewCount,
+    };
   }
 
   /**
@@ -246,17 +338,47 @@ export class RecipeService {
     db: any,
     externalRecipeId: string
   ): Promise<Recipe | null> {
-    // Parse external ID (e.g., "mealdb_52772")
-    const parts = externalRecipeId.split("_");
-    if (parts.length !== 2) {
+    const parsedRef = this.parseExternalRecipeRef(externalRecipeId);
+    if (!parsedRef) {
       console.error("Invalid external recipe ID format:", externalRecipeId);
       return null;
     }
 
-    const [source, externalId] = parts;
+    const { source, externalId } = parsedRef;
 
-    // Check if recipe already exists in database
-    const existing = await db
+    const identity = await this.resolveExternalRecipeIdentity(db, externalRecipeId, { createIfMissing: false });
+    if (identity?.recipe) {
+      return identity.recipe;
+    }
+
+    // Fetch full recipe details from external source
+    if (source === "mealdb") {
+      const created = await this.fetchAndSaveMealDBRecipe(db, externalId);
+      if (!created) return null;
+
+      const hydratedIdentity = await this.resolveExternalRecipeIdentity(db, externalRecipeId, { createIfMissing: false });
+      return hydratedIdentity?.recipe ?? created;
+    }
+
+    console.error("Unsupported external source:", source);
+    return null;
+  }
+
+  /**
+   * Resolve external identity to a canonical local recipe id and all linked local rows.
+   * This is resilient to duplicate local shadow rows for the same external recipe.
+   */
+  static async resolveExternalRecipeIdentity(
+    db: any,
+    externalRecipeId: string,
+    options: { createIfMissing?: boolean } = {}
+  ): Promise<{ recipe: Recipe; linkedRecipeIds: string[] } | null> {
+    const parsedRef = this.parseExternalRecipeRef(externalRecipeId);
+    if (!parsedRef) return null;
+
+    const { source, externalId } = parsedRef;
+
+    const linkedRecipes = await db
       .select()
       .from(recipes)
       .where(
@@ -264,21 +386,50 @@ export class RecipeService {
           eq(recipes.externalSource, source),
           eq(recipes.externalId, externalId)
         )
-      )
-      .limit(1);
+      );
 
-    if (existing.length > 0) {
-      console.log("Recipe already exists in DB:", existing[0].id);
-      return existing[0];
+    let canonical = this.pickCanonicalRecipe(linkedRecipes);
+    let linkedRecipeIds = linkedRecipes
+      .map((row: Recipe) => row.id)
+      .filter((id: string) => typeof id === "string" && id.length > 0)
+      .sort((a: string, b: string) => a.localeCompare(b));
+
+    if (!canonical && options.createIfMissing !== false) {
+      if (source !== "mealdb") {
+        console.error("Unsupported external source:", source);
+        return null;
+      }
+
+      const created = await this.fetchAndSaveMealDBRecipe(db, externalId);
+      if (!created) return null;
+
+      const refreshed = await db
+        .select()
+        .from(recipes)
+        .where(
+          and(
+            eq(recipes.externalSource, source),
+            eq(recipes.externalId, externalId)
+          )
+        );
+
+      canonical = this.pickCanonicalRecipe(refreshed) ?? created;
+      linkedRecipeIds = refreshed
+        .map((row: Recipe) => row.id)
+        .filter((id: string) => typeof id === "string" && id.length > 0)
+        .sort((a: string, b: string) => a.localeCompare(b));
     }
 
-    // Fetch full recipe details from external source
-    if (source === "mealdb") {
-      return await this.fetchAndSaveMealDBRecipe(db, externalId);
+    if (!canonical) return null;
+
+    if (!linkedRecipeIds.length) {
+      linkedRecipeIds = [canonical.id];
     }
 
-    console.error("Unsupported external source:", source);
-    return null;
+    return {
+      recipe: canonical,
+      linkedRecipeIds,
+    };
   }
 
   /**
@@ -289,9 +440,8 @@ export class RecipeService {
     mealId: string
   ): Promise<Recipe | null> {
     try {
-      console.log("Fetching recipe from MealDB:", mealId);
       const url = `https://www.themealdb.com/api/json/v1/1/lookup.php?i=${mealId}`;
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: outboundSignal() });
 
       if (!response.ok) {
         console.error("MealDB API error:", response.status);
@@ -361,9 +511,7 @@ export class RecipeService {
         fiber: null,
       };
 
-      console.log("Saving MealDB recipe to database:", recipeData.title);
       const savedRecipe = await this.createRecipe(db, recipeData);
-      console.log("Recipe saved with ID:", savedRecipe.id);
 
       return savedRecipe;
     } catch (error) {

@@ -16,6 +16,8 @@ import {
 , Coffee} from 'lucide-react';
 import { useDrinks } from '@/contexts/DrinksContext';
 import RecipeKit from '@/components/recipes/RecipeKit';
+import UniversalSearch from '@/components/UniversalSearch';
+import DrinkCategoryHeroImage from '@/components/drinks/DrinkCategoryHeroImage';
 import { classicCocktails } from "@/data/drinks/potent-potables/cocktails";
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 
@@ -185,9 +187,11 @@ export default function ClassicCocktailsPage() {
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('rating');
+  const [sortBy, setSortBy] = useState('name');
   const [selectedCocktail, setSelectedCocktail] = useState<typeof classicCocktails[0] | null>(null);
   
+  const [showUniversalSearch, setShowUniversalSearch] = useState(false);
+
   // RecipeKit state
   const [selectedRecipe, setSelectedRecipe] = useState<any | null>(null);
   const [showKit, setShowKit] = useState(false);
@@ -214,6 +218,29 @@ export default function ClassicCocktailsPage() {
       };
     });
   }, []);
+
+  const handleSharePage = async () => {
+    const shareData = {
+      title: 'Classic Cocktails',
+      text: 'Explore classic cocktails from timeless recipes with expert techniques.',
+      url: typeof window !== 'undefined' ? window.location.href : ''
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert('Unable to share on this device.');
+      }
+    }
+  };
 
   const handleShareCocktail = async (cocktail: any, servingsOverride?: number) => {
     const url = typeof window !== 'undefined' ? window.location.href : '';
@@ -248,6 +275,12 @@ export default function ClassicCocktailsPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -261,7 +294,7 @@ export default function ClassicCocktailsPage() {
         timestamp: Date.now()
       });
       incrementDrinksMade();
-      addPoints(40);
+      addPoints(35);
     }
     setShowKit(false);
     setSelectedRecipe(null);
@@ -280,7 +313,7 @@ export default function ClassicCocktailsPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'era': return a.era.localeCompare(b.era);
         case 'difficulty': 
           const difficultyOrder = { 'Easy': 1, 'Medium': 2, 'Hard': 3 };
@@ -309,13 +342,30 @@ export default function ClassicCocktailsPage() {
 
   const handleMakeCocktail = (cocktail: typeof classicCocktails[0]) => {
     incrementDrinksMade();
-    addPoints(40, 'Made a classic cocktail');
+    addPoints(35, 'Made a classic cocktail');
     setSelectedCocktail(null);
   };
 
   return (
     <RequireAgeGate>
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
+        {/* Universal Search Modal */}
+        {showUniversalSearch && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-20" onClick={() => setShowUniversalSearch(false)}>
+            <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl mx-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between z-10">
+                <h2 className="text-lg font-semibold">Search All Drinks</h2>
+                <Button variant="ghost" size="sm" onClick={() => setShowUniversalSearch(false)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="p-4">
+                <UniversalSearch onClose={() => setShowUniversalSearch(false)} />
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* RecipeKit Modal */}
         {selectedRecipe && (
           <RecipeKit
@@ -356,15 +406,19 @@ export default function ClassicCocktailsPage() {
               </div>
               
               <div className="flex items-center gap-4">
+                <Button variant="outline" size="sm" onClick={() => setShowUniversalSearch(true)}>
+                  <Search className="h-4 w-4 mr-2" />
+                  Universal Search
+                </Button>
                 <div className="flex items-center gap-2 text-sm text-gray-600">
                   <GlassWater className="fill-blue-500 text-blue-500" />
                   <span>Level {userProgress.level}</span>
                   <div className="w-px h-4 bg-gray-300" />
                   <span>{userProgress.totalPoints} XP</span>
                 </div>
-                <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
-                  <Camera className="h-4 w-4 mr-2" />
-                  Share Recipe
+                <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={handleSharePage}>
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Share Page
                 </Button>
               </div>
             </div>
@@ -372,6 +426,7 @@ export default function ClassicCocktailsPage() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <DrinkCategoryHeroImage route="/drinks/potent-potables/cocktails" />
           {/* CROSS-HUB NAVIGATION */}
           <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200 mb-6">
             <CardContent className="p-4">
@@ -380,7 +435,7 @@ export default function ClassicCocktailsPage() {
                 <span className="text-sm text-gray-600">Explore Other Drink Categories</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                {otherDrinkHubs.map((hub) => {
+                {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                   const Icon = hub.icon;
                   return (
                     <Link key={hub.id} href={hub.route}>
@@ -404,7 +459,7 @@ export default function ClassicCocktailsPage() {
             <CardContent className="p-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Potent Potables</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                {sisterPotentPotablesPages.map((page) => {
+                {[...sisterPotentPotablesPages].sort((a,b) => a.name.localeCompare(b.name)).map((page) => {
                   const Icon = page.icon;
                   return (
                     <Link key={page.id} href={page.path}>
@@ -429,12 +484,6 @@ export default function ClassicCocktailsPage() {
               <CardContent className="p-4 text-center">
                 <div className="text-2xl font-bold text-blue-600">26%</div>
                 <div className="text-sm text-gray-600">Avg ABV</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <div className="text-2xl font-bold text-indigo-600">4.5★</div>
-                <div className="text-sm text-gray-600">Avg Rating</div>
               </CardContent>
             </Card>
             <Card>
@@ -530,7 +579,7 @@ export default function ClassicCocktailsPage() {
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                   >
-                    <option value="rating">Sort by Rating</option>
+                    <option value="name">Sort by Name</option>
                     <option value="era">Sort by Era</option>
                     <option value="difficulty">Sort by Difficulty</option>
                     <option value="abv">Sort by ABV</option>
@@ -578,7 +627,7 @@ export default function ClassicCocktailsPage() {
                         <div className="flex items-center gap-2 mb-2">
                           <Badge variant="outline">{cocktail.era}</Badge>
                           <Badge className="bg-blue-100 text-blue-800">{cocktail.category}</Badge>
-                          {cocktail.trending && <Badge className="bg-indigo-100 text-indigo-800">Trending</Badge>}
+                          
                         </div>
                       </CardHeader>
                       
@@ -613,20 +662,7 @@ export default function ClassicCocktailsPage() {
 
                         {/* GLASS RATING */}
                         <div className="flex items-center justify-between mb-4">
-                          <div className="flex items-center gap-1">
-                            {[...Array(5)].map((_, i) => (
-                              <GlassWater
-                                key={i}
-                                className={`w-4 h-4 ${
-                                  i < Math.floor(cocktail.rating)
-                                    ? 'fill-blue-500 text-blue-500'
-                                    : 'text-gray-300'
-                                }`}
-                              />
-                            ))}
-                            <span className="font-medium ml-1">{cocktail.rating}</span>
-                            <span className="text-gray-500 text-sm">({cocktail.reviews})</span>
-                          </div>
+                          <span />
                           <Badge variant="outline" className="text-xs">
                             {cocktail.difficulty}
                           </Badge>
@@ -774,7 +810,7 @@ export default function ClassicCocktailsPage() {
                             }}
                           >
                             <Wine className="h-4 w-4 mr-2" />
-                            View Recipe
+                            Open Recipe
                           </Button>
                           <Button variant="outline" size="sm" onClick={(e) => {
                             e.stopPropagation();
@@ -931,20 +967,7 @@ export default function ClassicCocktailsPage() {
                     <div className="flex items-center gap-2 mt-2">
                       <Badge variant="outline">{cocktail.era}</Badge>
                       <Badge className="bg-blue-100 text-blue-800">{cocktail.category}</Badge>
-                      <div className="flex items-center gap-1 ml-auto">
-                        {[...Array(5)].map((_, i) => (
-                          <GlassWater
-                            key={i}
-                            className={`h-4 w-4 ${
-                              i < Math.floor(cocktail.rating)
-                                ? 'fill-blue-500 text-blue-500'
-                                : 'text-gray-300'
-                            }`}
-                          />
-                        ))}
-                        <span className="font-medium ml-1">{cocktail.rating}</span>
-                        <span className="text-gray-500 text-sm">({cocktail.reviews})</span>
-                      </div>
+                      <span />
                     </div>
                   </CardHeader>
                   
@@ -1009,18 +1032,6 @@ export default function ClassicCocktailsPage() {
                         Share
                       </Button>
                     </div>
-
-                    {canonicalSlug ? (
-                      <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                        <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Canonical Recipe
-                        </Link>
-                        <span>•</span>
-                        <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                          Remix
-                        </Link>
-                      </div>
-                    ) : null}
                   </CardContent>
                 </Card>
               ))}
@@ -1148,20 +1159,7 @@ export default function ClassicCocktailsPage() {
                     </div>
 
                     <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                      <div className="flex items-center gap-2">
-                        {[...Array(5)].map((_, i) => (
-                          <GlassWater
-                            key={i}
-                            className={`h-5 w-5 ${
-                              i < Math.floor(selectedCocktail.rating)
-                                ? 'fill-blue-500 text-blue-500'
-                                : 'text-gray-300'
-                            }`}
-                          />
-                        ))}
-                        <span className="font-bold text-lg">{selectedCocktail.rating}</span>
-                        <span className="text-gray-500">({selectedCocktail.reviews} reviews)</span>
-                      </div>
+                      <span />
                       <Badge variant="outline">{selectedCocktail.difficulty}</Badge>
                     </div>
 
@@ -1171,7 +1169,7 @@ export default function ClassicCocktailsPage() {
                         onClick={() => handleMakeCocktail(selectedCocktail)}
                       >
                         <Wine className="w-4 h-4 mr-2" />
-                        Make This Cocktail
+                        Open Recipe
                       </Button>
                       <Button variant="outline" size="icon">
                         <Share2 className="w-4 h-4" />

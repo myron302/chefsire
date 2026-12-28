@@ -1,10 +1,18 @@
 import { Router } from "express";
 import { z } from "zod";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../db";
 import { storage } from "../storage";
 import { requireAuth } from "../middleware";
 import { subscriptionHistory } from "../../shared/schema";
+import { hasAuthoritativePaidEntitlement, paidCancellationUnavailableResponse, paidUpgradeUnavailableResponse } from "../lib/subscription-security";
+
+import { activateWeddingTrial, revokeWeddingTrial, weddingEntitlement } from "../lib/wedding-entitlement";
+import { isWeddingPaidTier, quoteWeddingMonthlyBilling } from "../lib/wedding-square-billing-policy";
+import { weddingSquareLegacyCancelGuard, WeddingSquareLegacyCancellationBlocked } from "../lib/wedding-square-legacy-cancel-guard";
+import { weddingSquareSandboxCardSetupEnabled } from "./wedding-square-sandbox-card-setup";
+import { weddingSquareBillingStatus } from "../lib/wedding-square-billing-status";
+import { mayBeginWeddingSquareSandboxCheckoutForTester } from "../lib/wedding-square-checkout-eligibility";
 
 const r = Router();
 
@@ -149,6 +157,39 @@ async function logWeddingSubscriptionHistory(params: {
   } as any);
 }
 
+// Authenticated, read-only quote. Does not tokenize a card, enroll a customer,
+// create a Square subscription, or confer any paid entitlement.
+// This exposes the exact first-charge calendar date before checkout consent.
+r.get("/subscription/billing-quote", requireAuth, async (req, res) => {
+  const tier = req.query.tier;
+  if (!isWeddingPaidTier(tier)) {
+    return res.status(400).json({ ok: false, error: "Choose Premium or Elite." });
+  }
+  try {
+    const entitlement = await weddingEntitlement(req.user!.id);
+    const expiry = entitlement.trial.status === "active" && entitlement.trial.expiresAt
+      ? new Date(entitlement.trial.expiresAt) : null;
+    const sandboxConfigured = weddingSquareSandboxCardSetupEnabled();
+    // Do not invite card entry when a subscription already exists or an
+    // unresolved Customer/Card POST may still require reconciliation.
+    // Unknown account billing status fails closed, never by assuming Free.
+    const billingState = sandboxConfigured
+      ? await weddingSquareBillingStatus.inspect(req.user!.id)
+      : null;
+    const checkoutEligible = mayBeginWeddingSquareSandboxCheckoutForTester(req.user!.id,sandboxConfigured,billingState);
+    return res.json({
+      ok: true,
+      billingAvailable: checkoutEligible,
+      ...quoteWeddingMonthlyBilling({ tier, now: new Date(), trialExpiresAt: expiry }),
+      message: checkoutEligible
+        ? "Square sandbox checkout is configured for testing. Provider and payment verification remain required."
+        : "Square recurring checkout is not available yet. No payment method is collected.",
+    });
+  } catch {
+    return res.status(503).json({ ok: false, error: "Unable to verify your trial billing date." });
+  }
+});
+
 // GET /api/wedding/subscription/tiers
 r.get("/subscription/tiers", requireAuth, async (_req, res) => {
   res.json({ ok: true, tiers: WEDDING_SUBSCRIPTION_TIERS });
@@ -162,20 +203,41 @@ r.get("/subscription", requireAuth, async (req, res) => {
     const user = await storage.getUser(req.user!.id);
     if (!user) return res.status(404).json({ ok: false, error: "User not found" });
 
-    const currentTier = coerceWeddingTier((user as any).weddingTier);
-    const status = String((user as any).weddingStatus || (currentTier === "free" ? "inactive" : "active"));
-    const endsAt = (user as any).weddingEndsAt ?? null;
+    const recordedTier = coerceWeddingTier((user as any).weddingTier);
+    const entitlement = await weddingEntitlement(user.id, recordedTier);
+    const { currentTier } = entitlement;
+
+    // A Free default is not a selection. Successful changes already have durable,
+    // Wedding-specific history, including legacy Free selections and cancellations.
+    await ensureSubscriptionHistoryTable();
+    const [selection] = await db.select({ id: subscriptionHistory.id })
+      .from(subscriptionHistory)
+      .where(and(eq(subscriptionHistory.userId, user.id), eq(subscriptionHistory.subscriptionType, "wedding")))
+      .limit(1);
 
     res.json({
       ok: true,
-      currentTier,
-      status,
-      endsAt,
+      onboardingCompleted: Boolean(selection) || recordedTier !== "free" || !entitlement.trial.eligible,
+      ...entitlement,
       tierInfo: (WEDDING_SUBSCRIPTION_TIERS as any)[currentTier],
     });
   } catch (error) {
     console.error("Error fetching wedding subscription:", error);
     res.status(500).json({ ok: false, error: "Failed to fetch wedding subscription" });
+  }
+});
+
+// No payment information is accepted. Authentication supplies the only account ID.
+r.post("/subscription/trial", requireAuth, async (req, res) => {
+  try {
+    const { tier } = z.object({ tier: z.enum(["premium", "elite"]) }).strict().parse(req.body);
+    const trial = await activateWeddingTrial((req.user as { id: string }).id, tier);
+    if (!trial) return res.status(409).json({ ok: false, code: "WEDDING_TRIAL_USED", error: "Your introductory Wedding trial has already been used. Choose Free or a paid upgrade when available." });
+    return res.json({ ok: true, onboardingCompleted: true, currentTier: tier, status: "active", endsAt: trial.expiresAt, trial, tierInfo: WEDDING_SUBSCRIPTION_TIERS[tier], message: "Your 14-day trial is active. No credit card required and no automatic charge at expiration." });
+  } catch (error: any) {
+    if (error?.issues) return res.status(400).json({ ok: false, error: "Invalid trial request" });
+    console.error("Wedding trial activation failed:", error);
+    return res.status(503).json({ ok: false, error: "Unable to activate your trial. Please try again." });
   }
 });
 
@@ -185,10 +247,9 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
   try {
     const schema = z.object({
       tier: z.enum(["free", "premium", "elite"]),
-      paymentMethod: z.string().optional(),
     });
 
-    const { tier, paymentMethod } = schema.parse(req.body);
+    const { tier } = schema.strict().parse(req.body);
     const userId = req.user!.id;
 
     await ensureWeddingSubscriptionColumns();
@@ -207,6 +268,7 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
     // No-op protection: same paid tier still active
     if (
       previousTier === tier &&
+      hasAuthoritativePaidEntitlement() &&
       String(previousStatus).toLowerCase() === "active" &&
       previousEndsAt &&
       previousEndsAt.getTime() > Date.now()
@@ -214,6 +276,7 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
       return res.json({
         ok: true,
         message: `${(WEDDING_SUBSCRIPTION_TIERS as any)[tier].name} is already active.`,
+        onboardingCompleted: true,
         currentTier: tier,
         status: "active",
         endsAt: previousEndsAt,
@@ -225,6 +288,9 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
 
     // Free means cancel / downgrade.
     if (tier === "free") {
+      // Legacy downgrade only cancels a cardless trial. It can NEVER silently
+      // leave a live or ambiguously created Square subscription billing.
+      await weddingSquareLegacyCancelGuard.assertCardlessOnly(userId);
       const endsAt = previousEndsAt && previousEndsAt.getTime() > Date.now() ? previousEndsAt : now;
 
       const updated = await storage.updateUser(userId, {
@@ -243,9 +309,13 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
         paymentMethod: null,
       });
 
+      await revokeWeddingTrial(userId);
+
       return res.json({
         ok: true,
-        message: "Wedding subscription downgraded to Free.",
+        ...(await weddingEntitlement(userId)),
+        message: "Wedding subscription downgraded to Free. Your saved content is preserved.",
+        onboardingCompleted: true,
         currentTier: "free",
         status: "inactive",
         endsAt: null,
@@ -253,45 +323,12 @@ r.post("/subscription/change", requireAuth, async (req, res) => {
       });
     }
 
-    // Activate paid tier for 30 days (trial can be handled on client; this sets endsAt so access works).
-    const endsAt = new Date(now);
-    endsAt.setDate(endsAt.getDate() + 30);
-
-    const updated = await storage.updateUser(userId, {
-      weddingTier: tier,
-      weddingStatus: "active",
-      weddingEndsAt: endsAt,
-    } as any);
-
-    if (!updated) return res.status(404).json({ ok: false, error: "User not found" });
-
-    await logWeddingSubscriptionHistory({
-      userId,
-      tier,
-      amount: tierPriceAsString(tier),
-      startDate: now,
-      endDate: endsAt,
-      status: "active",
-      paymentMethod: paymentMethod || null,
-    });
-
-    const action =
-      weddingTierRank(tier) < weddingTierRank(previousTier)
-        ? "downgraded"
-        : weddingTierRank(tier) > weddingTierRank(previousTier)
-        ? "upgraded"
-        : "updated";
-
-    res.json({
-      ok: true,
-      message: `Successfully ${action} to ${(WEDDING_SUBSCRIPTION_TIERS as any)[tier].name}`,
-      currentTier: tier,
-      status: "active",
-      previousTier,
-      endsAt,
-      tierInfo: (WEDDING_SUBSCRIPTION_TIERS as any)[tier],
-    });
+    // Paid changes require verified provider state; a requested tier/payment field is never evidence.
+    return res.status(503).json(paidUpgradeUnavailableResponse);
   } catch (error: any) {
+    if (error instanceof WeddingSquareLegacyCancellationBlocked) {
+      return res.status(409).json({ok:false,code:"WEDDING_SQUARE_CANCEL_REQUIRES_PROVIDER",safeToAssumeCanceled:false});
+    }
     if (error?.issues) {
       return res.status(400).json({ ok: false, error: "Invalid request", errors: error.issues });
     }
@@ -310,6 +347,14 @@ r.post("/subscription/cancel", requireAuth, async (req, res) => {
     const user = await storage.getUser(userId);
     if (!user) return res.status(404).json({ ok: false, error: "User not found" });
 
+    const trialState = await weddingEntitlement(userId);
+    // No successful local-only cancellation when Square recurring billing may
+    // exist, even if a cardless trial is still concurrently active.
+    await weddingSquareLegacyCancelGuard.assertCardlessOnly(userId);
+    if (trialState.trial.status === "active") {
+      await revokeWeddingTrial(userId);
+      return res.json({ ok: true, onboardingCompleted: true, ...(await weddingEntitlement(userId)), message: "Trial cancelled. Your saved content is preserved." });
+    }
     const currentTier = coerceWeddingTier((user as any).weddingTier);
     const endsAtRaw = (user as any).weddingEndsAt;
     const endsAt =
@@ -326,30 +371,12 @@ r.post("/subscription/cancel", requireAuth, async (req, res) => {
       });
     }
 
-    const updated = await storage.updateUser(userId, {
-      weddingStatus: "cancelled",
-    } as any);
-
-    if (!updated) return res.status(404).json({ ok: false, error: "User not found" });
-
-    await logWeddingSubscriptionHistory({
-      userId,
-      tier: currentTier,
-      amount: tierPriceAsString(currentTier),
-      startDate: new Date(),
-      endDate: endsAt,
-      status: "cancelled",
-      paymentMethod: null,
-    });
-
-    res.json({
-      ok: true,
-      message: "Wedding subscription cancelled. You'll retain access until the end of your billing period.",
-      currentTier,
-      status: "cancelled",
-      endsAt: (updated as any).weddingEndsAt ?? endsAt,
-    });
+    // No provider cancellation/reconciliation exists, so do not fabricate success or mutate legacy access.
+    return res.status(503).json(paidCancellationUnavailableResponse);
   } catch (error) {
+    if (error instanceof WeddingSquareLegacyCancellationBlocked) {
+      return res.status(409).json({ok:false,code:"WEDDING_SQUARE_CANCEL_REQUIRES_PROVIDER",safeToAssumeCanceled:false});
+    }
     console.error("Error cancelling wedding subscription:", error);
     res.status(500).json({ ok: false, error: "Failed to cancel wedding subscription" });
   }

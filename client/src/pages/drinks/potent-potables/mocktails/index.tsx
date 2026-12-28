@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Martini, Clock, Heart, Star, Target, Sparkles, Leaf, Wine, Search, Share2, ArrowLeft, Plus, Zap, Cherry, Camera, Flame, GlassWater, Award, TrendingUp, Crown, Home, Droplets, Apple, Clipboard, RotateCcw, Check, Coffee } from "lucide-react";
+import { Martini, Clock, Heart, Star, Target, Sparkles, Leaf, Wine, Search, Share2, ArrowLeft, Plus, Zap, Cherry, Camera, Flame, GlassWater, Award, TrendingUp, Crown, Home, Droplets, Apple, Clipboard, RotateCcw, Check, Coffee, X } from "lucide-react";
 import { useDrinks } from '@/contexts/DrinksContext';
 import RecipeKit from '@/components/recipes/RecipeKit';
+import UniversalSearch from '@/components/UniversalSearch';
+import DrinkCategoryHeroImage from '@/components/drinks/DrinkCategoryHeroImage';
 import { mocktails } from "@/data/drinks/potent-potables/mocktails";
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import { redirectToCanonicalRecipe } from '@/lib/canonical-routing';
@@ -122,6 +124,8 @@ const otherDrinkHubs = [
 ];
 
 export default function MocktailsPage() {
+  const [location] = useLocation();
+  const heroRoute = location === '/drinks/potent-potables/virgin-cocktails' ? '/drinks/potent-potables/virgin-cocktails' : '/drinks/potent-potables/mocktails';
   const { 
     addToFavorites, 
     isFavorite,
@@ -131,9 +135,10 @@ export default function MocktailsPage() {
     incrementDrinksMade
   } = useDrinks();
 
+  const [showUniversalSearch, setShowUniversalSearch] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedOccasion, setSelectedOccasion] = useState('All Occasions');
-  const [sortBy, setSortBy] = useState('trending');
+  const [sortBy, setSortBy] = useState('name');
   const [selectedMocktail, setSelectedMocktail] = useState<typeof mocktails[0] | null>(null);
   const [calorieRange, setCalorieRange] = useState([0, 150]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -189,6 +194,29 @@ export default function MocktailsPage() {
     }
   };
 
+  const handleSharePage = async () => {
+    const shareData = {
+      title: 'Mocktails',
+      text: 'Enjoy sophisticated non-alcoholic mocktail recipes for any occasion.',
+      url: typeof window !== 'undefined' ? window.location.href : ''
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(`${shareData.title}\n${shareData.text}\n${shareData.url}`);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert('Unable to share on this device.');
+      }
+    }
+  };
+
   const openRecipeModal = (recipe: any) => {
     const canonicalSlug = resolveCanonicalDrinkSlug({
       slug: recipe?.slug,
@@ -196,6 +224,12 @@ export default function MocktailsPage() {
     });
 
     if (redirectToCanonicalRecipe(canonicalSlug, '/drinks/recipe')) {
+      return;
+    }
+
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
       return;
     }
 
@@ -208,11 +242,11 @@ export default function MocktailsPage() {
       addToRecentlyViewed({
         id: selectedRecipe.id,
         name: selectedRecipe.name,
-        category: 'Mocktails',
+        category: 'potent-potables',
         timestamp: Date.now()
       });
       incrementDrinksMade();
-      addPoints(20);
+      addPoints(25);
     }
     setShowKit(false);
     setSelectedRecipe(null);
@@ -233,8 +267,7 @@ export default function MocktailsPage() {
     }
     return true;
   }).sort((a, b) => {
-    if (sortBy === 'trending') return b.reviews - a.reviews;
-    if (sortBy === 'rating') return b.rating - a.rating;
+    if (sortBy === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
     if (sortBy === 'calories-low') return a.nutrition.calories - b.nutrition.calories;
     if (sortBy === 'cost-low') return a.estimatedCost - b.estimatedCost;
     if (sortBy === 'time-quick') return a.prepTime - b.prepTime;
@@ -246,19 +279,36 @@ export default function MocktailsPage() {
     addToRecentlyViewed({
       id: mocktail.id,
       name: mocktail.name,
-      category: 'Mocktails',
+      category: 'potent-potables',
       timestamp: Date.now()
     });
   };
 
   const handleMakeMocktail = (mocktail: typeof mocktails[0]) => {
     incrementDrinksMade();
-    addPoints(20, 'Made a mocktail');
+    addPoints(25, 'Made a mocktail');
     setSelectedMocktail(null);
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 via-purple-50 to-blue-50">
+      {/* Universal Search Modal */}
+      {showUniversalSearch && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-20" onClick={() => setShowUniversalSearch(false)}>
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl mx-4 max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="sticky top-0 bg-white border-b border-gray-200 p-4 flex items-center justify-between z-10">
+              <h2 className="text-lg font-semibold">Search All Drinks</h2>
+              <Button variant="ghost" size="sm" onClick={() => setShowUniversalSearch(false)}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="p-4">
+              <UniversalSearch onClose={() => setShowUniversalSearch(false)} />
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* RecipeKit Modal */}
       {selectedRecipe && (
         <RecipeKit
@@ -296,15 +346,28 @@ export default function MocktailsPage() {
               </h1>
               <p className="text-purple-100 text-lg">Sophisticated non-alcoholic cocktails for every occasion</p>
             </div>
-            <div className="text-right">
-              <div className="text-3xl font-bold">{filteredMocktails.length}</div>
-              <div className="text-purple-100">Recipes</div>
+            <div className="flex flex-col items-end gap-3">
+              <div className="text-right">
+                <div className="text-3xl font-bold">{filteredMocktails.length}</div>
+                <div className="text-purple-100">Recipes</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" className="text-white border-white/50 hover:bg-white/20" onClick={() => setShowUniversalSearch(true)}>
+                  <Search className="h-4 w-4 mr-2" />
+                  Universal Search
+                </Button>
+                <Button size="sm" className="bg-white/20 hover:bg-white/30 text-white border border-white/50" onClick={handleSharePage}>
+                  <Share2 className="h-4 w-4 mr-2" />
+                  Share Page
+                </Button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-8">
+        <DrinkCategoryHeroImage route={heroRoute} />
         {/* CROSS-HUB NAVIGATION */}
         <Card className="bg-gradient-to-r from-pink-50 to-purple-50 border-pink-200 mb-6">
           <CardContent className="p-4">
@@ -313,7 +376,7 @@ export default function MocktailsPage() {
               <span className="text-sm text-gray-600">Explore Other Drink Categories</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -337,7 +400,7 @@ export default function MocktailsPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Potent Potables</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {sisterPotentPotablesPages.map((page) => {
+              {[...sisterPotentPotablesPages].sort((a,b) => a.name.localeCompare(b.name)).map((page) => {
                 const Icon = page.icon;
                 return (
                   <Link key={page.id} href={page.path}>
@@ -434,8 +497,7 @@ export default function MocktailsPage() {
               onChange={(e) => setSortBy(e.target.value)}
               className="px-4 py-3 border rounded-lg bg-white text-base sm:text-sm w-full sm:w-[240px]"
             >
-              <option value="trending">Most Popular</option>
-              <option value="rating">Highest Rated</option>
+              <option value="name">Name (A–Z)</option>
               <option value="calories-low">Lowest Calories</option>
               <option value="cost-low">Most Budget-Friendly</option>
               <option value="time-quick">Quickest Prep</option>
@@ -475,7 +537,7 @@ export default function MocktailsPage() {
                         addToFavorites({
                           id: mocktail.id,
                           name: mocktail.name,
-                          category: 'Mocktails',
+                          category: 'potent-potables',
                           timestamp: Date.now()
                         });
                       }}
@@ -484,12 +546,6 @@ export default function MocktailsPage() {
                     </Button>
                   </div>
                   <div className="flex gap-2 mb-2">
-                    {mocktail.trending && (
-                      <Badge className="bg-purple-500">
-                        <TrendingUp className="w-3 h-3 mr-1" />
-                        Trending
-                      </Badge>
-                    )}
                     {mocktail.featured && (
                       <Badge className="bg-pink-500">
                         <GlassWater className="w-3 h-3 mr-1" />
@@ -519,20 +575,7 @@ export default function MocktailsPage() {
 
                   {/* GLASS RATING */}
                   <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-1">
-                      {[...Array(5)].map((_, i) => (
-                        <GlassWater
-                          key={i}
-                          className={`w-4 h-4 ${
-                            i < Math.floor(mocktail.rating)
-                              ? 'fill-purple-500 text-purple-500'
-                              : 'text-gray-300'
-                          }`}
-                        />
-                      ))}
-                      <span className="font-medium ml-1">{mocktail.rating}</span>
-                      <span className="text-gray-500 text-sm">({mocktail.reviews})</span>
-                    </div>
+                    <span />
                     <Badge variant="outline" className="text-xs">
                       {mocktail.difficulty}
                     </Badge>
@@ -674,7 +717,7 @@ export default function MocktailsPage() {
                       }}
                     >
                       <Martini className="h-4 w-4 mr-2" />
-                      View Recipe
+                      Open Recipe
                     </Button>
                     <Button variant="outline" size="sm" onClick={(e) => {
                       e.stopPropagation();
@@ -683,18 +726,6 @@ export default function MocktailsPage() {
                       <Share2 className="h-4 w-4" />
                     </Button>
                   </div>
-                
-                  {canonicalSlug ? (
-                    <div className="mt-3 flex gap-2 text-xs text-muted-foreground"> 
-                      <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground"> 
-                        Canonical Recipe
-                      </Link>
-                      <span>•</span>
-                      <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground"> 
-                        Remix
-                      </Link>
-                    </div>
-                  ) : null}
 </CardContent>
               </Card>
             );

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { useLocation } from "wouter";
+import React, { useState, useEffect, useRef } from "react";
+import { useLocation, useSearch } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,30 +10,54 @@ import { useUser } from "@/contexts/UserContext";
 import { useToast } from "@/hooks/use-toast";
 import SquarePaymentForm from "@/components/SquarePaymentForm";
 import { Package, MapPin, Truck, ShoppingBag, CheckCircle } from "lucide-react";
-
-interface CheckoutPageProps {
-  // Product details passed via route state
-  productId?: string;
-  quantity?: number;
-}
+import { isDigitalMarketplaceProduct, marketplaceCheckoutMethods, resolveMarketplaceShippingCost } from "@shared/marketplace-fulfillment";
+import { onProductImageError } from "@/lib/image-fallback";
+import { PolicyImg } from "@/components/ui/policy-img";
+import { isSampleProduct, SAMPLE_LISTING_MESSAGE } from "@shared/marketplace-sample";
+import { CHECKOUT_AVAILABILITY_NOTICE, CHECKOUT_PROVIDER_NOTE, CHECKOUT_UNAVAILABLE_MESSAGE, isCheckoutUnavailable } from "@shared/checkout-unavailable";
 
 export default function CheckoutPage() {
   const { user } = useUser();
-  const [location, navigate] = useLocation();
-  const { toast } = useToast();
-
-  // Get product from URL params
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(useSearch());
   const productId = params.get("productId");
-  const quantity = parseInt(params.get("quantity") || "1");
+  const quantity = params.get("quantity") ?? "1";
+  // Changing the buyer or purchase must destroy the old order/card form and
+  // give the new checkout its own retry identity. Ordinary renders retain it.
+  return <CheckoutSession key={JSON.stringify([user?.id ?? null, productId, quantity])}
+    productId={productId} quantity={Number(quantity)} />;
+}
+
+function CheckoutSession({ productId, quantity }: { productId: string | null; quantity: number }) {
+  const { user } = useUser();
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState<"details" | "payment" | "success">("details");
   const [orderId, setOrderId] = useState<string | null>(null);
+  // The authoritative total the server persisted on the order and will
+  // actually submit to Square -- never recomputed client-side once known, so
+  // the displayed Pay amount can never drift from what is actually charged.
+  const [orderTotal, setOrderTotal] = useState<number | null>(null);
+  // One browser checkout action keeps one durable identity across HTTP retries.
+  // The server binds this identity to the immutable order inputs and rejects
+  // reuse for a different purchase.
+  const [checkoutIdempotencyKey] = useState(() => crypto.randomUUID());
+  const active = useRef(true);
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   // Form state
-  const [fulfillmentMethod, setFulfillmentMethod] = useState<"shipping" | "local_pickup">("shipping");
+  const [selectedMethod, setSelectedMethod] = useState<"shipping" | "local_pickup">("shipping");
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  // Set only by the server's typed new-commerce refusal (shared/checkout-unavailable). The gate answers every retry the same way
+  // until its settings change, so the page disables the button instead of inviting the member to fail again.
+  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
   const [shippingAddress, setShippingAddress] = useState({
     street: "",
     city: "",
@@ -42,19 +67,29 @@ export default function CheckoutPage() {
   });
 
   useEffect(() => {
+    const request = new AbortController();
     if (productId) {
-      fetchProduct();
+      void fetchProduct(request.signal);
     } else {
       navigate("/marketplace");
     }
+    return () => request.abort();
   }, [productId]);
 
-  const fetchProduct = async () => {
+  const fetchProduct = async (signal: AbortSignal) => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/marketplace/products/${productId}`);
+      const response = await fetch(`/api/marketplace/products/${encodeURIComponent(productId!)}`, { signal });
+      if (signal.aborted) return;
       if (response.ok) {
         const data = await response.json();
+        if (signal.aborted) return;
+        // Sample listings are examples only: send the visitor back to the listing instead of a checkout form.
+        if (data?.isSample === true || isSampleProduct(data)) {
+          toast({ title: "Sample listing", description: SAMPLE_LISTING_MESSAGE });
+          navigate(`/product/${encodeURIComponent(String(data.id))}`);
+          return;
+        }
         setProduct(data);
       } else {
         toast({
@@ -65,6 +100,7 @@ export default function CheckoutPage() {
         navigate("/marketplace");
       }
     } catch (error) {
+      if (signal.aborted) return;
       console.error("Error fetching product:", error);
       toast({
         title: "Error",
@@ -72,28 +108,34 @@ export default function CheckoutPage() {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
+  const isDigital = product ? isDigitalMarketplaceProduct(product) : false;
+  const methods = product ? marketplaceCheckoutMethods(product) : [];
+  const fulfillmentMethod = methods.includes(selectedMethod) ? selectedMethod : methods[0];
+  const validQuantity = Number.isInteger(quantity) && quantity >= 1 && quantity <= 100 &&
+    (product?.inventory == null || quantity <= product.inventory);
+
+  // A pre-order preview only; once an order exists, orderTotal (the amount
+  // the server persisted and will submit to Square) is authoritative instead.
   const calculateTotal = () => {
-    if (!product) return 0;
+    if (!product || !validQuantity || !fulfillmentMethod) return 0;
     const subtotal = parseFloat(product.price) * quantity;
-    const shipping =
-      fulfillmentMethod === "shipping" && product.shippingCost
-        ? parseFloat(product.shippingCost)
-        : 0;
+    const shipping = resolveMarketplaceShippingCost(product, fulfillmentMethod);
     return subtotal + shipping;
   };
 
   const handleCreateOrder = async () => {
+    if (creatingOrder || !validQuantity || !fulfillmentMethod) return;
     if (!user) {
       toast({
         title: "Please log in",
         description: "You must be logged in to place an order",
         variant: "destructive",
       });
-      navigate("/login");
+      navigate(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
 
@@ -102,10 +144,11 @@ export default function CheckoutPage() {
         productId,
         quantity,
         fulfillmentMethod,
+        checkoutIdempotencyKey,
       };
 
       if (fulfillmentMethod === "shipping") {
-        if (!shippingAddress.street || !shippingAddress.city || !shippingAddress.zipCode) {
+        if (![shippingAddress.street, shippingAddress.city, shippingAddress.state, shippingAddress.zipCode].every((field) => field.trim())) {
           toast({
             title: "Missing information",
             description: "Please fill in all shipping address fields",
@@ -116,6 +159,7 @@ export default function CheckoutPage() {
         orderData.shippingAddress = shippingAddress;
       }
 
+      setCreatingOrder(true);
       const response = await fetch("/api/orders/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -124,9 +168,20 @@ export default function CheckoutPage() {
       });
 
       const data = await response.json();
+      // A request already sent may have persisted an order. Never replay it
+      // or attach its response to a different purchase/account after navigation.
+      if (!active.current) return;
+
+      // The gate refuses before any order row is written, so "no order was placed" is as true as "nothing was charged".
+      if (isCheckoutUnavailable(response.status, data)) {
+        setCheckoutUnavailable(true);
+        toast({ title: "Checkout isn't available", description: `${CHECKOUT_UNAVAILABLE_MESSAGE} No order was placed.` });
+        return;
+      }
 
       if (response.ok && data.ok) {
         setOrderId(data.order.id);
+        setOrderTotal(parseFloat(data.order.totalAmount));
         setStep("payment");
         toast({
           title: "Order created",
@@ -136,16 +191,21 @@ export default function CheckoutPage() {
         throw new Error(data.error || "Failed to create order");
       }
     } catch (error: any) {
+      if (!active.current) return;
       console.error("Order creation error:", error);
       toast({
         title: "Failed to create order",
         description: error.message,
         variant: "destructive",
       });
+    } finally {
+      if (active.current) setCreatingOrder(false);
     }
   };
 
   const handlePaymentSuccess = () => {
+    if (!active.current) return;
+    void queryClient.invalidateQueries({ queryKey: ["marketplace-orders"] });
     setStep("success");
   };
 
@@ -173,7 +233,7 @@ export default function CheckoutPage() {
               <CheckCircle className="h-20 w-20 text-green-600 mx-auto mb-6" />
               <h1 className="text-3xl font-bold text-gray-900 mb-2">Order Confirmed!</h1>
               <p className="text-gray-600 mb-6">
-                Thank you for your purchase. You'll receive an email confirmation shortly.
+                Thank you for your purchase. You can view your order and delivery details below.
               </p>
               <div className="space-y-3">
                 <Button
@@ -212,15 +272,14 @@ export default function CheckoutPage() {
               <CardContent className="space-y-4">
                 <div className="flex gap-4">
                   <div className="w-20 h-20 bg-gray-200 rounded flex items-center justify-center">
-                    {product.images?.[0] ? (
-                      <img
-                        src={product.images[0]}
-                        alt={product.name}
-                        className="w-full h-full object-cover rounded"
-                      />
-                    ) : (
-                      <Package className="h-8 w-8 text-gray-400" />
-                    )}
+                    <PolicyImg
+                      field="product"
+                      src={product.images?.[0]}
+                      alt={product.name}
+                      className="w-full h-full object-cover rounded"
+                      onError={onProductImageError}
+                      fallback={<Package className="h-8 w-8 text-gray-400" />}
+                    />
                   </div>
                   <div className="flex-1">
                     <h3 className="font-semibold">{product.name}</h3>
@@ -236,7 +295,7 @@ export default function CheckoutPage() {
                     <span>Subtotal</span>
                     <span>${(parseFloat(product.price) * quantity).toFixed(2)}</span>
                   </div>
-                  {fulfillmentMethod === "shipping" && product.shippingCost && (
+                  {!isDigital && fulfillmentMethod === "shipping" && product.shippingCost && (
                     <div className="flex justify-between text-sm">
                       <span>Shipping</span>
                       <span>${parseFloat(product.shippingCost).toFixed(2)}</span>
@@ -244,7 +303,7 @@ export default function CheckoutPage() {
                   )}
                   <div className="flex justify-between font-bold text-lg border-t pt-2">
                     <span>Total</span>
-                    <span>${calculateTotal().toFixed(2)}</span>
+                    <span>${(orderTotal ?? calculateTotal()).toFixed(2)}</span>
                   </div>
                 </div>
               </CardContent>
@@ -253,7 +312,7 @@ export default function CheckoutPage() {
             {/* Payment Form */}
             <div className="flex justify-center">
               <SquarePaymentForm
-                amount={calculateTotal()}
+                amount={orderTotal ?? calculateTotal()}
                 orderId={orderId!}
                 onPaymentSuccess={handlePaymentSuccess}
               />
@@ -268,7 +327,8 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen bg-gray-50 py-12">
       <div className="max-w-4xl mx-auto px-4">
-        <h1 className="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Checkout</h1>
+        <p data-checkout-availability-notice className="mb-8 text-sm text-gray-600">{CHECKOUT_AVAILABILITY_NOTICE}</p>
 
         <div className="grid md:grid-cols-3 gap-6">
           {/* Left column - Form */}
@@ -284,15 +344,14 @@ export default function CheckoutPage() {
               <CardContent>
                 <div className="flex gap-4">
                   <div className="w-24 h-24 bg-gray-200 rounded flex items-center justify-center">
-                    {product.images?.[0] ? (
-                      <img
-                        src={product.images[0]}
-                        alt={product.name}
-                        className="w-full h-full object-cover rounded"
-                      />
-                    ) : (
-                      <Package className="h-10 w-10 text-gray-400" />
-                    )}
+                    <PolicyImg
+                      field="product"
+                      src={product.images?.[0]}
+                      alt={product.name}
+                      className="w-full h-full object-cover rounded"
+                      onError={onProductImageError}
+                      fallback={<Package className="h-10 w-10 text-gray-400" />}
+                    />
                   </div>
                   <div>
                     <h3 className="font-semibold text-lg">{product.name}</h3>
@@ -326,7 +385,14 @@ export default function CheckoutPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <RadioGroup value={fulfillmentMethod} onValueChange={(v: any) => setFulfillmentMethod(v)}>
+                {isDigital && fulfillmentMethod ? (
+                  <p>Digital delivery. No shipping address is required.</p>
+                ) : !fulfillmentMethod ? (
+                  <p role="status">Online delivery is unavailable for this product.</p>
+                ) : (
+                <RadioGroup value={fulfillmentMethod} onValueChange={(value) => {
+                  if (value === "shipping" || value === "local_pickup") setSelectedMethod(value);
+                }}>
                   {product.shippingEnabled && (
                     <div className="flex items-center space-x-2 border rounded-lg p-4 hover:bg-gray-50">
                       <RadioGroupItem value="shipping" id="shipping" />
@@ -353,6 +419,7 @@ export default function CheckoutPage() {
                     </div>
                   )}
                 </RadioGroup>
+                )}
               </CardContent>
             </Card>
 
@@ -438,7 +505,7 @@ export default function CheckoutPage() {
                     <span>${(parseFloat(product.price) * quantity).toFixed(2)}</span>
                   </div>
 
-                  {fulfillmentMethod === "shipping" && product.shippingCost && (
+                  {!isDigital && fulfillmentMethod === "shipping" && product.shippingCost && (
                     <div className="flex justify-between text-sm">
                       <span>Shipping</span>
                       <span>${parseFloat(product.shippingCost).toFixed(2)}</span>
@@ -451,15 +518,22 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
+                {!validQuantity && <p role="status">This quantity is unavailable. Return to the product page to choose another quantity.</p>}
+                {checkoutUnavailable && (
+                  <p role="status" data-checkout-unavailable className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-800">
+                    {CHECKOUT_UNAVAILABLE_MESSAGE} No order was placed.
+                  </p>
+                )}
                 <Button
                   onClick={handleCreateOrder}
+                  disabled={creatingOrder || checkoutUnavailable || !fulfillmentMethod || !validQuantity}
                   className="w-full bg-orange-500 hover:bg-orange-600"
                 >
-                  Continue to Payment
+                  {checkoutUnavailable ? "Checkout unavailable" : creatingOrder ? "Creating order…" : "Continue to Payment"}
                 </Button>
 
-                <p className="text-xs text-gray-500 text-center">
-                  Secure checkout powered by Square
+                <p data-checkout-provider-note className="text-xs text-gray-500 text-center">
+                  {CHECKOUT_PROVIDER_NOTE}
                 </p>
               </CardContent>
             </Card>

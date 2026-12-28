@@ -1,5 +1,5 @@
 // server/services/ai.ts
-import OpenAI from "openai";
+import { openAIClient } from "../lib/outbound-clients";
 
 type Nutrition = { calories: number; fat: number; carbs: number; protein: number };
 
@@ -68,7 +68,7 @@ export async function aiSuggestSubstitutions(
     return f ? f : [];
   }
 
-  const client = new OpenAI({ apiKey: key });
+  const client = openAIClient(key);
 
   const system = `
 You are a culinary assistant. Given an ingredient, propose 2–5 sensible substitutions with:

@@ -5,6 +5,7 @@ import { db } from "../db";
 import { users, userDrinkStats, questProgress, posts, notifications } from "../../shared/schema";
 import { requireAuth } from "../middleware";
 import { sendAchievementUnlockedNotification } from "../services/notification-service";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -169,14 +170,14 @@ router.get("/", requireAuth, async (req, res) => {
       .limit(1);
 
     // Get quest completion count
-    const [questCount] = await db.execute(sql`
+    const questCount = await db.execute(sql`
       SELECT COUNT(*) as count
       FROM quest_progress
       WHERE user_id = ${userId} AND status = 'completed'
     `);
 
     // Get post count
-    const [postCount] = await db.execute(sql`
+    const postCount = await db.execute(sql`
       SELECT COUNT(*) as count
       FROM posts
       WHERE user_id = ${userId}
@@ -201,7 +202,7 @@ router.get("/", requireAuth, async (req, res) => {
 
     return res.json({ achievements, stats });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -226,13 +227,13 @@ router.post("/check", requireAuth, async (req, res) => {
       .where(eq(users.id, userId))
       .limit(1);
 
-    const [questCount] = await db.execute(sql`
+    const questCount = await db.execute(sql`
       SELECT COUNT(*) as count
       FROM quest_progress
       WHERE user_id = ${userId} AND status = 'completed'
     `);
 
-    const [postCount] = await db.execute(sql`
+    const postCount = await db.execute(sql`
       SELECT COUNT(*) as count
       FROM posts
       WHERE user_id = ${userId}
@@ -251,46 +252,53 @@ router.post("/check", requireAuth, async (req, res) => {
     // Check for newly unlocked achievements
     const newlyUnlocked = [];
 
+    // An award is recorded in the stats row's `achievements`, in the same statement that pays it, and only if it is not there yet
+    // (2026-12-27, `…KhTAw6`; achievement-award-once.postgres.test.ts). Its notification is not the record: the member can delete it,
+    // and when it was, the next check paid the same XP again. The row lock makes a concurrent check find the entry and pay nothing.
+    // An award from before this (a notification, no entry) is recorded with no XP. A member with no stats row has no points to pay;
+    // the notification stays their record, as before.
     for (const achievement of Object.values(ACHIEVEMENTS)) {
-      if (achievement.requirement(stats)) {
-        // Check if user already has notification for this achievement
-        const existing = await db.execute(sql`
-          SELECT id FROM notifications
-          WHERE user_id = ${userId}
-            AND type = 'achievement'
-            AND metadata->>'achievementId' = ${achievement.id}
-          LIMIT 1
-        `);
-
-        if (existing.rows.length === 0) {
-          // New achievement unlocked!
-          newlyUnlocked.push(achievement);
-
-          // Create notification
-          await db.insert(notifications).values({
-            userId,
-            type: "achievement",
-            title: `Achievement Unlocked: ${achievement.name}! ${achievement.icon}`,
-            message: `${achievement.description} (+${achievement.xpReward} XP)`,
-            linkUrl: "/leaderboard",
-            metadata: {
-              achievementId: achievement.id,
-              xpReward: achievement.xpReward,
-            },
-            priority: "high",
-          });
-
-          // Award XP
-          if (achievement.xpReward > 0) {
-            await db
-              .update(userDrinkStats)
-              .set({
-                totalPoints: sql`${userDrinkStats.totalPoints} + ${achievement.xpReward}`,
-              })
-              .where(eq(userDrinkStats.userId, userId));
-          }
+      if (!achievement.requirement(stats)) continue;
+      const notified = await db.execute(sql`
+        SELECT id FROM notifications
+        WHERE user_id = ${userId}
+          AND type = 'achievement'
+          AND metadata->>'achievementId' = ${achievement.id}
+        LIMIT 1
+      `);
+      const alreadyNotified = notified.rows.length > 0;
+      if (!userStats && alreadyNotified) continue;
+      // The award and its notification commit together (Codex and Greptile on #2012): if the notification cannot be written, the
+      // award is not recorded either, so the next check pays and notifies it, once.
+      const unlocked = await db.transaction(async (tx: typeof db) => {
+        if (userStats) {
+          const entry = JSON.stringify([{ id: achievement.id, name: achievement.name, earnedAt: new Date().toISOString() }]);
+          const marker = JSON.stringify([{ id: achievement.id }]);
+          const xp = alreadyNotified ? 0 : achievement.xpReward;
+          const recorded = await tx.execute(sql`
+            UPDATE user_drink_stats
+            SET achievements = COALESCE(achievements, '[]'::jsonb) || ${entry}::jsonb,
+                total_points = COALESCE(total_points, 0) + ${xp}::int
+            WHERE user_id = ${userId} AND NOT (COALESCE(achievements, '[]'::jsonb) @> ${marker}::jsonb)
+            RETURNING id
+          `);
+          if (recorded.rows.length === 0 || alreadyNotified) return false;
         }
-      }
+        await tx.insert(notifications).values({
+          userId,
+          type: "achievement",
+          title: `Achievement Unlocked: ${achievement.name}! ${achievement.icon}`,
+          message: `${achievement.description} (+${achievement.xpReward} XP)`,
+          linkUrl: "/leaderboard",
+          metadata: {
+            achievementId: achievement.id,
+            xpReward: achievement.xpReward,
+          },
+          priority: "high",
+        });
+        return true;
+      });
+      if (unlocked) newlyUnlocked.push(achievement);
     }
 
     return res.json({
@@ -298,7 +306,7 @@ router.post("/check", requireAuth, async (req, res) => {
       count: newlyUnlocked.length,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

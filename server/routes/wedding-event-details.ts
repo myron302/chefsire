@@ -1,3 +1,4 @@
+import { requireWeddingTier } from "../lib/wedding-entitlement";
 // server/routes/wedding-event-details.ts
 //
 // Robust Wedding Event Details API (Neon/Postgres)
@@ -15,6 +16,7 @@ import { Router } from "express";
 import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { requireAuth } from "../middleware/auth";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -129,7 +131,7 @@ router.get("/event-details", requireAuth, async (req, res) => {
     return res.json({ ok: true, details });
   } catch (err: any) {
     console.error("[Wedding Event Details] fetch error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 
@@ -137,7 +139,7 @@ router.get("/event-details", requireAuth, async (req, res) => {
  * POST /api/wedding/event-details
  * Body: { details: { ... } }
  */
-router.post("/event-details", requireAuth, async (req, res) => {
+router.post("/event-details", requireAuth, requireWeddingTier("premium"), async (req, res) => {
   try {
     await ensureWeddingEventDetailsTable();
 
@@ -146,21 +148,21 @@ router.post("/event-details", requireAuth, async (req, res) => {
 
     const d = req.body?.details ?? {};
 
-    const partner1Name = typeof d.partner1Name === "string" ? d.partner1Name.trim() : "";
-    const partner2Name = typeof d.partner2Name === "string" ? d.partner2Name.trim() : "";
+    const partner1Name: string = typeof d.partner1Name === "string" ? d.partner1Name.trim() : "";
+    const partner2Name: string = typeof d.partner2Name === "string" ? d.partner2Name.trim() : "";
 
     const ceremonyDate = toIsoDateOnly(d.ceremonyDate);
-    const ceremonyTime = typeof d.ceremonyTime === "string" ? d.ceremonyTime.trim() : "";
-    const ceremonyLocation = typeof d.ceremonyLocation === "string" ? d.ceremonyLocation.trim() : "";
+    const ceremonyTime: string = typeof d.ceremonyTime === "string" ? d.ceremonyTime.trim() : "";
+    const ceremonyLocation: string = typeof d.ceremonyLocation === "string" ? d.ceremonyLocation.trim() : "";
 
-    const useSameLocation = !!d.useSameLocation;
+    const useSameLocation: boolean = !!d.useSameLocation;
 
     const receptionDate = toIsoDateOnly(d.receptionDate);
-    const receptionTime = typeof d.receptionTime === "string" ? d.receptionTime.trim() : "";
-    const receptionLocation = typeof d.receptionLocation === "string" ? d.receptionLocation.trim() : "";
+    const receptionTime: string = typeof d.receptionTime === "string" ? d.receptionTime.trim() : "";
+    const receptionLocation: string = typeof d.receptionLocation === "string" ? d.receptionLocation.trim() : "";
 
-    const customMessage = typeof d.customMessage === "string" ? d.customMessage.trim() : "";
-    const selectedTemplate = typeof d.selectedTemplate === "string" ? d.selectedTemplate.trim() : "elegant";
+    const customMessage: string = typeof d.customMessage === "string" ? d.customMessage.trim() : "";
+    const selectedTemplate: string = typeof d.selectedTemplate === "string" ? d.selectedTemplate.trim() : "elegant";
 
     const result: any = await db.execute(sql`
       INSERT INTO wedding_event_details (
@@ -232,7 +234,7 @@ router.post("/event-details", requireAuth, async (req, res) => {
     return res.json({ ok: true, details });
   } catch (err: any) {
     console.error("[Wedding Event Details] save error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+    return res.status(500).json({ ok: false, error: hideServerError(req, err, "Server error") });
   }
 });
 

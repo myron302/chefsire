@@ -2,7 +2,401 @@
 // Notification service to send notifications without circular dependencies
 
 import { db } from "../db";
-import { notifications } from "../../shared/schema";
+import { eq } from "drizzle-orm";
+import { orderStatusSentence } from "../../shared/marketplace-order-status";
+import {
+  creatorCampaignFollows,
+  creatorDropRsvps,
+  creatorMemberships,
+  drinkCollectionWishlists,
+  follows,
+  notifications,
+} from "../../shared/schema";
+
+export const DRINK_ALERT_TYPES = {
+  wishlistPromo: "drink_collection_wishlist_promo",
+  wishlistPriceDrop: "drink_collection_wishlist_price_drop",
+  followedCreatorCollection: "drink_collection_followed_creator_launch",
+  followedCreatorPromo: "drink_collection_followed_creator_promo",
+  followedCreatorPost: "drink_creator_followed_post",
+  creatorMemberPost: "drink_creator_member_post",
+  followedCreatorDrop: "drink_creator_followed_drop",
+  creatorMemberDrop: "drink_creator_member_drop",
+  publicCreatorDrop: "drink_creator_public_drop",
+  rsvpedDropLive: "drink_creator_drop_rsvp_live",
+  rsvpedDropReminder: "drink_creator_drop_rsvp_reminder",
+  followedCampaignUpdate: "drink_campaign_followed_update",
+} as const;
+
+export type DrinkAlertType = (typeof DRINK_ALERT_TYPES)[keyof typeof DRINK_ALERT_TYPES];
+
+type DrinkAlertInsertInput = {
+  userId: string;
+  type: DrinkAlertType;
+  title: string;
+  message: string;
+  linkUrl: string;
+  imageUrl?: string | null;
+  priority?: "low" | "normal" | "high" | "urgent";
+  metadata?: NonNullable<typeof notifications.$inferInsert["metadata"]>;
+};
+
+async function sendBulkDrinkAlerts(items: DrinkAlertInsertInput[]) {
+  if (!items.length) return;
+
+  try {
+    await db.insert(notifications).values(
+      items.map((item) => ({
+        userId: item.userId,
+        type: item.type,
+        title: item.title,
+        message: item.message,
+        linkUrl: item.linkUrl,
+        imageUrl: item.imageUrl ?? null,
+        priority: item.priority ?? "normal",
+        metadata: item.metadata ?? {},
+      })),
+    );
+  } catch (error) {
+    console.error("Failed to send bulk drink alerts:", error);
+  }
+}
+
+async function loadWishlistRecipientIds(collectionId: string, excludedUserId?: string | null) {
+  const rows = await db
+    .select({ userId: drinkCollectionWishlists.userId })
+    .from(drinkCollectionWishlists)
+    .where(eq(drinkCollectionWishlists.collectionId, collectionId));
+
+  return [...new Set(
+    rows
+      .map((row) => row.userId)
+      .filter((userId): userId is string => Boolean(userId) && userId !== excludedUserId),
+  )];
+}
+
+async function loadFollowerRecipientIds(creatorUserId: string, excludedUserId?: string | null) {
+  const rows = await db
+    .select({ userId: follows.followerId })
+    .from(follows)
+    .where(eq(follows.followingId, creatorUserId));
+
+  return [...new Set(
+    rows
+      .map((row) => row.userId)
+      .filter((userId): userId is string => Boolean(userId) && userId !== excludedUserId),
+  )];
+}
+
+async function loadActiveMemberRecipientIds(creatorUserId: string, excludedUserId?: string | null) {
+  const now = new Date();
+  const rows = await db
+    .select({
+      userId: creatorMemberships.userId,
+      status: creatorMemberships.status,
+      endsAt: creatorMemberships.endsAt,
+    })
+    .from(creatorMemberships)
+    .where(eq(creatorMemberships.creatorUserId, creatorUserId));
+
+  return [...new Set(
+    rows
+      .filter((row) => (row.status === "active" || row.status === "canceled") && (!row.endsAt || row.endsAt > now))
+      .map((row) => row.userId)
+      .filter((userId): userId is string => Boolean(userId) && userId !== excludedUserId),
+  )];
+}
+
+async function loadRsvpRecipientIds(dropId: string, excludedUserId?: string | null) {
+  const rows = await db
+    .select({ userId: creatorDropRsvps.userId })
+    .from(creatorDropRsvps)
+    .where(eq(creatorDropRsvps.dropId, dropId));
+
+  return [...new Set(
+    rows
+      .map((row) => row.userId)
+      .filter((userId): userId is string => Boolean(userId) && userId !== excludedUserId),
+  )];
+}
+
+async function loadCampaignFollowerRecipientIds(campaignId: string, excludedUserId?: string | null) {
+  const rows = await db
+    .select({ userId: creatorCampaignFollows.userId })
+    .from(creatorCampaignFollows)
+    .where(eq(creatorCampaignFollows.campaignId, campaignId));
+
+  return [...new Set(
+    rows
+      .map((row) => row.userId)
+      .filter((userId): userId is string => Boolean(userId) && userId !== excludedUserId),
+  )];
+}
+
+export async function sendWishlistPromoAlerts(params: {
+  collectionId: string;
+  collectionName: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  promotionId: string;
+  promotionCode: string;
+}) {
+  const recipientIds = await loadWishlistRecipientIds(params.collectionId, params.creatorUserId);
+  if (!recipientIds.length) return;
+
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "a creator";
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.wishlistPromo,
+      title: "A collection on your wishlist is now on sale",
+      message: `"${params.collectionName}" from ${creatorHandle} now has an active promo. Use code ${params.promotionCode} at checkout.`,
+      linkUrl: `/drinks/collections/${params.collectionId}`,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        collectionId: params.collectionId,
+        creatorUserId: params.creatorUserId,
+        promotionId: params.promotionId,
+        promotionCode: params.promotionCode,
+        audience: "wishlist",
+      },
+    })),
+  );
+}
+
+export async function sendWishlistPriceDropAlerts(params: {
+  collectionId: string;
+  collectionName: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  previousPriceCents: number;
+  nextPriceCents: number;
+  currencyCode?: string | null;
+}) {
+  const recipientIds = await loadWishlistRecipientIds(params.collectionId, params.creatorUserId);
+  if (!recipientIds.length) return;
+
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "a creator";
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.wishlistPriceDrop,
+      title: "Price dropped on a collection you saved",
+      message: `"${params.collectionName}" from ${creatorHandle} dropped from ${(params.previousPriceCents / 100).toFixed(2)} to ${(params.nextPriceCents / 100).toFixed(2)} ${params.currencyCode ?? "USD"}.`,
+      linkUrl: `/drinks/collections/${params.collectionId}`,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        collectionId: params.collectionId,
+        creatorUserId: params.creatorUserId,
+        previousPriceCents: params.previousPriceCents,
+        nextPriceCents: params.nextPriceCents,
+        currencyCode: params.currencyCode ?? "USD",
+        audience: "wishlist",
+      },
+    })),
+  );
+}
+
+export async function sendFollowedCreatorCollectionLaunchAlerts(params: {
+  collectionId: string;
+  collectionName: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+}) {
+  const recipientIds = await loadFollowerRecipientIds(params.creatorUserId, params.creatorUserId);
+  if (!recipientIds.length) return;
+
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "A creator";
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.followedCreatorCollection,
+      title: "A creator you follow launched a premium collection",
+      message: `${creatorHandle} just launched "${params.collectionName}".`,
+      linkUrl: `/drinks/collections/${params.collectionId}`,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        collectionId: params.collectionId,
+        creatorUserId: params.creatorUserId,
+        audience: "following",
+      },
+    })),
+  );
+}
+
+export async function sendFollowedCreatorPromoAlerts(params: {
+  collectionId: string;
+  collectionName: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  promotionId: string;
+  promotionCode: string;
+}) {
+  const recipientIds = await loadFollowerRecipientIds(params.creatorUserId, params.creatorUserId);
+  if (!recipientIds.length) return;
+
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "A creator";
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.followedCreatorPromo,
+      title: "A creator you follow started a promo",
+      message: `${creatorHandle} now has a promo on "${params.collectionName}".`,
+      linkUrl: `/drinks/collections/${params.collectionId}`,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        collectionId: params.collectionId,
+        creatorUserId: params.creatorUserId,
+        promotionId: params.promotionId,
+        promotionCode: params.promotionCode,
+        audience: "following",
+      },
+    })),
+  );
+}
+
+export async function sendCreatorDropAlerts(params: {
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  dropId: string;
+  title: string;
+  visibility: "public" | "followers" | "members";
+  scheduledFor: string;
+}) {
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "A creator";
+  const linkUrl = `/drinks/drops`;
+
+  if (params.visibility === "members") {
+    const recipientIds = await loadActiveMemberRecipientIds(params.creatorUserId, params.creatorUserId);
+    if (!recipientIds.length) return;
+
+    await sendBulkDrinkAlerts(
+      recipientIds.map((userId) => ({
+        userId,
+        type: DRINK_ALERT_TYPES.creatorMemberDrop,
+        title: "A creator you support scheduled a member drop",
+        message: `${creatorHandle} scheduled "${params.title}" for ${new Date(params.scheduledFor).toLocaleString()}.`,
+        linkUrl,
+        imageUrl: params.creatorAvatar ?? null,
+        metadata: {
+          creatorUserId: params.creatorUserId,
+          dropId: params.dropId,
+          visibility: params.visibility,
+          scheduledFor: params.scheduledFor,
+          audience: "membership",
+        },
+      })),
+    );
+    return;
+  }
+
+  const recipientIds = params.visibility === "followers"
+    ? await loadFollowerRecipientIds(params.creatorUserId, params.creatorUserId)
+    : await loadFollowerRecipientIds(params.creatorUserId, params.creatorUserId);
+
+  if (!recipientIds.length) return;
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: params.visibility === "followers" ? DRINK_ALERT_TYPES.followedCreatorDrop : DRINK_ALERT_TYPES.publicCreatorDrop,
+      title: params.visibility === "followers" ? "A creator you follow scheduled a drop" : "A creator scheduled a public drop",
+      message: `${creatorHandle} scheduled "${params.title}" for ${new Date(params.scheduledFor).toLocaleString()}.`,
+      linkUrl,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        creatorUserId: params.creatorUserId,
+        dropId: params.dropId,
+        visibility: params.visibility,
+        scheduledFor: params.scheduledFor,
+        audience: params.visibility === "followers" ? "following" : "public_followers",
+      },
+    })),
+  );
+}
+
+export async function sendRsvpedDropLiveAlerts(params: {
+  dropId: string;
+  title: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  recipientIds?: string[];
+}) {
+  const recipientIds = params.recipientIds?.length
+    ? [...new Set(params.recipientIds.filter((userId) => Boolean(userId) && userId !== params.creatorUserId))]
+    : await loadRsvpRecipientIds(params.dropId, params.creatorUserId);
+  if (!recipientIds.length) return;
+
+  const creatorHandle = params.creatorUsername ? `@${params.creatorUsername}` : "A creator";
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.rsvpedDropLive,
+      title: "A drop you RSVP’d for is now live",
+      message: `${creatorHandle}'s "${params.title}" is live now.`,
+      linkUrl: "/drinks/drops",
+      imageUrl: params.creatorAvatar ?? null,
+      priority: "high",
+      metadata: {
+        dropId: params.dropId,
+        creatorUserId: params.creatorUserId,
+        audience: "rsvp",
+        event: "live",
+      },
+    })),
+  );
+}
+
+export async function sendFollowedCampaignUpdateAlerts(params: {
+  campaignId: string;
+  campaignName: string;
+  creatorUserId: string;
+  creatorUsername?: string | null;
+  creatorAvatar?: string | null;
+  title: string;
+  message: string;
+  linkUrl: string;
+  recipientIds?: string[];
+  metadata?: Partial<Pick<
+    NonNullable<typeof notifications.$inferInsert["metadata"]>,
+    "targetType" | "targetId" | "contentVisibility" | "event" | "dropId" | "creatorPostId" | "postType" | "promotionId" | "collectionId" | "scheduledFor"
+  >>;
+}) {
+  const recipientIds = params.recipientIds?.length
+    ? [...new Set(params.recipientIds.filter((userId) => Boolean(userId) && userId !== params.creatorUserId))]
+    : await loadCampaignFollowerRecipientIds(params.campaignId, params.creatorUserId);
+
+  if (!recipientIds.length) return;
+
+  await sendBulkDrinkAlerts(
+    recipientIds.map((userId) => ({
+      userId,
+      type: DRINK_ALERT_TYPES.followedCampaignUpdate,
+      title: params.title,
+      message: params.message,
+      linkUrl: params.linkUrl,
+      imageUrl: params.creatorAvatar ?? null,
+      metadata: {
+        campaignId: params.campaignId,
+        campaignName: params.campaignName,
+        creatorUserId: params.creatorUserId,
+        audience: "campaign_follow",
+        ...(params.metadata ?? {}),
+      },
+    })),
+  );
+}
 
 export async function sendLikeNotification(
   postAuthorId: string,
@@ -129,7 +523,7 @@ export async function sendFollowRequestNotification(
       title: "New Follow Request",
       message: `${requesterName} wants to follow you`,
       imageUrl: requesterAvatar,
-      linkUrl: `/settings`,
+      linkUrl: `/profile/${requesterId}`,
       priority: "normal",
     });
   } catch (error) {
@@ -153,7 +547,7 @@ export async function sendFollowAcceptedNotification(
       title: "Follow Request Accepted",
       message: `${accepterName} accepted your follow request`,
       imageUrl: accepterAvatar,
-      linkUrl: `/@${accepterName}`,
+      linkUrl: `/profile/${accepterId}`,
       priority: "normal",
     });
   } catch (error) {
@@ -177,7 +571,7 @@ export async function sendNewFollowerNotification(
       title: "New Follower",
       message: `${followerName} started following you`,
       imageUrl: followerAvatar,
-      linkUrl: `/@${followerName}`,
+      linkUrl: `/profile/${followerId}`,
       priority: "normal",
     });
   } catch (error) {
@@ -337,23 +731,31 @@ export async function sendDuetNotification(
 }
 
 // Pantry Notifications
+export function pantryExpiringMessage(itemName: string, daysUntilExpiry: number) {
+  return daysUntilExpiry === 0
+    ? `${itemName} expires today!`
+    : `${itemName} expires in ${daysUntilExpiry} day${daysUntilExpiry > 1 ? 's' : ''}`;
+}
+
+export function pantryLowStockMessage(itemName: string, currentQuantity: number) {
+  return `${itemName} is running low (${currentQuantity} left)`;
+}
+
 export async function sendPantryExpiringNotification(
   userId: string,
   itemName: string,
-  daysUntilExpiry: number
+  daysUntilExpiry: number,
+  pantryItemId?: string
 ) {
   try {
-    const message = daysUntilExpiry === 0
-      ? `${itemName} expires today!`
-      : `${itemName} expires in ${daysUntilExpiry} day${daysUntilExpiry > 1 ? 's' : ''}`;
-
     await db.insert(notifications).values({
       userId,
       type: "pantry",
       title: "Item Expiring Soon",
-      message,
+      message: pantryExpiringMessage(itemName, daysUntilExpiry),
       linkUrl: `/pantry`,
       priority: daysUntilExpiry === 0 ? "high" : "normal",
+      ...(pantryItemId ? { metadata: { pantryItemId } } : {}),
     });
   } catch (error) {
     console.error("Failed to send pantry expiring notification:", error);
@@ -363,16 +765,18 @@ export async function sendPantryExpiringNotification(
 export async function sendPantryLowStockNotification(
   userId: string,
   itemName: string,
-  currentQuantity: number
+  currentQuantity: number,
+  pantryItemId?: string
 ) {
   try {
     await db.insert(notifications).values({
       userId,
       type: "pantry",
       title: "Low Stock Alert",
-      message: `${itemName} is running low (${currentQuantity} left)`,
+      message: pantryLowStockMessage(itemName, currentQuantity),
       linkUrl: `/pantry`,
       priority: "normal",
+      ...(pantryItemId ? { metadata: { pantryItemId } } : {}),
     });
   } catch (error) {
     console.error("Failed to send pantry low stock notification:", error);
@@ -563,21 +967,16 @@ export async function sendOrderStatusNotification(
   buyerId: string,
   status: string,
   orderId: string,
-  itemName: string
+  itemName: string,
+  deliveryMethod?: string | null
 ) {
   try {
-    const statusMessages: Record<string, string> = {
-      confirmed: "confirmed",
-      shipped: "has been shipped",
-      delivered: "has been delivered",
-      cancelled: "was cancelled",
-    };
 
     await db.insert(notifications).values({
       userId: buyerId,
       type: "order",
       title: "Order Update",
-      message: `Your order for ${itemName} ${statusMessages[status] || status}`,
+      message: `Your order for ${itemName} ${orderStatusSentence(status, deliveryMethod)}`,
       linkUrl: `/orders/${orderId}`,
       priority: status === "delivered" ? "high" : "normal",
     });

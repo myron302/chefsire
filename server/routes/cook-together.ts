@@ -1,9 +1,14 @@
 // server/routes/cook-together.ts
+import { viewerIdFrom } from "../lib/post-visibility";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { shapeJoinedRow, shapeJoinedRows } from "../lib/shape-joined-row";
 import { eq, desc, and, sql } from "drizzle-orm";
-import { requireAuth } from "../middleware";
+import { optionalAuth, requireAuth } from "../middleware";
+import { recipeVisibleToViewer } from "../lib/recipe-visibility";
+import { resolveSelfUserId } from "../lib/self-scope";
+import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed } from "../lib/member-media-url";
 
 const router = Router();
 
@@ -27,7 +32,7 @@ function generateRoomCode(): string {
  * GET /api/cook-together/active
  * Get currently active sessions
  */
-router.get("/active", async (req, res) => {
+router.get("/active", optionalAuth, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 20;
 
@@ -36,23 +41,24 @@ router.get("/active", async (req, res) => {
         cts.*,
         r.title as "recipe.title",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as participant_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
       LEFT JOIN cook_together_participants ctp ON cts.id = ctp.session_id AND ctp.left_at IS NULL
       WHERE cts.status = 'active'
         AND cts.is_public = true
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
       GROUP BY cts.id, r.id, u.id
       ORDER BY cts.started_at DESC
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching active sessions:", error);
     res.status(500).json({ error: "Failed to fetch active sessions" });
@@ -63,7 +69,7 @@ router.get("/active", async (req, res) => {
  * GET /api/cook-together/scheduled
  * Get upcoming scheduled sessions
  */
-router.get("/scheduled", async (req, res) => {
+router.get("/scheduled", optionalAuth, async (req, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 20;
 
@@ -75,7 +81,7 @@ router.get("/scheduled", async (req, res) => {
         u.id as "host.id",
         u.display_name as "host.displayName",
         u.avatar as "host.avatar",
-        COUNT(ctp.id) as registered_count
+        COUNT(ctp.id)::int as participant_count
       FROM cook_together_sessions cts
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
@@ -83,12 +89,13 @@ router.get("/scheduled", async (req, res) => {
       WHERE cts.status = 'scheduled'
         AND cts.scheduled_for > NOW()
         AND cts.is_public = true
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
       GROUP BY cts.id, r.id, u.id
       ORDER BY cts.scheduled_for ASC
       LIMIT ${limit}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching scheduled sessions:", error);
     res.status(500).json({ error: "Failed to fetch scheduled sessions" });
@@ -99,17 +106,17 @@ router.get("/scheduled", async (req, res) => {
  * GET /api/cook-together/:sessionId
  * Get session details
  */
-router.get("/:sessionId", async (req, res) => {
+router.get("/:sessionId", optionalAuth, async (req, res) => {
   try {
     const { sessionId } = req.params;
 
+    const viewerId = viewerIdFrom(req);
     const session = await db.execute(sql`
       SELECT
         cts.*,
         r.title as "recipe.title",
-        r.description as "recipe.description",
         r.image_url as "recipe.imageUrl",
-        r.prep_time as "recipe.prepTime",
+        r.cook_time as "recipe.cookTime", -- recipes has no prep_time; asking for it made this route answer 500 every time
         r.ingredients as "recipe.ingredients",
         r.instructions as "recipe.instructions",
         u.id as "host.id",
@@ -119,8 +126,11 @@ router.get("/:sessionId", async (req, res) => {
       JOIN recipes r ON cts.recipe_id = r.id
       JOIN users u ON cts.host_user_id = u.id
       WHERE cts.id = ${sessionId}
+        AND (cts.is_public = true OR ${viewerId !== null})
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerId)}
     `);
 
+    // A session whose recipe the viewer cannot read is indistinguishable from a missing one.
     if (session.rows.length === 0) {
       return res.status(404).json({ error: "Session not found" });
     }
@@ -139,8 +149,8 @@ router.get("/:sessionId", async (req, res) => {
     `);
 
     res.json({
-      session: session.rows[0],
-      participants: participants.rows,
+      session: shapeJoinedRow(session.rows[0] as Record<string, unknown>),
+      participants: shapeJoinedRows(participants.rows as Record<string, unknown>[]),
     });
   } catch (error: any) {
     console.error("Error fetching session:", error);
@@ -154,7 +164,7 @@ router.get("/:sessionId", async (req, res) => {
  */
 router.post("/create", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     if (!userId) {
       return res.status(401).json({ error: "Unauthorized" });
     }
@@ -172,7 +182,7 @@ router.post("/create", requireAuth, async (req, res) => {
 
     // Check if recipe exists
     const recipe = await db.execute(sql`
-      SELECT id FROM recipes WHERE id = ${data.recipeId}
+      SELECT id FROM recipes WHERE id = ${data.recipeId} AND ${recipeVisibleToViewer(sql`recipes.id`, viewerIdFrom(req))}
     `);
 
     if (recipe.rows.length === 0) {
@@ -218,11 +228,12 @@ router.post("/create", requireAuth, async (req, res) => {
     `);
 
     const session = result.rows[0];
+    const sessionId = String(session.id); // a database row's value, never SQL (raw-sql-catalog)
 
     // Auto-join host as participant
     await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
-      VALUES (${session.id}, ${userId})
+      VALUES (${sessionId}, ${userId})
     `);
 
     res.json({ session });
@@ -241,10 +252,11 @@ router.post("/create", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/join", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
-    // Check session status and capacity
+    // Check session status and capacity. Access to the session's recipe is part of the lookup itself, so a user who cannot (or no longer
+    // can) read the recipe gets the same 404 as a missing session before anything else is read or written.
     const session = await db.execute(sql`
       SELECT
         cts.*,
@@ -252,6 +264,7 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
       FROM cook_together_sessions cts
       LEFT JOIN cook_together_participants ctp ON cts.id = ctp.session_id AND ctp.left_at IS NULL
       WHERE cts.id = ${sessionId}
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, viewerIdFrom(req))}
       GROUP BY cts.id
     `);
 
@@ -283,8 +296,17 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
       return res.json({ message: "Already in session", participant: existing.rows[0] });
     }
 
+    // Leaving keeps the participant row (left_at set), and (session_id, user_id) is unique, so a returning member reactivates that row
+    // instead of inserting a second one, which would violate the unique index and answer 500.
+    const rejoined = await db.execute(sql`
+      UPDATE cook_together_participants
+      SET left_at = NULL, joined_at = NOW()
+      WHERE session_id = ${sessionId} AND user_id = ${userId} AND left_at IS NOT NULL
+      RETURNING *
+    `);
+
     // Join session
-    const result = await db.execute(sql`
+    const result = rejoined.rows.length > 0 ? rejoined : await db.execute(sql`
       INSERT INTO cook_together_participants (session_id, user_id)
       VALUES (${sessionId}, ${userId})
       RETURNING *
@@ -312,7 +334,7 @@ router.post("/:sessionId/join", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/leave", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     await db.execute(sql`
@@ -334,12 +356,13 @@ router.post("/:sessionId/leave", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/complete", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({
-      recordingUrl: z.string().url().optional(),
-      thumbnailUrl: z.string().url().optional(),
+      // ChefSire uploads only (lib/member-media-url), as every other member media field.
+      recordingUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
+      thumbnailUrl: z.string().max(2048).refine((value) => memberMediaUrlAllowed(value), { message: MEMBER_MEDIA_URL_MESSAGE }).optional(),
     });
 
     const data = schema.parse(req.body);
@@ -387,7 +410,7 @@ router.post("/:sessionId/complete", requireAuth, async (req, res) => {
  */
 router.post("/:sessionId/rate", requireAuth, async (req, res) => {
   try {
-    const userId = (req as any).user?.id;
+    const userId = req.user!.id;
     const { sessionId } = req.params;
 
     const schema = z.object({
@@ -397,11 +420,15 @@ router.post("/:sessionId/rate", requireAuth, async (req, res) => {
 
     const data = schema.parse(req.body);
 
-    await db.execute(sql`
+    // Scoped to the caller's own participant row. A caller with none (a stranger, or the host, who has no participant
+    // row) used to be told `success` with nothing stored, so the client thanked them for a rating that does not exist.
+    const rated = await db.execute(sql`
       UPDATE cook_together_participants
       SET rating = ${data.rating}, feedback = ${data.feedback || null}
       WHERE session_id = ${sessionId} AND user_id = ${userId}
+      RETURNING id
     `);
+    if (rated.rows.length === 0) return res.status(404).json({ error: "Not a participant of this session" });
 
     res.json({ success: true });
   } catch (error: any) {
@@ -415,11 +442,12 @@ router.post("/:sessionId/rate", requireAuth, async (req, res) => {
 
 /**
  * GET /api/cook-together/user/:userId/history
- * Get user's session history
+ * Get the signed-in user's session history (`:userId` must be the actor or "me")
  */
-router.get("/user/:userId/history", async (req, res) => {
+router.get("/user/:userId/history", requireAuth, async (req, res) => {
   try {
-    const { userId } = req.params;
+    const userId = resolveSelfUserId(req, res, req.params.userId, { error: "Forbidden" });
+    if (!userId) return;
     const limit = parseInt(req.query.limit as string) || 20;
     const offset = parseInt(req.query.offset as string) || 0;
 
@@ -438,12 +466,13 @@ router.get("/user/:userId/history", async (req, res) => {
       JOIN users u ON cts.host_user_id = u.id
       JOIN cook_together_participants ctp ON cts.id = ctp.session_id
       WHERE ctp.user_id = ${userId}
+        AND ${recipeVisibleToViewer(sql`cts.recipe_id`, userId)}
       ORDER BY ctp.joined_at DESC
       LIMIT ${limit}
       OFFSET ${offset}
     `);
 
-    res.json({ sessions: sessions.rows });
+    res.json({ sessions: shapeJoinedRows(sessions.rows as Record<string, unknown>[]) });
   } catch (error: any) {
     console.error("Error fetching user session history:", error);
     res.status(500).json({ error: "Failed to fetch session history" });

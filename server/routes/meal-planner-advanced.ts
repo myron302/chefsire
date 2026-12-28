@@ -1,4 +1,4 @@
-import express, { type Request, type Response, type NextFunction } from "express";
+import express, { type Request, type Response } from "express";
 import { db } from "../db/index.js";
 import { eq, and, desc, sql, gte, lte, isNull, asc } from "drizzle-orm";
 import {
@@ -21,210 +21,57 @@ import {
   bodyMetrics,
   mealFavorites,
   waterLogs,
-  mealPlanEntries,
 } from "../../shared/schema.js";
+import { z } from "zod";
 import { requireAuth } from "../middleware";
+import { recipeVisibleToViewer } from "../lib/recipe-visibility.js";
+import {
+  familyMealProfilePatchSchema,
+  groceryListItemPatchSchema,
+  toFamilyMealProfilePatch,
+  toGroceryListItemPatch,
+} from "../../shared/planner-remix-mutations.js";
+import { advancedMealPlanningSchemaInit, ensureAdvancedMealPlanningSchema } from "./meal-planner-advanced/schema.js";
+import { initGuard } from "../lib/retryable-init.js";
+import {
+  calculateBudgetSummary,
+  calculateSavingsReport,
+  groupItemsByCategoryAndSort,
+  leftoverSuggestions,
+  mapMealHistory,
+  toIsoDateString,
+  toSingleOrAnd,
+} from "./meal-planner-advanced/utils.js";
+import {
+  calculateUpdatedStreak,
+  filterExpiringLeftovers,
+  serializeStreak,
+  serializeWaterLog,
+} from "./meal-planner-advanced/feature-helpers.js";
+import {
+  hasDefinedQueryValue,
+  parseBodyBoolean,
+  parseBodyMetricInput,
+  parseClampedNumber,
+  parseDate,
+  parseDayStartDate,
+  parseMinimumNumber,
+  parseNumber,
+  parseOptionalDate,
+  parseQueryBoolean,
+  parseString,
+  parseTrimmedString,
+} from "./meal-planner-advanced/parsers.js";
 
 const router = express.Router();
 
-// ============================================================
-// Schema safety: ensure advanced meal planning tables/columns exist
-// This keeps production DBs compatible even if a migration was missed.
-// ============================================================
-
-let _advancedMealPlanningSchemaReady: Promise<void> | null = null;
-
-async function ensureAdvancedMealPlanningSchema() {
-  if (_advancedMealPlanningSchemaReady) return _advancedMealPlanningSchemaReady;
-
-  _advancedMealPlanningSchemaReady = (async () => {
-    if (!db) {
-      throw new Error("Database is not configured (missing DATABASE_URL).");
-    }
-
-    // gen_random_uuid() is provided by pgcrypto
-    await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pgcrypto;`);
-
-    // ---- Create tables if missing (id defaults match shared/schema) ----
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS meal_recommendations (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        recipe_id VARCHAR REFERENCES recipes(id),
-        blueprint_id VARCHAR REFERENCES meal_plan_blueprints(id),
-        recommendation_type TEXT NOT NULL,
-        target_date TIMESTAMP,
-        meal_type TEXT,
-        score DECIMAL(3, 2) NOT NULL,
-        reason TEXT NOT NULL,
-        metadata JSONB DEFAULT '{}'::jsonb,
-        accepted BOOLEAN DEFAULT false,
-        dismissed BOOLEAN DEFAULT false,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS meal_recommendations_user_idx ON meal_recommendations(user_id);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS meal_recommendations_date_idx ON meal_recommendations(target_date);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS meal_recommendations_score_idx ON meal_recommendations(score);`);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS meal_prep_schedules (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        meal_plan_id VARCHAR REFERENCES meal_plans(id),
-        prep_day TEXT NOT NULL,
-        prep_time TEXT,
-        batch_recipes JSONB DEFAULT '[]'::jsonb,
-        shopping_day TEXT,
-        notes TEXT,
-        is_running_low BOOLEAN DEFAULT false,
-        reminder_enabled BOOLEAN DEFAULT true,
-        reminder_time TEXT,
-        completed BOOLEAN DEFAULT false,
-        completed_at TIMESTAMP,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS meal_prep_schedules_user_idx ON meal_prep_schedules(user_id);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS meal_prep_schedules_prep_day_idx ON meal_prep_schedules(prep_day);`);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS leftovers (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        recipe_id VARCHAR REFERENCES recipes(id),
-        recipe_name TEXT NOT NULL,
-        quantity TEXT,
-        stored_date TIMESTAMP NOT NULL,
-        expiry_date TIMESTAMP,
-        storage_location TEXT,
-        notes TEXT,
-        is_running_low BOOLEAN DEFAULT false,
-        consumed BOOLEAN DEFAULT false,
-        consumed_at TIMESTAMP,
-        wasted BOOLEAN DEFAULT false,
-        repurposed_into VARCHAR REFERENCES recipes(id),
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS leftovers_user_idx ON leftovers(user_id);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS leftovers_expiry_idx ON leftovers(expiry_date);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS leftovers_consumed_idx ON leftovers(consumed);`);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS grocery_list_items (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        meal_plan_id VARCHAR REFERENCES meal_plans(id),
-        list_name TEXT DEFAULT 'My Grocery List',
-        ingredient_name TEXT NOT NULL,
-        quantity TEXT,
-        unit TEXT,
-        category TEXT,
-        location TEXT,
-        estimated_price DECIMAL(8, 2),
-        actual_price DECIMAL(8, 2),
-        store TEXT,
-        aisle TEXT,
-        priority TEXT DEFAULT 'normal',
-        is_pantry_item BOOLEAN DEFAULT false,
-        is_running_low BOOLEAN DEFAULT false,
-        purchased BOOLEAN DEFAULT false,
-        purchased_at TIMESTAMP,
-        notes TEXT,
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS grocery_list_items_user_idx ON grocery_list_items(user_id);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS grocery_list_items_category_idx ON grocery_list_items(category);`);
-    await db.execute(sql`CREATE INDEX IF NOT EXISTS grocery_list_items_purchased_idx ON grocery_list_items(purchased);`);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS meal_streaks (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        current_streak INTEGER NOT NULL DEFAULT 0,
-        longest_streak INTEGER NOT NULL DEFAULT 0,
-        last_logged_date DATE,
-        updated_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS body_metrics (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        date DATE NOT NULL,
-        weight_lbs DECIMAL(8, 2) NOT NULL,
-        body_fat_pct DECIMAL(5, 2),
-        waist_in DECIMAL(6, 2),
-        hip_in DECIMAL(6, 2),
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS meal_favorites (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        meal_name TEXT NOT NULL,
-        calories INTEGER,
-        protein INTEGER,
-        carbs INTEGER,
-        fat INTEGER,
-        fiber INTEGER,
-        is_favorite BOOLEAN DEFAULT false,
-        times_logged INTEGER DEFAULT 0,
-        last_used TIMESTAMP
-      );
-    `);
-
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS water_logs (
-        id VARCHAR PRIMARY KEY DEFAULT gen_random_uuid(),
-        user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        date DATE NOT NULL,
-        glasses_logged INTEGER NOT NULL DEFAULT 0,
-        daily_target INTEGER NOT NULL DEFAULT 8,
-        updated_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS water_logs_user_date_uidx ON water_logs(user_id, date);`);
-    await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS meal_streaks_user_uidx ON meal_streaks(user_id);`);
-    await db.execute(sql`ALTER TABLE meal_plan_entries ADD COLUMN IF NOT EXISTS source VARCHAR(50);`);
-
-    // ---- Patch older deployments that created these tables without newer columns ----
-    await db.execute(sql`ALTER TABLE meal_prep_schedules ADD COLUMN IF NOT EXISTS is_running_low BOOLEAN DEFAULT false;`);
-    await db.execute(sql`ALTER TABLE leftovers ADD COLUMN IF NOT EXISTS is_running_low BOOLEAN DEFAULT false;`);
-    await db.execute(sql`ALTER TABLE grocery_list_items ADD COLUMN IF NOT EXISTS location TEXT;`);
-    await db.execute(sql`ALTER TABLE grocery_list_items ADD COLUMN IF NOT EXISTS is_running_low BOOLEAN DEFAULT false;`);
-
-    // Backfill nulls for safety (older rows)
-    await db.execute(sql`UPDATE meal_prep_schedules SET is_running_low = false WHERE is_running_low IS NULL;`);
-    await db.execute(sql`UPDATE leftovers SET is_running_low = false WHERE is_running_low IS NULL;`);
-    await db.execute(sql`UPDATE grocery_list_items SET is_running_low = false WHERE is_running_low IS NULL;`);
-  })();
-
-  return _advancedMealPlanningSchemaReady;
-}
-
-router.use(async (_req: Request, res: Response, next: NextFunction) => {
-  try {
-    await ensureAdvancedMealPlanningSchema();
-    next();
-  } catch (e: any) {
-    console.error("[meal-planner-advanced] Schema ensure failed:", e);
-    res.status(500).json({
-      message: "Meal planner database schema is not ready",
-      details: String(e?.message || e),
-    });
-  }
-});
+// Mounted at /meal-planner, so this only guards that prefix. A failed attempt is retried after a bounded backoff (it is not cached
+// for the life of the process) and the response never carries driver detail: the previous handler returned `details: e.message`,
+// which put database host names, SQL and driver text in the body of a public, unauthenticated-reachable response.
+router.use(initGuard(advancedMealPlanningSchemaInit, {
+  message: "Meal planner database schema is not ready",
+  code: "meal_planner_advanced_unavailable",
+}));
 
 // ============================================================
 // AI-POWERED MEAL RECOMMENDATIONS
@@ -269,10 +116,13 @@ router.post("/meal-recommendations/generate", requireAuth, async (req: Request, 
       .select()
       .from(recipes)
       .where(
-        sql`
+        and(
+          sql`
           ${recipes.calories} BETWEEN ${Math.max(0, calorieGoal / 4 - 200)}
           AND ${calorieGoal / 4 + 200}
-        `
+        `,
+          recipeVisibleToViewer(sql`${recipes.id}`, userId),
+        )
       )
       .limit(10);
 
@@ -290,7 +140,7 @@ router.post("/meal-recommendations/generate", requireAuth, async (req: Request, 
           userId,
           recipeId: recipe.id,
           recommendationType: "nutritional_balance",
-          targetDate: targetDate ? new Date(targetDate) : null,
+          targetDate: parseOptionalDate(targetDate),
           mealType,
           score: score.toFixed(2),
           reason,
@@ -323,17 +173,20 @@ router.get("/meal-recommendations", requireAuth, async (req: Request, res: Respo
     const whereConditions = [eq(mealRecommendations.userId, userId)];
 
     if (date) {
-      whereConditions.push(eq(mealRecommendations.targetDate, new Date(date as string)));
+      whereConditions.push(eq(mealRecommendations.targetDate, parseDate(date)));
     }
     if (mealType) {
       whereConditions.push(eq(mealRecommendations.mealType, mealType as string));
     }
-    if (accepted !== undefined) {
-      whereConditions.push(eq(mealRecommendations.accepted, accepted === "true"));
+    if (hasDefinedQueryValue(accepted)) {
+      whereConditions.push(eq(mealRecommendations.accepted, parseQueryBoolean(accepted)));
     }
-    if (dismissed !== undefined) {
-      whereConditions.push(eq(mealRecommendations.dismissed, dismissed === "true"));
+    if (hasDefinedQueryValue(dismissed)) {
+      whereConditions.push(eq(mealRecommendations.dismissed, parseQueryBoolean(dismissed)));
     }
+
+    // A stored recommendation never keeps a recipe readable once the user can no longer see it.
+    whereConditions.push(sql`(${mealRecommendations.recipeId} IS NULL OR ${recipeVisibleToViewer(sql`${mealRecommendations.recipeId}`, userId)})`);
 
     const recommendations = await db
       .select({
@@ -364,6 +217,9 @@ router.patch("/meal-recommendations/:id/accept", requireAuth, async (req: Reques
       .set({ accepted: true })
       .where(and(eq(mealRecommendations.id, id), eq(mealRecommendations.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Recommendation not found" });
 
     res.json({ recommendation: updated });
   } catch (error) {
@@ -383,6 +239,9 @@ router.patch("/meal-recommendations/:id/dismiss", requireAuth, async (req: Reque
       .set({ dismissed: true })
       .where(and(eq(mealRecommendations.id, id), eq(mealRecommendations.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Recommendation not found" });
 
     res.json({ recommendation: updated });
   } catch (error) {
@@ -447,8 +306,8 @@ router.get("/prep-schedules", requireAuth, async (req: Request, res: Response) =
     if (mealPlanId) {
       whereConditions.push(eq(mealPrepSchedules.mealPlanId, mealPlanId as string));
     }
-    if (completed !== undefined) {
-      whereConditions.push(eq(mealPrepSchedules.completed, completed === "true"));
+    if (hasDefinedQueryValue(completed)) {
+      whereConditions.push(eq(mealPrepSchedules.completed, parseQueryBoolean(completed)));
     }
 
     const schedules = await db
@@ -478,6 +337,9 @@ router.patch("/prep-schedules/:id/complete", requireAuth, async (req: Request, r
       })
       .where(and(eq(mealPrepSchedules.id, id), eq(mealPrepSchedules.userId, userId)))
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Prep schedule not found" });
 
     res.json({ schedule: updated });
   } catch (error) {
@@ -515,8 +377,8 @@ router.post("/leftovers", requireAuth, async (req: Request, res: Response) => {
         recipeId,
         recipeName,
         quantity,
-        storedDate: new Date(storedDate),
-        expiryDate: expiryDate ? new Date(expiryDate) : null,
+        storedDate: parseDate(storedDate),
+        expiryDate: parseOptionalDate(expiryDate),
         storageLocation,
         notes,
       })
@@ -538,7 +400,7 @@ router.get("/leftovers", requireAuth, async (req: Request, res: Response) => {
     const conditions = [eq(leftovers.userId, userId)];
     if (consumed === "false") conditions.push(eq(leftovers.consumed, false));
 
-    const whereClause = conditions.length === 1 ? conditions[0] : and(...conditions);
+    const whereClause = toSingleOrAnd(conditions);
 
     const allLeftovers = await db
       .select()
@@ -546,16 +408,7 @@ router.get("/leftovers", requireAuth, async (req: Request, res: Response) => {
       .where(whereClause)
       .orderBy(leftovers.expiryDate);
 
-    // Filter for expiring soon (within 2 days)
-    let result = allLeftovers;
-    if (expiringSoon === "true") {
-      const twoDaysFromNow = new Date();
-      twoDaysFromNow.setDate(twoDaysFromNow.getDate() + 2);
-
-      result = allLeftovers.filter(l =>
-        l.expiryDate && new Date(l.expiryDate) <= twoDaysFromNow && !l.consumed
-      );
-    }
+    const result = filterExpiringLeftovers(allLeftovers, expiringSoon);
 
     res.json({ leftovers: result });
   } catch (error) {
@@ -585,13 +438,7 @@ router.get("/leftovers/:id/suggestions", requireAuth, async (req: Request, res: 
     }
 
     // Simple suggestion logic - in production, use AI
-    const suggestions = [
-      { idea: "Add to a stir-fry", difficulty: "easy" },
-      { idea: "Make a soup or stew", difficulty: "easy" },
-      { idea: "Create a casserole", difficulty: "medium" },
-      { idea: "Use in a wrap or sandwich", difficulty: "easy" },
-      { idea: "Top a salad", difficulty: "easy" },
-    ];
+    const suggestions = leftoverSuggestions;
 
     res.json({ leftover, suggestions });
   } catch (error) {
@@ -622,6 +469,9 @@ router.patch("/leftovers/:id/consume", requireAuth, async (req: Request, res: Re
         )
       )
       .returning();
+    // Owner-scoped UPDATE: no row means not found, or not this member's. Answered 404 rather than 200 with nothing in it, which the
+    // page read as success (write-path sweep M2).
+    if (!updated) return res.status(404).json({ message: "Leftover not found" });
 
     res.json({ leftover: updated });
   } catch (error) {
@@ -693,7 +543,7 @@ router.get("/grocery-list", requireAuth, async (req: Request, res: Response) => 
     if (purchased === "false") conditions.push(eq(groceryListItems.purchased, false));
     if (mealPlanId) conditions.push(eq(groceryListItems.mealPlanId, mealPlanId as string));
 
-    const whereClause = conditions.length === 1 ? conditions[0] : and(...conditions);
+    const whereClause = toSingleOrAnd(conditions);
 
     const items = await db
       .select()
@@ -702,20 +552,11 @@ router.get("/grocery-list", requireAuth, async (req: Request, res: Response) => 
       .orderBy(groceryListItems.category, groceryListItems.aisle);
 
     // Calculate budget summary
-    const totalEstimated = items.reduce((sum, item) =>
-      sum + Number(item.estimatedPrice || 0), 0
-    );
-    const totalActual = items.reduce((sum, item) =>
-      sum + Number(item.actualPrice || 0), 0
-    );
+    const budget = calculateBudgetSummary(items);
 
     res.json({
       items,
-      budget: {
-        estimated: totalEstimated,
-        actual: totalActual,
-        difference: totalActual - totalEstimated,
-      }
+      budget,
     });
   } catch (error) {
     console.error("Error fetching grocery list:", error);
@@ -740,35 +581,7 @@ router.get("/grocery-list/optimized", requireAuth, async (req: Request, res: Res
       )
       .orderBy(groceryListItems.aisle, groceryListItems.category);
 
-    // Group by category and aisle
-    const grouped = items.reduce((acc, item) => {
-      const key = item.category || "Other";
-      if (!acc[key]) acc[key] = [];
-      acc[key].push(item);
-      return acc;
-    }, {} as Record<string, typeof items>);
-
-    // Standard store layout order
-    const storeLayoutOrder = [
-      "produce",
-      "bakery",
-      "meat",
-      "seafood",
-      "dairy",
-      "frozen",
-      "pantry",
-      "snacks",
-      "beverages",
-      "household",
-      "other"
-    ];
-
-    // Sort groups by store layout order
-    const sortedGroups = Object.entries(grouped).sort(([a], [b]) => {
-      const aIndex = storeLayoutOrder.indexOf(a.toLowerCase());
-      const bIndex = storeLayoutOrder.indexOf(b.toLowerCase());
-      return (aIndex === -1 ? 999 : aIndex) - (bIndex === -1 ? 999 : bIndex);
-    });
+    const sortedGroups = groupItemsByCategoryAndSort(items);
 
     res.json({ grouped: sortedGroups });
   } catch (error) {
@@ -778,20 +591,21 @@ router.get("/grocery-list/optimized", requireAuth, async (req: Request, res: Res
 });
 
 // Update grocery item (mark purchased, update price, etc)
+//
+// The body is parsed as a whole against a `.strict()` contract rather than cherry-picked from, so a
+// payload naming a column outside that contract -- `userId`, `id`, `mealPlanId`, `createdAt`,
+// `purchasedAt` -- is refused entirely and nothing is written. `purchasedAt` is the server's own
+// value, derived from the validated `purchased` flag.
 router.patch("/grocery-list/:id", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const { id } = req.params;
-    const updates = req.body;
-
-    // If marking as purchased, set purchasedAt
-    if (updates.purchased === true) {
-      updates.purchasedAt = new Date();
-    }
+    const parsed = groceryListItemPatchSchema.parse(req.body ?? {});
+    const patch = toGroceryListItemPatch(parsed, new Date());
 
     const [updated] = await db
       .update(groceryListItems)
-      .set(updates)
+      .set(patch)
       .where(
         and(
           eq(groceryListItems.id, id),
@@ -800,8 +614,15 @@ router.patch("/grocery-list/:id", requireAuth, async (req: Request, res: Respons
       )
       .returning();
 
+    if (!updated) {
+      return res.status(404).json({ message: "Grocery item not found" });
+    }
+
     res.json({ item: updated });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.issues[0]?.message, errors: error.issues });
+    }
     console.error("Error updating grocery item:", error);
     res.status(500).json({ message: "Failed to update item" });
   }
@@ -839,14 +660,17 @@ router.post("/grocery-list/from-pantry", requireAuth, async (req: Request, res: 
     const userId = req.user!.id;
     const { threshold = 1 } = req.body;
 
-    // Get pantry items that are running low or below threshold
+    // The caller's own pantry items that are running low or below threshold. The OR is parenthesised on purpose: drizzle's `and()`
+    // does not wrap its parts, so without them this read `(user_id = caller AND quantity <= threshold) OR is_running_low`, which
+    // copied EVERY member's running-low items into the caller's list and answered them (2026-12-27, `…KhTBPn`;
+    // grocery-from-pantry-privacy.postgres.test.ts).
     const lowPantryItems = await db
       .select()
       .from(pantryItems)
       .where(
         and(
           eq(pantryItems.userId, userId),
-          sql`${pantryItems.quantity} <= ${threshold} OR ${pantryItems.isRunningLow} = true`
+          sql`(${pantryItems.quantity} <= ${threshold} OR ${pantryItems.isRunningLow} = true)`
         )
       );
 
@@ -895,7 +719,24 @@ router.post("/grocery-list/from-pantry", requireAuth, async (req: Request, res: 
 // ============================================================
 
 // Create family meal profile
+/**
+ * Paused (GPT, #1967, 2026-12-26 21:38 UTC). The create took any `familyMemberId` without checking whose it was, and the list below joined
+ * `family_members` on that id, so a member could have read another member's family member (name, date of birth, notes). It also cannot
+ * succeed as written: it sends four properties `family_meal_profiles` does not have (GPT's read-only read of production confirms they are
+ * not columns) and never sets its NOT NULL `name`, so every call was a 500. No client calls it. GPT's aggregate read found 0 profiles and
+ * 0 cross-owner links in production. It answers 503 and writes nothing; the handler below is kept, with an owner check, so that resuming
+ * is a deliberate change.
+ */
+export const FAMILY_MEAL_PROFILE_CREATE_PAUSED = "FAMILY_MEAL_PROFILE_CREATE_PAUSED";
+const familyMealProfileCreatePaused = true;
+
 router.post("/family-profiles", requireAuth, async (req: Request, res: Response) => {
+  if (familyMealProfileCreatePaused) {
+    return res.status(503).json({
+      code: FAMILY_MEAL_PROFILE_CREATE_PAUSED,
+      message: "Creating family meal profiles is paused. Nothing was saved.",
+    });
+  }
   try {
     const userId = req.user!.id;
     const {
@@ -909,6 +750,12 @@ router.post("/family-profiles", requireAuth, async (req: Request, res: Response)
 
     if (!familyMemberId) {
       return res.status(400).json({ message: "Family member ID is required" });
+    }
+    // Only the caller's own family member; a missing one and another member's answer the same.
+    const [ownMember] = await db.select({ id: familyMembers.id }).from(familyMembers)
+      .where(and(eq(familyMembers.id, String(familyMemberId)), eq(familyMembers.userId, userId))).limit(1);
+    if (!ownMember) {
+      return res.status(404).json({ message: "Family member not found" });
     }
 
     const [profile] = await db
@@ -943,9 +790,11 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
         familyMember: familyMembers,
       })
       .from(familyMealProfiles)
+      // Only ever the caller's own family member: a profile that points at anyone else's (none can be made now, but a row may predate
+      // the pause) lists with `familyMember: null` and `familyMemberId: null`, and discloses nothing, not even the other id.
       .leftJoin(
         familyMembers,
-        eq(familyMealProfiles.familyMemberId, familyMembers.id)
+        and(eq(familyMealProfiles.familyMemberId, familyMembers.id), eq(familyMembers.userId, userId))
       )
       .where(
         and(
@@ -954,7 +803,10 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
         )
       );
 
-    res.json({ profiles });
+    // A link that did not pass the owner-bound join is not answered (GPT on #1969): the stored row is unchanged.
+    res.json({
+      profiles: profiles.map((row) => (row.familyMember ? row : { ...row, profile: { ...row.profile, familyMemberId: null } })),
+    });
   } catch (error) {
     console.error("Error fetching family profiles:", error);
     res.status(500).json({ message: "Failed to fetch family profiles" });
@@ -962,15 +814,20 @@ router.get("/family-profiles", requireAuth, async (req: Request, res: Response) 
 });
 
 // Update family meal profile
+//
+// Same shape as the grocery patch above: a `.strict()` contract covering the profile's own editable
+// fields, so ownership (`userId`), identity (`id`), the `familyMemberId` this profile describes, and
+// `createdAt` cannot be written by a caller.
 router.patch("/family-profiles/:id", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const { id } = req.params;
-    const updates = req.body;
+    const parsed = familyMealProfilePatchSchema.parse(req.body ?? {});
+    const patch = toFamilyMealProfilePatch(parsed);
 
     const [updated] = await db
       .update(familyMealProfiles)
-      .set(updates)
+      .set(patch)
       .where(
         and(
           eq(familyMealProfiles.id, id),
@@ -979,8 +836,15 @@ router.patch("/family-profiles/:id", requireAuth, async (req: Request, res: Resp
       )
       .returning();
 
+    if (!updated) {
+      return res.status(404).json({ message: "Family profile not found" });
+    }
+
     res.json({ profile: updated });
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.issues[0]?.message, errors: error.issues });
+    }
     console.error("Error updating family profile:", error);
     res.status(500).json({ message: "Failed to update family profile" });
   }
@@ -998,68 +862,18 @@ router.get("/grocery-list/savings-report", requireAuth, async (req: Request, res
 
     // Get all grocery list items within date range
     const conditions = [eq(groceryListItems.userId, userId)];
-    if (startDate) conditions.push(gte(groceryListItems.createdAt, new Date(startDate as string)));
-    if (endDate) conditions.push(lte(groceryListItems.createdAt, new Date(endDate as string)));
+    if (startDate) conditions.push(gte(groceryListItems.createdAt, parseDate(startDate)));
+    if (endDate) conditions.push(lte(groceryListItems.createdAt, parseDate(endDate)));
 
-    const whereClause = conditions.length === 1 ? conditions[0] : and(...conditions);
+    const whereClause = toSingleOrAnd(conditions);
 
     const items = await db
       .select()
       .from(groceryListItems)
       .where(whereClause);
 
-    // Calculate savings metrics
-    const totalEstimated = items.reduce((sum, item) =>
-      sum + Number(item.estimatedPrice || 0), 0
-    );
-    const totalActual = items.reduce((sum, item) =>
-      sum + Number(item.actualPrice || 0), 0
-    );
-    const totalSaved = totalEstimated - totalActual;
-    const savingsRate = totalEstimated > 0
-      ? ((totalSaved / totalEstimated) * 100).toFixed(1)
-      : "0.0";
-
-    // Calculate pantry item savings (items already owned)
-    const pantryItems = items.filter(item => item.isPantryItem);
-    const pantrySavings = pantryItems.reduce((sum, item) =>
-      sum + Number(item.estimatedPrice || 0), 0
-    );
-
-    // Get most saved categories
-    const categoryStats = items.reduce((acc, item) => {
-      const category = item.category || "Other";
-      if (!acc[category]) {
-        acc[category] = {
-          estimated: 0,
-          actual: 0,
-          saved: 0,
-          count: 0
-        };
-      }
-      acc[category].estimated += Number(item.estimatedPrice || 0);
-      acc[category].actual += Number(item.actualPrice || 0);
-      acc[category].saved += Number(item.estimatedPrice || 0) - Number(item.actualPrice || 0);
-      acc[category].count++;
-      return acc;
-    }, {} as Record<string, { estimated: number; actual: number; saved: number; count: number }>);
-
-    const topSavingCategories = Object.entries(categoryStats)
-      .map(([category, stats]) => ({ category, ...(stats as { estimated: number; actual: number; saved: number; count: number }) }))
-      .sort((a, b) => b.saved - a.saved)
-      .slice(0, 5);
-
-    res.json({
-      summary: {
-        totalEstimated,
-        totalActual,
-        totalSaved,
-        savingsRate: Number(savingsRate),
-        pantrySavings,
-        itemsCount: items.length,
-      },
-      topSavingCategories,
-    });
+    const report = calculateSavingsReport(items);
+    res.json(report);
   } catch (error) {
     console.error("Error generating savings report:", error);
     res.status(500).json({ message: "Failed to generate report" });
@@ -1238,11 +1052,7 @@ router.get("/streak", requireAuth, async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const [streak] = await db.select().from(mealStreaks).where(eq(mealStreaks.userId, userId)).limit(1);
 
-    res.json({
-      currentStreak: streak?.currentStreak || 0,
-      longestStreak: streak?.longestStreak || 0,
-      lastLoggedDate: streak?.lastLoggedDate || null,
-    });
+    res.json(serializeStreak(streak));
   } catch (error) {
     console.error("Error fetching streak:", error);
     res.status(500).json({ message: "Failed to fetch streak" });
@@ -1252,33 +1062,20 @@ router.get("/streak", requireAuth, async (req: Request, res: Response) => {
 router.post("/streak/log", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const dateRaw = String(req.body?.date || "");
-    const date = new Date(dateRaw);
-    if (!dateRaw || Number.isNaN(date.getTime())) {
+    const date = parseDayStartDate(req.body?.date);
+    if (!date) {
       return res.status(400).json({ message: "Invalid date" });
     }
-    date.setHours(0,0,0,0);
 
     const [existing] = await db.select().from(mealStreaks).where(eq(mealStreaks.userId, userId)).limit(1);
 
-    let currentStreak = 1;
-    let longestStreak = 1;
+    const { currentStreak, longestStreak } = calculateUpdatedStreak(existing, date);
 
     if (existing) {
-      const last = existing.lastLoggedDate ? new Date(existing.lastLoggedDate) : null;
-      if (last) {
-        last.setHours(0,0,0,0);
-        const diff = Math.round((date.getTime() - last.getTime()) / (1000*60*60*24));
-        if (diff === 0) currentStreak = existing.currentStreak || 0;
-        else if (diff === 1) currentStreak = (existing.currentStreak || 0) + 1;
-        else currentStreak = 1;
-      }
-      longestStreak = Math.max(existing.longestStreak || 0, currentStreak);
-
       await db.update(mealStreaks).set({
         currentStreak,
         longestStreak,
-        lastLoggedDate: date.toISOString().split("T")[0],
+        lastLoggedDate: toIsoDateString(date),
         updatedAt: new Date(),
       }).where(eq(mealStreaks.id, existing.id));
     } else {
@@ -1286,7 +1083,7 @@ router.post("/streak/log", requireAuth, async (req: Request, res: Response) => {
         userId,
         currentStreak: 1,
         longestStreak: 1,
-        lastLoggedDate: date.toISOString().split("T")[0],
+        lastLoggedDate: toIsoDateString(date),
         updatedAt: new Date(),
       });
     }
@@ -1301,7 +1098,7 @@ router.post("/streak/log", requireAuth, async (req: Request, res: Response) => {
 router.get("/body-metrics", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+    const limit = parseClampedNumber(req.query.limit, 30, 1, 100);
 
     const metrics = await db
       .select()
@@ -1320,12 +1117,11 @@ router.get("/body-metrics", requireAuth, async (req: Request, res: Response) => 
 router.post("/body-metrics", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const { date, weightLbs, bodyFatPct, waistIn, hipIn } = req.body || {};
+    const { date, weight, bodyFatPct, waistIn, hipIn } = parseBodyMetricInput(req.body);
 
-    if (!date || Number.isNaN(new Date(date).getTime())) {
+    if (!date || Number.isNaN(parseDate(date).getTime())) {
       return res.status(400).json({ message: "Invalid date" });
     }
-    const weight = Number(weightLbs);
     if (!Number.isFinite(weight) || weight <= 0) {
       return res.status(400).json({ message: "weightLbs is required" });
     }
@@ -1334,9 +1130,9 @@ router.post("/body-metrics", requireAuth, async (req: Request, res: Response) =>
       userId,
       date: String(date),
       weightLbs: String(weight),
-      bodyFatPct: bodyFatPct != null ? String(Number(bodyFatPct)) : null,
-      waistIn: waistIn != null ? String(Number(waistIn)) : null,
-      hipIn: hipIn != null ? String(Number(hipIn)) : null,
+      bodyFatPct,
+      waistIn,
+      hipIn,
       createdAt: new Date(),
     }).returning();
 
@@ -1358,18 +1154,7 @@ router.get("/history", requireAuth, async (req: Request, res: Response) => {
       .limit(20);
 
     res.json({
-      meals: meals.map((m) => ({
-        id: m.id,
-        name: m.mealName,
-        calories: m.calories || 0,
-        protein: m.protein || 0,
-        carbs: m.carbs || 0,
-        fat: m.fat || 0,
-        fiber: m.fiber || 0,
-        isFavorite: Boolean(m.isFavorite),
-        timesLogged: m.timesLogged || 0,
-        lastUsed: m.lastUsed,
-      })),
+      meals: mapMealHistory(meals),
     });
   } catch (error) {
     console.error("Error fetching meal history:", error);
@@ -1380,8 +1165,8 @@ router.get("/history", requireAuth, async (req: Request, res: Response) => {
 router.post("/history/favorite", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const mealName = String(req.body?.mealName || "").trim();
-    const isFavorite = Boolean(req.body?.isFavorite);
+    const mealName = parseTrimmedString(req.body?.mealName);
+    const isFavorite = parseBodyBoolean(req.body?.isFavorite);
     if (!mealName) return res.status(400).json({ message: "mealName is required" });
 
     const [existing] = await db.select().from(mealFavorites).where(and(eq(mealFavorites.userId, userId), eq(mealFavorites.mealName, mealName))).limit(1);
@@ -1402,7 +1187,7 @@ router.post("/history/favorite", requireAuth, async (req: Request, res: Response
 router.get("/water", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const date = String(req.query.date || new Date().toISOString().split("T")[0]);
+    const date = parseString(req.query.date, toIsoDateString(new Date()));
 
     let [log] = await db.select().from(waterLogs).where(and(eq(waterLogs.userId, userId), eq(waterLogs.date, date))).limit(1);
 
@@ -1412,7 +1197,7 @@ router.get("/water", requireAuth, async (req: Request, res: Response) => {
       [log] = await db.insert(waterLogs).values({ userId, date, glassesLogged: 0, dailyTarget: target, updatedAt: new Date() }).returning();
     }
 
-    res.json({ date: log.date, glassesLogged: log.glassesLogged, dailyTarget: log.dailyTarget });
+    res.json(serializeWaterLog(log));
   } catch (error) {
     console.error("Error fetching water log:", error);
     res.status(500).json({ message: "Failed to fetch water log" });
@@ -1422,8 +1207,8 @@ router.get("/water", requireAuth, async (req: Request, res: Response) => {
 router.post("/water", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const date = String(req.body?.date || "");
-    const glassesLogged = Number(req.body?.glassesLogged || 0);
+    const date = parseString(req.body?.date);
+    const glassesLogged = parseNumber(req.body?.glassesLogged);
     if (!date) return res.status(400).json({ message: "date is required" });
 
     const [existing] = await db.select().from(waterLogs).where(and(eq(waterLogs.userId, userId), eq(waterLogs.date, date))).limit(1);
@@ -1436,7 +1221,7 @@ router.post("/water", requireAuth, async (req: Request, res: Response) => {
       [log] = await db.insert(waterLogs).values({ userId, date, glassesLogged, dailyTarget: latest[0]?.dailyTarget || 8, updatedAt: new Date() }).returning();
     }
 
-    res.json({ date: log.date, glassesLogged: log.glassesLogged, dailyTarget: log.dailyTarget });
+    res.json(serializeWaterLog(log));
   } catch (error) {
     console.error("Error saving water log:", error);
     res.status(500).json({ message: "Failed to save water log" });
@@ -1446,11 +1231,11 @@ router.post("/water", requireAuth, async (req: Request, res: Response) => {
 router.patch("/water/target", requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const dailyTarget = Math.max(1, Number(req.body?.dailyTarget || 8));
+    const dailyTarget = parseMinimumNumber(req.body?.dailyTarget, 8, 1);
 
     await db.update(waterLogs).set({ dailyTarget, updatedAt: new Date() }).where(eq(waterLogs.userId, userId));
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = toIsoDateString(new Date());
     const [existingToday] = await db.select().from(waterLogs).where(and(eq(waterLogs.userId, userId), eq(waterLogs.date, today))).limit(1);
     if (!existingToday) {
       await db.insert(waterLogs).values({ userId, date: today, glassesLogged: 0, dailyTarget, updatedAt: new Date() });

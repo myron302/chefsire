@@ -1,6 +1,6 @@
 // server/routes/leaderboard.ts
 import { Router } from "express";
-import { desc, sql, and, gte, eq } from "drizzle-orm";
+import { desc, sql, and, gte, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import {
   users,
@@ -10,6 +10,7 @@ import {
   follows
 } from "../../shared/schema";
 import { requireAuth } from "../middleware";
+import { hideServerError } from "../lib/server-error";
 
 const router = Router();
 
@@ -51,7 +52,7 @@ router.get("/xp", async (req, res) => {
       offset
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -97,7 +98,8 @@ router.get("/quests", async (req, res) => {
         royalTitle: users.royalTitle,
       })
       .from(users)
-      .where(sql`${users.id} IN ${userIds}`);
+      // `IN ${userIds}` rendered `IN ()` for an empty list, a syntax error: a week with no completed quest answered 500.
+      .where(inArray(users.id, userIds)); // renders `false` for an empty list
 
     // Combine data
     const leaderboard = questLeaders.map(leader => {
@@ -111,7 +113,7 @@ router.get("/quests", async (req, res) => {
 
     return res.json({ leaderboard, weekStart });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -147,7 +149,7 @@ router.get("/streaks", async (req, res) => {
 
     return res.json({ leaderboard });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -184,7 +186,8 @@ router.get("/social", async (req, res) => {
         followingCount: users.followingCount,
       })
       .from(users)
-      .where(sql`${users.id} IN ${userIds}`);
+      // `IN ${userIds}` rendered `IN ()` for an empty list, a syntax error: a week with no completed quest answered 500.
+      .where(inArray(users.id, userIds)); // renders `false` for an empty list
 
     // Combine and calculate engagement score
     const leaderboard = userDetails
@@ -212,7 +215,7 @@ router.get("/social", async (req, res) => {
 
     return res.json({ leaderboard });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 
@@ -278,7 +281,7 @@ router.get("/my-rank", requireAuth, async (req, res) => {
       },
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: hideServerError(req, error, "Server error") });
   }
 });
 

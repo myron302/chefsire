@@ -18,6 +18,7 @@ import UniversalSearch from '@/components/UniversalSearch';
 import RecipeKit from '@/components/recipes/RecipeKit';
 import { resolveCanonicalDrinkSlug } from '@/data/drinks/canonical';
 import TrendingDrinksByCategory from "@/components/drinks/TrendingDrinksByCategory";
+import { espressoDrinks } from '@/data/drinks/caffeinated/espresso';
 
 // ---------- Helpers ----------
 type Measured = { amount: number | string; unit: string; item: string; note?: string };
@@ -84,178 +85,6 @@ const parseIngredient = (ingredient: string): Measured => {
 };
 
 // Enhanced espresso drinks data
-export const espressoDrinks = [
-  {
-    id: 'classic-espresso',
-    name: 'Classic Espresso Shot',
-    description: 'Pure, intense coffee flavor in a small shot',
-    ingredients: [
-      '1 shot espresso',
-      '7 g coffee grounds'
-    ],
-    benefits: ['Quick energy', 'Mental clarity', 'Focus boost', 'Low calorie'],
-    nutrition: { calories: 3, caffeine: 64, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.9,
-    reviews: 892,
-    drinkType: 'Espresso',
-    energyLevel: 'Moderate',
-    featured: true,
-    trending: false,
-    bestTime: 'Morning',
-    image: 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?w=400&h=300&fit=crop',
-    estimatedCost: 0.50
-  },
-  {
-    id: 'doppio',
-    name: 'Doppio',
-    description: 'Double shot of espresso for double the energy',
-    ingredients: [
-      '2 shots espresso',
-      '14 g coffee grounds'
-    ],
-    benefits: ['High energy', 'Intense flavor', 'Quick caffeine', 'Alertness'],
-    nutrition: { calories: 6, caffeine: 128, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.8,
-    reviews: 567,
-    drinkType: 'Espresso',
-    energyLevel: 'High',
-    featured: false,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 1.00
-  },
-  {
-    id: 'macchiato',
-    name: 'Espresso Macchiato',
-    description: 'Espresso "marked" with a dollop of foamed milk',
-    ingredients: [
-      '1 shot espresso',
-      '1 tbsp foamed milk'
-    ],
-    benefits: ['Smooth taste', 'Less intense', 'Balanced flavor', 'Creamy'],
-    nutrition: { calories: 10, caffeine: 64, carbs: 1, sugar: 1, added_sugar: 0 },
-    difficulty: 'Medium',
-    prepTime: 3,
-    rating: 4.7,
-    reviews: 423,
-    drinkType: 'Milk',
-    energyLevel: 'Moderate',
-    featured: true,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 1.25
-  },
-  {
-    id: 'americano',
-    name: 'Caffè Americano',
-    description: 'Espresso diluted with hot water for a fuller cup',
-    ingredients: [
-      '2 shots espresso',
-      '6 oz hot water'
-    ],
-    benefits: ['Sustained energy', 'Smooth flavor', 'Less intense', 'Hydrating'],
-    nutrition: { calories: 6, caffeine: 128, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.6,
-    reviews: 789,
-    drinkType: 'Espresso',
-    energyLevel: 'Moderate',
-    featured: false,
-    trending: true,
-    bestTime: 'Anytime',
-    estimatedCost: 1.50
-  },
-  {
-    id: 'ristretto',
-    name: 'Ristretto',
-    description: 'Short shot of espresso for concentrated flavor',
-    ingredients: [
-      '0.75 oz espresso',
-      '7 g coffee grounds'
-    ],
-    benefits: ['Intense flavor', 'Less bitter', 'Smooth finish', 'Quick'],
-    nutrition: { calories: 2, caffeine: 50, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Medium',
-    prepTime: 2,
-    rating: 4.8,
-    reviews: 345,
-    drinkType: 'Espresso',
-    energyLevel: 'Moderate',
-    featured: false,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 0.50
-  },
-  {
-    id: 'lungo',
-    name: 'Lungo',
-    description: 'Long shot of espresso with more water',
-    ingredients: [
-      '2 oz espresso',
-      '7 g coffee grounds'
-    ],
-    benefits: ['Milder taste', 'More volume', 'Balanced caffeine', 'Smooth'],
-    nutrition: { calories: 4, caffeine: 80, carbs: 0, sugar: 0, added_sugar: 0 },
-    difficulty: 'Easy',
-    prepTime: 3,
-    rating: 4.5,
-    reviews: 234,
-    drinkType: 'Espresso',
-    energyLevel: 'Moderate',
-    featured: false,
-    trending: false,
-    bestTime: 'Morning',
-    estimatedCost: 0.75
-  },
-  {
-    id: 'cortado',
-    name: 'Cortado',
-    description: 'Equal parts espresso and steamed milk',
-    ingredients: [
-      '2 shots espresso',
-      '2 oz steamed milk'
-    ],
-    benefits: ['Balanced', 'Creamy', 'Less acidic', 'Smooth'],
-    nutrition: { calories: 45, caffeine: 128, carbs: 3, sugar: 3, added_sugar: 0 },
-    difficulty: 'Medium',
-    prepTime: 4,
-    rating: 4.9,
-    reviews: 678,
-    drinkType: 'Milk',
-    energyLevel: 'High',
-    featured: true,
-    trending: true,
-    bestTime: 'Morning',
-    estimatedCost: 2.00
-  },
-  {
-    id: 'affogato',
-    name: 'Affogato',
-    description: 'Espresso poured over vanilla gelato',
-    ingredients: [
-      '1 shot espresso',
-      '1 scoop vanilla gelato'
-    ],
-    benefits: ['Dessert drink', 'Sweet treat', 'Energy boost', 'Indulgent'],
-    nutrition: { calories: 180, caffeine: 64, carbs: 24, sugar: 22, added_sugar: 18 },
-    difficulty: 'Easy',
-    prepTime: 2,
-    rating: 4.9,
-    reviews: 456,
-    drinkType: 'Dessert',
-    energyLevel: 'Moderate',
-    featured: false,
-    trending: false,
-    bestTime: 'Afternoon',
-    estimatedCost: 3.50
-  }
-];
-
 const drinkTypes = [
   {
     id: 'espresso',
@@ -337,7 +166,7 @@ export default function EspressoDrinksPage() {
   const [selectedBenefit, setSelectedBenefit] = useState('');
   const [maxCalories, setMaxCalories] = useState<number | 'all'>('all');
   const [onlyZeroSugar, setOnlyZeroSugar] = useState(false);
-  const [sortBy, setSortBy] = useState<'rating' | 'caffeine' | 'cost' | 'calories'>('rating');
+  const [sortBy, setSortBy] = useState<'name' | 'caffeine' | 'cost' | 'calories'>('name');
   const [activeTab, setActiveTab] = useState<'browse'|'drink-types'|'benefits'|'featured'|'trending'>('browse');
   const [showUniversalSearch, setShowUniversalSearch] = useState(false);
 
@@ -407,6 +236,12 @@ export default function EspressoDrinksPage() {
       return;
     }
 
+    const fallbackSlug = recipe?.slug || String(recipe?.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (fallbackSlug && typeof window !== 'undefined') {
+      window.location.href = `/drinks/recipe/${encodeURIComponent(fallbackSlug)}`;
+      return;
+    }
+
     setSelectedRecipe(recipe);
     setShowKit(true);
   };
@@ -447,7 +282,7 @@ export default function EspressoDrinksPage() {
 
     filtered.sort((a, b) => {
       switch (sortBy) {
-        case 'rating': return (b.rating || 0) - (a.rating || 0);
+        case 'name': return String(a.name || '').localeCompare(String(b.name || ''));
         case 'caffeine': return (b.nutrition.caffeine || 0) - (a.nutrition.caffeine || 0);
         case 'cost': return (a.estimatedCost || 0) - (b.estimatedCost || 0);
         case 'calories': return (a.nutrition.calories || 0) - (b.nutrition.calories || 0);
@@ -574,7 +409,7 @@ export default function EspressoDrinksPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Explore Other Drink Categories</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              {otherDrinkHubs.map((hub) => {
+              {[...otherDrinkHubs].sort((a,b) => a.name.localeCompare(b.name)).map((hub) => {
                 const Icon = hub.icon;
                 return (
                   <Link key={hub.id} href={hub.route}>
@@ -598,7 +433,7 @@ export default function EspressoDrinksPage() {
           <CardContent className="p-4">
             <h3 className="text-sm font-semibold text-gray-700 mb-3">Other Caffeinated Drink Types</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {allCaffeinatedSubcategories.map((subcategory) => {
+              {[...allCaffeinatedSubcategories].sort((a,b) => a.name.localeCompare(b.name)).map((subcategory) => {
                 const Icon = subcategory.icon;
                 return (
                   <Link key={subcategory.id} href={subcategory.path}>
@@ -659,12 +494,6 @@ export default function EspressoDrinksPage() {
             <CardContent className="p-4 text-center">
               <div className="text-2xl font-bold text-amber-400">85mg</div>
               <div className="text-sm text-gray-600">Avg Caffeine</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-amber-400">4.8★</div>
-              <div className="text-sm text-gray-600">Avg Rating</div>
             </CardContent>
           </Card>
           <Card>
@@ -767,7 +596,7 @@ export default function EspressoDrinksPage() {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as any)}
                     >
-                      <option value="rating">Sort by Rating</option>
+                      <option value="name">Sort by Name</option>
                       <option value="caffeine">Sort by Caffeine</option>
                       <option value="cost">Sort by Cost</option>
                       <option value="calories">Sort by Calories</option>
@@ -782,7 +611,7 @@ export default function EspressoDrinksPage() {
               {filteredDrinks.map(drink => {
                 const useMetric = !!metricFlags[drink.id];
                 const servings = servingsById[drink.id] ?? (drink.recipe?.servings || 1);
-              const canonicalSlug = String(drink.slug ?? '').trim() || null;
+              const canonicalSlug = resolveCanonicalDrinkSlug({ slug: drink.slug, name: drink.name, sourceRoute: '/drinks/caffeinated/espresso' });
 
                 return (
                   <Card key={drink.id} onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }} className="hover:shadow-lg transition-shadow cursor-pointer">
@@ -816,7 +645,7 @@ export default function EspressoDrinksPage() {
                       <div className="flex items-center gap-2">
                         <Badge className="bg-amber-100 text-amber-600 border-amber-200">{drink.drinkType}</Badge>
                         <Badge variant="outline">{drink.energyLevel}</Badge>
-                        {drink.trending && <Badge className="bg-red-100 text-red-800">Trending</Badge>}
+                        
                       </div>
                     </CardHeader>
 
@@ -839,11 +668,7 @@ export default function EspressoDrinksPage() {
 
                       {/* RATING & DIFFICULTY - Immediately above recipe card */}
                       <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                          <span className="font-medium">{drink.rating}</span>
-                          <span className="text-gray-500 text-sm">({drink.reviews})</span>
-                        </div>
+                        <span />
                         <Badge variant="outline" className="text-xs">
                           {drink.difficulty}
                         </Badge>
@@ -983,20 +808,9 @@ export default function EspressoDrinksPage() {
                           onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                         >
                           <Coffee className="h-4 w-4 mr-2" />
-                          Make Drink (+25 XP)
+                          Open Recipe (+25 XP)
                         </Button>
                       </div>
-                      {canonicalSlug ? (
-                        <div className="mt-3 flex gap-2 text-xs text-muted-foreground">
-                          <Link href={`/drinks/recipe/${canonicalSlug}`} className="underline underline-offset-2 hover:text-foreground">
-                            Canonical Recipe
-                          </Link>
-                          <span>•</span>
-                          <Link href={`/drinks/submit?remix=${encodeURIComponent(canonicalSlug)}`} className="underline underline-offset-2 hover:text-foreground">
-                            Remix
-                          </Link>
-                        </div>
-                      ) : null}
                     </CardContent>
                   </Card>
                 );
@@ -1093,7 +907,7 @@ export default function EspressoDrinksPage() {
                     onClick={(e) => { e.stopPropagation(); openRecipeModal(drink); }}
                   >
                     <Coffee className="h-4 w-4 mr-2" />
-                    Make This Drink
+                    Open Recipe
                   </Button>
                 </CardContent>
               </Card>
