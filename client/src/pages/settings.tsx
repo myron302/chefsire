@@ -99,11 +99,15 @@ function AccountPrivacySection({
   onToggle,
   onSave,
   isSaving,
+  canSave,
+  disabled,
 }: {
-  isPrivate: boolean;
+  isPrivate: boolean | null;
   onToggle: () => void;
   onSave: () => void;
   isSaving: boolean;
+  canSave: boolean;
+  disabled: boolean;
 }) {
   return (
     <div>
@@ -111,10 +115,10 @@ function AccountPrivacySection({
       <div className="flex items-center justify-between p-4 border rounded-lg bg-white">
         <div>
           <div className="font-medium">Private account</div>
-          <div className="text-sm text-gray-600">When enabled, people must request to follow you.</div>
+          <div className="text-sm text-gray-600">{isPrivate === null ? "Reload to confirm your current account privacy before editing." : "When enabled, people must request to follow you."}</div>
         </div>
-        <Button variant={isPrivate ? "default" : "outline"} size="sm" onClick={onToggle}>
-          {isPrivate ? (
+        <Button variant={isPrivate ? "default" : "outline"} size="sm" disabled={disabled} onClick={onToggle}>
+          {isPrivate === null ? "Unavailable" : isPrivate ? (
             <>
               <EyeOff size={16} className="mr-2" />
               Private
@@ -128,7 +132,7 @@ function AccountPrivacySection({
         </Button>
       </div>
       <div className="mt-3">
-        <Button onClick={onSave} disabled={isSaving} className="bg-orange-500 hover:bg-orange-600">
+        <Button onClick={onSave} disabled={disabled || !canSave} className="bg-orange-500 hover:bg-orange-600">
           {isSaving ? "Saving..." : "Save privacy"}
         </Button>
       </div>
@@ -2626,7 +2630,7 @@ function SubscriptionSettingsPanel() {
 }
 
 export default function SettingsPage() {
-  const { user, updateUser } = useUser();
+  const { user, updateUser, refreshUser, sessionStatus } = useUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -2635,11 +2639,19 @@ export default function SettingsPage() {
     displayName: user?.displayName || "",
     bio: user?.bio || "",
     avatar: user?.avatar || "",
-    isPrivate: user?.isPrivate || false,
     phone: user?.phone || "",
   });
 
   const [isSaving, setIsSaving] = useState(false);
+  // Only an explicit privacy edit may write isPrivate. The profile form must never
+  // echo an old session value and accidentally make a private account public.
+  const [privacyDraft, setPrivacyDraft] = useState<{ userId: string; original: boolean; desired: boolean } | null>(null);
+  const [privacySaving, setPrivacySaving] = useState(false);
+  const [privacyRefreshBlockedFor, setPrivacyRefreshBlockedFor] = useState<string | null>(null);
+  const knownPrivacy = sessionStatus === "authenticated" && typeof user?.isPrivate === "boolean" &&
+    privacyRefreshBlockedFor !== user.id ? user.isPrivate : null;
+  const activePrivacyDraft = privacyDraft && privacyDraft.userId === user?.id &&
+    privacyDraft.original === knownPrivacy ? privacyDraft : null;
   const avatarSelectToken = useRef(0);
   const [avatarPreview, setAvatarPreview] = useState(user?.avatar || "");
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
@@ -2810,10 +2822,16 @@ export default function SettingsPage() {
     return (
       <>
         <AccountPrivacySection
-          isPrivate={profile.isPrivate}
-          onToggle={() => setProfile((prev) => ({ ...prev, isPrivate: !prev.isPrivate }))}
-          onSave={handleSaveProfile}
-          isSaving={isSaving}
+          isPrivate={activePrivacyDraft?.desired ?? knownPrivacy}
+          onToggle={() => {
+            if (!user?.id || knownPrivacy === null || privacySaving) return;
+            const desired = !(activePrivacyDraft?.desired ?? knownPrivacy);
+            setPrivacyDraft(desired === knownPrivacy ? null : { userId: user.id, original: knownPrivacy, desired });
+          }}
+          onSave={handleSavePrivacy}
+          isSaving={privacySaving}
+          canSave={!!activePrivacyDraft}
+          disabled={knownPrivacy === null || privacySaving}
         />
         <FollowRequestsPanel />
         {includeRecipeImports ? <RecipeImportsSection /> : null}
@@ -2828,6 +2846,39 @@ export default function SettingsPage() {
 
   const toggleInterest = (category: string) => {
     setInterests((prev) => (prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category]));
+  };
+
+  const handleSavePrivacy = async () => {
+    if (!user?.id || knownPrivacy === null || !activePrivacyDraft || privacySaving) return;
+    const { userId, desired } = activePrivacyDraft;
+    setPrivacySaving(true);
+    try {
+      const response = await fetch(`/api/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ isPrivate: desired }),
+      });
+      const data = await response.json();
+      if (!response.ok || data?.user?.id !== userId || data.user.isPrivate !== desired) {
+        throw new Error("The server did not confirm your privacy change.");
+      }
+      // Re-read the authoritative user. The generic context updater sends a second PUT.
+      try {
+        await refreshUser();
+        toast({ title: "Privacy saved", description: "Your account privacy was updated." });
+      } catch {
+        setPrivacyRefreshBlockedFor(userId);
+        toast({ title: "Privacy saved; refresh required", description: "Reload before making another privacy change." });
+      }
+      setPrivacyDraft(null);
+    } catch (error: any) {
+      setPrivacyRefreshBlockedFor(userId);
+      setPrivacyDraft(null);
+      toast({ title: "Privacy change not confirmed", description: "Reload to check your account privacy before retrying.", variant: "destructive" });
+    } finally {
+      setPrivacySaving(false);
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -2860,7 +2911,6 @@ export default function SettingsPage() {
           displayName: profile.displayName,
           bio: profile.bio,
           avatar: profile.avatar,
-          isPrivate: profile.isPrivate,
           // Sent only when changed, so saving other fields never touches the phone. Blank removes it.
           ...(profile.phone.trim() !== (user.phone || "") ? { phone: profile.phone.trim() } : {}),
         }),
