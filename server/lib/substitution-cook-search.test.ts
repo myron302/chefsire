@@ -502,3 +502,20 @@ test("Cook spellings preserve ingredient qualifiers and only map reviewed inputs
     assert.equal(cookIngredientFallback(normalizeCookIngredient(qualified)), qualified);
   }
 });
+
+
+test("eight observed false-empty spellings resolve without generic rewriting", () => {
+  for (const [query, owner] of [
+    ["crème-fraîche", "creme fraiche"],
+    ["gochu jang", "gochujang"],
+    ["five-spice powder", "five spice powder"],
+    ["creme de cassis", "crème de cassis"],
+    ["sambal-oelek", "sambal oelek"],
+    ["thai-basil", "thai basil"],
+    ["semi-sweet chocolate", "semisweet chocolate"],
+    ["sun dried tomatoes", "sun dried tomato"],
+  ]) assert.equal(cookIngredientFallback(query), owner, query);
+  for (const near of ["dry gochu jang", "low-fat crème-fraîche", "fresh thai-basil", "sambal badjak", "semi-sweet chocolate chips", "sun dried tomatoes in oil", "jalapenos", "5 spice powder", "creme de cacao", "cachaca"]) {
+    assert.equal(cookIngredientFallback(near), near);
+  }
+});
