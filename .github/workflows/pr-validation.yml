@@ -79,6 +79,8 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs server/lib/wedding-square-checkout-eligibility.test.ts server/lib/wedding-square-sandbox-tester.test.ts
       - name: Preserve Wedding checkout across Settings renders
         run: node server/scripts/run-ci-batch.mjs client/src/pages/settings-subscription-state.test.ts
+      - name: Settings privacy controls must be honest and preserve real private-account controls
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/settings-privacy-honesty.test.ts
       - name: Test authenticated Square sandbox card setup HTTP
         run: node server/scripts/run-ci-batch.mjs server/routes/wedding-square-sandbox-card-setup.test.ts
       - name: Test Neon owner-bound Square card setup coordinator
