@@ -74,6 +74,16 @@ export function calculateCommission(
   deliveryMethod: DeliveryMethod,
   productCategory: ProductCategory = ProductCategory.PHYSICAL
 ): number {
+  const cents = Math.round(subtotal * 100);
+  const basisPoints = marketplaceCommissionBasisPoints(tier, deliveryMethod, productCategory);
+  return Math.round(cents * basisPoints / 10_000) / 100;
+}
+
+export function marketplaceCommissionBasisPoints(
+  tier: string,
+  deliveryMethod: DeliveryMethod,
+  productCategory: ProductCategory
+): number {
   const rates = COMMISSION_RATES[tier] || COMMISSION_RATES.free;
 
   let rate = 0;
@@ -103,7 +113,7 @@ export function calculateCommission(
     }
   }
 
-  return Math.round(subtotal * rate * 100) / 100; // Round to 2 decimals
+  return Math.round(rate * 10_000);
 }
 
 /**
