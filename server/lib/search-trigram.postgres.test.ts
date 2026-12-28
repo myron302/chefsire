@@ -191,6 +191,84 @@ test('20k-product corpus selects the trigram index for the actual candidate pred
   assert.ok((await storage.searchProducts('wiskey')).length >= 2);
 });
 
+test('profile the full emitted recipe, user and Marketplace search SQL on representative native fixtures', async () => {
+  // connectLocalPg enforces the disposable loopback database. No production/Neon connection.
+  process.env.SEARCH_TRIGRAM_ENABLED = 'true';
+  await local.query(`INSERT INTO users(username,email,password,display_name,bio,specialty)
+    SELECT 'fixturecook' || i, 'fixturecook' || i || '@test.invalid', 'x',
+           'Fixture Cook ' || i, 'Kitchen notes ' || md5(i::text), 'Cooking'
+    FROM generate_series(1,20000) i`);
+  await local.query(`INSERT INTO recipes(title,ingredients,instructions,cuisine,meal_type)
+    SELECT 'Fixture recipe ' || i, '["rice","beans"]', '["simmer"]', 'Italian','Dinner'
+    FROM generate_series(1,20000) i`);
+  await local.query(`INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location)
+    SELECT id, 'Fixture pantry item ' || username, 'Shelf item ' || md5(username), 1,
+      CASE WHEN length(username) % 2 = 0 THEN 'ingredients' ELSE 'tools' END,
+      true, CASE WHEN length(username) % 2 = 0 THEN 'NY' ELSE 'LA' END
+    FROM users WHERE username LIKE 'fixturecook%'`);
+  await local.query('ANALYZE users; ANALYZE recipes; ANALYZE products; ANALYZE posts; ANALYZE account_status; ANALYZE clubs; ANALYZE club_memberships; ANALYZE follows;');
+  const sizes = (await local.query(`SELECT
+    (SELECT count(*)::int FROM users) AS users,
+    (SELECT count(*)::int FROM recipes) AS recipes,
+    (SELECT count(*)::int FROM products) AS products`)).rows[0];
+  assert.ok(sizes.users >= 20000 && sizes.recipes >= 20000 && sizes.products >= 40000);
+  console.log('CHE10 native full-query corpus', JSON.stringify(sizes));
+
+  const original = local.query.bind(local);
+  type Statement = { text: string, values: any[] };
+  const profile = async <T,>(label: string, table: string, run: () => Promise<T>) => {
+    const statements: Statement[] = [];
+    (local as any).query = (q: any, ...args: any[]) => {
+      const text = typeof q === 'string' ? q : q.text;
+      if (typeof text === 'string' && /^\s*select\b/i.test(text)) {
+        statements.push({text, values: typeof q === 'string' ? (args[0] ?? []) : (q.values ?? args[0] ?? [])});
+      }
+      return (original as any)(q,...args);
+    };
+    let result: T;
+    try { result = await run(); } finally { (local as any).query = original; }
+    const matching = statements.filter(s => s.text.toLowerCase().includes('from "' + table + '"'));
+    assert.equal(matching.length, 1, label + ': capture the exact full query, not a reconstructed candidate');
+    const statement = matching[0];
+    const explain = await local.query('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + statement.text, statement.values);
+    const report = explain.rows[0]['QUERY PLAN'][0];
+    assert.ok(Number.isFinite(report['Execution Time']), label + ': native execution time');
+    const nodes: any[] = [];
+    function visit(node: any) {
+      nodes.push({type:node['Node Type'], relation:node['Relation Name'], index:node['Index Name'],
+        rows:node['Actual Rows'], loops:node['Actual Loops'], removed:node['Rows Removed by Filter'],
+        hits:node['Shared Hit Blocks'], reads:node['Shared Read Blocks']});
+      for (const child of node.Plans ?? []) visit(child);
+    }
+    visit(report.Plan);
+    console.log('CHE10 native full-query profile', JSON.stringify({label,planningMs:report['Planning Time'],executionMs:report['Execution Time'],nodes}));
+    return result;
+  };
+
+  const exact = await profile('recipe exact rare guest', 'recipes', () => searchRecipes('spaghetti'));
+  assert.equal(exact[0]?.title, 'Spaghetti');
+  const typo = await profile('recipe typo rare guest', 'recipes', () => searchRecipes('spagetti'));
+  assert.deepEqual(typo.map(r=>r.title), ['Spaghetti','Spaghetti Bolognese']);
+  const member = await profile('recipe typo rare member', 'recipes', () => searchRecipes('spagetti',owner));
+  assert.ok(member.some(r=>r.title==='Spaghetti Secret'));
+  const commonRecipes = await profile('recipe common title, structured filter', 'recipes', () => RecipeService.searchLocalRecipes(db,{q:'fixture recipe', cuisines:['Italian'],pageSize:24}));
+  assert.equal(commonRecipes.length,24);
+  assert.equal((await profile('recipe no match','recipes',()=>searchRecipes('zzzzzzzzz'))).length,0);
+
+  assert.equal((await profile('user exact rare', 'users', () => storage.searchUsers('whiskey')))[0]?.username,'whiskey');
+  assert.deepEqual((await profile('user typo rare/hidden accounts', 'users', () => storage.searchUsers('wiskey'))).map(u=>u.username),['whiskey']);
+  assert.equal((await profile('user common display name','users',()=>storage.searchUsers('Fixture Cook'))).length,20);
+  assert.equal((await profile('user no match','users',()=>storage.searchUsers('zzzzzzzzz'))).length,0);
+
+  const market = await profile('product typo rare scoped', 'products', () => storage.searchProducts('wiskey','ingredients','NY'));
+  assert.deepEqual(market.map(p=>p.name),['Whiskey','Bourbon Whiskey']);
+  assert.equal((await profile('product exact rare scoped','products',()=>storage.searchProducts('whiskey','ingredients','NY')))[0]?.name,'Whiskey');
+  assert.equal((await profile('product common title','products',()=>storage.searchProducts('Fixture pantry item'))).length,20);
+  assert.equal((await profile('product common description','products',()=>storage.searchProducts('Shelf item'))).length,20);
+  assert.equal((await profile('product no match','products',()=>storage.searchProducts('zzzzzzzzz'))).length,0);
+  // These are synthetic observations, not latency thresholds or evidence for enabling the live flag.
+});
+
 test('flag-off rollback remains usable without the new indexes', async () => {
   delete process.env.SEARCH_TRIGRAM_ENABLED;
   for (const name of ['search_recipes_title_trgm_idx','search_users_username_trgm_idx','search_users_display_name_trgm_idx','search_products_name_trgm_idx']) await local.query(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`);
