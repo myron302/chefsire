@@ -11,6 +11,7 @@ import { useUser } from "@/contexts/UserContext";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
 import { PolicyImg } from "@/components/ui/policy-img";
 import { MEDIA_PLACEHOLDER } from "@/lib/image-fallback";
+import { summarizeRecipeReviews, isRecipeReviewList } from "./recipe-review-summary";
 
 interface ReviewPhoto {
   id: string;
@@ -65,10 +66,16 @@ interface RecipeReviewsProps {
   reviewCount?: number;
 }
 
-export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeReviewsProps) {
+export function RecipeReviews({ recipeId }: RecipeReviewsProps) {
+  const { user } = useUser();
+  // The authorized list and pending requests belong to one recipe and viewer only.
+  return <RecipeReviewsForViewer key={JSON.stringify([recipeId, user?.id ?? null])} recipeId={recipeId} />;
+}
+
+function RecipeReviewsForViewer({ recipeId }: Pick<RecipeReviewsProps, "recipeId">) {
   const { user } = useUser();
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [newRating, setNewRating] = useState(5);
   const [newReviewText, setNewReviewText] = useState("");
@@ -76,25 +83,32 @@ export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeRe
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => {
-    fetchReviews();
-  }, [recipeId]);
-
-  const fetchReviews = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(`/api/reviews/recipe/${recipeId}`, {
-        credentials: "include",
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setReviews(Array.isArray(data) ? data.map(normalizeReview) : []);
+    let active = true;
+    const controller = new AbortController();
+    async function fetchReviews() {
+      try {
+        const response = await fetch(`/api/reviews/recipe/${encodeURIComponent(recipeId)}`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Review list unavailable");
+        const data: unknown = await response.json();
+        if (!isRecipeReviewList(data)) throw new Error("Invalid review list");
+        if (active) {
+          setReviews(data.map(normalizeReview));
+          setLoadState("ready");
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Error fetching reviews:", error);
+          setReviews([]);
+          setLoadState("failed");
+        }
       }
-    } catch (error) {
-      console.error("Error fetching reviews:", error);
-    } finally {
-      setLoading(false);
     }
-  };
+    void fetchReviews();
+    return () => { active = false; controller.abort(); };
+  }, [recipeId]);
 
   const submitReview = async () => {
     if (!user) {
@@ -125,9 +139,8 @@ export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeRe
 
       if (response.ok) {
         const successPayloadText = await response.text();
-        let successPayload: unknown = {};
         try {
-          successPayload = successPayloadText ? JSON.parse(successPayloadText) : {};
+          if (successPayloadText) JSON.parse(successPayloadText);
         } catch (parseError) {
           console.error("❌ Failed to parse success response JSON:", {
             parseError,
@@ -136,9 +149,8 @@ export function RecipeReviews({ recipeId, averageRating, reviewCount }: RecipeRe
           throw new Error("Server returned an invalid success payload");
         }
 
-        const newReview = normalizeReview(successPayload);
-        console.log("✅ Review created successfully:", newReview);
-        setReviews((prev) => [newReview, ...prev]);
+        console.log("✅ Review created successfully");
+        // Refresh the authoritative list; do not mix a mutation response into its summary.
         setNewRating(5);
         setNewReviewText("");
         setShowReviewForm(false);
@@ -255,6 +267,7 @@ Check browser console (F12) for full details.`;
   };
 
   const userHasReviewed = user && reviews.some((r) => r.userId === user.id);
+  const summary = loadState === "ready" ? summarizeRecipeReviews(reviews) : null;
 
   return (
     <div className="space-y-6">
@@ -263,7 +276,7 @@ Check browser console (F12) for full details.`;
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
             <span>Reviews & Ratings</span>
-            {user && !userHasReviewed && (
+            {user && loadState === "ready" && !userHasReviewed && (
               <Button onClick={() => setShowReviewForm(!showReviewForm)} size="sm">
                 Write a Review
               </Button>
@@ -271,20 +284,20 @@ Check browser console (F12) for full details.`;
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-6">
+          {summary ? <div className="flex items-center gap-6">
             <div className="text-center">
               <div className="text-4xl font-bold text-gray-900">
-                {averageRating ? Number(averageRating).toFixed(1) : "0.0"}
+                {summary.average === null ? "Not rated" : summary.average.toFixed(1)}
               </div>
-              <SpoonRating value={averageRating || 0} size="lg" className="justify-center mt-2" />
+              {summary.average !== null && <SpoonRating value={summary.average} size="lg" className="justify-center mt-2" />}
               <div className="text-sm text-gray-600 mt-1">
-                {reviewCount || 0} review{reviewCount !== 1 ? "s" : ""}
+                {summary.count} review{summary.count !== 1 ? "s" : ""}
               </div>
             </div>
             <div className="flex-1 space-y-2">
               {[5, 4, 3, 2, 1].map((stars) => {
-                const count = reviews.filter((r) => r.rating === stars).length;
-                const percentage = reviews.length > 0 ? (count / reviews.length) * 100 : 0;
+                const count = summary.buckets[stars];
+                const percentage = summary.count > 0 ? (count / summary.count) * 100 : 0;
                 return (
                   <div key={stars} className="flex items-center gap-2">
                     <span className="text-sm w-12">{stars} 🥄</span>
@@ -299,12 +312,12 @@ Check browser console (F12) for full details.`;
                 );
               })}
             </div>
-          </div>
+          </div> : <p role="status" className="text-sm text-gray-600">{loadState === "loading" ? "Loading ratings…" : "Ratings unavailable"}</p>}
         </CardContent>
       </Card>
 
       {/* Review Form */}
-      {showReviewForm && user && (
+      {showReviewForm && user && loadState === "ready" && (
         <Card>
           <CardHeader>
             <CardTitle>Write Your Review</CardTitle>
@@ -352,10 +365,12 @@ Check browser console (F12) for full details.`;
 
       {/* Reviews List */}
       <div className="space-y-4">
-        {loading ? (
+        {loadState === "loading" ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
           </div>
+        ) : loadState === "failed" ? (
+          <Card><CardContent className="py-8 text-center text-gray-500">Reviews could not be loaded.</CardContent></Card>
         ) : reviews.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-gray-500">
