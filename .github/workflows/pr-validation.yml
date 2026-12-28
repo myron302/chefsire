@@ -770,6 +770,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/family-meal-profile-privacy.postgres.test.ts
+      # An achievement's only award record was its notification, so "Clear all" made the same XP payable again (2026-12-27).
+      - name: Achievements -- each is paid once, after Clear all notifications, under concurrent checks, and never again for an older award
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/achievement-award-once.postgres.test.ts
       # drizzle's and() does not parenthesise its parts: `user_id = caller AND qty <= n OR running_low` copied every member's low items.
       - name: Grocery list from pantry -- adds only the caller's own low items, never another member's, and no sql template has a bare top-level OR
         env:
