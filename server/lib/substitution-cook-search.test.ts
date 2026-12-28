@@ -519,3 +519,22 @@ test("eight observed false-empty spellings resolve without generic rewriting", (
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("reviewed possessives preserve milk species and baking versus brewing yeast", () => {
+  for (const [query, owner] of [
+    ["goat's milk", "goat s milk"],
+    ["goat milk", "goat s milk"],
+    ["cow's milk", "cow milk"],
+    ["cow s milk", "cow milk"],
+    ["baker's yeast", "baker s yeast"],
+    ["bakers yeast", "baker s yeast"],
+    ["brewer's yeast", "brewer s yeast"],
+    ["brewers yeast", "brewer s yeast"],
+  ]) assert.equal(cookIngredientFallback(query), owner, query);
+  assert.equal(cookIngredientFallback("goat’s milk"), "goat s milk");
+  assert.equal(cookIngredientFallback("brewer’s yeast"), "brewer s yeast");
+  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese", "farmers cheese"]) {
+    assert.equal(cookIngredientFallback(near), near);
+  }
+});
