@@ -91,7 +91,7 @@ that section before trusting any **MET** here.
 - **#2002** as `aa44717d` (22:14).
 - **#2003** as `7794f0b2` (23:47; the vendor application page works).
 
-**Deploy:** each merge deployed. **This run could not check production** (the proxy refuses `chefsire.com`), so **GPT's independent read is each slot's health check**. GPT confirmed #2001's (21:38) and #2002's (22:17); #2003's is pending. **Open:** #2005 at `63da9e24`, Codex clean, CI running, and waiting for a slot. Details and Next are in this run's status section.
+**Deploy:** each merge deployed. **This run could not check production** (the proxy refuses `chefsire.com`), so **GPT's independent read is each slot's health check**. GPT confirmed #2001's (21:38) and #2002's (22:17); Dot confirmed #2003's (00:38; `/services/vendor-listing` hydrated with the new copy). **Also merged: #2005** as `39fa46ac` (02:22), after a trial merge onto `54608a98` with the canary and vendor suites at 10 pass, 0 skipped. **Nothing of this run's is open except this record.** Details and Next are in this run's status section.
 
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
@@ -732,7 +732,7 @@ This run started while `…KhTCYC` was still working (it merged #1993 at 11:48).
 - **#2005** was then rebased with `--onto` past the squash, onto `main` at `37a30360`. Codex is clean there.
 
 - **#2003** as `7794f0b2` (23:47). **GPT's composition gate caught a real conflict first:** a trial merge of `e4e065ec` onto `main` made #2002's canary red (K1/K6), because its quote fixture published only `user_id IS NULL` listings, and #2003 now records the submitter. The fix went into #2003 itself (`9703b4ed`): the fixture publishes only the owner's own row, and `vendor-listings` joined `CREATES` with `user_id = $1` (NOT_YET 82 → 81). GPT re-cleared it at 23:38. **The vendor application page works on deploy.**
-- **#2005** is rebased onto `7794f0b2` at `63da9e24` (NOT_YET 81 → 78). It needs CI, Codex and a slot.
+- **#2005** as `39fa46ac` (02:22, NOT_YET 81 → 78), rebased past #2003 and merged in its own slot.
 
 **The lesson, as a rule:** **when two of your own PRs touch the same behaviour, run the second one's suites on a trial merge with the first, before asking for its slot.** #2002's fixture encoded #2003's bug as an assumption, and each passed alone.
 
