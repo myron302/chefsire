@@ -3311,3 +3311,51 @@ test("paged Cook promotes whole-word Related matches without changing eligible r
     }
   }
 });
+
+test("public substitution search withholds the reviewed bitter-almond recommendation by row ID", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const hiddenId = "eb390262-24fd-49e3-9399-224a3b5ee7b5";
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]',
+      provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('kernel', 'apricot kernel'), ('sweet-almond', 'sweet almond');
+    INSERT INTO substitutions(id, ingredient_id, text) VALUES
+      ('${hiddenId}', 'kernel', 'blanched or roasted bitter almonds'),
+      ('neighbor', 'kernel', 'Fixture neighbor'),
+      ('unrelated', 'sweet-almond', 'Fixture sweet almond alternative');
+  `);
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const lookup = async (options: Record<string, string>) => {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${new URLSearchParams(options)}`);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const cook = await lookup({ q: "apricot kernel", view: "cook", directPages: "1" });
+  assert.deepEqual(cook.direct.map((row: Row) => row.id), ["neighbor"]);
+  const related = await lookup({ q: "bitter almond", view: "cook", relatedPages: "1" });
+  assert.ok(!related.related.some((row: Row) => row.id === hiddenId));
+  const legacy = await lookup({ q: "apricot kernel" });
+  assert.equal(legacy.total, 1);
+  assert.deepEqual(legacy.items.map((row: Row) => row.id), ["neighbor"]);
+  const sweet = await lookup({ q: "sweet almond", view: "cook" });
+  assert.deepEqual(sweet.direct.map((row: Row) => row.id), ["unrelated"]);
+});

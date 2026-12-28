@@ -30,6 +30,9 @@ const router = Router();
 // CFIA advises against consuming hijiki:
 // https://inspection.canada.ca/en/food-safety-consumers/fact-sheets/specific-products-and-risks/chemical-hazards/inorganic-arsenic
 const HIDDEN_RECOMMENDATION_IDS = [
+  // FDA flags bitter almonds and apricot kernels as a cyanogenic food-safety risk.
+  // https://www.fda.gov/food/chemical-contaminants-pesticides/natural-toxins-food
+  "eb390262-24fd-49e3-9399-224a3b5ee7b5", // legacy apricot-kernel to bitter-almond recommendation
   "4caffa54-57d8-4b3e-aab5-5f8a52114380", // amberjack to shark
   "10630549-5215-44fe-9ed2-d690ca2cb757", // arame to hijiki
   "e678d40c-c443-4d66-9163-0be1c26d218f", // bay scallop to shark
