@@ -90,7 +90,7 @@ function titleCase(s?: string | null) {
 export default function Profile() {
   const { userId } = useParams<{ userId?: string }>();
   const [, setLocation] = useLocation();
-  const { user: currentUser } = useUser();
+  const { user: currentUser, sessionStatus } = useUser();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const profileUserId = userId || currentUser?.id;
@@ -150,7 +150,24 @@ export default function Profile() {
   });
 
   const resolvedProfileUserId = user?.id;
-  const isOwnProfile = resolvedProfileUserId === currentUser?.id;
+  const isOwnProfile = !!resolvedProfileUserId && resolvedProfileUserId === currentUser?.id;
+
+  // The session's profile is useful for private owner UI, but its counts can be stale.
+  // Read only the two public counters from their authoritative endpoint on each own-profile visit.
+  const ownCounts = useQuery({
+    queryKey: ["/api/users", currentUser?.id, "profile-counts"],
+    queryFn: async () => {
+      if (!currentUser?.id) throw new Error("Sign in required");
+      const response = await fetch(`/api/users/${encodeURIComponent(currentUser.id)}`, { credentials: "include", cache: "no-store" });
+      if (!response.ok) throw new Error("Profile counts unavailable");
+      const data = await response.json();
+      if (data?.id !== currentUser.id) throw new Error("Profile counts unavailable");
+      return { followersCount: data.followersCount, followingCount: data.followingCount };
+    },
+    enabled: isOwnProfile && !!currentUser?.id,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
 
   // Fetch user posts from API
   const { data: posts, isLoading: postsLoading } = useQuery<PostWithUser[]>({
@@ -250,24 +267,33 @@ export default function Profile() {
   });
 
   // Check if current user is following this profile
-  const { data: followData } = useQuery({
-    queryKey: ["/api/follows/status", resolvedProfileUserId],
+  const followStatus = useQuery({
+    queryKey: ["/api/follows/status", resolvedProfileUserId, currentUser?.id],
     queryFn: async () => {
       const response = await fetch(`/api/follows/status/${resolvedProfileUserId}`, {
         credentials: "include",
       });
-      if (!response.ok) return { isFollowing: false, isRequested: false, isPrivate: false };
-      return response.json();
+      if (!response.ok) throw new Error("Follow status unavailable");
+      const data = await response.json();
+      if (typeof data?.isFollowing !== "boolean" || typeof data?.isRequested !== "boolean") {
+        throw new Error("Follow status unavailable");
+      }
+      return { isFollowing: data.isFollowing as boolean, isRequested: data.isRequested as boolean };
     },
-    enabled: !!currentUser?.id && !!resolvedProfileUserId && !isOwnProfile,
+    enabled: sessionStatus === "authenticated" && !!currentUser?.id && !!resolvedProfileUserId && !isOwnProfile,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
+  const followData = followStatus.data;
+  const canChangeFollow = sessionStatus === "authenticated" && !!currentUser?.id &&
+    !!resolvedProfileUserId && !isOwnProfile && followStatus.isSuccess && !followStatus.isFetching && !!followData;
 
   // Follow/Unfollow mutation
   const followMutation = useMutation({
-    mutationFn: async ({ isFollowing, targetUserId, profileQueryId }: {
-      isFollowing: boolean; targetUserId?: string; profileQueryId?: string;
+    mutationFn: async ({ isFollowing, targetUserId, profileQueryId, viewerId }: {
+      isFollowing: boolean; targetUserId: string; profileQueryId: string; viewerId: string;
     }) => {
-      if (!targetUserId || !profileQueryId) {
+      if (!targetUserId || !profileQueryId || !viewerId || viewerId === targetUserId) {
         throw new Error("User not found");
       }
 
@@ -297,10 +323,15 @@ export default function Profile() {
         return response.json();
       }
     },
-    onSuccess: (data, { targetUserId, profileQueryId }) => {
-      // Use the submitted target/key, not the possibly different profile now on screen.
-      queryClient.invalidateQueries({ queryKey: ["/api/follows/status", targetUserId], exact: true });
-      queryClient.invalidateQueries({ queryKey: ["/api/users", profileQueryId], exact: true });
+    onSuccess: async (data, { targetUserId, profileQueryId, viewerId }) => {
+      // Use the submitted target/viewer/key, not the possibly different profile now on screen.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/follows/status", targetUserId, viewerId], exact: true }),
+        queryClient.invalidateQueries({ queryKey: ["/api/users", profileQueryId], exact: true }),
+        ...(profileQueryId !== targetUserId
+          ? [queryClient.invalidateQueries({ queryKey: ["/api/users", targetUserId], exact: true })] : []),
+        queryClient.invalidateQueries({ queryKey: ["/api/users", viewerId, "profile-counts"], exact: true }),
+      ]);
       const message =
         data.status === "following" ? "Following!" :
         data.status === "requested" ? "Follow request sent" :
@@ -339,8 +370,11 @@ export default function Profile() {
   const displayUser = user;
   const primaryName = displayUser.displayName || displayUser.username;
   const profileHeading = primaryName;
-  const followersCount = profileCount(displayUser.followersCount);
-  const followingCount = profileCount(displayUser.followingCount);
+  const countSource = isOwnProfile
+    ? (ownCounts.isSuccess && !ownCounts.isFetching ? ownCounts.data : undefined)
+    : displayUser;
+  const followersCount = profileCount(countSource?.followersCount);
+  const followingCount = profileCount(countSource?.followingCount);
   const postCount = posts?.length || 0;
   const bio = displayUser.bio || "The culinary journey starts here.";
   const title = displayUser.title;
@@ -401,17 +435,25 @@ export default function Profile() {
             ) : (
               <div className="flex gap-2 mt-3 sm:mt-0">
                 <Button
+                  data-testid="profile-follow-button"
                   variant={followData?.isFollowing || followData?.isRequested ? "outline" : "default"}
-                  onClick={() => followMutation.mutate({
-                    isFollowing: followData?.isFollowing || followData?.isRequested || false,
-                    targetUserId: resolvedProfileUserId,
-                    profileQueryId: profileUserId,
-                  })}
-                  disabled={followMutation.isPending}
+                  onClick={() => {
+                    if (!canChangeFollow || followMutation.isPending || !followData ||
+                        !resolvedProfileUserId || !profileUserId || !currentUser?.id) return;
+                    followMutation.mutate({
+                      isFollowing: followData.isFollowing || followData.isRequested,
+                      targetUserId: resolvedProfileUserId,
+                      profileQueryId: profileUserId,
+                      viewerId: currentUser.id,
+                    });
+                  }}
+                  disabled={!canChangeFollow || followMutation.isPending}
                 >
                   <User className="w-4 h-4 mr-2" />
-                  {followMutation.isPending
+                  {followMutation.isPending || followStatus.isFetching || sessionStatus === "checking"
                     ? "Loading..."
+                    : !currentUser ? "Sign in to follow"
+                    : !canChangeFollow ? "Follow unavailable"
                     : followData?.isFollowing
                     ? "Unfollow"
                     : followData?.isRequested
