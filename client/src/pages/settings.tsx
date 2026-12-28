@@ -2663,12 +2663,6 @@ export default function SettingsPage() {
     confirm: false,
   });
 
-  const [privacy, setPrivacy] = useState({
-    profilePublic: true,
-    showEmail: false,
-    allowMessages: true,
-  });
-
   const [notifications, setNotifications] = useState({
     emailLikes: true,
     emailComments: true,
@@ -3402,46 +3396,9 @@ export default function SettingsPage() {
               <CardContent className="space-y-6">
                 <SharedSocialControls />
 
-                {[
-                  {
-                    key: "profilePublic",
-                    label: "Public Profile",
-                    description: "Allow anyone to view your profile and posts",
-                  },
-                  {
-                    key: "showEmail",
-                    label: "Show Email",
-                    description: "Display your email address on your profile",
-                  },
-                  {
-                    key: "allowMessages",
-                    label: "Allow Messages",
-                    description: "Let other users send you direct messages",
-                  },
-                ].map((setting) => (
-                  <div key={setting.key} className="flex items-center justify-between p-4 border rounded-lg">
-                    <div>
-                      <div className="font-medium">{setting.label}</div>
-                      <div className="text-sm text-gray-600">{setting.description}</div>
-                    </div>
-                    <Button
-                      variant={privacy[setting.key as keyof typeof privacy] ? "default" : "outline"}
-                      onClick={() =>
-                        setPrivacy({
-                          ...privacy,
-                          [setting.key]: !privacy[setting.key as keyof typeof privacy],
-                        })
-                      }
-                    >
-                      {privacy[setting.key as keyof typeof privacy] ? "Enabled" : "Disabled"}
-                    </Button>
-                  </div>
-                ))}
-
-                <Button className="bg-orange-500 hover:bg-orange-600">
-                  <Save size={16} className="mr-2" />
-                  Save Privacy Settings
-                </Button>
+                <p className="text-sm text-muted-foreground">
+                  Email visibility and direct-message preferences are not available to change here yet.
+                </p>
               </CardContent>
             </Card>
           </TabsContent>
