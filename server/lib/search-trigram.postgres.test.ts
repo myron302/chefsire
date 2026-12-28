@@ -266,6 +266,51 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
   assert.equal((await profile('product common title','products',()=>storage.searchProducts('Fixture pantry item'))).length,20);
   assert.equal((await profile('product common description','products',()=>storage.searchProducts('Shelf item'))).length,20);
   assert.equal((await profile('product no match','products',()=>storage.searchProducts('zzzzzzzzz'))).length,0);
+  // Profile seller-only discovery at the SAME scale, with a listing-text decoy
+  // and an exact-name hidden seller whose own listing also matches the text.
+  // Use opaque synthetic fixtures; the existing loopback-only harness owns them.
+  const sellerFixtureIds: string[] = [];
+  try {
+    for (const [username, displayName, title, createdAt, status] of [
+      ['profile-juniper-exact','Juniper Grove','Stone Bowl','2022-01-01',null],
+      ['profile-juniper-decoy','Oak Pantry','Juniper Grove Kit','2025-01-01',null],
+      ['profile-juniper-hidden','Juniper Grove','Juniper Grove Hidden','2026-01-01','suspended'],
+    ] as const) {
+      const { id } = (await local.query(
+        'INSERT INTO users(username,email,password,display_name) VALUES ($1,$2,$3,$4) RETURNING id',
+        [username, `${username}@test.invalid`, 'x', displayName]
+      )).rows[0];
+      sellerFixtureIds.push(id);
+      if (status) await local.query('INSERT INTO account_status(user_id,status) VALUES ($1,$2)', [id,status]);
+      await local.query(
+        `INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location,created_at)
+         VALUES ($1,$2,'Shelf item',10,'ingredients',true,'NY',$3)`, [id,title,createdAt]);
+    }
+    await local.query('ANALYZE users; ANALYZE products; ANALYZE account_status;');
+    const sellerQuery = () => storage.searchProducts('Juniper Grove','ingredients','NY');
+    const optedIn = await profile('product seller display-name only, decoy and hidden seller (on)', 'products', sellerQuery);
+    assert.deepEqual(optedIn.map(p=>p.name), ['Stone Bowl','Juniper Grove Kit'],
+      'exact seller name ranks before newer listing prefix and hidden seller is excluded');
+    assert.equal(optedIn[0].sellerId, sellerFixtureIds[0]);
+    assert.ok(optedIn.every(p=>p.sellerId !== sellerFixtureIds[2]));
+
+    delete process.env.SEARCH_TRIGRAM_ENABLED;
+    const legacySeller = await profile('product seller display-name only, decoy and hidden seller (off)', 'products', sellerQuery);
+    assert.deepEqual(legacySeller.map(p=>p.name), ['Juniper Grove Kit'],
+      'legacy listing-text search intentionally does not discover seller name alone');
+    assert.ok(legacySeller.every(p=>p.sellerId !== sellerFixtureIds[2]));
+    assert.equal((await profile('product exact rare scoped (off)','products',()=>storage.searchProducts('whiskey','ingredients','NY'))).length,2);
+    assert.equal((await profile('product common title (off)','products',()=>storage.searchProducts('Fixture pantry item'))).length,20);
+    assert.equal((await profile('product no match (off)','products',()=>storage.searchProducts('zzzzzzzzz'))).length,0);
+    assert.equal((await profile('recipe exact rare guest (off)','recipes',()=>searchRecipes('spaghetti'))).length,2);
+  } finally {
+    process.env.SEARCH_TRIGRAM_ENABLED = 'true';
+    if (sellerFixtureIds.length) {
+      await local.query('DELETE FROM products WHERE seller_id = ANY($1::varchar[])', [sellerFixtureIds]);
+      await local.query('DELETE FROM account_status WHERE user_id = ANY($1::varchar[])', [sellerFixtureIds]);
+      await local.query('DELETE FROM users WHERE id = ANY($1::varchar[])', [sellerFixtureIds]);
+    }
+  }
   // These are synthetic observations, not latency thresholds or evidence for enabling the live flag.
 });
 
