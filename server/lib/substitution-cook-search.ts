@@ -26,6 +26,24 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Reviewed possessive spellings; keep milk species and yeast uses distinct.
+  ["goat's milk", "goat s milk"],
+  ["goat milk", "goat s milk"],
+  ["cow's milk", "cow milk"],
+  ["cow s milk", "cow milk"],
+  ["baker's yeast", "baker s yeast"],
+  ["bakers yeast", "baker s yeast"],
+  ["brewer's yeast", "brewer s yeast"],
+  ["brewers yeast", "brewer s yeast"],
+  // Exact spelling variants with verified live direct results for the target.
+  ["crème-fraîche", "creme fraiche"],
+  ["gochu jang", "gochujang"],
+  ["five-spice powder", "five spice powder"],
+  ["creme de cassis", "crème de cassis"],
+  ["sambal-oelek", "sambal oelek"],
+  ["thai-basil", "thai basil"],
+  ["semi-sweet chocolate", "semisweet chocolate"],
+  ["sun dried tomatoes", "sun dried tomato"],
   ["yoghurt", "yogurt"],
   ["plain yoghurt", "plain yogurt"],
   ["greek yoghurt", "greek yogurt"],

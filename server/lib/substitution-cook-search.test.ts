@@ -502,3 +502,39 @@ test("Cook spellings preserve ingredient qualifiers and only map reviewed inputs
     assert.equal(cookIngredientFallback(normalizeCookIngredient(qualified)), qualified);
   }
 });
+
+
+test("eight observed false-empty spellings resolve without generic rewriting", () => {
+  for (const [query, owner] of [
+    ["crème-fraîche", "creme fraiche"],
+    ["gochu jang", "gochujang"],
+    ["five-spice powder", "five spice powder"],
+    ["creme de cassis", "crème de cassis"],
+    ["sambal-oelek", "sambal oelek"],
+    ["thai-basil", "thai basil"],
+    ["semi-sweet chocolate", "semisweet chocolate"],
+    ["sun dried tomatoes", "sun dried tomato"],
+  ]) assert.equal(cookIngredientFallback(query), owner, query);
+  for (const near of ["dry gochu jang", "low-fat crème-fraîche", "fresh thai-basil", "sambal badjak", "semi-sweet chocolate chips", "sun dried tomatoes in oil", "jalapenos", "5 spice powder", "creme de cacao", "cachaca"]) {
+    assert.equal(cookIngredientFallback(near), near);
+  }
+});
+
+
+test("reviewed possessives preserve milk species and baking versus brewing yeast", () => {
+  for (const [query, owner] of [
+    ["goat's milk", "goat s milk"],
+    ["goat milk", "goat s milk"],
+    ["cow's milk", "cow milk"],
+    ["cow s milk", "cow milk"],
+    ["baker's yeast", "baker s yeast"],
+    ["bakers yeast", "baker s yeast"],
+    ["brewer's yeast", "brewer s yeast"],
+    ["brewers yeast", "brewer s yeast"],
+  ]) assert.equal(cookIngredientFallback(query), owner, query);
+  assert.equal(cookIngredientFallback("goat’s milk"), "goat s milk");
+  assert.equal(cookIngredientFallback("brewer’s yeast"), "brewer s yeast");
+  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese", "farmers cheese"]) {
+    assert.equal(cookIngredientFallback(near), near);
+  }
+});

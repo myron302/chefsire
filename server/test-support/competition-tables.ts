@@ -18,9 +18,12 @@
  * So since 2026-12-27 (`…KhTBgx`) the shared production-shaped builder runs this for every suite, not only the two that opted in.
  *
  * Replacing 0002's `competitions` drops the foreign key 0002's competition_entries holds on it, in that scratch database only, and 0002's
- * `competition_votes` (entry_id, user_id, vote_type) is replaced by production's (voter_id, participant_id and three scores). 0002's
- * competition_entries and competition_judges are left as they are: nothing reads them, and the read above does not settle whether
- * production has competition_judges.
+ * `competition_votes` (entry_id, user_id, vote_type) is replaced by production's (voter_id, participant_id and three scores).
+ *  - 2026-12-27 04:39 UTC (GPT's read-only catalogue read of the competition tables, on #1536): only `competitions`,
+ *    `competition_participants` and `competition_votes` exist; `competition_entries` and `competition_judges` do NOT exist live.
+ * So 0002's competition_entries and competition_judges are dropped here too (scratch database only; GPT, same comment), and the build
+ * refuses if either is still there. Nothing reads them. 0002 still creates them in the repository, so shared/schema-unmanaged-tables.ts
+ * keeps naming them.
  *
  * Moved out of member-media-url.postgres.test.ts (#1848, Codex's declaration check included) so create-answer-canary builds the same
  * tables with the same check.
@@ -76,7 +79,13 @@ export async function buildDeclaredCompetitionTables(local: Pick<pg.Pool, "query
       created_at timestamp NOT NULL DEFAULT now()
     );
     CREATE UNIQUE INDEX IF NOT EXISTS uniq_vote_per_voter_participant ON competition_votes (competition_id, voter_id, participant_id);
+    DROP TABLE IF EXISTS competition_entries CASCADE;
+    DROP TABLE IF EXISTS competition_judges CASCADE;
   `);
+  const absent = (await local.query(
+    `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('competition_entries', 'competition_judges')`,
+  )).rows.map((r) => r.table_name);
+  assert.deepEqual(absent, [], "0002's competition_entries / competition_judges are still in the scratch database; production has neither");
   // The hand-written DDL above must be exactly the declaration, or this fixture has drifted from what the routes read and write, and
   // a 200 on it would be about a different table. Compared: each column's SQL type, nullability and default (the inserts omit `id`,
   // `created_at` and `updated_at`), the primary key, and every unique index (the upserts' ON CONFLICT target needs one). Non-unique

@@ -62,10 +62,9 @@ const KNOWN: Record<string, string> = Object.fromEntries([
   // Keys on tables production's catalog has no key on, each one listed (Codex on #1692), so a change to any of them is seen.
   ...[
     // competitions and competition_votes are production's since 2026-12-27 (GPT's column read; competition-tables.ts), which have no foreign
-    // keys, so their keys and the two others that pointed at 0002's competitions are gone from this list. 0002's entries and judges remain.
-    "competition_entries.recipe_id -> recipes NO ACTION",
-    "competition_entries.user_id -> users(id) CASCADE",
-    "competition_judges.user_id -> users(id) CASCADE", "cook_together_participants.session_id -> cook_together_sessions CASCADE",
+    // keys, so their keys and the two others that pointed at 0002's competitions are gone from this list. 0002's competition_entries and
+    // competition_judges are gone too (GPT's catalogue read, 04:39 UTC: neither exists live), and so are their three keys.
+    "cook_together_participants.session_id -> cook_together_sessions CASCADE",
     "cook_together_participants.user_id -> users(id) CASCADE", "cook_together_sessions.host_user_id -> users(id) CASCADE",
     "cook_together_sessions.recipe_id -> recipes CASCADE", "duet_likes.duet_id -> recipe_duets CASCADE", "duet_likes.user_id -> users(id) CASCADE",
     "event_leaderboard.event_id -> seasonal_events CASCADE", "event_leaderboard.user_id -> users(id) CASCADE",

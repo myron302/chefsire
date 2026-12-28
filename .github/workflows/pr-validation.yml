@@ -219,6 +219,9 @@ jobs:
       # BiteMap's four Google proxies are public and billed per call; until 2026-12-27 nothing limited them, and two called Google keyless.
       - name: BiteMap's Google proxies stay open to guests within a per-IP budget, and a refused call never reaches Google
         run: node server/scripts/run-ci-batch.mjs server/routes/google-proxy-guard.test.ts
+      # A deploy rebuilds dist/public beside the running server. Until 2026-12-27 vite emptied it first, and every page request in the gap was a 500.
+      - name: The client build is swapped into dist/public, never written into it, and a missing page during a deploy is a 503 with Retry-After
+        run: node server/scripts/run-ci-batch.mjs scripts/build-client.test.ts server/lib/spa-shell.test.ts
       - name: Build client and server
         run: npm run build
       # Starts the built server the way Plesk/Passenger does and waits for /healthz. The test suites run through
@@ -258,6 +261,9 @@ jobs:
       # Resend on /verify-email worked only from tab storage, and login had no way there (GPT, #1536, 2026-12-20 16:36 ET).
       - name: Verify-email resend -- asks for the address when none is stored or storage is refused, sends it once with the validated checkout return, never puts it in the URL or storage, and login links there, at 320, 390 and 1280 px in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/auth/verify-email-resend.browser.test.ts
+      # The vendor application page showed "You're on the list!" whatever the server answered (2026-12-27).
+      - name: Vendor application -- success only on a stored answer, a refused field named before sending, 400/500/offline each say so, at 390 and 1280 px in real Chromium
+        run: node server/scripts/run-ci-batch.mjs client/src/pages/services/vendor-listing-submit.browser.test.ts
       # Every post "Share" and "Copy link" built /posts/<id>, which the app has no page for, and said "Link copied" (GPT, 2026-12-20 13:36 ET).
       - name: Post share links -- no control builds a dead /posts/<id> link, every share address reaches a real page, and Feed, Profile and Reviews offer no dead share to a guest, a member or the owner, in real Chromium
         run: node server/scripts/run-ci-batch.mjs client/src/pages/social/post-share-links.browser.test.ts
@@ -764,6 +770,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/family-meal-profile-privacy.postgres.test.ts
+      # An achievement's only award record was its notification, so "Clear all" made the same XP payable again (2026-12-27).
+      - name: Achievements -- each is paid once, after Clear all notifications, under concurrent checks, and never again for an older award
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/achievement-award-once.postgres.test.ts
       # drizzle's and() does not parenthesise its parts: `user_id = caller AND qty <= n OR running_low` copied every member's low items.
       - name: Grocery list from pantry -- adds only the caller's own low items, never another member's, and no sql template has a bare top-level OR
         env:
@@ -774,6 +785,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs server/routes/nutrition-campaign-repeat.postgres.test.ts
+      # A quest step read the row, then paid with no condition: concurrent calls each paid, a partial step erased the reward, and a member with no stats row was paid nothing (2026-12-27).
+      - name: Quests -- each pays its XP once, to the member, under concurrent calls and any increment, and a day's quests are assigned once
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/quest-pay-once.postgres.test.ts
       # The product limit counted then inserted, and a PUT could reactivate any number of products: a free seller held any number of listings (2026-12-27).
       - name: Marketplace -- a seller holds no more active products than their tier allows, through creates, reactivations and concurrent calls
         env:
@@ -806,6 +822,11 @@ jobs:
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
         run: node server/scripts/run-ci-batch.mjs shared/external-link.test.ts server/routes/member-web-links.postgres.test.ts
+      # The vendor page's application was refused by the route every time, and a signed-in vendor's listing had no owner (2026-12-27).
+      - name: A wedding vendor application as the page sends it is stored, owned by a signed-in vendor, and the page's own check agrees with the route
+        env:
+          CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
+        run: node server/scripts/run-ci-batch.mjs server/routes/wedding-vendor-listing-submit.postgres.test.ts
       - name: The production-shaped database has production's foreign keys, or the difference is written down with its cause
         env:
           CS_TEST_PG_URL: postgres://chefsire_test:disposable_test_password@127.0.0.1:5432/chefsire_wedding_test
