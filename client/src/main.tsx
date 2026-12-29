@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/react";
 import App from "./App";
 import "./index.css";
 import { isChunkLoadError, reloadForChunkError, scheduleChunkReloadGuardClear } from "@/lib/chunkLoadError";
+import { suppressProtectedLinkTelemetry } from "@/lib/protectedLinkTelemetry";
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
@@ -14,6 +15,20 @@ if (SENTRY_DSN) {
     environment: import.meta.env.MODE,
     integrations: [Sentry.browserTracingIntegration()],
     tracesSampleRate: 0.2,
+    // Do not transmit access-bearing link URLs in any browser envelope.
+    // Keep normal monitoring and the SDK transport for ordinary routes.
+    transport: (options) => {
+      const transport = Sentry.makeFetchTransport(options);
+      return {
+        send(envelope) {
+          if (suppressProtectedLinkTelemetry(envelope, window.location.href)) {
+            return Promise.resolve({});
+          }
+          return transport.send(envelope);
+        },
+        flush(timeout) { return transport.flush(timeout); },
+      };
+    },
     // Don't send chunk-load errors — we reload for those automatically
     beforeSend(event, hint) {
       if (isChunkLoadError(hint?.originalException)) return null;
