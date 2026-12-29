@@ -26,6 +26,7 @@ type RemixSource = {
   subcategory?: string | null;
   image?: string | null;
   imageUrl?: string | null;
+  imageReusable?: boolean;
 };
 
 type RemixMode = "lighter" | "stronger" | "alcohol-free" | "swap" | "pantry" | "custom";
@@ -347,7 +348,7 @@ export default function SubmitDrinkRecipePage() {
         if (!active || !source) return;
         setSourceDrink(source);
         setForm(toFormValues(source));
-        setInheritImage(Boolean(source.image));
+        setInheritImage(Boolean(source.imageReusable));
         setRemixNotes(["Loaded user-submitted drink as remix source."]);
       })
       .catch(() => { if (active) setError("Could not load the original recipe. You can still submit manually."); })

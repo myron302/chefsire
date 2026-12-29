@@ -21527,12 +21527,17 @@ r.get("/user/:slug", optionalAuth, async (req, res) => {
     const parentWithheld = parentSlug
       ? (await withheldPremiumSlugsForViewer([parentSlug], viewerForParent)).has(parentSlug)
       : false;
+    // A buyer may read a paid-only source, but its photo is not eligible for anonymous reuse.
+    // The submit route independently re-checks anonymous visibility before accepting inheritImage.
+    const anonymousSourceWithheld = (await withheldPremiumSlugsForViewer([slug], null)).has(slug);
+    const publicImage = anonymousSourceWithheld ? null : publicMemberDrinkImage(recipe.image);
 
     return res.json({
       ok: true,
       recipe: {
         ...recipe,
-        image: publicMemberDrinkImage(recipe.image),
+        image: publicImage,
+        imageReusable: Boolean(publicImage),
         remixedFromSlug: parentWithheld ? null : recipe.remixedFromSlug,
         creatorId: recipe.userId ?? null,
         creatorUsername: creator[0]?.username ?? null,
