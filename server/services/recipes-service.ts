@@ -316,8 +316,9 @@ export async function searchRecipes(params: SearchParams): Promise<{
   // Named search - prioritize local results
   const q = params.q.trim();
 
-  // Search local database
-  const localRecipes = await RecipeService.searchLocalRecipes(db, {
+  // Only query the local catalogue if requested. A failure must not masquerade as no matching ChefSire recipes.
+  // The route already reports a failed search, and external-only searches do not depend on this database read.
+  const localRecipes = includeChefsire ? await RecipeService.searchLocalRecipes(db, {
     viewerId: params.viewerId,
     q,
     cuisines: params.cuisines,
@@ -325,7 +326,7 @@ export async function searchRecipes(params: SearchParams): Promise<{
     mealTypes: params.mealTypes,
     pageSize: 100, // Get more local results for search
     offset: 0,
-  });
+  }) : [];
 
   const localResults: RecipeItem[] = localRecipes.map(localRecipeItem);
 

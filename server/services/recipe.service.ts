@@ -100,50 +100,45 @@ export class RecipeService {
       viewerId?: string | null;
     }
   ): Promise<any[]> {
-    try {
-      const enabled = searchTrigramEnabled();
-      const q = enabled && searchParams.q ? searchTerm(searchParams.q) : searchParams.q;
-      let query = db.select().from(recipes);
-      // Club-created recipes are visible per the club's privacy; merely being shared into a club changes nothing.
-      const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, searchParams.viewerId)];
+    const enabled = searchTrigramEnabled();
+    const q = enabled && searchParams.q ? searchTerm(searchParams.q) : searchParams.q;
+    let query = db.select().from(recipes);
+    // Club-created recipes are visible per the club's privacy; merely being shared into a club changes nothing.
+    const conditions: any[] = [recipeVisibleToViewer(sql`${recipes.id}`, searchParams.viewerId)];
 
-      // The structured filters, applied to ChefSire recipes as to TheMealDB's. Before this they were accepted and ignored, so a
-      // ChefSire recipe appeared under any "Filtered by" choice (Greptile, #1893). `recipes` holds a cuisine and a meal type, matched
-      // case-insensitively like TheMealDB's area and category. It holds no diet at all, so a diet choice matches no ChefSire recipe
-      // rather than all of them.
-      const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
-      const cuisines = wanted(searchParams.cuisines);
-      const mealTypes = wanted(searchParams.mealTypes);
-      if (wanted(searchParams.diets).length) return [];
-      if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
-      if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
+    // The structured filters, applied to ChefSire recipes as to TheMealDB's. Before this they were accepted and ignored, so a
+    // ChefSire recipe appeared under any "Filtered by" choice (Greptile, #1893). `recipes` holds a cuisine and a meal type, matched
+    // case-insensitively like TheMealDB's area and category. It holds no diet at all, so a diet choice matches no ChefSire recipe
+    // rather than all of them.
+    const wanted = (list?: string[]) => (list || []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+    const cuisines = wanted(searchParams.cuisines);
+    const mealTypes = wanted(searchParams.mealTypes);
+    if (wanted(searchParams.diets).length) return [];
+    if (cuisines.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.cuisine}))`, cuisines));
+    if (mealTypes.length) conditions.push(inArray(sql<string>`lower(trim(${recipes.mealType}))`, mealTypes));
 
-      if (searchParams.q) {
-        const pattern = enabled ? literalContains(q!) : `%${searchParams.q}%`;
-        conditions.push(
-          or(
-            enabled ? trigramMatch(recipes.title, q!) : ilike(recipes.title, pattern),
-            sql`${recipes.ingredients}::text ILIKE ${pattern}`,
-            sql`${recipes.instructions}::text ILIKE ${pattern}`
-          )!
-        );
-      }
-
-      if (conditions.length > 0) {
-        // @ts-expect-error drizzle typing
-        query = query.where(and(...conditions));
-      }
-
-      if (enabled && q) query = query.orderBy(...trigramOrder([recipes.title], q), recipes.id);
-      const results = await query
-        .limit(searchParams.pageSize || 24)
-        .offset(searchParams.offset || 0);
-
-      return results.map(RecipeService.localRecipeRow);
-    } catch (error) {
-      console.error("Local recipe search error:", error);
-      return [];
+    if (searchParams.q) {
+      const pattern = enabled ? literalContains(q!) : `%${searchParams.q}%`;
+      conditions.push(
+        or(
+          enabled ? trigramMatch(recipes.title, q!) : ilike(recipes.title, pattern),
+          sql`${recipes.ingredients}::text ILIKE ${pattern}`,
+          sql`${recipes.instructions}::text ILIKE ${pattern}`
+        )!
+      );
     }
+
+    if (conditions.length > 0) {
+      // @ts-expect-error drizzle typing
+      query = query.where(and(...conditions));
+    }
+
+    if (enabled && q) query = query.orderBy(...trigramOrder([recipes.title], q), recipes.id);
+    const results = await query
+      .limit(searchParams.pageSize || 24)
+      .offset(searchParams.offset || 0);
+
+    return results.map(RecipeService.localRecipeRow);
   }
 
   /**
@@ -155,7 +150,7 @@ export class RecipeService {
    * with a picture, nothing at all unless three such existed, `pageSize` ignored and every later page empty (GPT, #1536, 2026-12-26
    * 03:38 ET). With `random`, the same visible rows come in random order instead: the "Random" button's sample, at most `pageSize`.
    *
-   * Unlike `searchLocalRecipes`, a database failure is thrown, not answered as "no recipes": an empty list with a total of 0 would
+   * As in `searchLocalRecipes`, a database failure is thrown, not answered as "no recipes": an empty list with a total of 0 would
    * be a made-up answer.
    */
   static async browseLocalRecipes(
