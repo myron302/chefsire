@@ -294,6 +294,82 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
     assert.equal(optedIn[0].sellerId, sellerFixtureIds[0]);
     assert.ok(optedIn.every(p=>p.sellerId !== sellerFixtureIds[2]));
 
+    // A product may satisfy all three branches simultaneously. A seller with an unrelated
+    // display name can still contribute via username/title; inactive and wrong-scope
+    // products must not appear even when their seller and listing both match.
+    const overlapSeller = (await local.query(
+      'INSERT INTO users(username,email,password,display_name) VALUES ($1,$2,$3,$4) RETURNING id',
+      ['sumacridge', 'sumacridge@test.invalid', 'x', 'Sumac Ridge']
+    )).rows[0].id;
+    sellerFixtureIds.push(overlapSeller);
+    const otherNameSeller = (await local.query(
+      'INSERT INTO users(username,email,password,display_name) VALUES ($1,$2,$3,$4) RETURNING id',
+      ['sumacridge2', 'sumacridge2@test.invalid', 'x', 'Unrelated Kitchen']
+    )).rows[0].id;
+    sellerFixtureIds.push(otherNameSeller);
+    const overlapIds: string[] = [];
+    for (const [seller,title,description,active,category,location] of [
+      [overlapSeller,'Sumac Ridge','Sumac Ridge',true,'ingredients','NY'],
+      [otherNameSeller,'Sumac Ridge Bowl','Sumac Ridge',true,'ingredients','NY'],
+      [overlapSeller,'Plain Bowl','Plain description',true,'ingredients','NY'],
+      [overlapSeller,'Sumac Ridge Inactive','Sumac Ridge',false,'ingredients','NY'],
+      [overlapSeller,'Sumac Ridge Wrong Category','Sumac Ridge',true,'tools','NY'],
+      [overlapSeller,'Sumac Ridge Wrong Location','Sumac Ridge',true,'ingredients','LA'],
+    ] as const) {
+      const {id} = (await local.query(
+        `INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location)
+         VALUES ($1,$2,$3,10,$4,$5,$6) RETURNING id`, [seller,title,description,category,active,location])).rows[0];
+      overlapIds.push(id);
+    }
+    const overlaps = await storage.searchProducts('Sumac Ridge','ingredients','NY',0,20);
+    const overlapResults = overlaps.filter(row => overlapIds.includes(row.id)).map(row=>row.id);
+    assert.equal(overlapResults.length,3,'overlapping candidates occur once, only in active requested scope');
+    assert.deepEqual([...overlapResults].sort(),overlapIds.slice(0,3).sort());
+    assert.equal(new Set(overlaps.map(row=>row.id)).size,overlaps.length);
+    await local.query('ANALYZE users; ANALYZE products;');
+
+    // Compare the actual candidate storage query against the exact previous enabled
+    // cross-table OR (same full projection, filters, rank, offset and limit). Run
+    // both against this same corpus; compare ordered IDs rather than just counts.
+    const { eq, and, or, ilike, desc, sql } = await import('drizzle-orm');
+    const { trigramMatch, trigramOrder, literalContains, searchTerm } = await import('./search-trigram');
+    const { accountHidden } = await import('./account-hidden-sql');
+    const baseline = async (raw: string, category: string | undefined, location: string | undefined, offset: number, limit: number) => {
+      const query = searchTerm(raw);
+      const { products, users } = schema;
+      const conditions: any[] = [eq(products.isActive,true), sql`NOT ${accountHidden(products.sellerId)}`];
+      if (category) conditions.push(eq(products.category,category));
+      if (location) conditions.push(eq(products.pickupLocation,location));
+      conditions.push(or(trigramMatch(products.name,query),ilike(products.description,literalContains(query)),
+        trigramMatch(users.username,query),trigramMatch(users.displayName,query)));
+      const [bestNameRank,...nameScores] = trigramOrder([products.name,users.username,users.displayName],query);
+      const [titleRank,...titleScores] = trigramOrder([products.name],query);
+      const rows = await db.select({product:products,seller:users}).from(products)
+        .innerJoin(users,eq(products.sellerId,users.id)).where(and(...conditions))
+        .orderBy(bestNameRank,titleRank,...nameScores,...titleScores,desc(products.createdAt),products.id)
+        .offset(offset).limit(limit);
+      return rows.map(row=>({...row.product,seller:row.seller}));
+    };
+    for (const [q, category, location] of [
+      ['Juniper Grove','ingredients','NY'], ['whiskey','ingredients','NY'], ['wiskey','ingredients','NY'],
+      ['Sumac Ridge','ingredients','NY'],
+      ['Fixture pantry item',undefined,undefined], ['Shelf item',undefined,undefined],
+      ['Fixture Cook',undefined,undefined], ['zzzzzzzzz',undefined,undefined]
+    ] as const) {
+      for (const offset of [0,10]) {
+        // The paired plan samples are evidence, not machine-dependent speed thresholds.
+        const tag = JSON.stringify({q,category,location,offset,limit:10});
+        const before = await profile('product prior enabled cross-table OR ' + tag,'products',
+          () => baseline(q,category,location,offset,10));
+        const after = await profile('product candidate union-set ' + tag,'products',
+          () => storage.searchProducts(q,category,location,offset,10));
+        assert.deepEqual(after.map(row=>row.id),before.map(row=>row.id),'ordered product identity ' + tag);
+        assert.equal(new Set(after.map(row=>row.id)).size,after.length,'no union duplicates ' + tag);
+        assert.deepEqual(after.map(row=>row.sellerId),before.map(row=>row.sellerId),'seller identity ' + tag);
+        assert.ok(after.every(row=>row.sellerId!==sellerFixtureIds[2]),'hidden seller stays excluded ' + tag);
+      }
+    }
+
     delete process.env.SEARCH_TRIGRAM_ENABLED;
     const legacySeller = await profile('product seller display-name only, decoy and hidden seller (off)', 'products', sellerQuery);
     assert.deepEqual(legacySeller.map(p=>p.name), ['Juniper Grove Kit'],
