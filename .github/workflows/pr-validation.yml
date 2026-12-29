@@ -212,7 +212,7 @@ jobs:
         run: node server/scripts/run-ci-batch.mjs client/src/components/auth-entry.test.tsx server/routes/google-oauth-state.test.ts client/src/lib/chunkLoadError.test.ts client/src/lib/dmError.test.ts client/src/lib/quote-request-toast.test.ts server/lib/oauth-log-privacy.test.ts
       # It answered anyone the OpenAI key's first 7 characters, NODE_ENV and the server's directory until 2026-12-27.
       - name: The public AI debug-status route says only whether the key is loaded
-        run: node server/scripts/run-ci-batch.mjs server/routes/meal-nutrition-ai-debug-status.test.ts
+        run: node server/scripts/run-ci-batch.mjs server/routes/meal-nutrition-ai-debug-status.test.ts server/openai-startup-privacy.test.ts
       # Until 2026-12-27 diagnostics answered the Maps key's length, and maps-script could only ever serve the server-side key.
       - name: The public Google key routes never serve the server key, fail closed without a browser key, and the maps say so plainly
         run: node server/scripts/run-ci-batch.mjs server/routes/google-key-exposure.test.ts client/src/pages/maps-unavailable.test.ts
