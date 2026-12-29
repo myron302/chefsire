@@ -294,6 +294,46 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
     assert.equal(optedIn[0].sellerId, sellerFixtureIds[0]);
     assert.ok(optedIn.every(p=>p.sellerId !== sellerFixtureIds[2]));
 
+    // Compare the actual candidate storage query against the exact previous enabled
+    // cross-table OR (same full projection, filters, rank, offset and limit). Run
+    // both against this same corpus; compare ordered IDs rather than just counts.
+    const { eq, and, or, ilike, desc, sql } = await import('drizzle-orm');
+    const { trigramMatch, trigramOrder, literalContains, searchTerm } = await import('./search-trigram');
+    const { accountHidden } = await import('./account-hidden-sql');
+    const baseline = async (raw: string, category: string | undefined, location: string | undefined, offset: number, limit: number) => {
+      const query = searchTerm(raw);
+      const { products, users } = schema;
+      const conditions: any[] = [eq(products.isActive,true), sql`NOT ${accountHidden(products.sellerId)}`];
+      if (category) conditions.push(eq(products.category,category));
+      if (location) conditions.push(eq(products.pickupLocation,location));
+      conditions.push(or(trigramMatch(products.name,query),ilike(products.description,literalContains(query)),
+        trigramMatch(users.username,query),trigramMatch(users.displayName,query)));
+      const [bestNameRank,...nameScores] = trigramOrder([products.name,users.username,users.displayName],query);
+      const [titleRank,...titleScores] = trigramOrder([products.name],query);
+      const rows = await db.select({product:products,seller:users}).from(products)
+        .innerJoin(users,eq(products.sellerId,users.id)).where(and(...conditions))
+        .orderBy(bestNameRank,titleRank,...nameScores,...titleScores,desc(products.createdAt),products.id)
+        .offset(offset).limit(limit);
+      return rows.map(row=>({...row.product,seller:row.seller}));
+    };
+    for (const [q, category, location] of [
+      ['Juniper Grove','ingredients','NY'], ['whiskey','ingredients','NY'], ['wiskey','ingredients','NY'],
+      ['Fixture pantry item',undefined,undefined], ['Shelf item',undefined,undefined],
+      ['Fixture Cook',undefined,undefined], ['zzzzzzzzz',undefined,undefined]
+    ] as const) {
+      for (const offset of [0,10]) {
+        // The paired plan samples are evidence, not machine-dependent speed thresholds.
+        const tag = JSON.stringify({q,category,location,offset,limit:10});
+        const before = await profile('product prior enabled cross-table OR ' + tag,'products',
+          () => baseline(q,category,location,offset,10));
+        const after = await profile('product candidate seller-set ' + tag,'products',
+          () => storage.searchProducts(q,category,location,offset,10));
+        assert.deepEqual(after.map(row=>row.id),before.map(row=>row.id),'ordered product identity ' + tag);
+        assert.deepEqual(after.map(row=>row.sellerId),before.map(row=>row.sellerId),'seller identity ' + tag);
+        assert.ok(after.every(row=>row.sellerId!==sellerFixtureIds[2]),'hidden seller stays excluded ' + tag);
+      }
+    }
+
     delete process.env.SEARCH_TRIGRAM_ENABLED;
     const legacySeller = await profile('product seller display-name only, decoy and hidden seller (off)', 'products', sellerQuery);
     assert.deepEqual(legacySeller.map(p=>p.name), ['Juniper Grove Kit'],

@@ -1568,7 +1568,13 @@ export class DrizzleStorage implements IStorage {
       conditions.push(
         enabled ? or(
           trigramMatch(products.name, query), ilike(products.description, literalContains(query)),
-          trigramMatch(users.username, query), trigramMatch(users.displayName, query)
+          // Membership in the independent seller candidate set is equivalent to
+          // the former username/display-name OR on this query's required inner join.
+          // Keep the outer join for ranking and serialization, but allow PostgreSQL
+          // to filter product candidates before performing those seller lookups.
+          inArray(products.sellerId, db.select({ id: users.id }).from(users).where(or(
+            trigramMatch(users.username, query), trigramMatch(users.displayName, query)
+          )))
         ) : or(
           sql`${products.name} ILIKE ${"%" + query + "%"}`,
           sql`${products.description} ILIKE ${"%" + query + "%"}`
