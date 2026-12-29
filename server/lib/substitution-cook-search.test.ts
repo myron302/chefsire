@@ -538,3 +538,23 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("six exact aliases retain canonical precedence and do not strip preparation qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["marionberries", "marionberry"],
+    ["caraway seeds", "caraway seed"],
+    ["cardoons", "cardoon"],
+    ["candied cherries", "candied cherry"],
+    ["cinnamon sticks", "cinnamon stick"],
+    ["kirschwasser", "kirsch"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "marionberry jam", "dried marionberries", "ground caraway seeds", "caraway seed oil",
+    "chopped cardoons", "fresh candied cherries", "candied cherry peel",
+    "ground cinnamon", "ground cinnamon sticks", "kirschwasser extract", "cherry liqueur",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+});
