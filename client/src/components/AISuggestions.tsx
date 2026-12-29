@@ -179,14 +179,16 @@ export default function AISuggestions() {
     return null;
   }
 
-  const currentSuggestion = activeSuggestions[currentIndex];
+  // A dismissal or privacy-filtered refetch can shorten the list before this render.
+  const visibleIndex = Math.min(currentIndex, activeSuggestions.length - 1);
+  const currentSuggestion = activeSuggestions[visibleIndex];
 
   const nextSuggestion = () => {
-    setCurrentIndex((prev) => (prev + 1) % activeSuggestions.length);
+    setCurrentIndex((prev) => (Math.min(prev, activeSuggestions.length - 1) + 1) % activeSuggestions.length);
   };
 
   const prevSuggestion = () => {
-    setCurrentIndex((prev) => (prev - 1 + activeSuggestions.length) % activeSuggestions.length);
+    setCurrentIndex((prev) => (Math.min(prev, activeSuggestions.length - 1) - 1 + activeSuggestions.length) % activeSuggestions.length);
   };
 
   const SuggestionCard = ({ suggestion }: { suggestion: AISuggestion }) => {
@@ -276,7 +278,7 @@ export default function AISuggestions() {
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-xs text-muted-foreground">
-              {currentIndex + 1} / {activeSuggestions.length}
+              {visibleIndex + 1} / {activeSuggestions.length}
             </span>
             <Button
               variant="outline"
@@ -300,7 +302,7 @@ export default function AISuggestions() {
               key={index}
               onClick={() => setCurrentIndex(index)}
               className={`h-2 rounded-full transition-all ${
-                index === currentIndex ? "w-6 bg-primary" : "w-2 bg-muted"
+                index === visibleIndex ? "w-6 bg-primary" : "w-2 bg-muted"
               }`}
               aria-label={`Go to suggestion ${index + 1}`}
             />
