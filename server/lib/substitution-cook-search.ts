@@ -26,6 +26,13 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Exact reviewed input variants; qualified forms remain separate.
+  ["marionberries", "marionberry"],
+  ["caraway seeds", "caraway seed"],
+  ["cardoons", "cardoon"],
+  ["candied cherries", "candied cherry"],
+  ["cinnamon sticks", "cinnamon stick"],
+  ["kirschwasser", "kirsch"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],
