@@ -1560,20 +1560,34 @@ export class DrizzleStorage implements IStorage {
     const db = getDb();
     const enabled = searchTrigramEnabled();
     if (enabled && query) query = searchTerm(query);
-    const conditions: any[] = [eq(products.isActive, true), sql`NOT ${accountHidden(products.sellerId)}`];
+    const isActive = eq(products.isActive, true);
+    const structuredFilters = [];
+    if (category) structuredFilters.push(eq(products.category, category));
+    if (location) structuredFilters.push(eq(products.pickupLocation, location));
+    const productScope = [isActive, ...structuredFilters];
+    const conditions: any[] = [isActive, sql`NOT ${accountHidden(products.sellerId)}`, ...structuredFilters];
 
-    if (category) conditions.push(eq(products.category, category));
-    if (location) conditions.push(eq(products.pickupLocation, location));
     if (query) {
-      conditions.push(
-        enabled ? or(
-          trigramMatch(products.name, query), ilike(products.description, literalContains(query)),
-          trigramMatch(users.username, query), trigramMatch(users.displayName, query)
-        ) : or(
+      if (enabled) {
+        // Candidate IDs can be discovered independently before the full seller
+        // projection and ranking. Product title and description get independent
+        // branches; seller matches reach products via the required seller join.
+        // IN is a semijoin: a listing matching several branches appears once.
+        const titleIds = db.select({ id: products.id }).from(products)
+          .where(and(...productScope, trigramMatch(products.name, query)));
+        const descriptionIds = db.select({ id: products.id }).from(products)
+          .where(and(...productScope, ilike(products.description, literalContains(query))));
+        const sellerIds = db.select({ id: products.id }).from(users)
+          .innerJoin(products, eq(products.sellerId, users.id))
+          .where(and(...productScope, or(trigramMatch(users.username, query), trigramMatch(users.displayName, query))));
+        const candidates = titleIds.unionAll(descriptionIds).unionAll(sellerIds);
+        conditions.push(inArray(products.id, candidates));
+      } else {
+        conditions.push(or(
           sql`${products.name} ILIKE ${"%" + query + "%"}`,
           sql`${products.description} ILIKE ${"%" + query + "%"}`
-        )!
-      );
+        )!);
+      }
     }
 
     const rank = enabled && query ? (() => {
