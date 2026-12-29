@@ -59,6 +59,9 @@ test("CHE-6 actual SDK keeps ordinary telemetry and drops protected-link envelop
   const browser = await chromium.launch({ headless: true });
   const fixtures = [
     { name: "ordinary", url: "/recipes", marker: "/recipes", navigate: false },
+    { name: "ordinary-gift-list", url: "/drinks/gifts", marker: "/drinks/gifts", navigate: false },
+    { name: "gift-claim-path", url: "/drinks/gifts/CHE6_SYNTHETIC_GIFT_LINK", marker: "CHE6_SYNTHETIC_GIFT_LINK", navigate: false },
+    { name: "gift-after-navigation", url: "/drinks/gifts/CHE6_SYNTHETIC_GIFT_NAV", marker: "CHE6_SYNTHETIC_GIFT_NAV", navigate: true },
     { name: "cook-unlisted-path", url: "/cook-together/CHE6_SYNTHETIC_COOK_LINK", marker: "CHE6_SYNTHETIC_COOK_LINK", navigate: false },
     { name: "cook-after-navigation", url: "/cook-together/CHE6_SYNTHETIC_NAV_LINK", marker: "CHE6_SYNTHETIC_NAV_LINK", navigate: true },
     { name: "shared-week-path", url: "/meal-planner/shared/CHE6_SYNTHETIC_WEEK_LINK", marker: "CHE6_SYNTHETIC_WEEK_LINK", navigate: false },
@@ -102,7 +105,7 @@ test("CHE-6 actual SDK keeps ordinary telemetry and drops protected-link envelop
         const trace = envelopes.find(e => e.includes("CHE6_SYNTHETIC_TRACE"));
         const raw = envelopes.some(e => e.includes(fixture.marker));
         assert.equal(blocked.length, 0, fixture.name + ": no attempted non-fixture requests");
-        if (fixture.name === "ordinary") {
+        if (fixture.name === "ordinary" || fixture.name === "ordinary-gift-list") {
           assert.ok(event && event.includes(fixture.marker), "ordinary exception and URL still delivered");
           assert.ok(trace && trace.includes(fixture.marker), "ordinary synthetic transaction still delivered");
         } else {

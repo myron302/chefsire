@@ -5,7 +5,7 @@
  * trusting individual SDK event processors or mutating nested payloads.
  * Ordinary error/trace envelopes retain the existing monitoring policy.
  */
-const PROTECTED_LINK_ROUTE = /\/(?:cook-together\/[^/?#\s"'\\]+|meal-planner\/(?:week\/)?shared\/[^/?#\s"'\\]+|services\/vendor-claim(?=$|[/?#\s"'\\])|api\/wedding\/vendor-listings\/claims\/verify(?=$|[/?#\s"'\\]))/i;
+const PROTECTED_LINK_ROUTE = /\/(?:cook-together\/[^/?#\s"'\\]+|meal-planner\/(?:week\/)?shared\/[^/?#\s"'\\]+|drinks\/gifts\/[^/?#\s"'\\]+|services\/vendor-claim(?=$|[/?#\s"'\\])|api\/wedding\/vendor-listings\/claims\/verify(?=$|[/?#\s"'\\]))/i;
 
 function containsProtectedRoute(value: string): boolean {
   // Also cover a percent-encoded path nested in a return URL or breadcrumb.
