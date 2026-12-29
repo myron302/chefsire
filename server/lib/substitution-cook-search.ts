@@ -92,6 +92,8 @@ const COOK_INPUT_ALIASES = new Map([
   ["dried figs", "dried fig"],
   ["prunes", "prune"],
   ["raspberries", "raspberry"],
+  ["loganberries", "loganberry"],
+  ["pummelo", "pomelo"],
   ["eggs", "egg"],
   ["ripe bael fruit", "bael fruit"],
   ["brown-sugar", "brown sugar"],

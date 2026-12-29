@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+test("Cook accepts exact loganberries and pummelo without folding neighboring fruits or forms", () => {
+  for (const [input, canonical] of [["loganberries", "loganberry"], ["pummelo", "pomelo"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${input.toUpperCase()}  `)), canonical);
+  }
+  for (const input of ["loganberry jam", "frozen loganberries", "pummelos", "pummelo juice", "pomelo peel", "grapefruit"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
