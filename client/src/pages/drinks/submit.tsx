@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -266,7 +266,7 @@ function toFormValues(source: RemixSource) {
     abv: typeof source.abv === "string" ? source.abv : "",
     category: typeof source.category === "string" && source.category ? source.category : "smoothies",
     subcategory: typeof source.subcategory === "string" ? source.subcategory : "",
-    image: typeof source.image === "string" ? source.image : typeof source.imageUrl === "string" ? source.imageUrl : "",
+    image: "",
   };
 }
 
@@ -305,12 +305,22 @@ export default function SubmitDrinkRecipePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [remixLoading, setRemixLoading] = useState(false);
+  const [inheritImage, setInheritImage] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageRequest = useRef(0);
 
   useEffect(() => {
+    let active = true;
+    const cleanup = () => { active = false; imageRequest.current++; };
+    imageRequest.current++;
+    setUploadingImage(false);
+    setInheritImage(false);
+    setForm((prev) => ({ ...prev, image: "" }));
+    setSourceDrink(null);
+    setRemixLoading(false);
     if (!remixSlug) {
-      setSourceDrink(null);
       setRemixNotes([]);
-      return;
+      return cleanup;
     }
 
     const canonicalRecipe = getCanonicalDrinkRecipeBySlug(remixSlug);
@@ -324,8 +334,9 @@ export default function SubmitDrinkRecipePage() {
       };
       setSourceDrink(recipeSource);
       setForm(toFormValues(recipeSource));
+      setInheritImage(Boolean(recipeSource.image));
       setRemixNotes([`Loaded canonical recipe from ${canonicalRecipe.sourceTitle}.`]);
-      return;
+      return cleanup;
     }
 
     setRemixLoading(true);
@@ -333,13 +344,45 @@ export default function SubmitDrinkRecipePage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((payload) => {
         const source = payload?.recipe;
-        if (!source) return;
+        if (!active || !source) return;
         setSourceDrink(source);
         setForm(toFormValues(source));
+        setInheritImage(Boolean(source.image));
         setRemixNotes(["Loaded user-submitted drink as remix source."]);
       })
-      .finally(() => setRemixLoading(false));
+      .catch(() => { if (active) setError("Could not load the original recipe. You can still submit manually."); })
+      .finally(() => { if (active) setRemixLoading(false); });
+    return cleanup;
   }, [remixSlug]);
+
+  async function uploadPhoto(file: File) {
+    const request = ++imageRequest.current;
+    setUploadingImage(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/upload/image", { method: "POST", credentials: "include", body });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || typeof result?.url !== "string" || !result.url) {
+        throw new Error(typeof result?.error === "string" ? result.error : "Could not upload the photo.");
+      }
+      if (request !== imageRequest.current) return;
+      setForm((prev) => ({ ...prev, image: result.url }));
+      setInheritImage(false);
+    } catch (err) {
+      if (request === imageRequest.current) setError(err instanceof Error ? err.message : "Could not upload the photo.");
+    } finally {
+      if (request === imageRequest.current) setUploadingImage(false);
+    }
+  }
+
+  function removePhoto() {
+    imageRequest.current++;
+    setUploadingImage(false);
+    setInheritImage(false);
+    setForm((prev) => ({ ...prev, image: "" }));
+  }
 
   function applyRemix(mode: RemixMode) {
     if (!sourceDrink) return;
@@ -362,11 +405,13 @@ export default function SubmitDrinkRecipePage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (submitting || uploadingImage || remixLoading) return;
     setSubmitting(true);
     setError("");
 
     const payload = {
       ...form,
+      inheritImage,
       remixedFromSlug: normalizeRemixSlug(remixSlug),
       challengeSlug: normalizeRemixSlug(challengeSlug),
       prepTime: form.prepTime ? Number(form.prepTime) : undefined,
@@ -378,6 +423,7 @@ export default function SubmitDrinkRecipePage() {
       console.info("[drink-submit] submitting payload", payload);
     }
 
+    try {
     const res = await fetch("/api/drinks/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -408,6 +454,10 @@ export default function SubmitDrinkRecipePage() {
       category: form.category,
     });
     setLocation(`/drinks/recipe/${json.recipe.slug}`);
+    } catch {
+      setError("Unable to submit recipe. Please try again.");
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -496,11 +546,19 @@ export default function SubmitDrinkRecipePage() {
               <div><Label>Category</Label><Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
               <div><Label>Subcategory</Label><Input value={form.subcategory} onChange={(e) => setForm({ ...form, subcategory: e.target.value })} /></div>
             </div>
-            <div><Label>Image URL</Label><Input value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} /></div>
+            <div className="space-y-2">
+              <Label htmlFor="drink-photo">Photo (optional)</Label>
+              <Input id="drink-photo" type="file" accept="image/*" disabled={submitting || remixLoading}
+                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void uploadPhoto(file); }} />
+              {uploadingImage ? <p role="status">Uploading photo…</p> : null}
+              {inheritImage ? <p className="text-sm">Reuse the original photo if it is publicly available.</p> : null}
+              {form.image ? <p className="text-sm">Photo uploaded.</p> : null}
+              {uploadingImage || inheritImage || form.image ? <Button type="button" variant="outline" onClick={removePhoto} disabled={submitting}>Remove photo</Button> : null}
+            </div>
             {remixLoading ? <p className="text-sm text-muted-foreground">Loading remix template…</p> : null}
 
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <Button type="submit" disabled={submitting}>{submitting ? "Submitting..." : "Submit Recipe"}</Button>
+            <Button type="submit" disabled={submitting || uploadingImage || remixLoading}>{submitting ? "Submitting..." : "Submit Recipe"}</Button>
           </form>
         </CardContent>
       </Card>

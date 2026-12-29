@@ -197,6 +197,58 @@ if (!PG_URL) {
     await local.query(`INSERT INTO creator_memberships (user_id, creator_user_id, plan_id, status, ends_at) VALUES ($1, $2, $3, 'active', now() - interval '1 day')`, [ids.expired_member, ids.creator, plan]);
   });
 
+  test("Drink image privacy: server-selected public original, upload, no photo, legacy and withheld parent controls", async () => {
+    const canonicalSlug = "classic-cold-brew";
+    const { getCanonicalDrinkBySlug } = await import("../services/canonical-drinks-index");
+    const canonical = getCanonicalDrinkBySlug(canonicalSlug);
+    assert.ok(canonical?.image, "real curated source must be present");
+    const publicSource = slugsOf("free")[0];
+    const withheld = slugsOf("prem")[2];
+    const remote = "https://tracker.example/drink-pixel.png";
+    const upload = "/uploads/fixture-drink-public.jpg";
+    await local.query("UPDATE drink_recipes SET image = $2 WHERE slug = $1", [publicSource, remote]);
+    await local.query("UPDATE drink_recipes SET image = $2 WHERE slug = $1", [withheld, upload]);
+    const names: string[] = [];
+    async function submit(label: string, fields: Record<string, unknown>, as = "nonent") {
+      const name = `P24 image privacy ${label}`;
+      names.push(name);
+      return post("/submit", as, { name, category: "cocktails", ingredients: ["water"], instructions: ["mix"], ...fields });
+    }
+    try {
+      assert.equal((await get(`/user/${publicSource}`)).json.recipe.image, null);
+      const collection = await get(`/collections/${col.free}`);
+      assert.equal(collection.status, 200);
+      assert.equal(collection.json.collection.coverImage, null);
+      assert.equal(collection.json.collection.items[0].image, null);
+      assert.ok(!collection.text.includes(remote));
+      assert.equal((await submit("outside", { image: remote })).status, 400);
+      assert.equal((await submit("legacy", { inheritImage: true, remixedFromSlug: publicSource })).status, 400);
+      assert.equal((await submit("withheld", { inheritImage: true, remixedFromSlug: withheld }, "buyer")).status, 400);
+      assert.equal((await submit("mixed", { inheritImage: true, remixedFromSlug: canonicalSlug, image: remote })).status, 400);
+      for (const label of ["outside", "legacy", "withheld", "mixed"]) {
+        assert.equal(Number((await local.query("SELECT count(*) FROM drink_recipes WHERE name=$1", [`P24 image privacy ${label}`])).rows[0].count), 0);
+      }
+      await local.query("UPDATE drink_recipes SET image = $2 WHERE slug = $1", [publicSource, upload]);
+      const safeCollection = await get(`/collections/${col.free}`);
+      assert.equal(safeCollection.json.collection.coverImage, upload);
+      for (const [label, fields, image] of [
+        ["canonical", { inheritImage: true, remixedFromSlug: canonicalSlug }, canonical.image],
+        ["public", { inheritImage: true, remixedFromSlug: publicSource }, upload],
+        ["upload", { image: upload }, upload],
+        ["empty", {}, null],
+      ] as const) {
+        const response = await submit(label, fields);
+        assert.equal(response.status, 201, response.text);
+        const row = (await local.query("SELECT slug, image FROM drink_recipes WHERE name=$1", [`P24 image privacy ${label}`])).rows[0];
+        assert.equal(row.image, image);
+        assert.equal((await get(`/user/${row.slug}`)).json.recipe.image, image);
+      }
+    } finally {
+      await local.query("DELETE FROM drink_recipes WHERE name = ANY($1::text[])", [names]);
+      await local.query("UPDATE drink_recipes SET image = NULL WHERE slug = ANY($1::text[])", [[publicSource, withheld]]);
+    }
+  });
+
   const listEndpoints = (limitQuery = "") => [
     `/collections/explore${limitQuery}`,
     `/collections/featured${limitQuery}`,

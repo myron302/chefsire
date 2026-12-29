@@ -6,7 +6,7 @@ import { listMeta, lookupDrink, randomDrink, searchDrinks } from "../services/dr
 import { storage } from "../storage";
 import { db } from "../db";
 import { followOrRequest, followRelationship, unfollowOrCancelRequest } from "../lib/social-follow";
-import { getCanonicalDrinkBySlug } from "../services/canonical-drinks-index";
+import { getCanonicalDrinkBySlug, isCanonicalDrinkImage } from "../services/canonical-drinks-index";
 import { 
   creatorMembershipCheckoutSessions,
   creatorCollaborations,
@@ -136,10 +136,15 @@ import { registerCampaignRoutes } from "./drinks/campaign-routes";
 import { registerDashboardRoutes } from "./drinks/dashboard-routes";
 import { registerPlaybookRoutes } from "./drinks/playbook-routes";
 import { registerRolloutRoutes } from "./drinks/rollout-routes";
-import { MEMBER_MEDIA_URL_MESSAGE, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
+import { MEMBER_MEDIA_URL_MESSAGE, isFirstPartyMediaUrl, memberMediaUrlAllowed, memberMediaUrlRefusal } from "../lib/member-media-url";
 
 /** The member-media refusal in this router's `{ ok, error }` shape (lib/member-media-url). */
 const drinkMediaRefusal = (field: string) => ({ ok: false, error: MEMBER_MEDIA_URL_MESSAGE, ...memberMediaUrlRefusal(field) });
+
+/** Stored member images may be uploads or exact already-public curated images, never arbitrary outside addresses. */
+function publicMemberDrinkImage(image: unknown): string | null {
+  return typeof image === "string" && (isFirstPartyMediaUrl(image) || isCanonicalDrinkImage(image)) ? image : null;
+}
 
 const r = Router();
 
@@ -780,7 +785,7 @@ async function resolveDrinkDetailsBySlug(slug: string): Promise<DrinkDetails | n
   return {
     slug: userRecipe.slug,
     name: userRecipe.name,
-    image: userRecipe.image ?? null,
+    image: publicMemberDrinkImage(userRecipe.image),
     route: `/drinks/recipe/${userRecipe.slug}`,
     sourceCategoryRoute: `/drinks/${userRecipe.category}${userRecipe.subcategory ? `/${userRecipe.subcategory}` : ""}`,
     source: "chefsire" as const,
@@ -849,7 +854,7 @@ async function resolveDrinkDetailsMapBySlugs(
     detailsBySlug.set(recipe.slug, {
       slug: recipe.slug,
       name: recipe.name,
-      image: recipe.image ?? null,
+      image: publicMemberDrinkImage(recipe.image),
       route: toDrinkRoute(recipe.slug),
       remixedFromSlug: recipe.remixedFromSlug ?? null,
       sourceCategoryRoute: `/drinks/${recipe.category}${recipe.subcategory ? `/${recipe.subcategory}` : ""}`,
@@ -903,7 +908,7 @@ function toRemixChainNodeFromUserRecipe(recipe: typeof drinkRecipes.$inferSelect
   return {
     slug: recipe.slug,
     name: recipe.name,
-    image: recipe.image ?? null,
+    image: publicMemberDrinkImage(recipe.image),
     route: `/drinks/recipe/${recipe.slug}`,
     isCanonical: false,
     remixedFromSlug: recipe.remixedFromSlug ?? null,
@@ -20481,7 +20486,7 @@ async function getDrinkCreatorLeaderboard(limit = 10, viewerUserId: string | nul
         acc.topDrink = {
           slug: recipe.slug,
           name: recipe.name,
-          image: recipe.image ?? null,
+          image: publicMemberDrinkImage(recipe.image),
           route: toDrinkRoute(recipe.slug),
           score: recipeScore,
           remixesCount,
@@ -20630,7 +20635,7 @@ async function getTrendingDrinkCreators(limit = 25, viewerUserId: string | null 
         acc.topDrink = {
           slug: recipe.slug,
           name: recipe.name,
-          image: recipe.image ?? null,
+          image: publicMemberDrinkImage(recipe.image),
           route: `/drinks/recipe/${recipe.slug}`,
           score: recipeScore,
           remixesCount,
@@ -21007,6 +21012,28 @@ r.post("/submit", requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: "name is required" });
     }
 
+    const remixSourceSlug = normalizeSlug(req.body?.remixedFromSlug);
+    const rawImage: unknown = req.body?.image;
+    let image = typeof rawImage === "string" && rawImage ? rawImage : null;
+    // The child can be public; even a buyer cannot automatically copy a withheld parent's photo.
+    if (req.body?.inheritImage === true) {
+      if (image || !remixSourceSlug || !memberMediaUrlAllowed(rawImage)) {
+        return res.status(400).json(drinkMediaRefusal("image"));
+      }
+      const canonical = getCanonicalDrinkBySlug(remixSourceSlug);
+      if (canonical) {
+        image = publicMemberDrinkImage(canonical.image);
+      } else if (!(await withheldPremiumSlugsForViewer([remixSourceSlug], null)).has(remixSourceSlug)) {
+        const source = await getUserRecipeBySlug(remixSourceSlug);
+        image = publicMemberDrinkImage(source?.image);
+      }
+      if (!image) {
+        return res.status(400).json({ ok: false, error: "Original photo is unavailable for reuse. Upload your own or remove the photo." });
+      }
+    } else if (!memberMediaUrlAllowed(rawImage)) {
+      return res.status(400).json(drinkMediaRefusal("image"));
+    }
+
     const baseSlug = slugifyDrinkRecipeName(name) || "user-drink";
     let slug = baseSlug;
     let suffix = 2;
@@ -21029,10 +21056,10 @@ r.post("/submit", requireAuth, async (req, res) => {
       difficulty: str(req.body?.difficulty),
       spiritType: str(req.body?.spiritType),
       abv: str(req.body?.abv),
-      image: str(req.body?.image),
+      image: image ?? undefined,
       category: str(req.body?.category) || "smoothies",
       subcategory: str(req.body?.subcategory),
-      remixedFromSlug: normalizeSlug(req.body?.remixedFromSlug),
+      remixedFromSlug: remixSourceSlug,
       challengeSlug: normalizeSlug(req.body?.challengeSlug),
       userId: resolveEngagementUserId(req),
     });
@@ -21160,7 +21187,7 @@ r.get("/remixes", optionalAuth, async (req, res) => {
         id: entry.id,
         slug: entry.slug,
         name: entry.name,
-        image: entry.image ?? null,
+        image: publicMemberDrinkImage(entry.image),
         createdAt: entry.createdAt,
         userId: entry.userId ?? null,
         creatorUsername: entry.creatorUsername ?? null,
@@ -21263,7 +21290,7 @@ r.get("/most-remixed", optionalAuth, async (req, res) => {
         return {
           slug: row.slug,
           name: canonical?.name ?? userSource?.name ?? row.slug,
-          image: canonical?.image ?? userSource?.image ?? null,
+          image: canonical?.image ?? publicMemberDrinkImage(userSource?.image),
           route,
           sourceCategoryRoute,
           remixCount: Number(row.remixCount ?? 0),
@@ -21337,7 +21364,7 @@ r.get("/remixes/:slug", optionalAuth, async (req, res) => {
       .map((entry) => ({
       slug: entry.slug,
       name: entry.name,
-      image: entry.image ?? null,
+      image: publicMemberDrinkImage(entry.image),
       creatorName: entry.creatorUsername ?? null,
       creatorId: entry.creatorId ?? null,
       createdAt: entry.createdAt,
@@ -21505,6 +21532,7 @@ r.get("/user/:slug", optionalAuth, async (req, res) => {
       ok: true,
       recipe: {
         ...recipe,
+        image: publicMemberDrinkImage(recipe.image),
         remixedFromSlug: parentWithheld ? null : recipe.remixedFromSlug,
         creatorId: recipe.userId ?? null,
         creatorUsername: creator[0]?.username ?? null,
@@ -23657,7 +23685,7 @@ r.get("/following-feed", requireAuth, async (req, res) => {
           id: row.id,
           slug: row.slug,
           name: row.name,
-          image: row.image ?? null,
+          image: publicMemberDrinkImage(row.image),
           createdAt: row.createdAt,
           userId: row.userId,
           creatorUsername: row.creatorUsername ?? "unknown",
@@ -23795,7 +23823,7 @@ r.get("/whats-new", optionalAuth, async (req, res) => {
         subtitle: row.username
           ? `@${row.username} shared \"${row.name}\" as a remix.`
           : `A community creator shared \"${row.name}\" as a remix.`,
-        image: row.image ?? canonicalSource?.image ?? null,
+        image: publicMemberDrinkImage(row.image) ?? canonicalSource?.image ?? null,
         route: `/drinks/recipe/${row.slug}?community=1`,
         relatedUserId: row.userId ?? null,
         relatedUsername: row.username ?? null,
@@ -23843,7 +23871,7 @@ r.get("/whats-new", optionalAuth, async (req, res) => {
         subtitle: row.username
           ? `@${row.username} published \"${row.name}\".`
           : `A followed creator published \"${row.name}\".`,
-        image: row.image ?? null,
+        image: publicMemberDrinkImage(row.image),
         route: toDrinkRoute(row.slug),
         relatedUserId: row.userId,
         relatedUsername: row.username ?? null,
@@ -24097,7 +24125,7 @@ r.get("/creator/:userId", requireAuth, async (req, res) => {
         id: recipe.id,
         slug: recipe.slug,
         name: recipe.name,
-        image: recipe.image ?? null,
+        image: publicMemberDrinkImage(recipe.image),
         createdAt: recipe.createdAt,
         remixedFromSlug: recipe.remixedFromSlug ?? null,
         views7d: metrics.views7d,
@@ -24840,7 +24868,7 @@ r.get("/creators/:userId", optionalAuth, async (req, res) => {
         id: recipe.id,
         slug: recipe.slug,
         name: recipe.name,
-        image: recipe.image ?? null,
+        image: publicMemberDrinkImage(recipe.image),
         createdAt: recipe.createdAt,
         remixedFromSlug: recipe.remixedFromSlug ?? null, // judged below, once the withheld set for this page is known
         route: toDrinkRoute(recipe.slug),
@@ -25172,7 +25200,7 @@ r.get("/search", optionalAuth, async (req, res) => {
       .map((item) => ({
         slug: item.slug,
         name: item.name,
-        image: item.image ?? null,
+        image: publicMemberDrinkImage(item.image),
         route: `/drinks/recipe/${item.slug}`,
         source: "chefsire",
         sourceCategoryRoute: `/drinks/${item.category}${item.subcategory ? `/${item.subcategory}` : ""}`,
@@ -25400,7 +25428,7 @@ r.get("/community-search", optionalAuth, async (req, res) => {
       .map((recipe) => ({
         slug: recipe.slug,
         name: recipe.name,
-        image: recipe.image ?? null,
+        image: publicMemberDrinkImage(recipe.image),
         route: `/drinks/recipe/${recipe.slug}`,
         sourceCategoryRoute: `/drinks/${recipe.category}${recipe.subcategory ? `/${recipe.subcategory}` : ""}`,
         views7d: viewsBySlug.get(recipe.slug) ?? 0,
@@ -25414,7 +25442,7 @@ r.get("/community-search", optionalAuth, async (req, res) => {
       .map((recipe) => ({
         slug: recipe.slug,
         name: recipe.name,
-        image: recipe.image ?? null,
+        image: publicMemberDrinkImage(recipe.image),
         route: `/drinks/recipe/${recipe.slug}`,
         // The remix itself is public; the drink it was remixed from may not be. Clearing the reference keeps the
         // remix in the results without naming the withheld original.

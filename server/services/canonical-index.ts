@@ -58,7 +58,16 @@ export function createCanonicalIndexResolver<TEntry extends { slug: string }>(
     return null;
   }
 
-  return {
-    getBySlug,
-  };
+  function entries(): TEntry[] {
+    const index = loadIndex();
+    if (!index) return [];
+    return [
+      ...Object.values(index.bySlug ?? {}),
+      ...(options.fallbackCollections ?? []).flatMap((key) => {
+        const collection = index[key];
+        return collection && typeof collection === "object" ? Object.values(collection as Record<string, TEntry>) : [];
+      }),
+    ];
+  }
+  return { getBySlug, entries };
 }
