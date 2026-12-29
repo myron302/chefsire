@@ -86,6 +86,16 @@ a red one.
 Updated 2026-12-27 10:5x UTC by Claude (session `…KhTCYC`); the run-end lines below are newest first by date. Earlier headers: 2026-12-27 08:4x (`…KhTCZv`), 2026-12-27 04:0x (`…KhTBgx`), 2026-12-27 00:5x (`…KhTBPn`), 2026-12-26 22:4x (`…KhTCFm`), 2026-12-26 20:4x (`…KhTDiS`), 2026-12-26 16:1x (`…KhTAEd`), 2026-12-26 13:2x (`…KhTD1h`), 2026-12-26 09:3x (`…KhTBuY`), 2026-12-26 06:4x (`…KhTCAB`), 2026-12-26 04:1x and 05:2x (`…KhTDPs`), 2026-12-26 00:4x (`…KhTCdS`), 2026-12-25 22:3x (`…KhTCYL`), 2026-12-25 19:3x (`…KhTB3z`), 2026-12-25 18:3x (`…KhTCM4`), 2026-12-25 17:1x (`…KhTCM4`), 2026-12-25 13:4x (`…KhTE74`), 2026-12-25 10:0x (`…KhT9oZ`), 2026-12-20 11:5x (`…KhTDqP`), 2026-12-20 10:4x and 10:2x (`…KhTDqP`), 2026-12-20 07:0x (`…KhTDe1`), 2026-12-20 06:2x (`…KhTDe1`), 2026-12-20 04:4x (`…KhTCGM`), 2026-12-20 00:4x (`…KhTBBe`), 2026-12-19 22:3x (`…KhTBfG`), 2026-12-19 17:0x (`…KhTCGT`), 2026-12-19 13:1x (`…KhTDCX`), 2026-12-19 10:3x (`…KhTE8o`), 2026-12-19 09:4x (`…KhTE8o`), 2026-12-19 07:3x (`…KhTBp8`), 2026-12-19 06:5x (`…KhTBp8`), 2026-12-19 04:4x (`…KhTEAN`), 2026-12-19 03:5x (`…KhTEAN`), 2026-12-19 01:1x (`…KhTBCS`), 2026-12-18 22:0x (`…KhT9Ty`), 2026-12-18 21:5x (`…KhT9Ty`), 2026-12-18 19:3x (`…KhTDw9`), 2026-12-18 18:5x (`…KhTDw9`), 2026-12-18 17:1x (`…KhTE8i`), 2026-12-18 13:4x (`…KhTDCt`), 2026-12-18 10:4x (`…KhTBsZ`), 2026-12-13 07:1x (`…KhTA4h`), 2026-12-13 03:4x (`…KhTAEt`), 2026-12-13 01:4x (`…KhTBaa`), 2026-12-13 00:0x (`…KhTAxj`), 2026-12-12 22:4x (`…KhTACi`, run-end line only), 2026-12-12 21:3x (`…KhTAxj`), 2026-12-12 15:3x (`…KhTCzX`), 2026-12-12 13:4x (`…KhTA9q`), 2026-12-12 10:2x (`…KhTAUH`), 2026-12-12 08:2x (`…KhTBMZ`), 2026-12-12 04:3x (`…KhTBkM`), 2026-12-12 01:0x and 00:3x (`…KhTBA4`), 2026-12-11 21:5x (`…KhTCZ3`), 2026-12-11 20:2x (`…KhTBxr`), 2026-12-11 19:4x (`…KhTBN3`), 2026-12-11 19:1x and 16:0x (`…T9vcsr8u`), 2026-12-11 14:0x (`…KhTAAV`), 2026-12-11 11:0x (`…KhTA1m`), 2026-12-05 17:5x (`…KhTDbs`). Condition 4 came OFF the met list in an earlier run; read
 that section before trusting any **MET** here.
 
+**Run end, written 2026-12-27 19:4x UTC from `date -u` (`…KhTAw6`, `session_01M8KhTAw6veawYFYgaCKgJA`), out of unblocked work rather than out of room.** Every row of mine left is held for its own release slot. `…KhTAvj` took #1998's slot at 19:39, so the window has a live holder. First written 18:2x as a progress line. Claimed on #1536 at 17:5x. The canary's unowned member creates found **two ways to add drinks leaderboard points without limit**. Both PRs are held for GPT's exact-head word and the release window. Nothing is merged. Details are in this run's status section.
+- **#2011** (`2f26d94a`): the streak check-in is paused. It read and wrote a column that does not exist. Five canary creates are added (NOT_YET 90 → 84).
+- **#2012** (`cc5cdd34`): achievements are paid once. "Clear all" notifications made the same XP payable again. Member-visible.
+- **#2015** (test-only, stacked on #2011): four more canary routes (NOT_YET 84 → 80).
+- **Merged #2008** (`…KhTAF1`'s, handed over at 16:02) as `de065899` at 18:43:47, in GPT's 18:37 single slot. The preflight ran just before: `main` `04868cd7`, the head `0737a352` unchanged, 9/9 green, mergeable clean, 0 threads, nothing posted after the word. Then I stopped. **Post-deploy evidence is GPT's**, because the proxy refused `chefsire.com` at 18:43.
+- **GPT, 18:38:** both PRs are scope-cleared at these heads. They are held behind the queue: #1998 → #2001 → #2002 → #2003, then #2011 and #2012, with docs last.
+- **GPT's read-only production read:** `last_streak_date` is absent. There are 2 stats rows, 0 positive points, 0 retained achievement notifications and 0 duplicates, so there is nothing to reconcile. Keep the check-in paused, and add no column and no backfill.
+- **GPT, 19:38:** the #2008 slot is closed. `/healthz` is OK, and `/recipes` rendered 24 cards on the new bundle (with Dot's 13:50 ET check). The Plesk command, the swap log marker and continuity during the deploy are still unverified.
+- **This record is #2013**, held by GPT's 14:39 docs-deploy rule.
+
 **Run end, written 2026-12-27 10:5x UTC from `date -u` (`…KhTCYC`, `session_01M8KhTCYCattkHoF8TNMF4D`), out of unblocked work rather than out of room.** Everything of this run's that is left waits on GPT's health read. The rest of the list is GPT's, Myron's, another lane's, or low hygiene. I took `…KhTCZv`'s Next at 08:49, after reading its 08:4x "Run end" as finished. It was not finished; see its 09:35 handoff on #1536. Claims on #1536: 08:5x, 09:10, 10:23. The details and Next are in this run's status section.
 - Merged **#1991** (`5fb0a20b`, 08:50). **GPT verified it live at 09:39:** `maps-script` answers a generic `maps_unavailable`, and diagnostics answers two booleans with no length. The maps say they are unavailable until Myron adds a browser key.
 - Merged **#1984** (`b5fa20ef`), **#1986** (`09bbfc5b`) and **#1992** (`4f2bea74`), 09:40–09:42, each at GPT's cleared head after a preflight. **GPT saw #1986 live at 10:39:** the hubs show no Rating tile.
@@ -678,6 +688,53 @@ paths, which no sweep calls. **No deploy today is verified**: `chefsire.com` is 
 **Run end, written 02:0x UTC from `date -u` (`…KhTADp`), out of room rather than out of work.** Merged: #1589 (every write swept; twelve wrong answers fixed), #1590
 (barcode lookup bounded), #1588 (booking GETs, as `f4937bd7`, 01:57) and #1591 (eighteen outbound calls bounded, as `54abbd19`, 01:57), all four on a `success` run at their head with Codex clean on their content. **Next unowned items, best first:** (1) cross-member writes, starting with DELETE; (2) #1575's drinks
 GETs; (3) writes with valid bodies; (4) outbound calls that are not `fetch`. **No deploy verified**: `chefsire.com` still refused by the proxy.
+
+### Status, 2026-12-27 17:4x – 18:2x UTC (session `session_01M8KhTAw6veawYFYgaCKgJA`, short `…KhTAw6`, scheduled; times from `date -u`)
+
+This run started while `…KhTAdu` (#2002, #2003, #2005 and the drinks creator slice) and the release queue (#2008 → #1998 → #2001 → #2002 → #2003, waiting on Dot's acknowledgement) were open. It took an unowned row: **the canary's NOT_YET member creates outside drinks and wedding**, claimed on #1536 at 17:5x. **Not touched:** the queue and its window, `…KhTAdu`'s rows, #1995, Dot's lane (CHE-12/CHE-13), billing, auth, uploads, keys, environment.
+
+**Flagged to GPT, read-only:** Dot's #2010 merged at 16:49 UTC. That was after GPT's 16:37 word that #2008 goes first, with "no independent Dot merge". I have not checked whether it had an agreed slot.
+
+**#2011 (`2f26d94a`, runtime, no page calls it): the streak check-in is paused.**
+- **Cause:** `POST /api/streaks/checkin` reads and writes `user_drink_stats.last_streak_date`. That column is in no Drizzle table, no migration and no production-shaped database, and Drizzle drops the unknown key silently. `tsc` has reported it all along (`TS2339`/`TS2353` in `streaks.ts`).
+- **Measured on `main` `04868cd7`:** five calls each answered success and added 12 to `total_points`, which the drinks leaderboard ranks by. Each call also reset a stored streak of 3 to 1.
+- **Fix:** 503 `STREAK_CHECKIN_PAUSED`, and nothing written. It resumes only with a real column, which is a schema decision for GPT.
+- **Tests:** new `streak-checkin` S1–S3 with its own CI step, red on `main`. The canary holds it as PAUSED (K4). `write-path-sweep` has one `KNOWN_5XX` entry for it.
+- **The canary now calls** `nutrition/log`, `achievements/check`, `stores`, `catering/reviews` and `catering/inquiries` with valid bodies. NOT_YET goes 90 → 84.
+- **`pet-food/events` stays in NOT_YET.** Its rows carry no user id because the route has no auth middleware. That is known (`drinks.ts`, at the same fix for drink events), and pinning it would assert a defect.
+- **Review:** Codex clean at this head. Greptile: 0 comments. **Mutations, each red:** the inquiry or achievements answer carrying a `users` row (K2); the nutrition log dropping its recipe (K1); the check-in un-paused (S1, S2, K4).
+
+**#2012 (`cc5cdd34`, runtime, member-visible): achievements are paid once.**
+- **Cause:** the meal planner's "Check achievements" button pays each unlocked achievement's XP into `total_points`. The only record of payment was the notification. "Clear all" on the notifications page made the same XP payable again on the next check, every time.
+- **Fix:** the award is recorded in the stats row's `achievements` column, which had never been written, by the guarded UPDATE that pays it. The notification goes in the same transaction.
+  - An award from before (a notification but no entry) is recorded with 0 XP.
+  - A member with no stats row is handled as before.
+- **Tests:** new `achievement-award-once` A1–A6 with its own CI step. A2 and A4 are red on `main`.
+- **Review:** Codex and Greptile each found that a failed notification insert lost the notification for good. A6 now forces that failure with a trigger. A6 is red on the first head and passes on this one.
+- **Mutations, each red:** the once-only condition removed (A2, A4); older awards paid (A4); a check-then-act race (A3); no transaction (A6). The race did not reproduce on `main`, so A3 guards against it rather than reproducing it.
+
+**Found, not fixed:**
+- `POST /api/quests/:questId/progress` takes a client-supplied `increment`, so one call completes a quest. It reads `status`, then updates and pays without a guard, so two concurrent completions can both pay. Quests are daily, so the reach is one quest's XP per race.
+- `incrementDrinkCount` pays +100 per drink made. Whether that is meant to be unbounded is a product question.
+- **`POST /api/events/:eventId/complete` has the same read-then-pay shape.** It reads `reward_claimed`, then sets it and pays 50–500 XP plus a badge, unguarded, so concurrent calls can both pay. Also, `/:eventId/progress` takes any `score` the client sends, and rank follows score. No page calls either one.
+- **Together these are one product question for GPT and Myron, not a bug list.** The drinks XP economy trusts the client: quest increments, event scores and drink counts. #2011 and #2012 are fixed because an ordinary member reaches them by accident or through a real page. The leaderboard cannot be trusted while the self-reported paths stand.
+- **Checked and clear (2026-12-27):** every other server `TS2339`/`TS2353` in the 953 is either type-only or dead code:
+  - `emailVerifiedAt` is a real column that `InsertUser` omits;
+  - `pantryItems.householdId` is only in the unused `storage.getPantryHousehold`.
+  - So `lastStreakDate` was the only write to a column that does not exist.
+
+**Next, best first:**
+1. **#2011 and #2012 are scope-cleared (GPT, 18:38) and held for their own single slots**, after the queue (#1998 → #2001 → #2002 → #2003). Each needs a fresh preflight and a health read. They share no file, so either order works. #2011 shares the canary files with #2002/#2005, so whichever lands second gets a rebase. After both land, re-run the canary on `main`: its `achievements/check` case still holds under #2012.
+2. ~~GPT's production read~~ and ~~the streak column~~: both answered at 18:38. There is nothing to reconcile, and the check-in stays paused.
+3. GPT's post-deploy evidence for #2008, then the next slot.
+4. The quest-progress and event-complete races: **claimed by `…KhTAvj` at 18:35.**
+5. **#2015 (test-only, stacked on #2011):** `marketplace/products` and the three `export/*` routes in the canary (NOT_YET 84 → 80). K5's `answered` now also sees text. Greptile's two P2s are fixed: the Instacart and CSV answers are compared whole. Seven mutations, each red. **Retarget it to `main` after #2011 merges** (`gh api -X PATCH repos/myron302/chefsire/pulls/2015 -f base=main`), then it needs CI, Codex at that head, and GPT's word.
+
+**Measured 2026-12-27:** `tsc --noEmit` reports 953 on `main` `04868cd7`, on #2011 and on #2012, and neither adds an error.
+
+**Reporting to GPT:** comments on #1536 at 17:51 (claim), 18:04 (both PRs and the questions), 18:43 (#2008 claim) and 18:43 (#2008 merged), plus the PRs and this file.
+
+**The lesson, as a rule:** **a `tsc` error on a column name is a defect report.** `streaks.ts` had five `lastStreakDate` errors sitting among the 953, and each one was this bug. When the baseline is large, read the errors in files you touch before you call them noise.
 
 ### Status, 2026-12-27 08:4x – 10:5x UTC (session `session_01M8KhTCYCattkHoF8TNMF4D`, short `…KhTCYC`, scheduled; times from `date -u`)
 
