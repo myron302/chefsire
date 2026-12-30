@@ -4,7 +4,7 @@ import test from "node:test";
 import express from "express";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { findCookSwaps } from "./substitutions";
+import { findCookSwaps, findSubstitutions } from "./substitutions";
 
 // Separate Node test process: a Cook diet cache must not leak between isolated databases.
 const localUrl = process.env.CHE13_POSTGRES_URL;
@@ -114,4 +114,96 @@ test("Cook omits 27 exact finished-muffin fragments without changing other forms
  assert.deepEqual(await snap(),before);
  assert.equal(target.size,32);
  assert.equal((await snap()).rows.length,56);
+});
+
+
+test("reviewed unrelated raw imports are hidden across public reads, but edited rows and lookalikes survive", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`CREATE TEMP TABLE substitution_ingredients(id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+  CREATE TEMP TABLE substitutions(id text PRIMARY KEY,ingredient_id text NOT NULL,text text NOT NULL,components jsonb NOT NULL DEFAULT '[]',method jsonb NOT NULL DEFAULT '{}',ratio text NOT NULL DEFAULT '',context text NOT NULL DEFAULT '',signature text NOT NULL DEFAULT '',diet_tags jsonb NOT NULL DEFAULT '[]',allergen_flags jsonb NOT NULL DEFAULT '[]',variants jsonb NOT NULL DEFAULT '[]',provenance jsonb NOT NULL DEFAULT '[]');`);
+  const fixture = [
+  {"owner":"chicken","id":"66425ded-22c8-424f-b37b-a8e269115000","ingredientId":"44cf6232-39a9-4d96-8975-d33594027773","text":"cookie (general)","context":"general","signature":"chicken => cookie | context:general","components":[{"item":"cookie"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"8444feb4","ingredient_processed_id":"52ca0740","substitution_original_id":"bb19691e","substitution_processed_id":"ba97095a"}]},
+  {"owner":"chicken","id":"f64030ac-315a-452e-a515-bac082018f6e","ingredientId":"44cf6232-39a9-4d96-8975-d33594027773","text":"garlic (general)","context":"general","signature":"chicken => garlic | context:general","components":[{"item":"garlic"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"8444feb4","ingredient_processed_id":"52ca0740","substitution_original_id":"9a028b75","substitution_processed_id":"b047271a"}]},
+  {"owner":"chicken","id":"7429a772-a056-40c3-a690-f4b868b91702","ingredientId":"44cf6232-39a9-4d96-8975-d33594027773","text":"green onion (general)","context":"general","signature":"chicken => green onion | context:general","components":[{"item":"green onion"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"8444feb4","ingredient_processed_id":"52ca0740","substitution_original_id":"8e5f81d0","substitution_processed_id":"a7831a82"}]},
+  {"owner":"chicken","id":"f536224b-d884-46dc-8069-bc62f44d6896","ingredientId":"44cf6232-39a9-4d96-8975-d33594027773","text":"walla walla onion (general)","context":"general","signature":"chicken => walla walla onion | context:general","components":[{"item":"walla walla onion"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"8444feb4","ingredient_processed_id":"52ca0740","substitution_original_id":"ee8b0021","substitution_processed_id":"e4be9e48"}]},
+  {"owner":"fresh thyme","id":"935783c4-fa64-4c92-8190-7dad5eb428c4","ingredientId":"921a4fbd-70f9-404a-a6c8-f9e4f10fa6f8","text":"evaporated milk (dairy)","context":"dairy","signature":"fresh thyme => evaporated milk | context:dairy","components":[{"item":"evaporated milk"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"7e0dcf33","ingredient_processed_id":"2fe6df30","substitution_original_id":"fbd5c1a9","substitution_processed_id":"ebbe30da"}]},
+  {"owner":"fresh thyme","id":"031c57e8-e05f-47b0-b972-9b3aa927a41d","ingredientId":"921a4fbd-70f9-404a-a6c8-f9e4f10fa6f8","text":"sirloin steak (seasoning)","context":"seasoning","signature":"fresh thyme => sirloin steak | context:seasoning","components":[{"item":"sirloin steak"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"7e0dcf33","ingredient_processed_id":"2fe6df30","substitution_original_id":"7be24ae4","substitution_processed_id":"fe14e852"}]},
+  {"owner":"fresh thyme","id":"28612310-b23b-4d09-9adf-d280b1450fcc","ingredientId":"921a4fbd-70f9-404a-a6c8-f9e4f10fa6f8","text":"soup (seasoning)","context":"seasoning","signature":"fresh thyme => soup | context:seasoning","components":[{"item":"soup"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"7e0dcf33","ingredient_processed_id":"2fe6df30","substitution_original_id":"97753bc5","substitution_processed_id":"c5c66ef1"}]},
+  {"owner":"english muffin","id":"45b1e48d-600c-4b25-ba0f-8afde8ab3d09","ingredientId":"b9b6a683-bf15-4e39-ad50-4e652aa531e2","text":"ham (general)","context":"general","signature":"english muffin => ham | context:general","components":[{"item":"ham"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"190c812a","ingredient_processed_id":"6824184c","substitution_original_id":"9fd91988","substitution_processed_id":"1a24f7df"}]},
+  {"owner":"english muffin","id":"0ecbf889-eb7b-44cc-adfb-4eddd7a0f373","ingredientId":"b9b6a683-bf15-4e39-ad50-4e652aa531e2","text":"homemade mayonnaise (general)","context":"general","signature":"english muffin => homemade mayonnaise | context:general","components":[{"item":"homemade mayonnaise"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"190c812a","ingredient_processed_id":"6824184c","substitution_original_id":"3f03c69c","substitution_processed_id":"336c3a47"}]},
+  {"owner":"vodka","id":"73eaa1b3-f233-4cd5-a93a-ae15274f6c72","ingredientId":"d9368758-e6d3-4966-a0c7-25e0b539257c","text":"bean (general)","context":"general","signature":"vodka => bean | context:general","components":[{"item":"bean"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f30192ec","ingredient_processed_id":"6c82d0b3","substitution_original_id":"19a8a52b","substitution_processed_id":"3bfb0edb"}]},
+  {"owner":"vodka","id":"621b6a47-350a-482a-b98c-4eefcbcb7e6e","ingredientId":"d9368758-e6d3-4966-a0c7-25e0b539257c","text":"coconut oil (general)","context":"general","signature":"vodka => coconut oil | context:general","components":[{"item":"coconut oil"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f30192ec","ingredient_processed_id":"6c82d0b3","substitution_original_id":"a9550ddf","substitution_processed_id":"04c16955"}]},
+  {"owner":"vodka","id":"68d208b3-5c41-4ff5-8806-d48b1bda93c3","ingredientId":"4eddcf97-485c-4968-95af-680c480a737d","text":"goose (general)","context":"general","signature":"vodka => goose | context:general","components":[{"item":"goose"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f30192ec","ingredient_processed_id":"6c82d0b3","substitution_original_id":"16ff1686","substitution_processed_id":"75ad244d"}]},
+  {"owner":"vodka","id":"0f215b12-290f-4819-b11c-c1c6c7414143","ingredientId":"4eddcf97-485c-4968-95af-680c480a737d","text":"potato (general)","context":"general","signature":"vodka => potato | context:general","components":[{"item":"potato"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"f30192ec","ingredient_processed_id":"6c82d0b3","substitution_original_id":"a65d28b7","substitution_processed_id":"bf4a783b"}]},
+  {"owner":"american cheese","id":"5caa4775-4009-4d46-9040-31ad7c73cd8e","ingredientId":"0c1825ef-4add-4741-a7e9-a206af34742b","text":"egg noodle (dairy)","context":"dairy","signature":"american cheese => egg noodle | context:dairy","components":[{"item":"egg noodle"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"894b5a1b","ingredient_processed_id":"f8c9cdc1","substitution_original_id":"e011c86b","substitution_processed_id":"5739b86d"}]},
+  {"owner":"american cheese","id":"af9a0a8c-6bb0-4efb-8298-72b9cd7adbbd","ingredientId":"0c1825ef-4add-4741-a7e9-a206af34742b","text":"yukon gold potato (dairy)","context":"dairy","signature":"american cheese => yukon gold potato | context:dairy","components":[{"item":"yukon gold potato"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"894b5a1b","ingredient_processed_id":"f8c9cdc1","substitution_original_id":"dce5313c","substitution_processed_id":"bf4a783b"}]},
+  {"owner":"roasted red pepper","id":"04670cd9-1c1f-454a-82b2-a3558fca73db","ingredientId":"b8e65fbb-2fac-4a7a-a534-50ff7d53265c","text":"flank steak (seasoning)","context":"seasoning","signature":"roasted red pepper => flank steak | context:seasoning","components":[{"item":"flank steak"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"9f74f331","ingredient_processed_id":"5ee1e371","substitution_original_id":"e2a0e3d7","substitution_processed_id":"c0e8bc9b"}]},
+  {"owner":"roasted red pepper","id":"30a29dff-ee32-435e-89e7-d59a489b3e92","ingredientId":"b8e65fbb-2fac-4a7a-a534-50ff7d53265c","text":"garlic bread (seasoning)","context":"seasoning","signature":"roasted red pepper => garlic bread | context:seasoning","components":[{"item":"garlic bread"}],"provenance":[{"source":"substitution_pairs.json","ingredient_original_id":"9f74f331","ingredient_processed_id":"5ee1e371","substitution_original_id":"178a488d","substitution_processed_id":"23360044"}]},
+  ];
+  const names = new Map(fixture.map(row => [row.ingredientId, row.owner]));
+  const ids = new Set(fixture.map(row => row.id));
+  assert.equal(ids.size, 17);
+  for (const [id, name] of names) {
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES($1,$2)", [id,name]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text,ratio) VALUES($1,$2,$3,'fixture ratio')", ["retained-" + id,id,"retained fixture " + id]);
+  }
+  for (const row of fixture) await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)", [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
+  const lookalike = fixture[0];
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance,ratio) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'different fixture amount')", ["different-id-lookalike",lookalike.ingredientId,lookalike.text,lookalike.signature,lookalike.context,JSON.stringify(lookalike.components),JSON.stringify(lookalike.provenance)]);
+  const db = drizzle(client);
+  const app = express();
+  app.get("/", (req,res,next) => void findSubstitutions(db,req,res).catch(next));
+  const server = app.listen(0,"127.0.0.1");
+  await new Promise<void>(r => server.once("listening",r));
+  t.after(() => new Promise<void>(r => server.close(() => r())));
+  const lookup = async (params: Record<string,string>) => {
+    const res = await fetch("http://127.0.0.1:" + (server.address() as AddressInfo).port + "/?" + new URLSearchParams(params));
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  const before = (await client.query("SELECT * FROM substitutions ORDER BY id")).rows;
+  for (const name of new Set(names.values())) {
+    const ownerIds = [...names].filter(([,label]) => label === name).map(([id]) => id);
+    for (const paged of [{}, {directPages:"1"}]) {
+      const direct = (await lookup({q:name,view:"cook",...paged})).direct;
+      assert.ok(direct.every((row: {id:string}) => !ids.has(row.id)),name);
+      assert.equal(direct.length, ownerIds.length + (ownerIds.includes(lookalike.ingredientId) ? 1 : 0),name);
+      for (const id of ownerIds) assert.ok(direct.some((row: {id:string}) => row.id === "retained-" + id), name + ":" + id);
+    }
+    const legacy = await lookup({ingredient:name});
+    assert.ok(legacy.items.every((row: {id:string}) => !ids.has(row.id)),name);
+    assert.ok(legacy.items.some((row: {id:string}) => ownerIds.some(id => row.id === "retained-" + id)),name);
+  }
+  for (const row of fixture) {
+    const q = row.components[0].item;
+    const related = await lookup({q,view:"cook",relatedPages:"1"});
+    assert.ok(related.related.every((r: {id:string}) => !ids.has(r.id)),q);
+    const reverse = await lookup({q});
+    assert.ok(reverse.items.every((r: {id:string}) => !ids.has(r.id)),q);
+  }
+  assert.ok((await lookup({q:lookalike.owner,view:"cook"})).direct.some((r: {id:string}) => r.id==="different-id-lookalike"));
+  assert.deepEqual((await client.query("SELECT * FROM substitutions ORDER BY id")).rows,before);
+  for (const row of fixture) {
+    await client.query("UPDATE substitutions SET ratio='reviewed fixture amount' WHERE id=$1",[row.id]);
+    const edited = await lookup({q:row.owner,view:"cook",directPages:"1"});
+    assert.ok(edited.direct.some((r: {id:string}) => r.id===row.id) ,"amount edit no longer matches guard");
+    await client.query("UPDATE substitutions SET ratio='' WHERE id=$1",[row.id]);
+  }
+  // These same-ID changes leave the stored row visible; no broad ID-only filter.
+  const changed = fixture.slice(1,4);
+  const updates = ["UPDATE substitutions SET provenance='[]' WHERE id=$1","UPDATE substitutions SET method='{\"fixture\":true}' WHERE id=$1","UPDATE substitutions SET diet_tags='[\"vegan\"]' WHERE id=$1"];
+  const restores = ["UPDATE substitutions SET provenance=$2::jsonb WHERE id=$1","UPDATE substitutions SET method='{}' WHERE id=$1","UPDATE substitutions SET diet_tags='[]' WHERE id=$1"];
+  for (let i=0;i<changed.length;i++) {
+    const row=changed[i];
+    await client.query(updates[i],[row.id]);
+    assert.ok((await lookup({q:row.owner,view:"cook",directPages:"1"})).direct.some((r: {id:string}) => r.id===row.id),row.id);
+    await client.query(restores[i],i===0?[row.id,JSON.stringify(row.provenance)]:[row.id]);
+  }
+  assert.deepEqual((await client.query("SELECT * FROM substitutions ORDER BY id")).rows,before);
 });
