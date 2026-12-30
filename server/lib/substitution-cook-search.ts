@@ -26,6 +26,17 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Exact named cheeses and reviewed whole-input forms; preserve preparations.
+  ["brillat-savarin", "brillat savarin cheese"],
+  ["brillat savarin", "brillat savarin cheese"],
+  ["brillat-savarin cheese", "brillat savarin cheese"],
+  ["blue castello cheese", "blue castello"],
+  ["cambozola cheese", "cambozola"],
+  ["lappi cheese", "lappi"],
+  ["manouri", "manouri cheese"],
+  ["candied chestnuts", "candied chestnut"],
+  ["cornbread crumbs", "cornbread crumb"],
+  ["silkie chicken", "black chicken"],
   // Exact whole-input source names; no qualifier or accent stripping.
   ["romeritos", "romerito"],
   ["bryndza cheese", "bryndza"],
