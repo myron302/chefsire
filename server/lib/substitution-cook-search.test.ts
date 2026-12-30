@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("literal bread, lettuce and sausage variants preserve named qualifiers", () => {
+  for (const [query, owner] of [["croutons", "crouton"], ["croustades", "croustade"], ["looseleaf lettuce", "leaf lettuce"], ["leberkase", "leberkäse"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["garlic croutons", "seasoned croutons", "homemade croutons", "potato croustades", "pastry croustades", "looseleaf lettuce seeds", "red leaf lettuce", "iceberg lettuce", "leberkase spread", "smoked leberkase", "liver cheese", "lebanon bologna", "french bordelaise sauce", "raspberry brandy"]) assert.equal(cookIngredientFallback(near), near, near);
+});
