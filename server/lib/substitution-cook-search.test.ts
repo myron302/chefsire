@@ -17,6 +17,7 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
     ["blackberries", "blackberry"],
     ["boysenberries", "boysenberry"],
     ["cape gooseberries", "cape gooseberry"],
+    ["gooseberries", "gooseberry"],
     ["chives", "chive"],
     ["dried cherries", "dried cherry"],
     ["cloudberries", "cloudberry"],
@@ -32,7 +33,8 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
     "dried blueberries",
     "blackberry syrup",
     "frozen boysenberries",
-    "gooseberries",
+    "fresh gooseberries",
+    "dried gooseberries",
     "chopped fresh chives",
     "chopped fresh chervil",
     "sour cherries",
@@ -537,4 +539,23 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
   for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese", "farmers cheese"]) {
     assert.equal(cookIngredientFallback(near), near);
   }
+});
+
+test("five literal ingredient inputs distinguish fruit and preparation qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["lemongrass", "lemongras"],
+    ["lemon grass", "lemongras"],
+    ["pretzels", "pretzel"],
+    ["prickly pears", "prickly pear"],
+    ["gooseberries", "gooseberry"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "lemongrass powder", "dried lemon grass", "lemongrass oil", "lemon balm",
+    "hard pretzels", "soft pretzels", "pretzel crumbs", "prickly pear cactus",
+    "prickly pear juice", "dried gooseberries",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+  assert.equal(cookIngredientFallback("cape gooseberries"), "cape gooseberry");
 });
