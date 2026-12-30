@@ -26,6 +26,13 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["dewberries", "dewberry"],
+  ["digestive biscuits", "digestive biscuit"],
+  ["dill seeds", "dill seed"],
+  ["farmer's cheese", "farmer cheese"],
+  ["creme de cumin", "crème de cumin"],
+  ["creme de fraise", "crème de fraise"],
+  ["creme de framboise", "crème de framboise"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],
