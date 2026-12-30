@@ -26,6 +26,10 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Literal spellings and plural; preserve prepared and qualified ingredients.
+  ["scamorze", "scamorza"],
+  ["soujouk", "sujuk"],
+  ["sundried tomato", "sun dried tomato"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],
