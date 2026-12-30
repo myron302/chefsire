@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("literal fruit, bread and sausage inputs preserve preparation", () => {
+  for (const [query, owner] of [["blood oranges", "blood orange"], ["arepas", "arepa"], ["bialys", "bialy"], ["bolillos", "bolillo"], ["baloney", "bologna"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["blood orange juice", "blood oranges juice", "stuffed arepas", "fried arepas", "onion bialys", "bolillo rolls", "ring baloney", "smoked baloney", "mortadella", "orange extract", "celeriac", "jambon d ardennes"]) assert.equal(cookIngredientFallback(near), near, near);
+});
