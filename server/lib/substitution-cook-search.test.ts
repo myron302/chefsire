@@ -538,3 +538,19 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+test("literal cheese, sausage and tomato variants preserve qualifiers", () => {
+  for (const [query, owner] of [
+    ["scamorze", "scamorza"],
+    ["soujouk", "sujuk"],
+    ["sundried tomato", "sun dried tomato"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "smoked scamorze", "scamorza affumicata", "soujouk paste",
+    "turkish soujouk", "sundried tomato paste", "sundried tomato in oil",
+    "sundried tomato powder", "fresh tomato", "yautia",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
