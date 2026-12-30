@@ -26,6 +26,9 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["cress", "cres"],
+  ["watercress", "watercres"],
+  ["robiola lombardia", "robiola lombardia cheese"],
   // Exact named cheeses and reviewed whole-input forms; preserve preparations.
   ["coulommiers", "coulommier"],
   ["morbier", "morbier cheese"],

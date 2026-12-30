@@ -777,3 +777,13 @@ test("reviewed exact cheese, fruit and almond literals do not erase qualifiers",
     assert.equal(cookIngredientFallback(normalized),normalized,near);
   }
 });
+
+test("exact cress spellings and named Lombardia cheese preserve qualified ingredients", () => {
+  for (const [alias, owner] of [["cress", "cres"], ["watercress", "watercres"], ["robiola lombardia", "robiola lombardia cheese"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient("  " + alias.toUpperCase() + "  ")), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const qualifier of ["garden cress", "land cress", "upland cress", "curly cress", "winter cress", "cress leaves", "watercress leaves", "dried cress", "watercress powder", "garden watercress", "robiola", "robiola piemonte", "robiola piemonte cheese", "fresh robiola lombardia", "robiola lombardia spread", "robiola lombardia rind"]) {
+    assert.equal(cookIngredientFallback(qualifier), qualifier);
+  }
+});

@@ -3359,3 +3359,81 @@ test("public substitution search withholds the reviewed bitter-almond recommenda
   const sweet = await lookup({ q: "sweet almond", view: "cook" });
   assert.deepEqual(sweet.direct.map((row: Row) => row.id), ["unrelated"]);
 });
+
+test("reviewed cress spellings and Lombardia cheese preserve paired owners, exact precedence and qualifiers", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]',
+      provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients(id,ingredient) VALUES
+      ('cres-a','cres'), ('water-a','watercres'), ('water-b','watercres'), ('robiola-lombardia','robiola lombardia cheese'), ('reverse','other ingredient');
+    INSERT INTO substitutions(id,ingredient_id,text,signature,diet_tags)
+      SELECT owner || '-' || n, owner, 'option ' || n, 'option ' || n,
+        CASE WHEN n % 3 = 0 THEN '["vegan"]'::jsonb ELSE '[]'::jsonb END
+      FROM (VALUES ('cres-a'),('water-a'),('water-b'),('robiola-lombardia')) q(owner)
+      CROSS JOIN generate_series(1,30) n;
+    INSERT INTO substitutions(id,ingredient_id,text,signature) VALUES
+      ('reverse-cress','reverse','cress','cress'), ('reverse-watercress','reverse','watercress','watercress'), ('reverse-robiola lombardia','reverse','robiola lombardia','robiola lombardia');
+  `);
+  const qualified = ["garden cress","land cress","upland cress","curly cress","winter cress","cress leaves","watercress leaves","robiola","robiola piemonte","robiola piemonte cheese","fresh robiola lombardia","robiola lombardia spread","robiola lombardia rind"];
+  for (const [i,q] of qualified.entries()) {
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)", ["neighbor-"+i,q]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,$3)", ["neighbor-row-"+i,"neighbor-"+i,"distinct neighbor"]);
+  }
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => { server.once("listening", resolve); server.once("error", reject); });
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const lookup = async (options: Record<string,string>) => {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${new URLSearchParams(options)}`);
+    assert.equal(res.status,200,await res.clone().text());
+    return res.json();
+  };
+  const all = async(q:string,diet?:string) => {
+    const args:Record<string,string>={q,view:"cook",directPages:"1",relatedPages:"1",...(diet?{diet}:{})};
+    const first=await lookup(args);
+    let page=first, steps=0;
+    const rows:Row[]=[...first.direct];
+    while(page.directPage.nextCursor){
+      assert.ok(++steps<10);
+      page=await lookup({...args,directCursor:page.directPage.nextCursor});
+      rows.push(...page.direct);
+    }
+    assert.equal(page.directPage.limited,false);
+    assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+    return {first,rows};
+  };
+  for (const [alias,owner] of [["cress","cres"],["watercress","watercres"],["robiola lombardia","robiola lombardia cheese"]]) {
+    const canonical=await all(owner), actual=await all(alias);
+    assert.equal(canonical.rows.length,30);
+    assert.ok(actual.first.directPage.nextCursor);
+    assert.deepEqual(actual.rows,canonical.rows);
+    assert.deepEqual((await all(alias,"vegan")).rows,(await all(owner,"vegan")).rows);
+    assert.equal((await all(alias,"vegan")).rows.length,10);
+    assert.ok(actual.first.related.some((r:Row)=>r.id==="reverse-"+alias));
+    assert.ok(actual.rows.every(r=>r.id!=="reverse-"+alias));
+    const legacyOwnerRows=(await lookup({q:alias})).items.filter((r:Row)=>r.ingredient===owner);
+    // Legacy contains matching already sees the longer Lombardia label; the misspelled cress labels do not.
+    if (alias==="robiola lombardia") assert.ok(legacyOwnerRows.length>0);
+    else assert.equal(legacyOwnerRows.length,0);
+  }
+  for (const [i,q] of qualified.entries()) assert.deepEqual((await all(q)).rows.map(r=>r.id),["neighbor-row-"+i]);
+  for (const alias of ["cress","watercress","robiola lombardia"]) {
+    await client.query("INSERT INTO substitution_ingredients(id,ingredient) VALUES ($1,$2)",["exact-"+alias,alias]);
+    await client.query("INSERT INTO substitutions(id,ingredient_id,text) VALUES ($1,$2,'exact fixture')",["only-"+alias,"exact-"+alias]);
+    assert.deepEqual((await all(alias)).rows.map(r=>r.id),["only-"+alias]);
+  }
+});
