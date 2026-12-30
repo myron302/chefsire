@@ -155,7 +155,7 @@ test("reviewed unrelated raw imports are hidden across public reads, but edited 
   }
   for (const row of fixture) await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)", [row.id,row.ingredientId,row.text,row.signature,row.context,JSON.stringify(row.components),JSON.stringify(row.provenance)]);
   const lookalike = fixture[0];
-  await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance,ratio) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'different fixture amount')", ["different-id-lookalike",lookalike.ingredientId,lookalike.text,lookalike.signature,lookalike.context,JSON.stringify(lookalike.components),JSON.stringify(lookalike.provenance)]);
+  await client.query("INSERT INTO substitutions(id,ingredient_id,text,signature,context,components,provenance,ratio) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,'')", ["different-id-lookalike",lookalike.ingredientId,lookalike.text,lookalike.signature,lookalike.context,JSON.stringify(lookalike.components),JSON.stringify(lookalike.provenance)]);
   const db = drizzle(client);
   const app = express();
   app.get("/", (req,res,next) => void findSubstitutions(db,req,res).catch(next));
@@ -188,6 +188,8 @@ test("reviewed unrelated raw imports are hidden across public reads, but edited 
     assert.ok(reverse.items.every((r: {id:string}) => !ids.has(r.id)),q);
   }
   assert.ok((await lookup({q:lookalike.owner,view:"cook"})).direct.some((r: {id:string}) => r.id==="different-id-lookalike"));
+  assert.ok((await lookup({q:lookalike.components[0].item,view:"cook",relatedPages:"1"})).related.some((r: {id:string}) => r.id==="different-id-lookalike"));
+  assert.ok((await lookup({q:lookalike.components[0].item})).items.some((r: {id:string}) => r.id==="different-id-lookalike"));
   assert.deepEqual((await client.query("SELECT * FROM substitutions ORDER BY id")).rows,before);
   for (const row of fixture) {
     await client.query("UPDATE substitutions SET ratio='reviewed fixture amount' WHERE id=$1",[row.id]);
