@@ -67,6 +67,9 @@ const HIDDEN_RECOMMENDATION_IDS = [
   // An unidentified essential oil is not a food flavoring recommendation.
   // https://www.poison.org/articles/essential-oils
   "a7748863-ac2f-423e-8e0b-424c69c1b722", // orange extract to generic essential oil
+  // EPA recommends heating cold potable water for cooking, not using hot tap water.
+  // https://www.epa.gov/lead/actions-reduce-potential-lead-exposure
+  "37381d6a-9b3e-45de-8340-5568c954a6d7", // boiling water to hot tap water
 ];
 // The imported dried-porcini-to-ground-turkey pair has no reviewed culinary
 // basis. Withhold only the observed unqualified formulation; leave the source,
