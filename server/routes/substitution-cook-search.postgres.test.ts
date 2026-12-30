@@ -2022,12 +2022,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["hazelnut", "7f2bf818-059d-446f-b4d2-fad148660c11", "beechnut", "almond"],
     ["sour cherry", "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", "chokecherry", "tart cherry juice"],
     ["orange extract", "a7748863-ac2f-423e-8e0b-424c69c1b722", "essential oil", "orange zest"],
-    ["boiling water", "37381d6a-9b3e-45de-8340-5568c954a6d7", "hot tap water", "boiling vegetable juice"],
   ];
   for (const [source, heldId, target, ordinary] of preparationCases) {
-    // Legacy lookup is cached by ingredient label across temporary fixture tables.
-    // Use the pinned boiling-water owner shared by the later finished-dish fixture.
-    const sourceKey = target === "hot tap water" ? "2de3c655-2a4c-4985-8e51-7324ec37732d" : "prep-source-" + target;
+    const sourceKey = "prep-source-" + target;
     const reverseKey = "prep-source-" + ordinary;
     const targetKey = "prep-target-" + target;
     await client.query(
@@ -2041,7 +2038,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       INSERT INTO substitutions (id, ingredient_id, text, ratio)
       VALUES ($1, $2, $3, ''), ($4, $2, $5, '1:1'),
         ($6, $7, $5, '1:1'), ($8, $9, $10, '1:1')
-    `, [heldId, sourceKey, target === "hot tap water" ? target : target + " (general)", ordinaryId, ordinary,
+    `, [heldId, sourceKey, target + " (general)", ordinaryId, ordinary,
       sourceOwnId, targetKey, reverseId, reverseKey, "scoped food containing " + target]);
     const normal = await lookup(source);
     assert.deepEqual(normal.direct.map(row => row.id), [ordinaryId], source);
@@ -3361,4 +3358,64 @@ test("public substitution search withholds the reviewed bitter-almond recommenda
   assert.deepEqual(legacy.items.map((row: Row) => row.id), ["neighbor"]);
   const sweet = await lookup({ q: "sweet almond", view: "cook" });
   assert.deepEqual(sweet.direct.map((row: Row) => row.id), ["unrelated"]);
+});
+
+test("public substitution search withholds the reviewed hot tap water recommendation by row ID", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async (t) => {
+  const hiddenId = "37381d6a-9b3e-45de-8340-5568c954a6d7";
+  // Separate temp tables avoid conflicting with the earlier packaging fixture.
+  // Retain the pinned owner across the process-wide legacy lookup cache.
+  const owner = "2de3c655-2a4c-4985-8e51-7324ec37732d";
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  await client.query(`
+    CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+    CREATE TEMP TABLE substitutions (
+      id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+      method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+      diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]',
+      provenance jsonb NOT NULL DEFAULT '[]', variants jsonb NOT NULL DEFAULT '[]'
+    );
+    INSERT INTO substitution_ingredients(id, ingredient) VALUES ('${owner}', 'boiling water'), ('water-neighbor-owner', 'fixture broth');
+    INSERT INTO substitutions(id, ingredient_id, text, ratio) VALUES
+      ('${hiddenId}', '${owner}', 'hot tap water', ''),
+      ('water-stock-control', '${owner}', 'boiling vegetable stock', '1:1'),
+      ('water-juice-control', '${owner}', 'boiling vegetable juice', '1:1'),
+      ('water-related-control', 'water-neighbor-owner', 'not hot tap water', '1:1');
+  `);
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const lookup = async (options: Record<string, string>) => {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${new URLSearchParams(options)}`);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const controls = ["water-juice-control", "water-stock-control"];
+  for (const pages of [{}, { directPages: "1" }]) {
+    const direct = await lookup({ q: "boiling water", view: "cook", ...pages });
+    assert.deepEqual(direct.direct.map((r: Row) => r.id).sort(), controls);
+  }
+  const related = await lookup({ q: "hot tap water", view: "cook", relatedPages: "1" });
+  assert.ok(!related.related.some((r: Row) => r.id === hiddenId));
+  assert.ok(related.related.some((r: Row) => r.id === "water-related-control"));
+  for (const p of [{ q: "boiling water" }, { ingredient: "boiling water" }, { ingredient: "boiling water", q: "boiling water" }]) {
+    const legacy = await lookup(p);
+    assert.equal(legacy.total, 2);
+    assert.deepEqual(legacy.items.map((r: Row) => r.id).sort(), controls);
+  }
+  const reverse = await lookup({ q: "hot tap water" });
+  assert.deepEqual(reverse.items.map((r: Row) => r.id), ["water-related-control"]);
+  const stored = await client.query("SELECT text, ratio FROM substitutions WHERE id=$1", [hiddenId]);
+  assert.deepEqual(stored.rows, [{ text: "hot tap water", ratio: "" }]);
 });
