@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("literal greens, berries, seasoning, bread, fruit and wrappers preserve forms", () => {
+  for (const [query, owner] of [["kyona", "mizuna"], ["olallieberries", "olallieberry"], ["old bay", "old bay seasoning"], ["pocket bread", "pita bread"], ["pitaya", "dragon fruit"], ["dried plums", "prune"], ["rice paper wrappers", "rice paper"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["baby kyona", "cooked kyona", "olallieberry jam", "frozen olallieberries", "old bay hot sauce", "old bay garlic herb", "whole wheat pocket bread", "pocket bread chips", "yellow pitaya", "pitaya puree", "fresh plums", "dried plum powder", "spring roll wrappers", "rice paper sheets for crafts", "mochiko", "glutinous rice flour", "sweet rice flour", "rice flour", "myoga", "pizza shell"]) assert.equal(cookIngredientFallback(near), near, near);
+});
