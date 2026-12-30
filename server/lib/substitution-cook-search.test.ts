@@ -538,3 +538,20 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+test("literal hock, bread, herb and bean inputs preserve preparation", () => {
+  for (const [query, owner] of [
+    ["ham hocks", "ham hock"], ["swedish limpa", "limpa bread"],
+    ["sawleaf herb", "culantro"], ["yard-long bean", "yard long bean"],
+    ["yardlong bean", "yard long bean"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "smoked ham hocks", "fresh ham hocks", "smoked ham hock",
+    "swedish limpa flour", "dried sawleaf herb", "cilantro",
+    "yardlong bean pods", "yard-long bean seeds", "green bean",
+    "hamburg parsley", "yu choy", "choy sum",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
