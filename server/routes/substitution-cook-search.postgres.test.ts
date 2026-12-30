@@ -3359,3 +3359,152 @@ test("public substitution search withholds the reviewed bitter-almond recommenda
   const sweet = await lookup({ q: "sweet almond", view: "cook" });
   assert.deepEqual(sweet.direct.map((row: Row) => row.id), ["unrelated"]);
 });
+
+// Stored aliases supplement only otherwise-unresolved Cook lookups. They are
+// exact catalog identities, not search expansion, and never override a literal.
+const storedAliasFixtureSql = `
+  CREATE TEMP TABLE substitution_ingredients (id text PRIMARY KEY, ingredient text NOT NULL, aliases jsonb NOT NULL DEFAULT '[]');
+  CREATE TEMP TABLE substitutions (
+    id text PRIMARY KEY, ingredient_id text NOT NULL, text text NOT NULL, components jsonb NOT NULL DEFAULT '[]',
+    method jsonb NOT NULL DEFAULT '{}', ratio text, context text, signature text NOT NULL DEFAULT '',
+    diet_tags jsonb NOT NULL DEFAULT '[]', allergen_flags jsonb NOT NULL DEFAULT '[]', provenance jsonb NOT NULL DEFAULT '[]',
+    variants jsonb NOT NULL DEFAULT '[]'
+  );
+  INSERT INTO substitution_ingredients(id, ingredient, aliases) VALUES
+    ('alias-owner','canonword','["  aliasword  ","ALIASWORD","ＡＬＩＡＳＷＯＲＤ","Café hint",123,null,{"value":"object hint"},["nested alias"]]'),
+    ('canonical','Exact prime','[]'), ('empty','Empty exact','[]'),
+    ('hijack','wrong owner','["exact prime","empty exact","poblano peppers","fettuccine noodles","courgette","nfkc taken"]'),
+    ('literal','poblano pepper','[]'), ('courgette','courgette','[]'), ('zucchini','zucchini','[]'),
+    ('ambiguous-a','ambiguous source a','["double hint","mixed hint"]'),
+    ('ambiguous-b','ambiguous source b','["double hint"]'),
+    ('paired-a','paired owner','["paired hint","mixed hint"]'), ('paired-b','ＰＡＩＲＥＤ  owner','[]'),
+    ('canonical-nfkc','ＮＦＫＣ taken','[]'),
+    ('malformed-object','object alias owner','{"value":"object alias"}'),
+    ('malformed-string','string alias owner','"string alias"'),
+    ('malformed-null','null alias owner','null'),
+    ('expanding','long alias owner',jsonb_build_array(repeat('ﬃ',30))),
+    ('related','Reverse source','[]'), ('other','Other source','[]');
+  INSERT INTO substitutions(id, ingredient_id, text, ratio, diet_tags)
+    SELECT 'alias-' || lpad(n::text,2,'0'),'alias-owner','Fixture swap ' || lpad(n::text,2,'0'),NULL,
+      CASE WHEN n%3=0 THEN '["vegan"]'::jsonb ELSE '[]'::jsonb END
+    FROM generate_series(1,30) n;
+  INSERT INTO substitutions(id, ingredient_id, text, ratio, diet_tags) VALUES
+    ('alias-duplicate','alias-owner','Fixture swap 01',NULL,'[]'),
+    ('alias-own-name','alias-owner','aliasword','1:1','[]'),
+    ('1eb841a6-0fc0-4ccb-947f-991cc6f1939f','alias-owner','Guarded direct fixture',NULL,'[]'),
+    ('a7748863-ac2f-423e-8e0b-424c69c1b722','related','aliasword guarded reverse',NULL,'[]'),
+    ('canonical-direct','canonical','Canonical fixture',NULL,'[]'),
+    ('wrong-direct','hijack','Wrong fixture',NULL,'["vegan"]'),
+    ('literal-direct','literal','Literal fixture',NULL,'[]'),
+    ('courgette-direct','courgette','Courgette fixture',NULL,'[]'),
+    ('zucchini-direct','zucchini','Zucchini fixture',NULL,'["vegan"]'),
+    ('ambiguous-a-direct','ambiguous-a','Ambiguous fixture A',NULL,'[]'),
+    ('ambiguous-b-direct','ambiguous-b','Ambiguous fixture B',NULL,'[]'),
+    ('paired-a-direct','paired-a','Paired fixture A',NULL,'[]'),
+    ('paired-b-direct','paired-b','Paired fixture B',NULL,'[]'),
+    ('canonical-nfkc-direct','canonical-nfkc','Canonical NFKC fixture',NULL,'[]'),
+    ('malformed-object-direct','malformed-object','Malformed object fixture',NULL,'[]'),
+    ('malformed-string-direct','malformed-string','Malformed string fixture',NULL,'[]'),
+    ('malformed-null-direct','malformed-null','Malformed null fixture',NULL,'[]'),
+    ('expanding-direct','expanding','Long alias fixture',NULL,'[]'),
+    ('raw-weak','related','aliaswordish canonword','1:1','[]'),
+    ('raw-exact','related','aliasword',NULL,'[]'),
+    ('canonical-only','other','canonword',NULL,'[]');
+  INSERT INTO substitutions(id, ingredient_id, text)
+    SELECT 'reverse-page-' || n,'related','aliasword reverse ' || n FROM generate_series(1,26) n;
+`;
+
+async function checkStoredAliasFixture(
+  execute: (sql: string) => Promise<unknown>,
+  lookup: (params: Record<string, string>, status?: number) => Promise<any>,
+) {
+  await execute(storedAliasFixtureSql);
+  const cook = (q: string, extra: Record<string, string> = {}, status = 200) =>
+    lookup({ q, view: "cook", directPages: "1", relatedPages: "1", ...extra }, status);
+  const ids = (rows: Row[]) => rows.map(row => row.id);
+  const direct = await cook("aliasword");
+  assert.equal(direct.ingredient, "canonword");
+  assert.equal(direct.direct.length, 24);
+  assert.ok(direct.directPage.nextCursor);
+  assert.equal(direct.directPage.limited, false);
+  assert.ok(!ids(direct.direct).includes("1eb841a6-0fc0-4ccb-947f-991cc6f1939f"));
+  const next = await cook("aliasword", { directCursor: direct.directPage.nextCursor });
+  const allIds = [...ids(direct.direct), ...ids(next.direct)];
+  assert.equal(new Set(allIds).size, 31);
+  assert.equal(allIds.length, 31); // 30 fixtures, one own-name row, one duplicate collapsed.
+  assert.equal(next.directPage.nextCursor, null);
+  assert.ok(!allIds.includes("1eb841a6-0fc0-4ccb-947f-991cc6f1939f"));
+  assert.ok(allIds.includes("alias-own-name"));
+  const unicode = await cook("  CAFE\u0301  HINT  ");
+  assert.equal(unicode.ingredient, "canonword");
+  assert.deepEqual(ids(unicode.direct), ids(direct.direct));
+  const fullwidth = await cook("ＡＬＩＡＳＷＯＲＤ");
+  assert.deepEqual(ids(fullwidth.direct), ids(direct.direct));
+  const vegan = await cook("aliasword", { diet: "vegan" });
+  assert.equal(vegan.ingredient, "canonword");
+  assert.equal(vegan.direct.length, 10);
+  assert.equal(vegan.directPage.nextCursor, null);
+
+  for (const q of ["dried aliasword", "aliasword oil", "nested alias", "object hint", "123", "object alias", "string alias", "double hint", "mixed hint", "paired hint", "nfkc taken", "ﬃ".repeat(30)]) {
+    const page = await cook(q);
+    assert.equal(page.ingredient, null, q);
+    assert.deepEqual(page.direct, [], q);
+  }
+  assert.deepEqual(ids((await cook("exact prime")).direct), ["canonical-direct"]);
+  const canonicalDiet = await cook("exact prime", { diet: "vegan" });
+  assert.equal(canonicalDiet.ingredient, "Exact prime");
+  assert.deepEqual(canonicalDiet.direct, []);
+  const empty = await cook("empty exact");
+  assert.equal(empty.ingredient, "Empty exact");
+  assert.deepEqual(empty.direct, []);
+  assert.deepEqual(ids((await cook("poblano peppers")).direct), ["literal-direct"]);
+  const missingLiteral = await cook("fettuccine noodles");
+  assert.equal(missingLiteral.ingredient, null);
+  assert.deepEqual(missingLiteral.direct, []);
+  assert.deepEqual(ids((await cook("courgette")).direct), ["courgette-direct"]);
+  assert.deepEqual((await cook("courgette", { diet: "vegan" })).direct, []);
+  // Raw related eligibility AND whole-word ranking are unchanged by stored alias.
+  assert.ok(ids(direct.related).includes("raw-exact"));
+  assert.ok(!ids(direct.related).includes("raw-weak")); // weak match sorts after 27 whole matches
+  const relatedNext = await cook("aliasword", { relatedCursor: direct.relatedPage.nextCursor });
+  const relatedIds = [...ids(direct.related), ...ids(relatedNext.related)];
+  assert.equal(relatedIds.length, 28);
+  assert.equal(new Set(relatedIds).size, 28);
+  assert.equal(relatedIds.at(-1), "raw-weak");
+  for (const id of ["canonical-only","alias-own-name","a7748863-ac2f-423e-8e0b-424c69c1b722"]) assert.ok(!relatedIds.includes(id));
+  const legacy = await lookup({ q: "aliasword" });
+  assert.ok(!legacy.items.some((row: Row) => row.id === "alias-01"));
+  assert.ok(!legacy.items.some((row: Row) => row.id === "a7748863-ac2f-423e-8e0b-424c69c1b722"));
+  // Changes in the same exact owner invalidate both page cursors rather than
+  // silently accepting a page belonging to an earlier view of the catalog.
+  await execute("UPDATE substitutions SET ratio='2:1' WHERE id='alias-own-name'");
+  await cook("aliasword", { directCursor: direct.directPage.nextCursor }, 409);
+  await execute("UPDATE substitutions SET ratio='3:1' WHERE id='raw-exact'");
+  await cook("aliasword", { relatedCursor: direct.relatedPage.nextCursor }, 409);
+}
+
+test("Cook stored alias fallback is exact, unique, last-resort and does not expand reverse matches", {
+  skip: localUrl ? false : "Set CHE13_POSTGRES_URL to the local ChefSire test database.",
+}, async t => {
+  const url = new URL(localUrl!);
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) && url.pathname === "/chef_substitution_test",
+    "only the isolated local fixture DB is allowed");
+  const client = new pg.Client({ connectionString: localUrl });
+  await client.connect();
+  t.after(() => client.end());
+  const app = express();
+  app.get("/api/substitutions", (req, res, next) =>
+    findSubstitutions(drizzle(client) as unknown as Parameters<typeof findSubstitutions>[0], req, res).catch(next));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("listening", resolve);
+    server.once("error", reject);
+  });
+  t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const lookup = async (options: Record<string, string>, status = 200) => {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/substitutions?${new URLSearchParams(options)}`);
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  await checkStoredAliasFixture(sql => client.query(sql), lookup);
+});

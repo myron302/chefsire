@@ -591,13 +591,57 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
         .where(and(eq(substitutions.ingredientId, substitutionIngredients.id), visibleRecommendation())),
     ))
     : undefined;
-  const group = (await dbClient
+  let group = (await dbClient
     .select({ ingredient: substitutionIngredients.ingredient, normalized: sql<string>`${baseName}` })
     .from(substitutionIngredients)
     .where(and(sql`${baseName} IN (${query}, ${fallback})`, aliasOwnerEligibility))
     .orderBy(sql`CASE WHEN ${baseName} = ${query} THEN 0 ELSE 1 END`, substitutionIngredients.ingredient, substitutionIngredients.id)
     .limit(1))[0];
-  const sameSource = sql`${baseName} = ${group?.normalized ?? query}`;
+  // Stored aliases are an exact, last-resort lookup. Never steal a canonical
+  // or reviewed literal query, nor resolve a name that identifies multiple
+  // physical owners (including canonical siblings).
+  let storedAliasOwnerId: string | undefined;
+  if (!group && fallback === query && req.query.q.normalize("NFKC").length <= COOK_QUERY_MAX) {
+    // Use the same database normalization on input, aliases and the roster.
+    const storedKey = (value: ReturnType<typeof sql>) =>
+      sql`btrim(regexp_replace(lower(normalize(${value}, NFKC)), '[[:space:]]+', ' ', 'g'))`;
+    const inputKey = storedKey(sql`${req.query.q}::text`);
+    const ownerKey = storedKey(sql`${substitutionIngredients.ingredient}`);
+    const otherKey = storedKey(sql`other.ingredient`);
+    const matches = await dbClient
+      .select({
+        id: substitutionIngredients.id,
+        ingredient: substitutionIngredients.ingredient,
+        normalized: sql<string>`${baseName}`,
+        // Explicitly qualify the correlated outer ID: a single-table Drizzle
+        // SELECT may otherwise render the interpolated column unqualified.
+        hasCanonicalConflict: sql<boolean>`EXISTS (
+          SELECT 1 FROM ${substitutionIngredients} AS other
+          WHERE ${otherKey} = ${inputKey}
+             OR (other.id <> "substitution_ingredients"."id" AND ${otherKey} = ${ownerKey})
+        )`,
+      })
+      .from(substitutionIngredients)
+      .where(sql`char_length(${inputKey}) BETWEEN 2 AND ${COOK_QUERY_MAX}
+        AND ${substitutionIngredients.aliases} <> '[]'::jsonb
+        AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(${substitutionIngredients.aliases}) = 'array'
+              THEN ${substitutionIngredients.aliases} ELSE '[]'::jsonb END
+          ) AS alias_value(value)
+          WHERE jsonb_typeof(alias_value.value) = 'string'
+            AND ${storedKey(sql`(alias_value.value #>> '{}')`)} = ${inputKey}
+        )`)
+      .orderBy(substitutionIngredients.id)
+      .limit(2);
+    if (matches.length === 1 && !matches[0].hasCanonicalConflict && matches[0].normalized) {
+      storedAliasOwnerId = matches[0].id;
+      group = { ingredient: matches[0].ingredient, normalized: matches[0].normalized };
+    }
+  }
+  const sameSource = storedAliasOwnerId !== undefined
+    ? sql`${substitutionIngredients.id} = ${storedAliasOwnerId}`
+    : sql`${baseName} = ${group?.normalized ?? query}`;
   // The generic catalog group currently has these two reviewed ripe-use options.
   // Do not borrow future options (or broader related results) for this qualifier.
   const reviewedRipeFallback = query === "ripe bael fruit" && group?.normalized === "bael fruit";
@@ -611,7 +655,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
        AND ${substitutions.method} = '{}'::jsonb)`
     : sameSource;
   const relatedTo = (pattern: string) => sql`(${substitutionIngredients.ingredient} ILIKE ${pattern} OR ${substitutions.text} ILIKE ${pattern})`;
-  const directOrRelated = !reviewedRipeFallback && group && group.normalized !== query
+  const directOrRelated = storedAliasOwnerId === undefined && !reviewedRipeFallback && group && group.normalized !== query
     ? sql`(${relatedTo(needle)} OR ${relatedTo("%" + escapeCookLike(group.normalized) + "%")})`
     : relatedTo(needle);
   const priority = sql<number>`CASE WHEN ${hasAmount} THEN 0 WHEN ${hasMethod} THEN 1 ELSE 2 END`;
@@ -684,7 +728,7 @@ export async function findCookSwaps(dbClient: NonNullable<typeof db>, req: Reque
 
   const relatedFilter = and(sql`NOT (${sameSource})`, directOrRelated, tagged);
   const rankRelatedWords = relatedPaged && /^[a-z]{3,12}$/.test(query);
-  const relatedWords = [...new Set([query, group?.normalized])]
+  const relatedWords = [...new Set([query, storedAliasOwnerId === undefined ? group?.normalized : undefined])]
     .filter((word): word is string => typeof word === "string" && /^[a-z]{3,12}$/.test(word));
   // No user-supplied regex syntax reaches this branch. Rank the already bounded
   // old candidate set without changing eligibility, cap membership, or direct search.
