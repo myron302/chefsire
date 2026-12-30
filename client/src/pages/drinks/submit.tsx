@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { FormEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +26,7 @@ type RemixSource = {
   subcategory?: string | null;
   image?: string | null;
   imageUrl?: string | null;
+  imageReusable?: boolean;
 };
 
 type RemixMode = "lighter" | "stronger" | "alcohol-free" | "swap" | "pantry" | "custom";
@@ -266,52 +267,70 @@ function toFormValues(source: RemixSource) {
     abv: typeof source.abv === "string" ? source.abv : "",
     category: typeof source.category === "string" && source.category ? source.category : "smoothies",
     subcategory: typeof source.subcategory === "string" ? source.subcategory : "",
-    image: typeof source.image === "string" ? source.image : typeof source.imageUrl === "string" ? source.imageUrl : "",
+    image: "",
   };
 }
 
 export default function SubmitDrinkRecipePage() {
-  const [location, setLocation] = useLocation();
-  const remixSlug = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    return new URLSearchParams(window.location.search).get("remix")?.trim() ?? "";
-  }, [location]);
-
-  const challengeSlug = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    return new URLSearchParams(window.location.search).get("challenge")?.trim() ?? "";
-  }, [location]);
+  const [, setLocation] = useLocation();
+  const search = useSearch();
+  const { remixSlug, challengeSlug } = useMemo(() => {
+    const params = new URLSearchParams(search);
+    return {
+      remixSlug: params.get("remix")?.trim() ?? "",
+      challengeSlug: params.get("challenge")?.trim() ?? "",
+    };
+  }, [search]);
 
   const [sourceDrink, setSourceDrink] = useState<RemixSource | null>(null);
   const [remixMode, setRemixMode] = useState<RemixMode>("custom");
   const [remixNotes, setRemixNotes] = useState<string[]>([]);
   const [pantryInput, setPantryInput] = useState("");
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    ingredients: "",
-    instructions: "",
-    glassware: "",
-    method: "",
-    prepTime: "",
-    servingSize: "",
-    difficulty: "Easy",
-    spiritType: "",
-    abv: "",
-    category: "smoothies",
-    subcategory: "",
-    image: "",
-  });
+  const [form, setForm] = useState(() => toFormValues({}));
+  const previousRemixSlug = useRef(remixSlug);
+  const [sourceChanged, setSourceChanged] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [remixLoading, setRemixLoading] = useState(false);
+  const [inheritImage, setInheritImage] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageRequest = useRef(0);
+  const submissionGeneration = useRef(0);
+  const activeSubmission = useRef<number | null>(null);
+  const [previousSubmissionNotice, setPreviousSubmissionNotice] = useState(false);
 
-  useEffect(() => {
-    if (!remixSlug) {
-      setSourceDrink(null);
-      setRemixNotes([]);
-      return;
+  // Navigation changes the draft to which a result belongs, not the outcome of
+  // a POST that has already been sent. Old completions must not control this draft.
+  useLayoutEffect(() => {
+    if (activeSubmission.current !== null) {
+      activeSubmission.current = null;
+      setSubmitting(false);
+      setPreviousSubmissionNotice(true);
     }
+    setError("");
+    return () => { submissionGeneration.current++; };
+  }, [remixSlug, challengeSlug]);
+
+  // A query-only navigation does not unmount this page. Reset source-bound
+  // draft state before paint and invalidate callbacks from the old source.
+  useLayoutEffect(() => {
+    let active = true;
+    const cleanup = () => { active = false; imageRequest.current++; };
+    imageRequest.current++;
+    setUploadingImage(false);
+    setInheritImage(false);
+    if (previousRemixSlug.current !== remixSlug) {
+      previousRemixSlug.current = remixSlug;
+      setSourceChanged(true);
+      setForm(toFormValues({}));
+      setRemixMode("custom");
+      setPantryInput("");
+      setError("");
+    }
+    setRemixNotes([]);
+    setSourceDrink(null);
+    setRemixLoading(false);
+    if (!remixSlug) return cleanup;
 
     const canonicalRecipe = getCanonicalDrinkRecipeBySlug(remixSlug);
     if (canonicalRecipe) {
@@ -324,8 +343,9 @@ export default function SubmitDrinkRecipePage() {
       };
       setSourceDrink(recipeSource);
       setForm(toFormValues(recipeSource));
+      setInheritImage(Boolean(recipeSource.image));
       setRemixNotes([`Loaded canonical recipe from ${canonicalRecipe.sourceTitle}.`]);
-      return;
+      return cleanup;
     }
 
     setRemixLoading(true);
@@ -333,13 +353,45 @@ export default function SubmitDrinkRecipePage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((payload) => {
         const source = payload?.recipe;
-        if (!source) return;
+        if (!active || !source) return;
         setSourceDrink(source);
         setForm(toFormValues(source));
+        setInheritImage(Boolean(source.imageReusable));
         setRemixNotes(["Loaded user-submitted drink as remix source."]);
       })
-      .finally(() => setRemixLoading(false));
+      .catch(() => { if (active) setError("Could not load the original recipe. You can still submit manually."); })
+      .finally(() => { if (active) setRemixLoading(false); });
+    return cleanup;
   }, [remixSlug]);
+
+  async function uploadPhoto(file: File) {
+    const request = ++imageRequest.current;
+    setUploadingImage(true);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/upload/image", { method: "POST", credentials: "include", body });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || typeof result?.url !== "string" || !result.url) {
+        throw new Error(typeof result?.error === "string" ? result.error : "Could not upload the photo.");
+      }
+      if (request !== imageRequest.current) return;
+      setForm((prev) => ({ ...prev, image: result.url }));
+      setInheritImage(false);
+    } catch (err) {
+      if (request === imageRequest.current) setError(err instanceof Error ? err.message : "Could not upload the photo.");
+    } finally {
+      if (request === imageRequest.current) setUploadingImage(false);
+    }
+  }
+
+  function removePhoto() {
+    imageRequest.current++;
+    setUploadingImage(false);
+    setInheritImage(false);
+    setForm((prev) => ({ ...prev, image: "" }));
+  }
 
   function applyRemix(mode: RemixMode) {
     if (!sourceDrink) return;
@@ -362,11 +414,15 @@ export default function SubmitDrinkRecipePage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (activeSubmission.current !== null || submitting || uploadingImage || remixLoading) return;
+    const request = ++submissionGeneration.current;
+    activeSubmission.current = request;
     setSubmitting(true);
     setError("");
 
     const payload = {
       ...form,
+      inheritImage,
       remixedFromSlug: normalizeRemixSlug(remixSlug),
       challengeSlug: normalizeRemixSlug(challengeSlug),
       prepTime: form.prepTime ? Number(form.prepTime) : undefined,
@@ -378,6 +434,7 @@ export default function SubmitDrinkRecipePage() {
       console.info("[drink-submit] submitting payload", payload);
     }
 
+    try {
     const res = await fetch("/api/drinks/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -386,6 +443,7 @@ export default function SubmitDrinkRecipePage() {
     });
 
     const json = await res.json().catch(() => ({}));
+    if (request !== submissionGeneration.current) return;
     if (!res.ok || !json?.recipe?.slug) {
       const serverReason = typeof json?.error === "string" && json.error.trim() ? json.error : "Unable to submit recipe";
       if (import.meta.env.DEV) {
@@ -398,7 +456,6 @@ export default function SubmitDrinkRecipePage() {
       }
 
       setError(import.meta.env.DEV ? `${serverReason} (HTTP ${res.status})` : serverReason);
-      setSubmitting(false);
       return;
     }
 
@@ -408,11 +465,22 @@ export default function SubmitDrinkRecipePage() {
       category: form.category,
     });
     setLocation(`/drinks/recipe/${json.recipe.slug}`);
+    } catch {
+      if (request === submissionGeneration.current) setError("Unable to submit recipe. Please try again.");
+    } finally {
+      if (request === submissionGeneration.current) {
+        activeSubmission.current = null;
+        setSubmitting(false);
+      }
+    }
   }
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-3xl space-y-6">
       <DrinksPlatformNav current="submit" />
+      <p className="text-sm text-muted-foreground">Changing or removing the original drink starts a new draft. Changing only the challenge keeps your draft.</p>
+      {previousSubmissionNotice ? <p role="status" className="text-sm text-muted-foreground">Your earlier submission may still complete. Check your recipes before submitting it again.</p> : null}
+      {sourceChanged ? <p role="status" className="text-sm text-muted-foreground">Original drink changed. Your previous draft and photo were cleared.</p> : null}
 
       {remixSlug || challengeSlug ? (
         <Card>
@@ -450,14 +518,14 @@ export default function SubmitDrinkRecipePage() {
                   <h4 className="font-medium">Remix options</h4>
                   <div className="flex flex-wrap gap-2">
                     {(Object.keys(REMIX_MODE_LABELS) as RemixMode[]).map((mode) => (
-                      <Button key={mode} type="button" variant={remixMode === mode ? "default" : "outline"} onClick={() => applyRemix(mode)}>
+                      <Button key={mode} type="button" disabled={remixLoading || submitting} variant={remixMode === mode ? "default" : "outline"} onClick={() => applyRemix(mode)}>
                         {REMIX_MODE_LABELS[mode]}
                       </Button>
                     ))}
                   </div>
                   <div>
                     <Label>Pantry ingredients (comma-separated, used by pantry remix)</Label>
-                    <Input value={pantryInput} onChange={(e) => setPantryInput(e.target.value)} placeholder="e.g., gin, lemon, honey, soda water" />
+                    <Input disabled={remixLoading || submitting} value={pantryInput} onChange={(e) => setPantryInput(e.target.value)} placeholder="e.g., gin, lemon, honey, soda water" />
                   </div>
                   {remixNotes.length ? (
                     <ul className="text-sm text-muted-foreground list-disc list-inside">
@@ -481,6 +549,7 @@ export default function SubmitDrinkRecipePage() {
         </CardHeader>
         <CardContent>
           <form className="space-y-4" onSubmit={onSubmit}>
+            <fieldset disabled={remixLoading || submitting} className="space-y-4">
             <div><Label>Drink name</Label><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
             <div><Label>Ingredients (one per line)</Label><Textarea value={form.ingredients} onChange={(e) => setForm({ ...form, ingredients: e.target.value })} /></div>
@@ -496,11 +565,20 @@ export default function SubmitDrinkRecipePage() {
               <div><Label>Category</Label><Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
               <div><Label>Subcategory</Label><Input value={form.subcategory} onChange={(e) => setForm({ ...form, subcategory: e.target.value })} /></div>
             </div>
-            <div><Label>Image URL</Label><Input value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} /></div>
-            {remixLoading ? <p className="text-sm text-muted-foreground">Loading remix template…</p> : null}
+            <div className="space-y-2">
+              <Label htmlFor="drink-photo">Photo (optional)</Label>
+              <Input id="drink-photo" type="file" accept="image/*" disabled={submitting || remixLoading}
+                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void uploadPhoto(file); }} />
+              {uploadingImage ? <p role="status">Uploading photo…</p> : null}
+              {inheritImage ? <p className="text-sm">Reuse the original photo if it is publicly available.</p> : null}
+              {form.image ? <p className="text-sm">Photo uploaded.</p> : null}
+              {uploadingImage || inheritImage || form.image ? <Button type="button" variant="outline" onClick={removePhoto} disabled={submitting}>Remove photo</Button> : null}
+            </div>
+            </fieldset>
+            {remixLoading ? <p role="status" className="text-sm text-muted-foreground">Loading remix template…</p> : null}
 
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <Button type="submit" disabled={submitting}>{submitting ? "Submitting..." : "Submit Recipe"}</Button>
+            <Button type="submit" disabled={submitting || uploadingImage || remixLoading}>{submitting ? "Submitting..." : "Submit Recipe"}</Button>
           </form>
         </CardContent>
       </Card>

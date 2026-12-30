@@ -34,3 +34,13 @@ export function getCanonicalDrinkBySlug(slug: string): CanonicalDrinkIndexEntry 
 export function getStoredCanonicalDrinkBySlug(slug: string): CanonicalDrinkIndexEntry | null {
   return drinkIndexResolver.getBySlug(slug);
 }
+
+/** Exact addresses already present in the public curated drink index, not an origin-wide allowlist. */
+let canonicalDrinkImages: Set<string> | undefined;
+export function isCanonicalDrinkImage(image: unknown): image is string {
+  if (typeof image !== "string" || !image) return false;
+  canonicalDrinkImages ??= new Set(drinkIndexResolver.entries().flatMap((entry) =>
+    typeof entry?.image === "string" && entry.image ? [entry.image] : [],
+  ));
+  return canonicalDrinkImages.has(image);
+}

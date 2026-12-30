@@ -13,8 +13,8 @@
  *     refusal is not "this route is broken", and the probe watches the column the route writes.
  * KEPT cases add: a value already stored on that row (an OAuth avatar, a seeded product photo) is accepted unchanged.
  *
- * Not here, on purpose: the drink submission image. It is a paste-a-link field with no upload button, so refusing outside
- * links there removes the feature; that needs a scope decision first (#1536). The catering profile's avatar link IS here:
+ * Drink submission uses the existing upload mechanism; a trusted remix may explicitly request a server-selected
+ * original public image. The catering profile's avatar link IS here:
  * it writes the same `users.avatar` the settings page uploads to, so leaving it open would walk around that check.
  *
  * Real HTTP, the real app, real SQL (CS_TEST_PG_URL; skipped otherwise).
@@ -188,6 +188,14 @@ if (!PG_URL) {
         return { as: me, method: "POST", path: `/api/clubs/${club.id}/posts`, ok: [200, 201],
           body: (url) => ({ content: "hi", postType: "recipe", recipe: { title: "Soup", imageUrl: url, ingredients: ["a"], instructions: ["b"] } }),
           probe: () => rows(`SELECT image_url FROM recipes WHERE origin_club_id = $1`, club.id) };
+      },
+    },
+    "POST /api/drinks/submit image": {
+      async setup() {
+        const me = await member("drinksubmission");
+        return { as: me, method: "POST", path: "/api/drinks/submit", ok: [201],
+          body: (url) => ({ name: "Fixture drink", category: "cocktails", ingredients: ["water"], instructions: ["mix"], image: url }),
+          probe: () => rows(`SELECT image FROM drink_recipes WHERE user_id = $1 ORDER BY created_at`, me) };
       },
     },
     "POST /api/drinks/custom-drinks imageUrl": {
