@@ -26,6 +26,12 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Exact whole-input variants; keep smoked, leaf and bean forms separate.
+  ["ham hocks", "ham hock"],
+  ["swedish limpa", "limpa bread"],
+  ["sawleaf herb", "culantro"],
+  ["yard-long bean", "yard long bean"],
+  ["yardlong bean", "yard long bean"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],
