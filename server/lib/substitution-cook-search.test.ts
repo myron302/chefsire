@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("literal aromatic bud, bread and root parsley inputs preserve preparation", () => {
+  for (const [query, owner] of [["myoga", "miyoga"], ["scones", "scone"], ["turnip-rooted parsley", "parsley root"], ["hamburg parsley", "parsley root"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["myoga shoots", "myoga leaves", "wild ginger", "ginger root", "blueberry scones", "cheese scones", "gluten-free scones", "hamburg parsley leaves", "hamburg parsley seeds", "turnip-rooted parsley leaves", "flat leaf parsley", "fresh parsley", "parsley root powder", "turnip", "fresh cranberry beans", "craisins", "tef", "tempe", "rendered chicken fat"]) assert.equal(cookIngredientFallback(near), near, near);
+});
