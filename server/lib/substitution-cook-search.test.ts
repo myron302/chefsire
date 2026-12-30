@@ -750,3 +750,16 @@ test("reviewed exact follow-on names preserve qualified preparations", () => {
     assert.equal(cookIngredientFallback(normalized),normalized,near);
   }
 });
+
+
+test("reviewed cheese, chestnut, crumb and chicken variants preserve qualifiers", () => {
+  for (const [alias, owner] of [["brillat-savarin", "brillat savarin cheese"], ["brillat savarin", "brillat savarin cheese"], ["brillat-savarin cheese", "brillat savarin cheese"], ["blue castello cheese", "blue castello"], ["cambozola cheese", "cambozola"], ["lappi cheese", "lappi"], ["manouri", "manouri cheese"], ["candied chestnuts", "candied chestnut"], ["cornbread crumbs", "cornbread crumb"], ["silkie chicken", "black chicken"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())),owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["brillat-savarin pasteurized", "brillat savarin cheese spread", "blue castello cheese dressing", "cambozola cheese spread", "lappi cheese sauce", "manouri cheese spread", "candied chestnut puree", "candied chestnuts in syrup", "dried cornbread crumbs", "fresh cornbread crumbs", "seasoned cornbread crumbs", "silkie chicken broth", "black chicken stock", "kiwifruit", "crisphead lettuce", "rangpur", "mandarin lime", "curry leaves", "egg noodles"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+  assert.equal(cookIngredientFallback("coriander seeds"),cookIngredientFallback("coriander seed"));
+});
