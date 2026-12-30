@@ -26,6 +26,11 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Reviewed literal spellings; preserve exact ingredient ownership and qualifiers.
+  ["spatzle", "spaetzle"],
+  ["youngberries", "youngberry"],
+  ["cheshire cheese", "cheshire"],
+  ["graham crackers", "graham cracker"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],

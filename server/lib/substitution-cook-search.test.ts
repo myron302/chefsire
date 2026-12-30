@@ -538,3 +538,20 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+test("four literal search variants preserve ingredient form and qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["spatzle", "spaetzle"],
+    ["youngberries", "youngberry"],
+    ["cheshire cheese", "cheshire"],
+    ["graham crackers", "graham cracker"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "fresh spatzle", "dried spaetzle", "youngberry jam", "frozen youngberries",
+    "blue cheshire cheese", "cheshire blue", "chocolate graham crackers",
+    "graham cracker crumbs", "crushed graham crackers", "whole wheat graham crackers",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+});
