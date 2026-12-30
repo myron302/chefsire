@@ -26,6 +26,27 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["maytag blue cheese", "maytag blue"],
+  ["garlic scapes", "garlic scape"],
+  ["green beans", "green bean"],
+  ["plums", "plum"],
+  ["pumpkin leaves", "pumpkin leaf"],
+  ["abura-age", "abura age"],
+  ["tatsoi", "tat soi"],
+  ["rosette bok choy", "tat soi"],
+  ["tayberries", "tayberry"],
+  ["mandarin pancakes", "mandarin pancake"],
+  ["oka cheese", "oka"],
+  ["file powder", "filé powder"],
+  ["papaloquelite", "papalo"],
+  ["parata", "paratha"],
+  ["dewberries", "dewberry"],
+  ["digestive biscuits", "digestive biscuit"],
+  ["dill seeds", "dill seed"],
+  ["farmer's cheese", "farmer cheese"],
+  ["creme de cumin", "crème de cumin"],
+  ["creme de fraise", "crème de fraise"],
+  ["creme de framboise", "crème de framboise"],
   ["loganberries", "loganberry"],
   ["pummelo", "pomelo"],
   // Exact reviewed input variants; qualified forms remain separate.
