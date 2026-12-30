@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("reviewed wrapper, cheese, herb and flatbread names preserve qualified forms", () => {
+  for (const [alias, owner] of [["mandarin pancakes", "mandarin pancake"], ["oka cheese", "oka"], ["file powder", "filé powder"], ["papaloquelite", "papalo"], ["parata", "paratha"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["mandarin oranges", "mandarin pancake batter", "mandarin orange pancakes", "oka maple cheese", "oka artisan cheese", "sassafras root powder", "file powder seasoning blend", "dried papaloquelite", "papalo seeds", "stuffed parata", "parata dough", "matzoh meal", "papaw", "wild leek", "wheat meat", "sago flour"]) assert.equal(cookIngredientFallback(near), near, near);
+});
