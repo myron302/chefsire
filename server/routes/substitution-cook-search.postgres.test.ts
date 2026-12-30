@@ -2025,7 +2025,9 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["boiling water", "37381d6a-9b3e-45de-8340-5568c954a6d7", "hot tap water", "boiling vegetable juice"],
   ];
   for (const [source, heldId, target, ordinary] of preparationCases) {
-    const sourceKey = "prep-source-" + target;
+    // Legacy lookup is cached by ingredient label across temporary fixture tables.
+    // Use the pinned boiling-water owner shared by the later finished-dish fixture.
+    const sourceKey = target === "hot tap water" ? "2de3c655-2a4c-4985-8e51-7324ec37732d" : "prep-source-" + target;
     const reverseKey = "prep-source-" + ordinary;
     const targetKey = "prep-target-" + target;
     await client.query(
