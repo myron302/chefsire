@@ -27,6 +27,13 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
   // Exact named cheeses and reviewed whole-input forms; preserve preparations.
+  ["coulommiers", "coulommier"],
+  ["morbier", "morbier cheese"],
+  ["lagerkäse", "lagerkaese"],
+  ["saint agur", "saint agur cheese"],
+  ["saint andré", "saint andré cheese"],
+  ["sapodillas", "sapodilla"],
+  ["blanched almonds", "blanched almond"],
   ["brillat-savarin", "brillat savarin cheese"],
   ["brillat savarin", "brillat savarin cheese"],
   ["brillat-savarin cheese", "brillat savarin cheese"],

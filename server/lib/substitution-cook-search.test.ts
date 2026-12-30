@@ -358,7 +358,7 @@ test("Cook accepts only three reviewed Mahon query spellings", () => {
 
 test("Cook accepts four verified produce and pantry plurals without removing qualifiers", () => {
   for (const [q, owner] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
-  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
 });
 
 test("Cook accepts literal bilberries without replacing other berry names or qualifiers", () => {
@@ -762,4 +762,18 @@ test("reviewed cheese, chestnut, crumb and chicken variants preserve qualifiers"
     assert.equal(cookIngredientFallback(normalized),normalized,near);
   }
   assert.equal(cookIngredientFallback("coriander seeds"),cookIngredientFallback("coriander seed"));
+});
+
+test("reviewed exact cheese, fruit and almond literals do not erase qualifiers", () => {
+  // Blanched almonds now has a separately verified exact blanched owner.
+  assert.equal(cookIngredientFallback("tomme crayeuse"), "tomme crayeuse cheese");
+  assert.equal(cookIngredientFallback("tomme de savoie"), "tomme de savoie cheese");
+  for (const [alias, owner] of [["coulommiers", "coulommier"], ["morbier", "morbier cheese"], ["lagerkäse", "lagerkaese"], ["saint agur", "saint agur cheese"], ["saint andré", "saint andré cheese"], ["sapodillas", "sapodilla"], ["blanched almonds", "blanched almond"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["coulommiers spread", "morbier-style cheese", "lagerkäse spread", "saint agur sauce", "saint andré spread", "white sapote", "mamey sapote", "ground blanched almonds", "whole unblanched almond", "unblanched almonds", "pesto", "wonton skins"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
 });
