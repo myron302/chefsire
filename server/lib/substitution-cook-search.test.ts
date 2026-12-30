@@ -538,3 +538,12 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("reviewed tofu, rosette greens and berry names retain qualified forms", () => {
+  for (const [alias, owner] of [["abura-age", "abura age"], ["tatsoi", "tat soi"], ["rosette bok choy", "tat soi"], ["tayberries", "tayberry"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["abura-age strips", "seasoned abura-age", "baby bok choy", "Shanghai bok choy", "baby tatsoi", "rosette bok choy seeds", "tatsoi sprouts", "tayberry jam", "frozen tayberries", "acerola cherry", "acai juice", "blue stilton", "tasso ham", "blood tongue sausage", "tomme d'abondance", "non-alcoholic apple cider"]) assert.equal(cookIngredientFallback(near), near, near);
+});
