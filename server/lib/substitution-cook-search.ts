@@ -26,6 +26,13 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  ["kyona", "mizuna"],
+  ["olallieberries", "olallieberry"],
+  ["old bay", "old bay seasoning"],
+  ["pocket bread", "pita bread"],
+  ["pitaya", "dragon fruit"],
+  ["dried plums", "prune"],
+  ["rice paper wrappers", "rice paper"],
   // Reviewed possessive spellings; keep milk species and yeast uses distinct.
   ["goat's milk", "goat s milk"],
   ["goat milk", "goat s milk"],
