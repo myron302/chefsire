@@ -534,7 +534,16 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
   ]) assert.equal(cookIngredientFallback(query), owner, query);
   assert.equal(cookIngredientFallback("goat’s milk"), "goat s milk");
   assert.equal(cookIngredientFallback("brewer’s yeast"), "brewer s yeast");
-  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese", "farmers cheese"]) {
+  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese spread", "farmers cheese"]) {
     assert.equal(cookIngredientFallback(near), near);
   }
+});
+
+
+test("literal berries, biscuits, dill, cheese and liqueur inputs retain qualifiers", () => {
+  for (const [alias, owner] of [["dewberries", "dewberry"], ["digestive biscuits", "digestive biscuit"], ["dill seeds", "dill seed"], ["farmer's cheese", "farmer cheese"], ["creme de cumin", "crème de cumin"], ["creme de fraise", "crème de fraise"], ["creme de framboise", "crème de framboise"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["frozen dewberries", "dewberry jam", "chocolate digestive biscuits", "digestive biscuit crumbs", "dill seed powder", "fresh dill", "dill weed", "dry curd cottage cheese", "goat farmer's cheese", "creme de cumin syrup", "creme de fraise syrup", "creme de framboise syrup", "creme de banane", "cape hake", "hickory nuts", "goldschl\u00e4ger"]) assert.equal(cookIngredientFallback(near), near, near);
 });
