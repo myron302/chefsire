@@ -60,7 +60,7 @@ test("six named accent variants keep catalog lookalikes separate", () => {
     ["carre de l'est", "carré de l est"],
   ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
   assert.equal(cookIngredientFallback("carre de l’est"), "carré de l est");
-  for (const query of ["bernaise sauce", "mornay sauce", "acai powder", "acai juice", "bénédictine and brandy", "bleu de chevre", "cachaca", "carré de l est pasteurized"]) {
+  for (const query of ["bernaise sauce", "mornay sauce", "acai powder", "acai juice", "bénédictine and brandy sauce", "bleu de chevre", "cachaca", "carré de l est pasteurized"]) {
     assert.equal(cookIngredientFallback(query), query);
   }
 });
@@ -734,6 +734,18 @@ test("reviewed Maytag Blue cheese and garlic scape inputs retain specificity", (
     assert.equal(cookIngredientFallback(owner),owner);
   }
   for (const near of ["Maytag Blue cheese dressing","blue cheese","garlic scape powder","garlic scapes in brine","garlic chives","hearts of palm","herbes de provence","peanut butter chips"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+});
+
+
+test("reviewed exact follow-on names preserve qualified preparations", () => {
+  for (const [alias, owner] of [["romeritos", "romerito"], ["bryndza cheese", "bryndza"], ["calçot", "calcot"], ["calçots", "calcot"], ["calcots", "calcot"], ["coconut shoots", "coconut shoot"], ["empanada wrappers", "empanada wrapper"], ["butter cookies", "butter cookie"], ["bénédictine and brandy", "b&b"], ["benedictine and brandy", "b&b"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())),owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["rangpur lime juice", "mandarin lime juice", "mandarin orange", "rosemary", "dried romeritos", "aged bryndza cheese", "calçots in brine", "grilled calcots", "coconut shoots in syrup", "empanada wrapper dough", "gluten-free empanada wrappers", "butter cookies with nuts", "Bénédictine liqueur", "Bénédictine", "brandy", "fresh curry leaves", "dried curry leaves", "curry leaf powder", "dried egg noodles", "egg-free noodles", "wide egg noodles", "curry leaves", "egg noodles", "mandarin lime", "rangpur"]) {
     const normalized=normalizeCookIngredient(near);
     assert.equal(cookIngredientFallback(normalized),normalized,near);
   }
