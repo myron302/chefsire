@@ -538,3 +538,14 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+
+test("reviewed common produce plurals retain preparation qualifiers", () => {
+  for (const [alias, owner] of [["green beans", "green bean"], ["plums", "plum"], ["pumpkin leaves", "pumpkin leaf"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  assert.equal(cookIngredientFallback("dried plums in syrup"), "dried plums in syrup");
+  assert.equal(cookIngredientFallback("pumpkin seeds"), "pumpkin seed");
+  for (const near of ["canned green beans", "frozen green beans", "dried green beans", "green beans in sauce", "green bean sprouts", "dried plum", "plum juice", "plum jam", "ripe plums in syrup", "pumpkin leaves powder", "pumpkin leaf extract", "pumpkin leaf oil"]) assert.equal(cookIngredientFallback(near), near, near);
+});
