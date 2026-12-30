@@ -26,6 +26,17 @@ export function reviewedCookDisplayLabel(name?: string): string | null {
 // Reviewed alternate spellings/plurals for catalog identities with direct results.
 // Keep this list bounded: do not stem or strip qualifiers across ingredients.
 const COOK_INPUT_ALIASES = new Map([
+  // Exact whole-input source names; no qualifier or accent stripping.
+  ["romeritos", "romerito"],
+  ["bryndza cheese", "bryndza"],
+  ["calçot", "calcot"],
+  ["calçots", "calcot"],
+  ["calcots", "calcot"],
+  ["coconut shoots", "coconut shoot"],
+  ["empanada wrappers", "empanada wrapper"],
+  ["butter cookies", "butter cookie"],
+  ["bénédictine and brandy", "b&b"],
+  ["benedictine and brandy", "b&b"],
   ["maytag blue cheese", "maytag blue"],
   ["garlic scapes", "garlic scape"],
   ["green beans", "green bean"],
