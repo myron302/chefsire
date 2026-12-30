@@ -538,3 +538,19 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
     assert.equal(cookIngredientFallback(near), near);
   }
 });
+
+test("five literal names preserve bread, cheese and vegetable qualifiers", () => {
+  for (const [query, owner] of [
+    ["challa", "challah"], ["hallah", "challah"],
+    ["chaource", "chaource cheese"], ["chapatis", "chapati"],
+    ["gai lan", "chinese broccoli"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "whole wheat challa", "vegan hallah", "raisin hallah",
+    "aged chaource", "gluten-free chapatis", "chapati flour",
+    "baby gai lan", "gai lan stems", "broccoli raab", "chinese celery", "leaf celery",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
