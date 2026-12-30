@@ -933,3 +933,162 @@ test("C9a: the instruction projection drops treatment timing and claims, keeps p
     await site.close();
   }
 });
+
+// CHE-6: navigating to the submit form without its remix query must not publish
+// the prior source or its pending photo. All requests here use disposable fixtures.
+(built ? test : test.skip)("drink remix photo and attribution follow the current submit query at phone width", async () => {
+  const { chromium } = await import("playwright");
+  const site = await serveDist();
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+  let releaseUpload: () => void = () => {};
+  let releaseSource: () => void = () => {};
+  let releaseSuccess: () => void = () => {};
+  let releaseFailure: () => void = () => {};
+  try {
+    await context.routeWebSocket("**/*", socket => socket.close());
+    const page = await context.newPage();
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4TcAAAAASUVORK5CYII=", "base64");
+    const posts: Record<string, unknown>[] = [];
+    const heldUpload = new Promise<void>(resolve => { releaseUpload = resolve; });
+    const heldSource = new Promise<void>(resolve => { releaseSource = resolve; });
+    const heldSuccess = new Promise<void>(resolve => { releaseSuccess = resolve; });
+    const heldFailure = new Promise<void>(resolve => { releaseFailure = resolve; });
+    let uploadStarted = false;
+    let sourceStarted = false;
+    await context.route("**/*", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin !== site.baseUrl) return route.abort();
+      if (url.pathname === "/approved.png") return route.fulfill({ contentType: "image/png", body: png });
+      if (url.pathname.startsWith("/api/drinks/user/")) {
+        const slug = url.pathname.split("/").pop();
+        if (slug === "held-source") {
+          sourceStarted = true;
+          await heldSource;
+        }
+        return route.fulfill({ json: { ok: true, recipe: {
+          slug, name: slug, category: "smoothies", ingredients: ["fruit"], instructions: ["blend"],
+          image: "/approved.png", imageReusable: slug === "public-fixture",
+        } } });
+      }
+      if (url.pathname === "/api/upload/image") {
+        assert.ok(request.postDataBuffer()?.includes(png), "real picker sends PNG bytes");
+        uploadStarted = true;
+        await heldUpload;
+        return route.fulfill({ json: { url: "/uploads/stale-fixture.png" } });
+      }
+      if (url.pathname === "/api/drinks/submit") {
+        const payload = request.postDataJSON();
+        posts.push(payload);
+        if (payload.name === "held-source") {
+          await heldSuccess;
+          return route.fulfill({ json: { recipe: { slug: "older-success" } } });
+        }
+        if (payload.name === "Old challenge draft") {
+          await heldFailure;
+          return route.fulfill({ status: 400, json: { error: "Old draft failed" } });
+        }
+        return route.fulfill({ json: { recipe: { slug: "submitted-fixture" } } });
+      }
+      if (url.pathname === "/api/auth/me") return route.fulfill({ json: { success: true, user: C8_MEMBER } });
+      if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 401, json: {} });
+      if (request.method() !== "GET") return route.abort();
+      return route.continue();
+    });
+    const name = page.locator("input[required]").first();
+    await page.goto(site.baseUrl + "/drinks/recipe/public-fixture?community=1");
+    await page.getByRole("button", { name: "Remix", exact: true }).tap();
+    await page.getByText("Reuse the original photo if it is publicly available.").waitFor();
+    const chooserPromise = page.waitForEvent("filechooser");
+    await page.locator("#drink-photo").tap();
+    await (await chooserPromise).setFiles({ name: "fixture.png", mimeType: "image/png", buffer: png });
+    await page.getByText("Uploading photo…").waitFor();
+    await page.getByRole("button", { name: "Submit a Drink Recipe", exact: true }).tap();
+    await page.waitForURL(site.baseUrl + "/drinks/submit");
+    await page.getByText("Original drink changed. Your previous draft and photo were cleared.").waitFor();
+    assert.equal(await name.inputValue(), "");
+    await page.goBack();
+    await page.getByText("Reuse the original photo if it is publicly available.").waitFor();
+    assert.equal(await name.inputValue(), "public-fixture");
+    await page.goForward();
+    await page.waitForURL(site.baseUrl + "/drinks/submit");
+    await page.waitForFunction(() => document.querySelector<HTMLInputElement>("input[required]")?.value === "");
+    assert.ok(uploadStarted);
+    const response = page.waitForResponse("**/api/upload/image");
+    releaseUpload();
+    await response;
+    await name.fill("New manual draft");
+    // A challenge-only query update is not a change of original and must keep manual text.
+    await page.evaluate(() => history.pushState({}, "", "/drinks/submit?challenge=fixture-challenge"));
+    await page.getByText("Challenge:", { exact: false }).waitFor();
+    assert.equal(await name.inputValue(), "New manual draft");
+    await page.getByRole("button", { name: "Submit Recipe", exact: true }).tap();
+    await page.waitForURL(site.baseUrl + "/drinks/recipe/submitted-fixture");
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].name, "New manual draft");
+    assert.equal(posts[0].remixedFromSlug, undefined);
+    assert.equal(posts[0].challengeSlug, "fixture-challenge");
+    assert.equal(posts[0].image, "");
+    assert.equal(posts[0].inheritImage, false);
+
+    // A pending original must not accept edits that its response will overwrite.
+    const sourceRequest = page.waitForRequest("**/api/drinks/user/held-source");
+    await page.goto(site.baseUrl + "/drinks/submit?remix=held-source");
+    await sourceRequest;
+    await page.getByText("Loading remix template…").waitFor();
+    assert.ok(sourceStarted);
+    const controls = page.locator("form").filter({ has: page.locator("#drink-photo") }).locator("input, textarea, button");
+    assert.ok((await controls.count()) > 10);
+    assert.ok(await controls.evaluateAll(els => els.every(el => el.matches(":disabled"))));
+    releaseSource();
+    await page.getByText("Original drink: held-source").waitFor();
+    assert.ok(await name.isEnabled());
+    assert.equal(await name.inputValue(), "held-source");
+
+    // Already-sent POST may succeed; its late result cannot navigate the newer draft away.
+    const successRequest = page.waitForRequest("**/api/drinks/submit");
+    await page.getByRole("button", { name: "Submit Recipe", exact: true }).tap();
+    await successRequest;
+    await page.getByRole("button", { name: "Submit a Drink Recipe", exact: true }).tap();
+    await page.getByText("Your earlier submission may still complete.", { exact: false }).waitFor();
+    assert.equal(await name.inputValue(), "");
+    assert.ok(await name.isEnabled());
+    await name.fill("Old challenge draft");
+    const successResponse = page.waitForResponse("**/api/drinks/submit");
+    releaseSuccess();
+    await (await successResponse).finished();
+    await page.waitForFunction(() => document.querySelector<HTMLInputElement>("input[required]")?.value === "Old challenge draft");
+    assert.equal(page.url(), site.baseUrl + "/drinks/submit");
+
+    // A stale failure from a challenge-only change must not set the current error/lock,
+    // and the manual text must survive the challenge navigation.
+    const failureRequest = page.waitForRequest("**/api/drinks/submit");
+    await page.getByRole("button", { name: "Submit Recipe", exact: true }).tap();
+    await failureRequest;
+    await page.evaluate(() => history.pushState({}, "", "/drinks/submit?challenge=new-challenge"));
+    await page.getByText("new-challenge", { exact: true }).waitFor();
+    assert.equal(await name.inputValue(), "Old challenge draft");
+    await name.fill("New challenge draft");
+    const failureResponse = page.waitForResponse("**/api/drinks/submit");
+    releaseFailure();
+    await (await failureResponse).finished();
+    // Two animation frames let React commit the completion before inspecting the UI.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    assert.equal(await page.getByText("Old draft failed", { exact: true }).count(), 0);
+    assert.equal(await name.inputValue(), "New challenge draft");
+    await page.getByRole("button", { name: "Submit Recipe", exact: true }).tap();
+    await page.waitForURL(site.baseUrl + "/drinks/recipe/submitted-fixture");
+    assert.equal(posts.length, 4);
+    assert.equal(posts[3].challengeSlug, "new-challenge");
+    assert.equal(posts[3].name, "New challenge draft");
+  } finally {
+    releaseUpload();
+    releaseSource();
+    releaseSuccess();
+    releaseFailure();
+    await context.close();
+    await browser.close();
+    await site.close();
+  }
+});
