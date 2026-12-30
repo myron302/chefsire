@@ -2022,6 +2022,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
     ["hazelnut", "7f2bf818-059d-446f-b4d2-fad148660c11", "beechnut", "almond"],
     ["sour cherry", "fd37135c-3ed0-4e5a-a37a-78bb4cbe829c", "chokecherry", "tart cherry juice"],
     ["orange extract", "a7748863-ac2f-423e-8e0b-424c69c1b722", "essential oil", "orange zest"],
+    ["boiling water", "37381d6a-9b3e-45de-8340-5568c954a6d7", "hot tap water", "boiling vegetable juice"],
   ];
   for (const [source, heldId, target, ordinary] of preparationCases) {
     const sourceKey = "prep-source-" + target;
@@ -2038,7 +2039,7 @@ test("cook substitution HTTP: exact direction, ranked/deduped before cap, diet f
       INSERT INTO substitutions (id, ingredient_id, text, ratio)
       VALUES ($1, $2, $3, ''), ($4, $2, $5, '1:1'),
         ($6, $7, $5, '1:1'), ($8, $9, $10, '1:1')
-    `, [heldId, sourceKey, target + " (general)", ordinaryId, ordinary,
+    `, [heldId, sourceKey, target === "hot tap water" ? target : target + " (general)", ordinaryId, ordinary,
       sourceOwnId, targetKey, reverseId, reverseKey, "scoped food containing " + target]);
     const normal = await lookup(source);
     assert.deepEqual(normal.direct.map(row => row.id), [ordinaryId], source);
