@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import cookieParser from "cookie-parser";
 import passport from "passport";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 process.env.DATABASE_URL ||= "postgres://app:secret@127.0.0.1:9/chefsire_unreachable_test";
 process.env.APP_URL = "https://chefsire.test";
@@ -202,10 +203,16 @@ test("tiktok: refreshes a TikTok picture but never replaces one the member chose
     await t.test(String(avatar), async (s) => {
       database(s, { existing: member({ avatar }) });
       let updates = 0;
-      s.mock.method(db, "update", () => { updates += 1; return { set: () => ({ where: async () => undefined }) } as any; });
+      let condition: { sql: string; params: unknown[] } | undefined;
+      s.mock.method(db, "update", () => { updates += 1; return { set: () => ({ where: async (c: any) => { condition = new PgDialect().sqlToQuery(c); } }) } as any; });
       const a = await begin("tiktok");
       assert.equal((await finish("tiktok", a.state, a.cookie)).session, true);
       assert.equal(updates, writes);
+      // The write holds only while the picture is still the one that was read, so a concurrent save is not undone.
+      if (writes) {
+        assert.match(condition!.sql, avatar === null ? /"avatar" is null/ : /"avatar" = \$2/);
+        assert.deepEqual(condition!.params, avatar === null ? ["member-1"] : ["member-1", avatar]);
+      }
     });
   }
 });

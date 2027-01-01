@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { FaFacebook, FaTiktok } from "react-icons/fa6";
 import { authEntryLink } from "@/lib/auth-entry";
 import { googleSignInUrl } from "@/lib/google-signin";
@@ -9,16 +9,17 @@ const BUTTON = "flex justify-center items-center gap-2 py-3 px-4 rounded-2xl fon
 
 /** Facebook and TikTok, each shown only when the server has its keys, so a button never leads to a dead end. */
 export function SocialSignInButtons({ search }: { search: string }) {
-  const { data } = useQuery<Providers>({
-    queryKey: ["/api/auth/providers"],
-    queryFn: async () => {
-      const response = await fetch("/api/auth/providers");
-      if (!response.ok) throw new Error("Could not load sign-in methods");
-      return response.json();
-    },
-    staleTime: 5 * 60 * 1000,
-    retry: 1,
-  });
+  const [data, setData] = useState<Providers | null>(null);
+
+  // A plain fetch rather than a shared query: the sign-in pages must still render if this one request fails.
+  useEffect(() => {
+    let current = true;
+    fetch("/api/auth/providers")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((providers) => { if (current) setData(providers); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, []);
 
   const link = (path: "/api/auth/facebook" | "/api/auth/tiktok") => {
     const href = authEntryLink(path, search);

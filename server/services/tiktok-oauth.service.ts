@@ -4,7 +4,7 @@ import { TikTokSignInStrategy } from "../lib/tiktok-signin-strategy";
 import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { users } from "@shared/schema";
 import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
 import { isDatabaseUnavailableError } from "../lib/db-availability";
@@ -75,7 +75,11 @@ export function setupTikTokOAuth() {
                 await db
                   .update(users)
                   .set({ avatar })
-                  .where(eq(users.id, existingUser.id));
+                  // Only over the picture we just looked at: one the member saves meanwhile wins (Greptile on #2057).
+                  .where(and(
+                    eq(users.id, existingUser.id),
+                    existingUser.avatar === null ? isNull(users.avatar) : eq(users.avatar, existingUser.avatar),
+                  ));
               }
               return done(null, existingUser);
             }
