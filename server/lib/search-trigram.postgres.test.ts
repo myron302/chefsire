@@ -201,6 +201,10 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
   await local.query(`INSERT INTO recipes(title,ingredients,instructions,cuisine,meal_type)
     SELECT 'Fixture recipe ' || i, '["rice","beans"]', '["simmer"]', 'Italian','Dinner'
     FROM generate_series(1,20000) i`);
+  // Exact-title decoys outrank the numbered Italian titles unless cuisine is applied.
+  await local.query(`INSERT INTO recipes(title,ingredients,instructions,cuisine,meal_type)
+    SELECT 'Fixture recipe', '["rice","beans"]', '["simmer"]', 'Mexican','Dinner'
+    FROM generate_series(1,24)`);
   await local.query(`INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location)
     SELECT id, 'Fixture pantry item ' || username, 'Shelf item ' || md5(username), 1,
       CASE WHEN length(username) % 2 = 0 THEN 'ingredients' ELSE 'tools' END,
@@ -235,7 +239,11 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
     assert.ok(Number.isFinite(report['Execution Time']), label + ': native execution time');
     const nodes: any[] = [];
     function visit(node: any) {
+      for (const field of ['Startup Cost', 'Total Cost', 'Plan Rows']) {
+        assert.ok(Number.isFinite(node[field]), label + ': native estimate ' + field);
+      }
       nodes.push({type:node['Node Type'], relation:node['Relation Name'], index:node['Index Name'],
+        startupCost:node['Startup Cost'], totalCost:node['Total Cost'], estimatedRows:node['Plan Rows'],
         rows:node['Actual Rows'], loops:node['Actual Loops'], removed:node['Rows Removed by Filter'],
         hits:node['Shared Hit Blocks'], reads:node['Shared Read Blocks']});
       for (const child of node.Plans ?? []) visit(child);
@@ -253,6 +261,10 @@ test('profile the full emitted recipe, user and Marketplace search SQL on repres
   assert.ok(member.some(r=>r.title==='Spaghetti Secret'));
   const commonRecipes = await profile('recipe common title, structured filter', 'recipes', () => RecipeService.searchLocalRecipes(db,{q:'fixture recipe', cuisines:['Italian'],pageSize:24}));
   assert.equal(commonRecipes.length,24);
+  assert.ok(commonRecipes.every(r=>r.cuisine==='Italian'), 'structured cuisine filter excludes matching Mexican recipes');
+  const unfilteredCommonRecipes = await profile('recipe common title, no cuisine filter', 'recipes', () => RecipeService.searchLocalRecipes(db,{q:'fixture recipe',pageSize:24}));
+  assert.equal(unfilteredCommonRecipes.length,24);
+  assert.ok(unfilteredCommonRecipes.every(r=>r.cuisine==='Mexican'), 'exact-title fixtures make a missing cuisine filter observable');
   assert.equal((await profile('recipe no match','recipes',()=>searchRecipes('zzzzzzzzz'))).length,0);
 
   assert.equal((await profile('user exact rare', 'users', () => storage.searchUsers('whiskey')))[0]?.username,'whiskey');
