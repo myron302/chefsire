@@ -40,6 +40,10 @@ async function readJson(step: "token" | "profile", url: string, init: RequestIni
 }
 
 export class TikTokSignInStrategy extends (TikTokStrategy as any) {
+  constructor(options: Record<string, unknown>, verify: (...args: any[]) => unknown) {
+    super(options, verify);
+  }
+
   authenticate(req: any, options: any = {}) {
     const self = this as any;
     const code = req.query?.code;
