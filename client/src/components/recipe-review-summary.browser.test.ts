@@ -39,6 +39,27 @@ test("review summary uses the authorized list, fails honestly, and isolates reci
   const slow = new Promise<void>(resolve => { releaseSlow = resolve; });
   try {
     const page = await browser.newPage({viewport:{width:390,height:800}});
+    // Simulate a response that cannot be cancelled once the transport has accepted it.
+    // All other fetches retain their normal abort semantics. The marker is set only
+    // after the delayed response body is consumed and the browser has had a render turn.
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        if (typeof input !== "string" || !input.endsWith("/api/reviews/recipe/slow")) {
+          return originalFetch(input, init);
+        }
+        const response = await originalFetch(input, { ...init, signal: undefined });
+        const readJson = response.json.bind(response);
+        response.json = async () => {
+          const data = await readJson();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            document.documentElement.dataset.slowReviewSettled = "true";
+          }));
+          return data;
+        };
+        return response;
+      };
+    });
     let oneCalls=0;
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
@@ -76,9 +97,16 @@ test("review summary uses the authorized list, fails honestly, and isolates reci
     assert.equal(await page.getByText("2 reviews",{exact:true}).count(),0);
     await page.getByRole("button",{name:"empty",exact:true}).click();
     await page.getByText("0 reviews",{exact:true}).waitFor();
+    const lateResponse = page.waitForResponse(res => res.url().endsWith("/recipe/slow"));
     releaseSlow();
+    const response = await lateResponse;
+    assert.equal(response.status(), 200);
+    assert.equal(await response.finished(), null, "held response must finish in the browser");
+    await page.waitForFunction(() => document.documentElement.dataset.slowReviewSettled === "true");
     assert.equal(await page.getByText("slow review 0",{exact:true}).count(),0);
-    await page.getByText("Not rated",{exact:true}).waitFor();
+    assert.equal(await page.getByText("Not rated",{exact:true}).count(),1);
+    assert.equal(await page.getByText("0 reviews",{exact:true}).count(),1);
+    assert.equal(await page.getByText("No reviews yet. Be the first to review this recipe!",{exact:true}).count(),1);
     for (const id of ["error","malformed"]) {
       await page.getByRole("button",{name:id,exact:true}).click();
       await page.getByText("Ratings unavailable",{exact:true}).waitFor();
