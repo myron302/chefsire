@@ -5,12 +5,19 @@ import { useUser } from "@/contexts/UserContext";
 import { Crown, Castle, Shield, AlertCircle } from "lucide-react";
 import { FcGoogle } from 'react-icons/fc';
 import { googleSignInUrl } from "@/lib/google-signin";
+import { SocialSignInButtons } from "@/components/social-sign-in-buttons";
 
 /** Messages for the ?error= codes the Google/Facebook/TikTok sign-in callbacks redirect back with. */
 export const SIGN_IN_ERROR_MESSAGES: Record<string, string> = {
   "account-suspended": "This account is suspended. Contact support@chefsire.com if you think this is a mistake.",
   "service-unavailable": "We couldn't sign you in right now. Please try again in a moment.",
   "google-auth-failed": "Google sign-in didn't complete. Please try again.",
+  "facebook-auth-failed": "Facebook sign-in didn't complete. Please try again.",
+  "facebook-email-required": "Facebook didn't share an email address, and we need one to create your account. Try again and allow email, or sign up another way.",
+  "facebook-account-exists": "You already have a ChefSire account with that email. Sign in the way you did before.",
+  "tiktok-auth-failed": "TikTok sign-in didn't complete. Please try again.",
+  "tiktok-account-exists": "You already have a ChefSire account with that email. Sign in the way you did before.",
+  "oauth-error": "We couldn't finish signing you in. Please try again.",
   "no-user": "We couldn't find an account for that sign-in. Try another way to sign in, or sign up.",
 };
 
@@ -214,6 +221,7 @@ export default function LoginPage() {
               <FcGoogle className="w-5 h-5" />
               <span>Google</span>
             </a>
+            <SocialSignInButtons search={window.location.search} />
           </div>
 
           {/* No Kingdom Yet */}

@@ -1,13 +1,14 @@
 // server/services/tiktok-oauth.service.ts
 import passport from "passport";
-import { Strategy as TikTokStrategy } from "passport-tiktok-auth";
+import { TikTokSignInStrategy } from "../lib/tiktok-signin-strategy";
 import { storage } from "../storage";
 import { randomBytes } from "crypto";
 import { db } from "../db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { users } from "@shared/schema";
 import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
 import { isDatabaseUnavailableError } from "../lib/db-availability";
+import { SocialSignInRefusal } from "../lib/social-signin-refusal";
 
 const TIKTOK_CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY || "";
 const TIKTOK_CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET || "";
@@ -22,6 +23,15 @@ function generateUsername(displayName: string, id: string): string {
   return `${baseUsername}-${randomSuffix}`;
 }
 
+/** TikTok serves profile pictures from its own CDN hosts (p16-sign-va.tiktokcdn.com, ...tiktokcdn-us.com). */
+function isTikTokPicture(url: string): boolean {
+  try {
+    return /(^|\.)tiktokcdn(-[a-z]+)?\.com$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function setupTikTokOAuth() {
   if (!TIKTOK_CLIENT_KEY || !TIKTOK_CLIENT_SECRET) {
     console.warn("⚠️  TikTok OAuth not configured. Set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in .env");
@@ -31,7 +41,7 @@ export function setupTikTokOAuth() {
 
   try {
     passport.use(
-      new TikTokStrategy(
+      new TikTokSignInStrategy(
         {
           clientID: TIKTOK_CLIENT_KEY,
           clientSecret: TIKTOK_CLIENT_SECRET,
@@ -60,12 +70,16 @@ export function setupTikTokOAuth() {
             });
 
             if (existingUser) {
-              // Update avatar if they have a new one
-              if (avatar && avatar !== existingUser.avatar) {
+              // Refresh a picture that came from TikTok (its links expire). One the member chose here is theirs to keep.
+              if (avatar && avatar !== existingUser.avatar && (!existingUser.avatar || isTikTokPicture(existingUser.avatar))) {
                 await db
                   .update(users)
                   .set({ avatar })
-                  .where(eq(users.id, existingUser.id));
+                  // Only over the picture we just looked at: one the member saves meanwhile wins (Greptile on #2057).
+                  .where(and(
+                    eq(users.id, existingUser.id),
+                    existingUser.avatar === null ? isNull(users.avatar) : eq(users.avatar, existingUser.avatar),
+                  ));
               }
               return done(null, existingUser);
             }
@@ -76,7 +90,7 @@ export function setupTikTokOAuth() {
               const emailUser = await storage.findByEmail(email.toLowerCase().trim());
 
               if (emailUser) {
-                return done(new Error("TikTok cannot link to an existing account by email"), undefined);
+                return done(new SocialSignInRefusal("account-exists", "TikTok cannot link to an existing account by email"), undefined);
               }
             }
 
