@@ -375,8 +375,10 @@ for (const next of [checkoutReturn, undefined, "/feed"]) {
     });
     await act(async () => { await view.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
     assert.deepEqual(p.alerts, []);
-    assert.deepEqual(p.requests.map(({ url }) => url), ["/api/auth/signup"]);
-    const { method, body } = p.requests[0].init;
+    // The page also asks, once and with no body, which optional sign-in buttons to show.
+    assert.deepEqual(p.requests.map(({ url }) => url), ["/api/auth/providers", "/api/auth/signup"]);
+    assert.equal(p.requests[0].init, undefined);
+    const { method, body } = p.requests[1].init;
     assert.equal(method, "POST");
     assert.ok(body instanceof FormData);
     assert.equal(body.get("email"), "buyer@example.test");
