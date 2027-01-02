@@ -191,6 +191,141 @@ test('20k-product corpus selects the trigram index for the actual candidate pred
   assert.ok((await storage.searchProducts('wiskey')).length >= 2);
 });
 
+test('profile the full emitted recipe, user and Marketplace search SQL on representative native fixtures', async () => {
+  // connectLocalPg enforces the disposable loopback database. No production/Neon connection.
+  process.env.SEARCH_TRIGRAM_ENABLED = 'true';
+  await local.query(`INSERT INTO users(username,email,password,display_name,bio,specialty)
+    SELECT 'fixturecook' || i, 'fixturecook' || i || '@test.invalid', 'x',
+           'Fixture Cook ' || i, 'Kitchen notes ' || md5(i::text), 'Cooking'
+    FROM generate_series(1,20000) i`);
+  await local.query(`INSERT INTO recipes(title,ingredients,instructions,cuisine,meal_type)
+    SELECT 'Fixture recipe ' || i, '["rice","beans"]', '["simmer"]', 'Italian','Dinner'
+    FROM generate_series(1,20000) i`);
+  // Exact-title decoys outrank the numbered Italian titles unless cuisine is applied.
+  await local.query(`INSERT INTO recipes(title,ingredients,instructions,cuisine,meal_type)
+    SELECT 'Fixture recipe', '["rice","beans"]', '["simmer"]', 'Mexican','Dinner'
+    FROM generate_series(1,24)`);
+  await local.query(`INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location)
+    SELECT id, 'Fixture pantry item ' || username, 'Shelf item ' || md5(username), 1,
+      CASE WHEN length(username) % 2 = 0 THEN 'ingredients' ELSE 'tools' END,
+      true, CASE WHEN length(username) % 2 = 0 THEN 'NY' ELSE 'LA' END
+    FROM users WHERE username LIKE 'fixturecook%'`);
+  await local.query('ANALYZE users; ANALYZE recipes; ANALYZE products; ANALYZE posts; ANALYZE account_status; ANALYZE clubs; ANALYZE club_memberships; ANALYZE follows;');
+  const sizes = (await local.query(`SELECT
+    (SELECT count(*)::int FROM users) AS users,
+    (SELECT count(*)::int FROM recipes) AS recipes,
+    (SELECT count(*)::int FROM products) AS products`)).rows[0];
+  assert.ok(sizes.users >= 20000 && sizes.recipes >= 20000 && sizes.products >= 40000);
+  console.log('CHE10 native full-query corpus', JSON.stringify(sizes));
+
+  const original = local.query.bind(local);
+  type Statement = { text: string, values: any[] };
+  const profile = async <T,>(label: string, table: string, run: () => Promise<T>) => {
+    const statements: Statement[] = [];
+    (local as any).query = (q: any, ...args: any[]) => {
+      const text = typeof q === 'string' ? q : q.text;
+      if (typeof text === 'string' && /^\s*select\b/i.test(text)) {
+        statements.push({text, values: typeof q === 'string' ? (args[0] ?? []) : (q.values ?? args[0] ?? [])});
+      }
+      return (original as any)(q,...args);
+    };
+    let result: T;
+    try { result = await run(); } finally { (local as any).query = original; }
+    const matching = statements.filter(s => s.text.toLowerCase().includes('from "' + table + '"'));
+    assert.equal(matching.length, 1, label + ': capture the exact full query, not a reconstructed candidate');
+    const statement = matching[0];
+    const explain = await local.query('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + statement.text, statement.values);
+    const report = explain.rows[0]['QUERY PLAN'][0];
+    assert.ok(Number.isFinite(report['Execution Time']), label + ': native execution time');
+    const nodes: any[] = [];
+    function visit(node: any) {
+      for (const field of ['Startup Cost', 'Total Cost', 'Plan Rows']) {
+        assert.ok(Number.isFinite(node[field]), label + ': native estimate ' + field);
+      }
+      nodes.push({type:node['Node Type'], relation:node['Relation Name'], index:node['Index Name'],
+        startupCost:node['Startup Cost'], totalCost:node['Total Cost'], estimatedRows:node['Plan Rows'],
+        rows:node['Actual Rows'], loops:node['Actual Loops'], removed:node['Rows Removed by Filter'],
+        hits:node['Shared Hit Blocks'], reads:node['Shared Read Blocks']});
+      for (const child of node.Plans ?? []) visit(child);
+    }
+    visit(report.Plan);
+    console.log('CHE10 native full-query profile', JSON.stringify({label,planningMs:report['Planning Time'],executionMs:report['Execution Time'],nodes}));
+    return result;
+  };
+
+  const exact = await profile('recipe exact rare guest', 'recipes', () => searchRecipes('spaghetti'));
+  assert.equal(exact[0]?.title, 'Spaghetti');
+  const typo = await profile('recipe typo rare guest', 'recipes', () => searchRecipes('spagetti'));
+  assert.deepEqual(typo.map(r=>r.title), ['Spaghetti','Spaghetti Bolognese']);
+  const member = await profile('recipe typo rare member', 'recipes', () => searchRecipes('spagetti',owner));
+  assert.ok(member.some(r=>r.title==='Spaghetti Secret'));
+  const commonRecipes = await profile('recipe common title, structured filter', 'recipes', () => RecipeService.searchLocalRecipes(db,{q:'fixture recipe', cuisines:['Italian'],pageSize:24}));
+  assert.equal(commonRecipes.length,24);
+  assert.ok(commonRecipes.every(r=>r.cuisine==='Italian'), 'structured cuisine filter excludes matching Mexican recipes');
+  const unfilteredCommonRecipes = await profile('recipe common title, no cuisine filter', 'recipes', () => RecipeService.searchLocalRecipes(db,{q:'fixture recipe',pageSize:24}));
+  assert.equal(unfilteredCommonRecipes.length,24);
+  assert.ok(unfilteredCommonRecipes.every(r=>r.cuisine==='Mexican'), 'exact-title fixtures make a missing cuisine filter observable');
+  assert.equal((await profile('recipe no match','recipes',()=>searchRecipes('zzzzzzzzz'))).length,0);
+
+  assert.equal((await profile('user exact rare', 'users', () => storage.searchUsers('whiskey')))[0]?.username,'whiskey');
+  assert.deepEqual((await profile('user typo rare/hidden accounts', 'users', () => storage.searchUsers('wiskey'))).map(u=>u.username),['whiskey']);
+  assert.equal((await profile('user common display name','users',()=>storage.searchUsers('Fixture Cook'))).length,20);
+  assert.equal((await profile('user no match','users',()=>storage.searchUsers('zzzzzzzzz'))).length,0);
+
+  const market = await profile('product typo rare scoped', 'products', () => storage.searchProducts('wiskey','ingredients','NY'));
+  assert.deepEqual(market.map(p=>p.name),['Whiskey','Bourbon Whiskey']);
+  assert.equal((await profile('product exact rare scoped','products',()=>storage.searchProducts('whiskey','ingredients','NY')))[0]?.name,'Whiskey');
+  assert.equal((await profile('product common title','products',()=>storage.searchProducts('Fixture pantry item'))).length,20);
+  assert.equal((await profile('product common description','products',()=>storage.searchProducts('Shelf item'))).length,20);
+  assert.equal((await profile('product no match','products',()=>storage.searchProducts('zzzzzzzzz'))).length,0);
+  // Profile seller-only discovery at the SAME scale, with a listing-text decoy
+  // and an exact-name hidden seller whose own listing also matches the text.
+  // Use opaque synthetic fixtures; the existing loopback-only harness owns them.
+  const sellerFixtureIds: string[] = [];
+  try {
+    for (const [username, displayName, title, createdAt, status] of [
+      ['profile-juniper-exact','Juniper Grove','Stone Bowl','2022-01-01',null],
+      ['profile-juniper-decoy','Oak Pantry','Juniper Grove Kit','2025-01-01',null],
+      ['profile-juniper-hidden','Juniper Grove','Juniper Grove Hidden','2026-01-01','suspended'],
+    ] as const) {
+      const { id } = (await local.query(
+        'INSERT INTO users(username,email,password,display_name) VALUES ($1,$2,$3,$4) RETURNING id',
+        [username, `${username}@test.invalid`, 'x', displayName]
+      )).rows[0];
+      sellerFixtureIds.push(id);
+      if (status) await local.query('INSERT INTO account_status(user_id,status) VALUES ($1,$2)', [id,status]);
+      await local.query(
+        `INSERT INTO products(seller_id,name,description,price,category,is_active,pickup_location,created_at)
+         VALUES ($1,$2,'Shelf item',10,'ingredients',true,'NY',$3)`, [id,title,createdAt]);
+    }
+    await local.query('ANALYZE users; ANALYZE products; ANALYZE account_status;');
+    const sellerQuery = () => storage.searchProducts('Juniper Grove','ingredients','NY');
+    const optedIn = await profile('product seller display-name only, decoy and hidden seller (on)', 'products', sellerQuery);
+    assert.deepEqual(optedIn.map(p=>p.name), ['Stone Bowl','Juniper Grove Kit'],
+      'exact seller name ranks before newer listing prefix and hidden seller is excluded');
+    assert.equal(optedIn[0].sellerId, sellerFixtureIds[0]);
+    assert.ok(optedIn.every(p=>p.sellerId !== sellerFixtureIds[2]));
+
+    delete process.env.SEARCH_TRIGRAM_ENABLED;
+    const legacySeller = await profile('product seller display-name only, decoy and hidden seller (off)', 'products', sellerQuery);
+    assert.deepEqual(legacySeller.map(p=>p.name), ['Juniper Grove Kit'],
+      'legacy listing-text search intentionally does not discover seller name alone');
+    assert.ok(legacySeller.every(p=>p.sellerId !== sellerFixtureIds[2]));
+    assert.equal((await profile('product exact rare scoped (off)','products',()=>storage.searchProducts('whiskey','ingredients','NY'))).length,2);
+    assert.equal((await profile('product common title (off)','products',()=>storage.searchProducts('Fixture pantry item'))).length,20);
+    assert.equal((await profile('product no match (off)','products',()=>storage.searchProducts('zzzzzzzzz'))).length,0);
+    assert.equal((await profile('recipe exact rare guest (off)','recipes',()=>searchRecipes('spaghetti'))).length,2);
+  } finally {
+    process.env.SEARCH_TRIGRAM_ENABLED = 'true';
+    if (sellerFixtureIds.length) {
+      await local.query('DELETE FROM products WHERE seller_id = ANY($1::varchar[])', [sellerFixtureIds]);
+      await local.query('DELETE FROM account_status WHERE user_id = ANY($1::varchar[])', [sellerFixtureIds]);
+      await local.query('DELETE FROM users WHERE id = ANY($1::varchar[])', [sellerFixtureIds]);
+    }
+  }
+  // These are synthetic observations, not latency thresholds or evidence for enabling the live flag.
+});
+
 test('flag-off rollback remains usable without the new indexes', async () => {
   delete process.env.SEARCH_TRIGRAM_ENABLED;
   for (const name of ['search_recipes_title_trgm_idx','search_users_username_trgm_idx','search_users_display_name_trgm_idx','search_products_name_trgm_idx']) await local.query(`DROP INDEX CONCURRENTLY IF EXISTS ${name}`);
