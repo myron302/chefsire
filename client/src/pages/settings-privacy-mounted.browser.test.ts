@@ -33,7 +33,7 @@ test("mounted Settings privacy intent survives refresh and ordinary profile save
   const { chromium }=await import("playwright");
   const browser=await chromium.launch();
   try {
-    for (const mode of ["success","mismatch","refresh-fails","unknown"] as const) {
+    for (const mode of ["success","mismatch","refresh-fails","refresh-mismatch","unknown"] as const) {
       const context=await browser.newContext({viewport:{width:390,height:800}});
       try {
         const page=await context.newPage();
@@ -57,7 +57,13 @@ test("mounted Settings privacy intent survives refresh and ordinary profile save
             return json({user:{...member}});
           }
           if(req.method()!=="GET"){forbidden.push(req.method()+" "+url.pathname);return json({},403);}
-          if(url.pathname==="/api/auth/me")return failRefresh?json({},503):json({user:{...member}});
+          if(url.pathname==="/api/auth/me"){
+            if(failRefresh)return json({},503);
+            if(mode==="refresh-mismatch" && writes.some(write=>"isPrivate" in write)){
+              return json({user:{...member,isPrivate:false}});
+            }
+            return json({user:{...member}});
+          }
           if(url.pathname==="/api/follows/requests/incoming")return json({requests:[]});
           if(url.pathname==="/app.js")return route.fulfill({contentType:"text/javascript",body:build.outputFiles[0].text});
           if(url.pathname==="/settings")return route.fulfill({contentType:"text/html",body:'<!doctype html><div id="root"></div><script src="/app.js"></script>'});

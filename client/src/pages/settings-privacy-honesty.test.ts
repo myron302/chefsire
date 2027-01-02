@@ -38,7 +38,7 @@ test("saving unrelated profile fields cannot overwrite account privacy; explicit
   assert.match(privacy, /if \(!user\?\.id \|\| knownPrivacy === null \|\| !activePrivacyDraft \|\| privacySaving\) return/);
   assert.match(privacy, /body: JSON\.stringify\(\{ isPrivate: desired \}\)/);
   assert.match(privacy, /!response\.ok \|\| data\?\.user\?\.id !== userId \|\| data\.user\.isPrivate !== desired/);
-  assert.match(privacy, /await refreshUser\(\)/);
+  assert.match(privacy, /await refreshUser\(refreshed => refreshed\.id === userId && refreshed\.isPrivate === desired\)/);
   assert.match(privacy, /setPrivacyRefreshBlockedFor\(userId\)/);
   assert.doesNotMatch(privacy, /\bupdateUser\s*\(/);
 });

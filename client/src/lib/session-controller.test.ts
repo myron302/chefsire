@@ -700,3 +700,47 @@ test("cached cross-window profiles never become the verified identity; authorita
   assert.equal(s.controller.getState().verifiedUserId, null);
   assert.equal(s.controller.getState().user, null);
 });
+
+
+// A same-account background read sampled before a settings save must never overwrite
+// the post-write authoritative refresh, even when the old body ignores cancellation.
+test("privacy refresh supersedes a same-account pre-write background read", async () => {
+  const s = setup({ stored: alice });
+  const before = { ...alice, isPrivate: false };
+  const after = { ...alice, isPrivate: true };
+  s.mePlans.push(me(before));
+  s.controller.start(); await s.flush();
+  const old = slowBody(before);
+  s.mePlans.push(old.plan);
+  s.controller.sync(); await s.flush();
+  assert.equal(s.controller.getState().verifying, true);
+  const preWriteRequest = s.meRequests().at(-1)!;
+  s.mePlans.push(me(after));
+  await s.controller.refresh(user => (user as U & { isPrivate?: boolean }).isPrivate === true && user.id === alice.id);
+  assert.deepEqual(s.controller.getState().user, after);
+  assert.deepEqual(cached(s), after);
+  old.release(); await s.flush();
+  assert.deepEqual(s.controller.getState().user, after, "late pre-write body must not replace saved privacy");
+  assert.deepEqual(cached(s), after);
+  assert.equal(preWriteRequest.signal?.aborted, true);
+  assert.equal(s.controller.getState().verifying, false);
+  assert.equal(s.controller.getState().sessionStatus, "authenticated");
+  assert.equal(s.meRequests().length, 3);
+});
+
+test("confirmed refresh rejects a mismatching value or a refresh superseded by a newer account check", async () => {
+  const s = setup({ stored: alice });
+  s.mePlans.push(me(alice), me(alice));
+  s.controller.start(); await s.flush();
+  await assert.rejects(s.controller.refresh(user => user.name === "Changed"), /Unable to confirm/);
+  const old = slowBody({ ...alice, name: "Changed" });
+  s.mePlans.push(old.plan);
+  const refresh = s.controller.refresh(user => user.id === alice.id && user.name === "Changed");
+  const rejected = assert.rejects(refresh, /Unable to refresh/);
+  await s.flush();
+  s.mePlans.push(me(bob));
+  s.controller.sync(); await s.flush();
+  old.release(); await rejected; await s.flush();
+  assert.deepEqual(s.controller.getState().user, bob);
+  assert.deepEqual(cached(s), bob);
+});

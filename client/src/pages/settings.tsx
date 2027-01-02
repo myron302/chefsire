@@ -2865,7 +2865,7 @@ export default function SettingsPage() {
       }
       // Re-read the authoritative user. The generic context updater sends a second PUT.
       try {
-        await refreshUser();
+        await refreshUser(refreshed => refreshed.id === userId && refreshed.isPrivate === desired);
         toast({ title: "Privacy saved", description: "Your account privacy was updated." });
       } catch {
         setPrivacyRefreshBlockedFor(userId);

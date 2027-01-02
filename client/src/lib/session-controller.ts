@@ -579,17 +579,30 @@ export function createSessionController<U extends { id: string }>(deps: SessionC
       return enqueue(serverLogout); // behind any login still in flight: its cookie lands first and this logout then removes it
     },
 
-    /** Re-read the account from the server. Resolves quietly if superseded; rejects when the server could not confirm. */
-    async refresh(): Promise<void> {
-      const myEpoch = epoch;
+    /** Re-read the account from the server. When confirmation is requested, a superseded or nonmatching read is not success. */
+    async refresh(confirm?: (user: U) => boolean): Promise<void> {
+      if (confirm && (disposed || queuedMutations > 0)) throw new Error("Unable to refresh your account");
+      // A refresh after a profile write supersedes any pre-write verification.
+      // Later cross-window checks must still be able to supersede this read.
+      runAbort?.abort();
       const ac = track();
+      runAbort = ac;
+      const myEpoch = epoch;
+      const myRun = ++runSeq;
+      const current = () => !disposed && myEpoch === epoch && myRun === runSeq;
+      if (state.verifying) set({ verifying: false, ...(state.sessionStatus === "checking" ? { sessionStatus: "unavailable" as const } : {}) });
       try {
         const result = await verifySessionOnce(deps.fetch, ac.signal, deps.parseUser, verifyOptions());
-        if (disposed || myEpoch !== epoch || result.kind === "cancelled") return;
+        if (!current() || result.kind === "cancelled") {
+          if (confirm) throw new Error("Unable to refresh your account");
+          return;
+        }
         if (result.kind !== "valid") throw new Error("Unable to refresh your account");
         commitVerifiedUser(result.user);
+        if (confirm && !confirm(result.user)) throw new Error("Unable to confirm your account change");
       } finally {
         untrack(ac);
+        if (runAbort === ac) runAbort = undefined;
       }
     },
 
