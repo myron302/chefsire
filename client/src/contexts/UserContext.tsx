@@ -47,7 +47,7 @@ type UserContextType = {
     meta?: Record<string, unknown>
   ) => Promise<{ ok: boolean; error?: string }>;
   updateUser: (updates: Partial<User>) => void;
-  refreshUser: () => Promise<void>;
+  refreshUser: (confirm?: (user: User) => boolean) => Promise<void>;
   /**
    * Additive (Phase 2C). "unavailable" = the server could not confirm the session (outage); NOT a logout. A cached profile may still be
    * shown for continuity, but the server decides every protected request.
@@ -204,9 +204,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const refreshUser = async () => {
+  const refreshUser = async (confirm?: (user: User) => boolean) => {
     if (!controllerRef.current) throw new Error("Unable to refresh your account");
-    await controllerRef.current.refresh();
+    await controllerRef.current.refresh(confirm);
   };
 
   const retrySession = () => controllerRef.current?.retry();
