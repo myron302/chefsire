@@ -7,9 +7,11 @@ import { db } from "../db";
 import { users } from "@shared/schema";
 import { logOAuthEvent, logOAuthFailure, OAuthCallbackError } from "../lib/logger";
 import { isDatabaseUnavailableError } from "../lib/db-availability";
+import { SocialSignInRefusal } from "../lib/social-signin-refusal";
 
 const FACEBOOK_CLIENT_ID = process.env.FACEBOOK_CLIENT_ID || "";
 const FACEBOOK_CLIENT_SECRET = process.env.FACEBOOK_CLIENT_SECRET || "";
+const FACEBOOK_GRAPH_VERSION = "v24.0";
 const APP_URL = process.env.APP_URL || "http://localhost:3000";
 const FACEBOOK_CALLBACK_URL = process.env.FACEBOOK_REDIRECT_URI || `${APP_URL}/api/auth/facebook/callback`;
 
@@ -40,7 +42,7 @@ export async function verifyFacebookProfile(
 
     if (!email) {
       console.error("❌ No email in Facebook profile");
-      return done(new Error("No email found in Facebook profile. Please grant email permission."), undefined);
+      return done(new SocialSignInRefusal("email-required", "No email found in Facebook profile. Please grant email permission."), undefined);
     }
 
     // Check if user exists with this Facebook ID
@@ -57,7 +59,7 @@ export async function verifyFacebookProfile(
     const emailUser = await storage.findByEmail(email.toLowerCase().trim());
 
     if (emailUser) {
-      return done(new Error("Facebook cannot link to an existing account by email"), undefined);
+      return done(new SocialSignInRefusal("account-exists", "Facebook cannot link to an existing account by email"), undefined);
     }
 
     // Create new user
@@ -99,7 +101,11 @@ export function setupFacebookOAuth() {
           clientID: FACEBOOK_CLIENT_ID,
           clientSecret: FACEBOOK_CLIENT_SECRET,
           callbackURL: FACEBOOK_CALLBACK_URL,
-          profileFields: ['id', 'emails', 'name', 'picture.type(large)'],
+          profileFields: ['id', 'emails', 'name', 'displayName', 'picture.type(large)'],
+          // The library's default (v3.2) is long retired.
+          graphAPIVersion: FACEBOOK_GRAPH_VERSION,
+          // Signs each profile request with the app secret, so the app can require it in Meta's settings.
+          enableProof: true,
         },
         verifyFacebookProfile
       )
