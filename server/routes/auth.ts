@@ -36,6 +36,7 @@ import { disconnectTokenSockets, disconnectUserSockets } from "../realtime/socke
 import { endSessionsAtVersion, revokeAuthToken } from "../lib/auth-token-revocation";
 import { isDatabaseUnavailableError, sendServiceUnavailable } from "../lib/db-availability";
 import { logOAuthFailure } from "../lib/logger";
+import { SocialSignInRefusal } from "../lib/social-signin-refusal";
 import { claimFlow, FlowCapacityError, flowCookieName, flowCookiesToEvict, isFlowId, newFlowId, OAUTH_VERIFY_TIMEOUT_MS, openFlow, sealFlow } from "../lib/oauth-flow";
 
 const router = Router();
@@ -843,94 +844,102 @@ router.get("/auth/google/callback", oauthCallbackLimiter, (req, res, next) => {
 });
 
 /**
- * GET /auth/facebook
- * Initiates Facebook OAuth flow
+ * Facebook and TikTok sign-in, with the same browser binding as Google above: a callback is honoured only for a flow this
+ * browser started, once. Without it, a link carrying someone else's authorization code signs the person who opens it
+ * into that someone's account.
  */
-router.get("/auth/facebook", requireOptionalOAuth("facebook"), passport.authenticate("facebook", {
-  scope: ["email", "public_profile"],
-}));
+type SocialProvider = "facebook" | "tiktok";
+const SOCIAL_SCOPES: Record<SocialProvider, string[]> = {
+  facebook: ["email", "public_profile"],
+  tiktok: ["user.info.basic"],
+};
 
-/**
- * GET /auth/facebook/callback
- * Facebook OAuth callback
- */
-router.get("/auth/facebook/callback", requireOptionalOAuth("facebook"),
-  passport.authenticate("facebook", { failureRedirect: "/login?error=facebook-auth-failed", session: false }),
-  async (req, res) => {
+function startSocialFlow(provider: SocialProvider) {
+  const cookieOptions = { ...oauthReturnCookieOptions, path: `/api/auth/${provider}` };
+  return (req: Request, res: Response, next: NextFunction) => {
+    const destination = safeInternalDestination(req.query.next);
+    const clientState = typeof req.query.client_state === "string" && OAUTH_CLIENT_STATE_SHAPE.test(req.query.client_state) ? req.query.client_state : null;
+    for (const name of flowCookiesToEvict(req.cookies)) res.clearCookie(name, { path: cookieOptions.path });
+    let flowId: string;
     try {
-      const user = req.user as any;
-
-      if (!user) {
-        return res.redirect("/login?error=no-user");
-      }
-
-      // Create JWT token for the user
-      const blocked = await signInBlock(user.id);
-      if (blocked) return res.redirect(blocked.code === "ACCOUNT_SUSPENDED" ? "/login?error=account-suspended" : blocked.code === "ACCOUNT_CLOSED" ? "/login?error=account-closed" : "/login?error=service-unavailable");
-      const token = issueAuthToken(user);
-
-      // Set token as HTTP-only cookie
-      res.cookie("auth_token", token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      });
-
-      // Redirect to home page
-      res.redirect("/?facebook-login=success");
+      flowId = newFlowId();
     } catch (error) {
-      console.error("💥 Error in Facebook OAuth callback:", error);
-      res.redirect("/login?error=oauth-error");
+      if (error instanceof FlowCapacityError) return res.redirect("/login?error=service-unavailable");
+      throw error;
     }
-  }
-);
+    res.cookie(flowCookieName(flowId), sealFlow(flowId, { destination, clientState }), cookieOptions);
+    passport.authenticate(provider, { scope: SOCIAL_SCOPES[provider], state: flowId } as never)(req, res, next);
+  };
+}
+
+function finishSocialFlow(provider: SocialProvider) {
+  const cookiePath = `/api/auth/${provider}`;
+  const failed = `/login?error=${provider}-auth-failed`;
+  return (req: Request, res: Response, next: NextFunction) => {
+    const flowId = typeof req.query.state === "string" ? req.query.state : null;
+    const flow = isFlowId(flowId) ? openFlow(flowId, req.cookies?.[flowCookieName(flowId)]) : null;
+    if (isFlowId(flowId)) res.clearCookie(flowCookieName(flowId), { path: cookiePath });
+    if (!flow || !isFlowId(flowId) || claimFlow(flowId) !== "claimed") return res.redirect(failed);
+
+    // Whichever of {completion, timeout} settles first wins; a late completion must not issue a session.
+    let settled = false;
+    const settle = () => { if (settled) return false; settled = true; clearTimeout(deadline); return true; };
+    const deadline = setTimeout(() => {
+      if (!settle()) return;
+      if (!res.headersSent) res.redirect("/login?error=service-unavailable");
+    }, OAUTH_VERIFY_TIMEOUT_MS);
+    deadline.unref?.();
+
+    passport.authenticate(provider, { session: false }, async (error: unknown, user: any) => {
+      if (!settle()) return;
+      if (error instanceof SocialSignInRefusal) return res.redirect(`/login?error=${provider}-${error.refusal}`);
+      if (error) {
+        logOAuthFailure(provider, error);
+        return res.redirect(isDatabaseUnavailableError(error) ? "/login?error=service-unavailable" : failed);
+      }
+      // No error and no user: the member pressed Cancel at the provider.
+      if (!user) return res.redirect(failed);
+
+      try {
+        const blocked = await signInBlock(user.id);
+        if (blocked) return res.redirect(blocked.code === "ACCOUNT_SUSPENDED" ? "/login?error=account-suspended" : blocked.code === "ACCOUNT_CLOSED" ? "/login?error=account-closed" : "/login?error=service-unavailable");
+        res.cookie("auth_token", issueAuthToken(user), {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        });
+        const successUrl = new URL(safeInternalDestination(flow.destination) ?? "/", "https://chefsire.internal");
+        // The page's one "a social sign-in just finished" marker. The name is historical; it covers every provider
+        // (client/src/lib/session-controller.ts), and `oauth_state` is what proves this browser began it.
+        successUrl.searchParams.set("google-login", "success");
+        if (flow.clientState) successUrl.searchParams.set("oauth_state", flow.clientState);
+        res.redirect(`${successUrl.pathname}${successUrl.search}${successUrl.hash}`);
+      } catch (caught) {
+        logOAuthFailure(provider, caught);
+        res.redirect("/login?error=oauth-error");
+      }
+    })(req, res, next);
+  };
+}
+
+for (const provider of ["facebook", "tiktok"] as const) {
+  router.get(`/auth/${provider}`, requireOptionalOAuth(provider), oauthInitiationLimiter, startSocialFlow(provider));
+  router.get(`/auth/${provider}/callback`, requireOptionalOAuth(provider), oauthCallbackLimiter, finishSocialFlow(provider));
+}
 
 /**
- * GET /auth/tiktok
- * Initiates TikTok OAuth flow
+ * GET /auth/providers
+ * Which optional sign-in buttons to show. Booleans only.
  */
-router.get("/auth/tiktok", requireOptionalOAuth("tiktok"), passport.authenticate("tiktok", {
-  scope: ["user.info.basic"],
-}));
-
-/**
- * GET /auth/tiktok/callback
- * TikTok OAuth callback
- */
-router.get("/auth/tiktok/callback", requireOptionalOAuth("tiktok"),
-  passport.authenticate("tiktok", { failureRedirect: "/login?error=tiktok-auth-failed", session: false }),
-  async (req, res) => {
-    try {
-      const user = req.user as any;
-
-      if (!user) {
-        return res.redirect("/login?error=no-user");
-      }
-
-      // Create JWT token for the user
-      const blocked = await signInBlock(user.id);
-      if (blocked) return res.redirect(blocked.code === "ACCOUNT_SUSPENDED" ? "/login?error=account-suspended" : blocked.code === "ACCOUNT_CLOSED" ? "/login?error=account-closed" : "/login?error=service-unavailable");
-      const token = issueAuthToken(user);
-
-      // Set token as HTTP-only cookie
-      res.cookie("auth_token", token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      });
-
-      // Redirect to home page
-      res.redirect("/?tiktok-login=success");
-    } catch (error) {
-      console.error("💥 Error in TikTok OAuth callback:", error);
-      res.redirect("/login?error=oauth-error");
-    }
-  }
-);
+router.get("/auth/providers", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({
+    facebook: req.app.locals.facebookOAuthAvailable === true,
+    tiktok: req.app.locals.tiktokOAuthAvailable === true,
+  });
+});
 
 /**
  * GET /auth/instagram
