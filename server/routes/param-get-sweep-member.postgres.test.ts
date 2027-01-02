@@ -357,6 +357,7 @@ if (!PG_URL) {
     "/api/catering/users/:id/inquiries": { url: () => `/api/catering/users/${f.member}/inquiries`, shows: () => "Fixture inquiry message" },
     "/api/catering/users/:id/status": { url: () => `/api/catering/users/${f.member}/status`, shows: () => "Fixture Town" },
     "/api/follows/status/:targetId":{ url: () => `/api/follows/status/${f.other}`, shows: () => "\"isFollowing\":true" },
+    "/api/relations/:userId": { url: () => `/api/relations/${f.other}`, shows: () => "\"blocking\":false", why: "the caller's own block and mute toward one member; member-relations.postgres.test.ts covers it in depth" },
   };
 
   const appStack = (app as unknown as { _router: { stack: any[] } })._router.stack;

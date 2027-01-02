@@ -8,6 +8,7 @@ import { UnsupportedDataUriError, persistDataUri } from "../lib/data-uri";
 import { followOrRequest, followRelationship, unfollowOrCancelRequest } from "../lib/social-follow";
 import { serializePublicUser } from "../serializers/public-user";
 import { memberMediaUrlAllowed, memberMediaUrlRefusal, memberMediaUrlsAllowed } from "../lib/member-media-url";
+import { isBlockedEitherWay } from "../lib/member-relations";
 import {
   canViewUserContent,
   getVisibleCommentContext,
@@ -107,6 +108,10 @@ r.get(
   asyncHandler(async (req, res) => {
     const { offset, limit } = req.query as unknown as { offset: number; limit: number };
     const viewerId = viewerIdFrom(req);
+
+    // Across a block (either way) the profile reads as one with no posts. Saying "private" would tell a blocked member
+    // of a public account that they were blocked (lib/member-relations.ts).
+    if (await isBlockedEitherWay(viewerId, req.params.userId)) return res.json([]);
 
     // If the profile is private, only the owner or approved followers can view posts
     if (!(await canViewUserContent(viewerId, req.params.userId))) {

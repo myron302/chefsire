@@ -10,6 +10,8 @@ const mod: CaseModule = {
   cases: (ctx) => {
     const { U, local, insert, rows, byId, other } = ctx;
     const tag = () => randomUUID().slice(0, 8);
+    /** The block and mute tables are runtime DDL (lib/member-relations.ts): created by the app's own init before a fixture row goes in. */
+    const relationsReady = async () => (await import("../../lib/member-relations")).memberRelationsInit.ensure();
     const recipe = async (values: Record<string, unknown> = {}) => (await insert("recipes", { title: `Recipe ${tag()}`, ingredients: JSON.stringify(["egg"]), instructions: JSON.stringify(["cook"]), ...values })).id as string;
     /** stores.user_id is UNIQUE: one store per member, reused across the store cases (each body still changes it). */
     const store = async (by: string) => {
@@ -161,6 +163,24 @@ const mod: CaseModule = {
           probe: rows(`SELECT rv.*, row_to_json(r) AS recipe FROM recipe_reviews rv JOIN recipes r ON r.id = rv.recipe_id WHERE rv.id = $1`, rv.id), attempts: other(403, [
             { as: "other", body: { rating: 1, userId: U.other }, status: 403, why: "a userId in the body is ignored" },
           ]) };
+      } },
+
+      // ---------------------------------------------------------------- blocks and mutes: the CALLER's own row, never the target's
+      "PUT /api/relations/blocks/:userId": { seed: async () => {
+        // The owner follows the creator; the owner blocking the creator ends that follow. Another member blocking the creator writes only
+        // their own block, and the owner's follow is untouched.
+        await relationsReady();
+        await insert("follows", { follower_id: U.owner, following_id: U.creator });
+        return { url: `/api/relations/blocks/${U.creator}`, body: {}, probe: rows(`SELECT follower_id, following_id FROM follows WHERE follower_id = $1`, U.owner), attempts: [
+          { as: "other", status: 200, touches: ["member_blocks"], why: "the attacker's own block of the same member; the owner's follow must survive it" },
+        ] };
+      } },
+      "PUT /api/relations/mutes/:userId": { seed: async () => {
+        await relationsReady();
+        await insert("member_mutes", { muter_id: U.owner, muted_id: U.customer });
+        return { url: `/api/relations/mutes/${U.creator}`, body: {}, probe: rows(`SELECT muter_id, muted_id FROM member_mutes WHERE muter_id = $1 ORDER BY muted_id`, U.owner), attempts: [
+          { as: "other", status: 200, touches: ["member_mutes"], why: "the attacker's own mute of the same member, never one of the owner's" },
+        ] };
       } },
 
       // ---------------------------------------------------------------- users: the path id IS the ownership claim

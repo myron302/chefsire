@@ -18,6 +18,7 @@
 // read it from a request.
 
 import { storage } from "../storage";
+import { isBlockedEitherWay } from "./member-relations";
 import {
   sendFollowRequestNotification,
   sendNewFollowerNotification,
@@ -46,6 +47,8 @@ const notFound = () => Object.assign(new Error("User not found"), { status: 404 
 export async function followOrRequest(followerId: string, targetId: string): Promise<FollowOutcome> {
   const target = await storage.getUser(targetId);
   if (!target) throw notFound();
+  // A block, either way, answers exactly what a missing account answers: the blocked member is never told.
+  if (await isBlockedEitherWay(followerId, targetId)) throw notFound();
 
   // Already following: nothing to do, and nothing to notify about.
   if (await storage.isFollowing(followerId, targetId)) {

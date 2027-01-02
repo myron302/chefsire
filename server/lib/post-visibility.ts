@@ -18,6 +18,7 @@
 import type { Request } from "express";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { accountHidden } from "./account-hidden-sql";
+import { isBlockedEitherWay, notBlockedBetween } from "./member-relations";
 import { follows, posts, users } from "../../shared/schema";
 import type { Comment, Post, PostWithUser } from "../../shared/schema";
 
@@ -50,6 +51,8 @@ export function visiblePostsCondition(viewerId?: string | null) {
       sql`EXISTS (SELECT 1 FROM ${follows} WHERE ${follows.followerId} = ${viewerId} AND ${follows.followingId} = ${posts.userId})`
     ),
     authorNotHidden,
+    // A block, either way, hides each member's posts from the other everywhere a list is built (member-relations.ts).
+    notBlockedBetween(viewerId, posts.userId),
   );
 }
 
@@ -69,6 +72,10 @@ export async function canViewUserContent(
   // visiblePostsCondition; direct post, comment and liker lookups come through here). Fails closed.
   const { isAccountHidden } = await import("./account-status");
   if (await isAccountHidden(ownerId)) return false;
+
+  // A block, either way, closes every direct read too: a post link, its comments, its likers. The blocked member is told
+  // what a missing post answers, never that they were blocked.
+  if (viewerId && (await isBlockedEitherWay(viewerId, ownerId))) return false;
 
   // Imported lazily: storage imports this module for `visiblePostsCondition`, and a static import back would
   // make that a cycle. The module is cached after the first call.
