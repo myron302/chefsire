@@ -12,6 +12,7 @@ import { FcGoogle } from 'react-icons/fc';
 import { authEntryLink } from "@/lib/auth-entry";
 import { verificationCheckoutReturn } from "@shared/verification-checkout-return";
 import { googleSignInUrl } from "@/lib/google-signin";
+import { SocialSignInButtons } from "@/components/social-sign-in-buttons";
 import { IMAGE_UPLOAD_ACCEPT } from "@shared/media-types";
 
 type Errors = {
@@ -767,6 +768,7 @@ export default function SignupPage() {
               <FcGoogle className="w-5 h-5" />
               <span>Google</span>
             </a>
+            <SocialSignInButtons search={search} />
           </div>
 
           {/* Already Have a Kingdom */}

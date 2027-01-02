@@ -11,7 +11,7 @@ export function authEntryDestination(search: string): string {
   } catch { return "/feed"; }
 }
 
-export function authEntryLink(path: "/login" | "/signup" | "/verify-email" | "/api/auth/google", search: string) {
+export function authEntryLink(path: "/login" | "/signup" | "/verify-email" | "/api/auth/google" | "/api/auth/facebook" | "/api/auth/tiktok", search: string) {
   const destination = authEntryDestination(search);
   return destination === "/feed" ? path : `${path}?next=${encodeURIComponent(destination)}`;
 }
