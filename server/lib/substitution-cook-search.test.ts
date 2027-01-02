@@ -17,6 +17,7 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
     ["blackberries", "blackberry"],
     ["boysenberries", "boysenberry"],
     ["cape gooseberries", "cape gooseberry"],
+    ["gooseberries", "gooseberry"],
     ["chives", "chive"],
     ["dried cherries", "dried cherry"],
     ["cloudberries", "cloudberry"],
@@ -32,7 +33,8 @@ test("reviewed spellings and plurals preserve varieties, forms and product quali
     "dried blueberries",
     "blackberry syrup",
     "frozen boysenberries",
-    "gooseberries",
+    "fresh gooseberries",
+    "dried gooseberries",
     "chopped fresh chives",
     "chopped fresh chervil",
     "sour cherries",
@@ -58,7 +60,7 @@ test("six named accent variants keep catalog lookalikes separate", () => {
     ["carre de l'est", "carré de l est"],
   ]) assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
   assert.equal(cookIngredientFallback("carre de l’est"), "carré de l est");
-  for (const query of ["bernaise sauce", "mornay sauce", "acai powder", "acai juice", "bénédictine and brandy", "bleu de chevre", "cachaca", "carré de l est pasteurized"]) {
+  for (const query of ["bernaise sauce", "mornay sauce", "acai powder", "acai juice", "bénédictine and brandy sauce", "bleu de chevre", "cachaca", "carré de l est pasteurized"]) {
     assert.equal(cookIngredientFallback(query), query);
   }
 });
@@ -356,7 +358,7 @@ test("Cook accepts only three reviewed Mahon query spellings", () => {
 
 test("Cook accepts four verified produce and pantry plurals without removing qualifiers", () => {
   for (const [q, owner] of [["almonds", "almond"], ["capulin cherries", "capulin cherry"], ["huauzontles", "huauzontle"], ["pink peppercorns", "pink peppercorn"]]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), owner, q);
-  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "blanched almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
+  for (const q of ["capulín cherries", "acerola", "jamaican cherry", "shelled almonds", "almond flour", "budding quinoa greens", "ground pink peppercorns", "green peppercorns", "mixed peppercorns"]) assert.equal(cookIngredientFallback(normalizeCookIngredient(q)), q);
 });
 
 test("Cook accepts literal bilberries without replacing other berry names or qualifiers", () => {
@@ -534,7 +536,254 @@ test("reviewed possessives preserve milk species and baking versus brewing yeast
   ]) assert.equal(cookIngredientFallback(query), owner, query);
   assert.equal(cookIngredientFallback("goat’s milk"), "goat s milk");
   assert.equal(cookIngredientFallback("brewer’s yeast"), "brewer s yeast");
-  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese", "farmers cheese"]) {
+  for (const near of ["goat milk powder", "sheep's milk", "cow's milk yogurt", "active dry baker's yeast", "nutritional brewer's yeast", "farmer's cheese spread", "farmers cheese"]) {
     assert.equal(cookIngredientFallback(near), near);
+  }
+});
+
+test("Cook accepts exact loganberries and pummelo without folding neighboring fruits or forms", () => {
+  for (const [input, canonical] of [["loganberries", "loganberry"], ["pummelo", "pomelo"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(`  ${input.toUpperCase()}  `)), canonical);
+  }
+  for (const input of ["loganberry jam", "frozen loganberries", "pummelos", "pummelo juice", "pomelo peel", "grapefruit"]) {
+    assert.equal(cookIngredientFallback(input), input);
+  }
+});
+
+
+test("six exact aliases retain canonical precedence and do not strip preparation qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["marionberries", "marionberry"],
+    ["caraway seeds", "caraway seed"],
+    ["cardoons", "cardoon"],
+    ["candied cherries", "candied cherry"],
+    ["cinnamon sticks", "cinnamon stick"],
+    ["kirschwasser", "kirsch"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "marionberry jam", "dried marionberries", "ground caraway seeds", "caraway seed oil",
+    "chopped cardoons", "fresh candied cherries", "candied cherry peel",
+    "ground cinnamon", "ground cinnamon sticks", "kirschwasser extract", "cherry liqueur",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+});
+
+test("four literal search variants preserve ingredient form and qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["spatzle", "spaetzle"],
+    ["youngberries", "youngberry"],
+    ["cheshire cheese", "cheshire"],
+    ["graham crackers", "graham cracker"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "fresh spatzle", "dried spaetzle", "youngberry jam", "frozen youngberries",
+    "blue cheshire cheese", "cheshire blue", "chocolate graham crackers",
+    "graham cracker crumbs", "crushed graham crackers", "whole wheat graham crackers",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+});
+
+test("five literal ingredient inputs distinguish fruit and preparation qualifiers", () => {
+  for (const [alias, canonical] of [
+    ["lemongrass", "lemongras"],
+    ["lemon grass", "lemongras"],
+    ["pretzels", "pretzel"],
+    ["prickly pears", "prickly pear"],
+    ["gooseberries", "gooseberry"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), canonical, alias);
+    assert.equal(cookIngredientFallback(canonical), canonical);
+  }
+  for (const q of [
+    "lemongrass powder", "dried lemon grass", "lemongrass oil", "lemon balm",
+    "hard pretzels", "soft pretzels", "pretzel crumbs", "prickly pear cactus",
+    "prickly pear juice", "dried gooseberries",
+  ]) assert.equal(cookIngredientFallback(q), q, q);
+  assert.equal(cookIngredientFallback("cape gooseberries"), "cape gooseberry");
+});
+
+test("literal cheese, sausage and tomato variants preserve qualifiers", () => {
+  for (const [query, owner] of [
+    ["scamorze", "scamorza"],
+    ["soujouk", "sujuk"],
+    ["sundried tomato", "sun dried tomato"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "smoked scamorze", "scamorza affumicata", "soujouk paste",
+    "turkish soujouk", "sundried tomato paste", "sundried tomato in oil",
+    "sundried tomato powder", "fresh tomato", "yautia",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+test("five literal names preserve bread, cheese and vegetable qualifiers", () => {
+  for (const [query, owner] of [
+    ["challa", "challah"], ["hallah", "challah"],
+    ["chaource", "chaource cheese"], ["chapatis", "chapati"],
+    ["gai lan", "chinese broccoli"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "whole wheat challa", "vegan hallah", "raisin hallah",
+    "aged chaource", "gluten-free chapatis", "chapati flour",
+    "baby gai lan", "gai lan stems", "broccoli raab", "chinese celery", "leaf celery",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+test("literal hock, bread, herb and bean inputs preserve preparation", () => {
+  for (const [query, owner] of [
+    ["ham hocks", "ham hock"], ["swedish limpa", "limpa bread"],
+    ["sawleaf herb", "culantro"], ["yard-long bean", "yard long bean"],
+    ["yardlong bean", "yard long bean"],
+  ]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of [
+    "smoked ham hocks", "fresh ham hocks", "smoked ham hock",
+    "swedish limpa flour", "dried sawleaf herb", "cilantro",
+    "yardlong bean pods", "yard-long bean seeds", "green bean",
+    "hamburg parsley leaves", "yu choy", "choy sum",
+  ]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("literal fruit, bread and sausage inputs preserve preparation", () => {
+  for (const [query, owner] of [["blood oranges", "blood orange"], ["arepas", "arepa"], ["bialys", "bialy"], ["bolillos", "bolillo"], ["baloney", "bologna"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["blood orange juice", "blood oranges juice", "stuffed arepas", "fried arepas", "onion bialys", "bolillo rolls", "ring baloney", "smoked baloney", "mortadella", "orange extract", "celeriac", "jambon d ardennes"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("literal bread, lettuce and sausage variants preserve named qualifiers", () => {
+  for (const [query, owner] of [["croutons", "crouton"], ["croustades", "croustade"], ["looseleaf lettuce", "leaf lettuce"], ["leberkase", "leberkäse"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["garlic croutons", "seasoned croutons", "homemade croutons", "potato croustades", "pastry croustades", "looseleaf lettuce seeds", "red leaf lettuce", "iceberg lettuce", "leberkase spread", "smoked leberkase", "liver cheese", "lebanon bologna", "french bordelaise sauce", "raspberry brandy"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("literal greens, berries, seasoning, bread, fruit and wrappers preserve forms", () => {
+  for (const [query, owner] of [["kyona", "mizuna"], ["olallieberries", "olallieberry"], ["old bay", "old bay seasoning"], ["pocket bread", "pita bread"], ["pitaya", "dragon fruit"], ["dried plums", "prune"], ["rice paper wrappers", "rice paper"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["baby kyona", "cooked kyona", "olallieberry jam", "frozen olallieberries", "old bay hot sauce", "old bay garlic herb", "whole wheat pocket bread", "pocket bread chips", "yellow pitaya", "pitaya puree", "fresh plums", "dried plum powder", "spring roll wrappers", "rice paper sheets for crafts", "mochiko", "glutinous rice flour", "sweet rice flour", "rice flour", "myoga shoots", "pizza shell"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("literal aromatic bud, bread and root parsley inputs preserve preparation", () => {
+  for (const [query, owner] of [["myoga", "miyoga"], ["scones", "scone"], ["turnip-rooted parsley", "parsley root"], ["hamburg parsley", "parsley root"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(query.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["myoga shoots", "myoga leaves", "wild ginger", "ginger root", "blueberry scones", "cheese scones", "gluten-free scones", "hamburg parsley leaves", "hamburg parsley seeds", "turnip-rooted parsley leaves", "flat leaf parsley", "fresh parsley", "parsley root powder", "turnip", "fresh cranberry beans", "craisins", "tef", "tempe", "rendered chicken fat"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("literal berries, biscuits, dill, cheese and liqueur inputs retain qualifiers", () => {
+  for (const [alias, owner] of [["dewberries", "dewberry"], ["digestive biscuits", "digestive biscuit"], ["dill seeds", "dill seed"], ["farmer's cheese", "farmer cheese"], ["creme de cumin", "crème de cumin"], ["creme de fraise", "crème de fraise"], ["creme de framboise", "crème de framboise"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["frozen dewberries", "dewberry jam", "chocolate digestive biscuits", "digestive biscuit crumbs", "dill seed powder", "fresh dill", "dill weed", "dry curd cottage cheese", "goat farmer's cheese", "creme de cumin syrup", "creme de fraise syrup", "creme de framboise syrup", "creme de banane", "cape hake", "hickory nuts", "goldschl\u00e4ger"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("reviewed wrapper, cheese, herb and flatbread names preserve qualified forms", () => {
+  for (const [alias, owner] of [["mandarin pancakes", "mandarin pancake"], ["oka cheese", "oka"], ["file powder", "filé powder"], ["papaloquelite", "papalo"], ["parata", "paratha"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["mandarin oranges", "mandarin pancake batter", "mandarin orange pancakes", "oka maple cheese", "oka artisan cheese", "sassafras root powder", "file powder seasoning blend", "dried papaloquelite", "papalo seeds", "stuffed parata", "parata dough", "matzoh meal", "papaw", "wild leek", "wheat meat", "sago flour"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+test("reviewed tofu, rosette greens and berry names retain qualified forms", () => {
+  for (const [alias, owner] of [["abura-age", "abura age"], ["tatsoi", "tat soi"], ["rosette bok choy", "tat soi"], ["tayberries", "tayberry"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const near of ["abura-age strips", "seasoned abura-age", "baby bok choy", "Shanghai bok choy", "baby tatsoi", "rosette bok choy seeds", "tatsoi sprouts", "tayberry jam", "frozen tayberries", "acerola cherry", "acai juice", "blue stilton", "tasso ham", "blood tongue sausage", "tomme d'abondance", "non-alcoholic apple cider"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+test("reviewed common produce plurals retain preparation qualifiers", () => {
+  for (const [alias, owner] of [["green beans", "green bean"], ["plums", "plum"], ["pumpkin leaves", "pumpkin leaf"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  assert.equal(cookIngredientFallback("dried plums in syrup"), "dried plums in syrup");
+  assert.equal(cookIngredientFallback("pumpkin seeds"), "pumpkin seed");
+  for (const near of ["canned green beans", "frozen green beans", "dried green beans", "green beans in sauce", "green bean sprouts", "dried plum", "plum juice", "plum jam", "ripe plums in syrup", "pumpkin leaves powder", "pumpkin leaf extract", "pumpkin leaf oil"]) assert.equal(cookIngredientFallback(near), near, near);
+});
+
+
+test("reviewed Maytag Blue cheese and garlic scape inputs retain specificity", () => {
+  for (const [alias, owner] of [["maytag blue cheese", "maytag blue"], ["garlic scapes", "garlic scape"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())),owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["Maytag Blue cheese dressing","blue cheese","garlic scape powder","garlic scapes in brine","garlic chives","hearts of palm","herbes de provence","peanut butter chips"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+});
+
+
+test("reviewed exact follow-on names preserve qualified preparations", () => {
+  for (const [alias, owner] of [["romeritos", "romerito"], ["bryndza cheese", "bryndza"], ["calçot", "calcot"], ["calçots", "calcot"], ["calcots", "calcot"], ["coconut shoots", "coconut shoot"], ["empanada wrappers", "empanada wrapper"], ["butter cookies", "butter cookie"], ["bénédictine and brandy", "b&b"], ["benedictine and brandy", "b&b"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())),owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["rangpur lime juice", "mandarin lime juice", "mandarin orange", "rosemary", "dried romeritos", "aged bryndza cheese", "calçots in brine", "grilled calcots", "coconut shoots in syrup", "empanada wrapper dough", "gluten-free empanada wrappers", "butter cookies with nuts", "Bénédictine liqueur", "Bénédictine", "brandy", "fresh curry leaves", "dried curry leaves", "curry leaf powder", "dried egg noodles", "egg-free noodles", "wide egg noodles", "curry leaves", "egg noodles", "mandarin lime", "rangpur"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+});
+
+
+test("reviewed cheese, chestnut, crumb and chicken variants preserve qualifiers", () => {
+  for (const [alias, owner] of [["brillat-savarin", "brillat savarin cheese"], ["brillat savarin", "brillat savarin cheese"], ["brillat-savarin cheese", "brillat savarin cheese"], ["blue castello cheese", "blue castello"], ["cambozola cheese", "cambozola"], ["lappi cheese", "lappi"], ["manouri", "manouri cheese"], ["candied chestnuts", "candied chestnut"], ["cornbread crumbs", "cornbread crumb"], ["silkie chicken", "black chicken"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())),owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["brillat-savarin pasteurized", "brillat savarin cheese spread", "blue castello cheese dressing", "cambozola cheese spread", "lappi cheese sauce", "manouri cheese spread", "candied chestnut puree", "candied chestnuts in syrup", "dried cornbread crumbs", "fresh cornbread crumbs", "seasoned cornbread crumbs", "silkie chicken broth", "black chicken stock", "kiwifruit", "crisphead lettuce", "rangpur", "mandarin lime", "curry leaves", "egg noodles"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+  assert.equal(cookIngredientFallback("coriander seeds"),cookIngredientFallback("coriander seed"));
+});
+
+test("reviewed exact cheese, fruit and almond literals do not erase qualifiers", () => {
+  // Blanched almonds now has a separately verified exact blanched owner.
+  assert.equal(cookIngredientFallback("tomme crayeuse"), "tomme crayeuse cheese");
+  assert.equal(cookIngredientFallback("tomme de savoie"), "tomme de savoie cheese");
+  for (const [alias, owner] of [["coulommiers", "coulommier"], ["morbier", "morbier cheese"], ["lagerkäse", "lagerkaese"], ["saint agur", "saint agur cheese"], ["saint andré", "saint andré cheese"], ["sapodillas", "sapodilla"], ["blanched almonds", "blanched almond"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient(alias.toUpperCase())), owner);
+    assert.equal(cookIngredientFallback(owner),owner);
+  }
+  for (const near of ["coulommiers spread", "morbier-style cheese", "lagerkäse spread", "saint agur sauce", "saint andré spread", "white sapote", "mamey sapote", "ground blanched almonds", "whole unblanched almond", "unblanched almonds", "pesto", "wonton skins"]) {
+    const normalized=normalizeCookIngredient(near);
+    assert.equal(cookIngredientFallback(normalized),normalized,near);
+  }
+});
+
+test("exact cress spellings and named Lombardia cheese preserve qualified ingredients", () => {
+  for (const [alias, owner] of [["cress", "cres"], ["watercress", "watercres"], ["robiola lombardia", "robiola lombardia cheese"]]) {
+    assert.equal(cookIngredientFallback(normalizeCookIngredient("  " + alias.toUpperCase() + "  ")), owner);
+    assert.equal(cookIngredientFallback(owner), owner);
+  }
+  for (const qualifier of ["garden cress", "land cress", "upland cress", "curly cress", "winter cress", "cress leaves", "watercress leaves", "dried cress", "watercress powder", "garden watercress", "robiola", "robiola piemonte", "robiola piemonte cheese", "fresh robiola lombardia", "robiola lombardia spread", "robiola lombardia rind"]) {
+    assert.equal(cookIngredientFallback(qualifier), qualifier);
   }
 });
